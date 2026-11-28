@@ -182,6 +182,7 @@ namespace Game.Block.Blocks.Machine.Inventory
         public void Destroy()
         {
             IsDestroy = true;
+            _vanillaMachineInputInventory.Destroy();
         }
     }
 }

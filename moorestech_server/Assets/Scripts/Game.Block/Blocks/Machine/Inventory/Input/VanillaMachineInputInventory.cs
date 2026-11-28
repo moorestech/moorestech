@@ -65,7 +65,7 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
             {
                 _fluidContainers[i] = new FluidContainer(innerTankCapacity);
             }
-            _blockInflow = new MachineInputBlockInflow(_itemDataStoreService, _slotBinding);
+            _blockInflow = new MachineInputBlockInflow(_itemDataStoreService, _slotBinding, craftCapLookup);
         }
 
         public BlockId BlockId => _blockId;
@@ -150,6 +150,7 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
         internal IItemStack InsertItemFromBlock(IItemStack itemStack) => _blockInflow.Insert(itemStack);
         internal bool InsertionCheckFromBlock(List<IItemStack> itemStacks) => _blockInflow.CanInsertAll(itemStacks);
         public bool TryGetLevelStall(out MachineInputLevelStall stall) => _blockInflow.TryGetStall(out stall);
+        internal void Destroy() => _blockInflow.Destroy();
 
         // 束縛タンクへ液体を挿入する。指定タンクは束縛時のみ受け、指定無しは必要量→余剰容量の2パスで束縛タンクを満たす（ADR 0042 R5）
         // Insert fluid into the bound tanks; a designated tank only when bound, undesignated inflow fills bound tanks in two passes: requirement first, spare capacity second (ADR 0042 R5)

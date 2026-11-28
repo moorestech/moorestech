@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Core.Inventory;
 using Core.Item.Interface;
@@ -5,6 +6,8 @@ using Core.Master;
 using Core.Update;
 using Mooresmaster.Model.MachineRecipesModule;
 using Game.Block.Interface.MachineUpgrade;
+using Game.Context;
+using UniRx;
 
 namespace Game.Block.Blocks.Machine.Inventory.Input
 {
@@ -20,6 +23,8 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
 
         private readonly OpenableInventoryItemDataStoreService _itemDataStoreService;
         private readonly MachineInputSlotBinding _slotBinding;
+        private readonly IDisposable _stackLevelSubscription;
+        private readonly IDisposable _craftCapSubscription;
 
         // 直近の拒否はレシピと現在条件も照合する
         // Validate the latest refusal against its recipe and current conditions
@@ -28,10 +33,20 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
         private MachineRecipeMasterElement _refusalRecipe;
         private IItemStack _refusedStack;
 
-        public MachineInputBlockInflow(OpenableInventoryItemDataStoreService itemDataStoreService, MachineInputSlotBinding slotBinding)
+        // 全量拒否した個体と、そのときの入力スロット
+        // The wholly refused instance and the input slots at the time
+        private IItemStack _whollyRefusedStack;
+        private IItemStack[] _slotsAtRefusal = Array.Empty<IItemStack>();
+
+        public MachineInputBlockInflow(OpenableInventoryItemDataStoreService itemDataStoreService, MachineInputSlotBinding slotBinding, ILevelInheritanceCraftCapLookup craftCapLookup)
         {
             _itemDataStoreService = itemDataStoreService;
             _slotBinding = slotBinding;
+
+            // 上限解放は照合せず、通知が来たら仮想挿入の結果を捨てる
+            // Invalidate the virtual insert result on unlock instead of comparing caps
+            _stackLevelSubscription = ServerContext.GetService<IItemStackLevelLookup>().OnStackLevelUnlocked.Subscribe(_ => ForgetWholeRefusal());
+            _craftCapSubscription = craftCapLookup.OnCraftCapUnlocked.Subscribe(_ => ForgetWholeRefusal());
         }
 
         public void ClearRefusal()
@@ -39,18 +54,24 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
             _latestRefusalTick = null;
             _refusalRecipe = null;
             _refusedStack = null;
+            ForgetWholeRefusal();
+        }
+
+        public void Destroy()
+        {
+            _stackLevelSubscription.Dispose();
+            _craftCapSubscription.Dispose();
+            ClearRefusal();
         }
 
         public IItemStack Insert(IItemStack itemStack)
         {
-            // 自動搬入上限で積む（旧 VanillaMachineInputInventory.InsertItemFromBlock の本体）
-            // Stack under the auto-insert cap (the former body of VanillaMachineInputInventory.InsertItemFromBlock)
-            var (slots, touchedSlots, remainders) = VanillaMachineInputSimulationUtil.SimulateAutoInsert(_itemDataStoreService.InventoryItems, new List<IItemStack> { itemStack }, _slotBinding);
-            foreach (var slot in touchedSlots) _itemDataStoreService.SetItem(slot, slots[slot]);
+            // 拒否結果を再利用しても、停止理由と時刻は従来どおり更新する
+            // Even when reusing a refusal, update the stall reason and tick as before
+            var remainder = IsSameWholeRefusal(itemStack) ? itemStack : InsertUnderAutoInsertCap(itemStack);
 
             // 継承元のレベルで断った残りだけを、理由と時刻つきで覚える
             // Remember only a remainder refused on the source level, with its reason and tick
-            var remainder = remainders[0];
             if (_refusedStack != null && remainder.Count < itemStack.Count && itemStack.Id == _refusedStack.Id) _latestRefusalTick = null;
             // silent-ok: 束縛外の品・同じレベルの満杯は従来どおり残りを返すだけ / 品は搬入元（ベルト・チェスト）に残り、プレイヤーが見て気づく
             if (remainder.Count == 0 || !TryClassifyLevelRefusal(remainder, out var reason)) return remainder;
@@ -59,6 +80,46 @@ namespace Game.Block.Blocks.Machine.Inventory.Input
             _slotBinding.TryGetRecipe(out _refusalRecipe);
             _refusedStack = remainder;
             return remainder;
+        }
+
+        private bool IsSameWholeRefusal(IItemStack itemStack)
+        {
+            if (!ReferenceEquals(itemStack, _whollyRefusedStack)) return false;
+            var slots = _itemDataStoreService.InventoryItems;
+            if (slots.Count != _slotsAtRefusal.Length) return false;
+
+            // ItemStack は不変なので、参照が同じなら中身も同じ
+            // ItemStack is immutable, so identical references mean identical contents
+            for (var i = 0; i < slots.Count; i++)
+                if (!ReferenceEquals(slots[i], _slotsAtRefusal[i])) return false;
+            return true;
+        }
+
+        private IItemStack InsertUnderAutoInsertCap(IItemStack itemStack)
+        {
+            // 自動搬入上限で積む（旧 VanillaMachineInputInventory.InsertItemFromBlock の本体）
+            // Stack under the auto-insert cap (the former body of VanillaMachineInputInventory.InsertItemFromBlock)
+            var (slots, touchedSlots, remainders) = VanillaMachineInputSimulationUtil.SimulateAutoInsert(_itemDataStoreService.InventoryItems, new List<IItemStack> { itemStack }, _slotBinding);
+            foreach (var slot in touchedSlots) _itemDataStoreService.SetItem(slot, slots[slot]);
+
+            var remainder = remainders[0];
+            if (touchedSlots.Count == 0 && 0 < itemStack.Count && ReferenceEquals(remainder, itemStack))
+            {
+                // 全量拒否ではスロットが変わらない。仮想挿入の結果から参照だけを保存する
+                // Whole refusal leaves the slots unchanged, so keep only their references from the simulation
+                if (_slotsAtRefusal.Length != slots.Count) _slotsAtRefusal = new IItemStack[slots.Count];
+                slots.CopyTo(_slotsAtRefusal);
+                _whollyRefusedStack = itemStack;
+            }
+            else ForgetWholeRefusal();
+            return remainder;
+        }
+
+        private void ForgetWholeRefusal()
+        {
+            if (_whollyRefusedStack == null) return;
+            _whollyRefusedStack = null;
+            Array.Clear(_slotsAtRefusal, 0, _slotsAtRefusal.Length);
         }
 
         // ベルトの振り分け判定。実挿入と同じ上限で全量入るかだけを見て、拒否は覚えない（届いた品ではなく、流し先を探す問いのため）
