@@ -112,6 +112,25 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
             _panel.Value = MachinePanel(MachineTestDetails.DefaultInstanceId);
         }
 
+        [Test]
+        public void 置いた直後に電力の行で組んだ歯車機械は複製に入った回に歯車駆動で組み直される()
+        {
+            // 置いた直後は歯車の複製に居ないので、画面を開くと電力駆動で組まれる
+            // Right after placement the block is not in the gear replica, so opening the screen builds it as electric
+            var master = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMachineParam and IGearConsumptionParam);
+            var block = MachineBlockWith(master, 0.5f);
+            _harness.Track(block);
+            _panel.Value = MachinePanel(MachineTestDetails.DefaultInstanceId);
+            Assert.IsTrue(_model.Current.Value.TryGetPresent(out var beforeReplica));
+            Assert.IsFalse(beforeReplica.Detail.GearDriven, "複製に入る前は電力駆動");
+
+            // 複製に入ったら、状態更新もパネルの組み直しも無しに歯車駆動へ組み直される
+            // Once it enters the replica, it is rebuilt as gear-driven without any state update or panel rebuild
+            _gearReplica.SetGear(block.BlockInstanceId, new GearRotationReading(true, 5f, 2f, GearRole.Consumer), GearNetworkInfo.CreateEmpty());
+            Assert.IsTrue(_model.Current.Value.TryGetPresent(out var afterReplica));
+            Assert.IsTrue(afterReplica.Detail.GearDriven, "複製に入った回に歯車駆動で組み直されるべき");
+        }
+
         private BlockGameObject MachineBlockWith(BlockMasterElement master, float progress)
         {
             var block = _harness.CreateBlock(Position, master, Common(), (MachineBlockStateDetail.BlockStateDetailKey, Machine(progress)));

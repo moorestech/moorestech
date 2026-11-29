@@ -39,6 +39,17 @@ namespace Client.Tests.GearNetwork
         private const int RebuildIterationCount = 3;
         private const int DispatchWaitFrames = 30;
 
+        // 失敗で途中終了しても後片付けが走るよう、テストの外に持つ
+        // Held outside the test so cleanup still runs when a failure ends it early
+        private TrackedBlockHarness _harness;
+
+        [TearDown]
+        public void TearDown()
+        {
+            _harness?.Dispose();
+            _harness = null;
+        }
+
         [UnityTest]
         public IEnumerator 網の作り直しが続くtickも開いている歯車の画面は計算済みの回転数を出す()
         {
@@ -52,15 +63,15 @@ namespace Client.Tests.GearNetwork
 
             // 発電機のブロックを開いた特殊族の画面を、本物の読み手(メインスレッドへ回す通知)で組む
             // Build the special screen opened on the generator block with the production reader (notifications deferred to the main thread)
-            var harness = new TrackedBlockHarness();
+            _harness = new TrackedBlockHarness();
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.SimpleGearGenerator);
-            var block = harness.CreateBlock(Vector3Int.zero, master);
+            var block = _harness.CreateBlock(Vector3Int.zero, master);
             TestReflection.SetField(block, "<BlockInstanceId>k__BackingField", generator.BlockInstanceId);
             var panel = new OpenBlockInventoryPanel(master.BlockType, master.BlockGuid, default, block.BlockInstanceId, Vector3Int.zero, Array.Empty<SlotItem>(), BlockInventoryPanelError.None);
             var reader = new GearNetworkReplicaReader(rig.GearCache);
-            var model = new SpecialBlockDetailModel(new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(panel)), harness.Tracker, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), new FakeUnlockedOrbitalCargoSource(), reader);
+            var model = new SpecialBlockDetailModel(new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(panel)), _harness.Tracker, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), new FakeUnlockedOrbitalCargoSource(), reader);
             model.Initialize();
-            harness.Track(block);
+            _harness.Track(block);
 
             // 画面に出た歯車の回転数と、配送された通知の数を記録する
             // Record each gear rpm the screen shows and how many notifications were dispatched
@@ -96,11 +107,14 @@ namespace Client.Tests.GearNetwork
                 Assert.Greater(shown.CurrentRpm, 0d, $"gear rpm shown on iteration {i}");
             }
 
+            // 最後のtickの残りの通知(作り直しの全量の分)も配送させてから、表示の記録を検査する
+            // Let the last tick's remaining notifications (from the rebuilt full state) dispatch before checking the shown values
+            for (var frame = 0; frame < DispatchWaitFrames; frame++) yield return null;
+
             Assert.AreEqual(RebuildIterationCount, rig.GearRebuiltFullStatesReceived, "one rebuilt full state per shaft change");
             Assert.AreEqual(RebuildIterationCount, rawZeroOnRebuiltTicks, "the flushed replica was uncomputed on every rebuilt tick");
             CollectionAssert.IsNotEmpty(shownRpms);
             CollectionAssert.DoesNotContain(shownRpms, 0d, "the screen never showed the uncomputed 0");
-            harness.Dispose();
         }
 
         // 表示用の読み口を通さず、流し終えた複製そのものから読む

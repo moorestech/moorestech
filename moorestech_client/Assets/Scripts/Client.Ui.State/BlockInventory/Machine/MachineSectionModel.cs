@@ -32,6 +32,10 @@ namespace Client.Ui.State.BlockInventory.Machine
         private readonly AnomalyReportGate _gearAnomalyGate = new("[MachineSectionModel] ", "; treated as electric", LogType.Error);
         private MachineRecipeCatalog _catalog = MachineRecipeCatalog.Empty;
 
+        // 直前に組んだときに追跡ブロックが歯車の複製に居たか。置いた直後は複製に居ないので、入った回に歯車駆動で組み直す
+        // Whether the tracked block was in the gear replica at the last build; a just-placed block is absent, so rebuild as gear-driven once it enters
+        private bool _builtWithGearPresent;
+
         public IReadOnlyReactiveProperty<SectionContent<MachineSectionViewModel>> Current => _current;
 
         public MachineSectionModel(OpenBlockDetailTracker tracker, IBlockInventoryPanelSource panelSource, UnlockedMachineRecipeSource recipeSource, IModuleSlotStackLimitLookup stackLimit, IFluidReplicaReader fluidReplica, IGearReplicaReader gearReplica)
@@ -58,10 +62,20 @@ namespace Client.Ui.State.BlockInventory.Machine
             // The panel is rebuilt by alpha's Model on tracking and state changes, so rebuild on panel, recipe source and limit
             _panelSource.Current.Subscribe(_ => Rebuild());
             _stackLimit.OnStackLimitChanged.Subscribe(_ => Rebuild());
+            // 歯車の複製は毎tick進む。追跡ブロックが複製に居るかが変わった回だけ組み直す
+            // The gear replica advances every tick; rebuild only when whether the tracked block is in it changed
+            _gearReplica.OnReplicaChanged.Where(_ => IsTrackedBlockInGearReplica() != _builtWithGearPresent).Subscribe(_ => Rebuild());
+        }
+
+        private bool IsTrackedBlockInGearReplica()
+        {
+            var block = _tracker.TrackedBlock;
+            return block != null && _gearReplica.TryReadGear(block.BlockInstanceId, out _);
         }
 
         private void Rebuild()
         {
+            _builtWithGearPresent = IsTrackedBlockInGearReplica();
             _current.Value = Read();
 
             #region Internal
