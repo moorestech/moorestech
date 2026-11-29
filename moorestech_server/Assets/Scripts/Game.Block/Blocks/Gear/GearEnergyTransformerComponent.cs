@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Game.Block.Interface;
 using Game.Block.Interface.Component;
@@ -6,16 +5,13 @@ using Game.EnergySystem;
 using Game.Gear.Common;
 using Game.Gear.Simulation;
 using Mooresmaster.Model.GearConsumptionModule;
-using UniRx;
 using UnityEngine;
 using Game.Context;
 
 namespace Game.Block.Blocks.Gear
 {
-    public class GearEnergyTransformer : IGearEnergyTransformer, IBlockStateObservable
+    public class GearEnergyTransformer : IGearEnergyTransformer
     {
-        public IObservable<Unit> OnChangeBlockState => _simpleGearService.BlockStateChange;
-
         public BlockInstanceId BlockInstanceId { get; }
 
         // 現在値の導出はserviceへ委譲。serviceも値を保持せず毎回networkから導出する
@@ -54,11 +50,6 @@ namespace Game.Block.Blocks.Gear
             ServerContext.GetService<IGearNetworkDatastore>().NotifyConsumerDemandChanged(this);
         }
 
-        public BlockStateDetail[] GetBlockStateDetails()
-        {
-            return new[] { _simpleGearService.GetBlockStateDetail() };
-        }
-
         // 歯車網の計算と同じ式・同じ係数・同じ倍率で要求トルクを出す(overrideさせない。網の計算と食い違うため)
         // The required torque from the same formula, coefficients and rate as the gear simulation (not overridable, or it would disagree with the simulation)
         public Torque GetRequiredTorque(RPM rpm, bool isClockwise)
@@ -80,11 +71,6 @@ namespace Game.Block.Blocks.Gear
             return _consumption == null ? new ElectricPower(0) : GearConsumptionCalculator.CalcCurrentPower(_consumption, GetCurrentOperatingRate());
         }
 
-        public void NotifyStateChanged()
-        {
-            _simpleGearService.NotifyStateChanged();
-        }
-
         public List<GearConnect> GetGearConnects()
         {
             return _simpleGearService.GetGearConnects();
@@ -94,7 +80,6 @@ namespace Game.Block.Blocks.Gear
         {
             IsDestroy = true;
             ServerContext.GetService<IGearNetworkDatastore>().RemoveGear(this);
-            _simpleGearService.Destroy();
         }
     }
 }

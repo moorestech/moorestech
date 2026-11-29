@@ -22,22 +22,23 @@ return PlaytestRunner.Run("block-state-tick-bundle", new PlaytestRunOptions { Re
     var origin = new Vector3Int(3, 32, 3);
     await PlaceGearAndCheckState(origin, "1回目");
 
-    // 撤去して同じ座標に置き直しても状態が届く
-    // State still arrives after removing and re-placing at the same position
+    // 撤去して同じ座標に置き直しても歯車の複製に現れる
+    // The gear still appears in the gear replica after removing and re-placing at the same position
     p.RemoveBlock(origin);
     await p.Until(() => p.GetBlock(origin) == null, 10f, "歯車撤去");
     await p.WaitSeconds(1f);
     await PlaceGearAndCheckState(origin, "再設置後");
 
-    p.Assert(bundleCount > 0, $"束イベントを受信した count={bundleCount}");
+    // 歯車はブロック状態を持たなくなった(ADR 0109)ので、束が来るかは他のブロック次第。回数は記録だけ残す
+    // Gears no longer carry block state (ADR 0109), so whether a bundle arrives depends on other blocks; only record the count
     p.Note($"[BUNDLE] received={bundleCount}");
     bundleSubscription.Dispose();
 
     #region Internal
     async UniTask PlaceGearAndCheckState(Vector3Int pos, string label)
     {
-        // 新しいBlockGameObjectは状態を持たず、束の振り分けでのみ歯車状態が入る
-        // A fresh BlockGameObject holds no state; the gear state only arrives through bundle routing
+        // 新しく置いた歯車は、ブロック状態ではなく歯車の複製(網の作り直しの全量か差分)に現れるのを待つ
+        // A newly placed gear is awaited in the gear replica (rebuild full state or diff), not in the block state
         p.PlaceBlockDirect("鉄の歯車", pos, BlockDirection.East);
         var view = await p.WaitBlockGameObject(pos);
         await p.Until(() => ClientDIContext.DIContainer.DIContainerResolver.Resolve<GearNetworkClientCache>().TryReadGear(view.BlockInstanceId, out _), 15f, $"{label} 歯車の複製に反映");

@@ -6,13 +6,13 @@ using Core.Master;
 using Core.Update;
 using Game.Block.Blocks.Fluid;
 using Game.Block.Blocks.Gear;
+using Game.Block.Blocks.PowerGenerator;
 using Game.Block.Interface;
 using Game.Block.Interface.Component;
 using Game.Block.Interface.Extension;
 using Game.Context;
 using Game.Fluid;
 using Game.Gear.Common;
-using MessagePack;
 using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using Server.Boot;
@@ -290,257 +290,100 @@ namespace Tests.CombinedTest.Core.Gear
         [Test]
         public void BlockStateObservableTest()
         {
-            // IBlockStateObservableの実装が正しく動作することを確認する
-            // 1. OnChangeBlockStateが適切なタイミングで発火すること
-            // 2. GetBlockStateDetailsが必要な情報を全て含んでいること
-            
-            var (_, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            // 蒸気投入→加速→定常→蒸気切れ→減速の一巡で、配る状態(発電機の画面用だけ)と、その中身が動いたtickにだけ通知が来ることを確かめる
+            // Over one cycle of steam supply, acceleration, steady running, steam loss and deceleration, check the delivered state (generator screen only) and that notices come only on ticks its contents move
+            // 回転数・トルクは歯車の複製から読まれるので、ここではコンポーネントの出力で遷移を見る
+            // Rpm and torque are read from the gear replica, so transitions are observed via the component's output here
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var worldBlockDatastore = ServerContext.WorldBlockDatastore;
-            
-            // Steam Gear Generatorを設置
+            var param = (FuelGearGeneratorBlockParam)MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.FuelGearGeneratorId).BlockParam;
+
+            // 蒸気機関と、蒸気を十分に送る4本のパイプを置く
+            // Place the steam engine and four pipes that feed enough steam
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.FuelGearGeneratorId, Vector3Int.zero, BlockDirection.North, Array.Empty<BlockCreateParam>(), out var steamGeneratorBlock);
-            
-            // 複数のパイプを設置（十分な蒸気供給を確保）
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.FluidPipe, new Vector3Int(0, 0, -1), BlockDirection.North, Array.Empty<BlockCreateParam>(), out var fluidPipeBlock1);
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.FluidPipe, new Vector3Int(1, 0, 0), BlockDirection.North, Array.Empty<BlockCreateParam>(), out var fluidPipeBlock2);
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.FluidPipe, new Vector3Int(0, 0, 1), BlockDirection.North, Array.Empty<BlockCreateParam>(), out var fluidPipeBlock3);
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.FluidPipe, new Vector3Int(-1, 0, 0), BlockDirection.North, Array.Empty<BlockCreateParam>(), out var fluidPipeBlock4);
             var pipes = new[] { fluidPipeBlock1, fluidPipeBlock2, fluidPipeBlock3, fluidPipeBlock4 };
-            
-            // コンポーネントを取得
-            var steamGeneratorComponent = steamGeneratorBlock.GetComponent<FuelGearGeneratorComponent>();
+
+            var generator = steamGeneratorBlock.GetComponent<FuelGearGeneratorComponent>();
             var stateObservable = steamGeneratorBlock.GetComponent<IBlockStateObservable>();
             var fluidComponent = steamGeneratorBlock.GetComponent<FuelGearGeneratorFluidComponent>();
-            
-            // OnChangeBlockStateの発火を記録
             var stateChangeCount = 0;
-            var disposable = stateObservable.OnChangeBlockState.Subscribe(_ =>
-            {
-                stateChangeCount++;
-                Debug.Log($"State changed! Count: {stateChangeCount}");
-            });
-            
-            try
-            {
-                // 初期状態のBlockStateDetailsを確認
-                // topologyをtickで確定してから初回状態を読む
-                // Read initial state after tick-settled topology
-                GameUpdater.UpdateOneTick();
+            using var subscription = stateObservable.OnChangeBlockState.Subscribe(_ => stateChangeCount++);
+            byte[] lastDeliveredDetail = null;
 
-                var initialDetails = stateObservable.GetBlockStateDetails();
-                ValidateBlockStateDetails(initialDetails, FuelGearGeneratorState.Idle, 0f, 0f, 0f, 0d, FluidMaster.EmptyFluidId.AsPrimitive());
-                
-                // 蒸気を供給して起動
-                Debug.Log("Starting steam supply...");
-                // 最初に十分な蒸気を供給するために複数回アップデート
-                // タンクを満タンにする
-                for (int i = 0; i < 20; i++)
-                {
-                    SetSteam();
-                    GameUpdater.UpdateOneTick();
-                    var steamTank = fluidComponent.SteamTank;
-                    var stateDetails = steamGeneratorComponent.GetBlockStateDetails();
-                    var stateData = MessagePackSerializer.Deserialize<FuelGearGeneratorBlockStateDetail>(stateDetails[0].Value);
-                    var currentState = stateData.State;
-                    
-                    Debug.Log($"Fill Update {i}: Amount={steamTank.Amount}, State={currentState}, StateChanges={stateChangeCount}");
-                    
-                    // タンクがほぼ満タンになったらループを抜ける（容量100）
-                    if (10.0 <= steamTank.Amount && currentState == FuelGearGeneratorState.Accelerating)
-                    {
-                        Debug.Log($"Tank has enough steam and accelerating: {steamTank.Amount}");
-                        break;
-                    }
-                }
-                
-                // ジェネレーターを起動
-                Debug.Log("Starting generator...");
-                for (int i = 0; i < 5; i++)
-                {
-                    SetSteam();  // 継続的に蒸気を供給
-                    GameUpdater.UpdateOneTick();
-                    
-                    var steamTank = fluidComponent.SteamTank;
-                    var stateDetails = steamGeneratorComponent.GetBlockStateDetails();
-                    var stateData = MessagePackSerializer.Deserialize<FuelGearGeneratorBlockStateDetail>(stateDetails[0].Value);
-                    var currentState = stateData.State;
-                    Debug.Log($"Generator start Update {i}: RPM={steamGeneratorComponent.GenerateRpm.AsPrimitive()}, " +
-                             $"Steam Amount={steamTank.Amount}, State={currentState}, State changes={stateChangeCount}");
-                    
-                    if (currentState == FuelGearGeneratorState.Accelerating)
-                    {
-                        Debug.Log("Generator started accelerating!");
-                        break;
-                    }
-                }
-                
-                // 状態が変化したことを確認
-                Assert.Greater(stateChangeCount, 0, "OnChangeBlockStateが発火していません");
-                var previousCount = stateChangeCount;
-                
-                // 加速が進むまで少し待つ（常に蒸気を供給し続ける）
-                for (int i = 0; i < 10; i++)
-                {
-                    SetSteam();
-                    GameUpdater.UpdateOneTick();
-                    SetSteam();  // 消費後も十分な蒸気を確保するため2回供給
-                    
-                    var details = stateObservable.GetBlockStateDetails();
-                    var (currentState, currentRpm, _, _, _, _) = ExtractDetails(details);
-                    
-                    Debug.Log($"Acceleration Update {i}: State={currentState}, RPM={currentRpm}");
-                    
-                    if (0f < currentRpm && currentState == FuelGearGeneratorState.Accelerating)
-                    {
-                        break;
-                    }
-                }
-                
-                // 加速中の状態を確認
-                var acceleratingDetails = stateObservable.GetBlockStateDetails();
-                var (state, rpm, torque, rate, steamAmount, steamFluidId) = ExtractDetails(acceleratingDetails);
-                Assert.AreEqual(FuelGearGeneratorState.Accelerating, state, "加速状態になっていません");
-                Assert.Greater(rpm, 0f, "RPMが0より大きくありません");
-                Assert.Greater(torque, 0f, "トルクが0より大きくありません");
-                Assert.Greater(rate, 0f, "消費率が0より大きくありません");
-                Assert.Greater(steamAmount, 0d, "蒸気量が0より大きくありません");
-                Assert.AreEqual(SteamFluidId.AsPrimitive(), steamFluidId, "蒸気IDが正しくありません");
-                
-                // さらにアップデートして最大値に近づける（またはRunning状態になるまで）
-                for (int i = 0; i < 50; i++)
-                {
-                    SetSteam();
-                    GameUpdater.UpdateOneTick();
-                    
-                    var details = stateObservable.GetBlockStateDetails();
-                    var (currentState, _, _, _, _, _) = ExtractDetails(details);
-                    
-                    if (currentState == FuelGearGeneratorState.Running)
-                    {
-                        Debug.Log($"Reached Running state after {i+1} updates");
-                        break;
-                    }
-                }
-                
-                // 追加の状態変化があったことを確認
-                Assert.Greater(stateChangeCount, previousCount, "追加のOnChangeBlockStateが発火していません");
-                previousCount = stateChangeCount;
-                
-                // パイプを削除
-                worldBlockDatastore.RemoveBlock(new Vector3Int(0, 0, -1), BlockRemoveReason.ManualRemove);
-                worldBlockDatastore.RemoveBlock(new Vector3Int(1, 0, 0), BlockRemoveReason.ManualRemove);
-                worldBlockDatastore.RemoveBlock(new Vector3Int(0, 0, 1), BlockRemoveReason.ManualRemove);
-                worldBlockDatastore.RemoveBlock(new Vector3Int(-1, 0, 0), BlockRemoveReason.ManualRemove);
-                
-                // 減速が始まるまで待つ（パイプ削除後は蒸気を追加しない）
-                for (int i = 0; i < 10; i++)
-                {
-                    // パイプが削除されたので蒸気は追加しない
-                    GameUpdater.UpdateOneTick();
-                    
-                    var details = stateObservable.GetBlockStateDetails();
-                    var (currentState, _, _, _, _, _) = ExtractDetails(details);
-                    Debug.Log($"After pipe removal Update {i}: State={currentState}, IsPipeDisconnected={fluidComponent.IsPipeDisconnected}");
-                    
-                    if (currentState == FuelGearGeneratorState.Decelerating)
-                    {
-                        Debug.Log($"Started decelerating after {i+1} updates");
-                        break;
-                    }
-                }
-                
-                // 減速中の状態を確認
-                var deceleratingDetails = stateObservable.GetBlockStateDetails();
-                var (decState, decRpm, decTorque, decRate, decSteamAmount, decSteamFluidId) = ExtractDetails(deceleratingDetails);
-                
-                // パイプが削除されたので、Decelerating状態になっているはず
-                Assert.AreEqual(FuelGearGeneratorState.Decelerating, decState, $"Decelerating状態ではありません: {decState}");
-                
-                // さらに状態変化があったことを確認
-                Assert.Greater(stateChangeCount, previousCount, "パイプ削除後のOnChangeBlockStateが発火していません");
-                
-                // 完全に停止するまで待つ
-                Debug.Log("Waiting for complete stop...");
-                for (int i = 0; i < 200; i++)
-                {
-                    GameUpdater.UpdateOneTick();
-                    
-                    var currentDetails = stateObservable.GetBlockStateDetails();
-                    var (currentState, currentRpm, _, _, _, _) = ExtractDetails(currentDetails);
-                    
-                    if (i % 10 == 0)
-                    {
-                        Debug.Log($"Stop wait {i}: State={currentState}, RPM={currentRpm}");
-                    }
-                    
-                    if (currentState == FuelGearGeneratorState.Idle && currentRpm == 0f)
-                    {
-                        Debug.Log($"Generator stopped after {i+1} updates");
-                        break;
-                    }
-                }
-                
-                // 最終的にIdleに戻ることを確認
-                var finalDetails = stateObservable.GetBlockStateDetails();
-                var (finalState, finalRpm, _, _, finalSteamAmount, _) = ExtractDetails(finalDetails);
-                
-                // 減速中でもRPMが十分低ければOKとする（完全停止には時間がかかるため）
-                if (finalState == FuelGearGeneratorState.Idle || (finalState == FuelGearGeneratorState.Decelerating && finalRpm < 1f))
-                {
-                    Debug.Log($"Test passed: State={finalState}, RPM={finalRpm}, SteamAmount={finalSteamAmount}");
-                }
-                else
-                {
-                    Assert.Fail($"Generator did not stop properly: State={finalState}, RPM={finalRpm}");
-                }
-            }
-            finally
-            {
-                disposable.Dispose();
-            }
-            
+            // 初期状態: 止まっていて蒸気も無い。配るのは発電機の画面用の1項目だけ
+            // Initial state: stopped with no steam; the only delivered entry is the one for the generator screen
+            GameUpdater.UpdateOneTick();
+            AssertOnlyPowerGeneratorDetail();
+            lastDeliveredDetail = stateObservable.GetBlockStateDetails()[0].Value;
+            Assert.AreEqual(0f, generator.GenerateRpm.AsPrimitive(), 0.01f);
+            Assert.AreEqual(0f, generator.GenerateTorque.AsPrimitive(), 0.01f);
+            Assert.AreEqual(0d, fluidComponent.SteamTank.Amount, 0.01d);
+            Assert.AreEqual(FluidMaster.EmptyFluidId, fluidComponent.SteamTank.FluidId);
+
+            // 加速: 蒸気を送り続けると回転数が上がり、燃料の燃え始めが通知される
+            // Acceleration: feeding steam raises the rpm, and the start of the fuel burn is announced
+            for (var i = 0; i < 40 && generator.GenerateRpm.AsPrimitive() <= 0f; i++) FeedSteamTick();
+            var acceleratingRpm = generator.GenerateRpm.AsPrimitive();
+            FeedSteamTick();
+            Assert.Greater(acceleratingRpm, 0f, "RPMが0より大きくありません");
+            Assert.Greater(generator.GenerateRpm.AsPrimitive(), acceleratingRpm, "加速中にRPMが増えていません");
+            Assert.Greater(generator.GenerateTorque.AsPrimitive(), 0f, "トルクが0より大きくありません");
+            Assert.Greater(fluidComponent.SteamTank.Amount, 0d, "蒸気量が0より大きくありません");
+            Assert.AreEqual(SteamFluidId, fluidComponent.SteamTank.FluidId, "蒸気IDが正しくありません");
+            Assert.Greater(stateChangeCount, 0, "OnChangeBlockStateが発火していません");
+            var previousCount = stateChangeCount;
+
+            // 定常: 最大回転数に達して回り続ける。回転数が動いても配る中身が動かなければ通知は来ない
+            // Steady running: the rpm reaches the maximum and holds; rpm moves alone bring no notice unless the delivered contents move
+            for (var i = 0; i < 600 && generator.GenerateRpm.AsPrimitive() < param.GenerateMaxRpm - 0.01f; i++) FeedSteamTick();
+            Assert.AreEqual(param.GenerateMaxRpm, generator.GenerateRpm.AsPrimitive(), 0.01f, "最大回転数に達していません");
+            previousCount = stateChangeCount;
+
+            // 蒸気切れ: パイプを外すと減速が始まり、燃料が尽きたことが通知される
+            // Steam loss: removing the pipes starts deceleration, and running out of fuel is announced
+            foreach (var pipe in pipes) worldBlockDatastore.RemoveBlock(pipe.BlockPositionInfo.OriginalPos, BlockRemoveReason.ManualRemove);
+            var runningRpm = generator.GenerateRpm.AsPrimitive();
+            for (var i = 0; i < 40 && generator.GenerateRpm.AsPrimitive() >= runningRpm; i++) TickAndCheckNotice();
+            Assert.Less(generator.GenerateRpm.AsPrimitive(), runningRpm, "蒸気切れ後に減速していません");
+
+            // 停止: 減速しきって回転数が0に戻る
+            // Stop: deceleration completes and the rpm returns to 0
+            for (var i = 0; i < 2000 && generator.GenerateRpm.AsPrimitive() > 0f; i++) TickAndCheckNotice();
+            Assert.AreEqual(0f, generator.GenerateRpm.AsPrimitive(), "Generator did not stop properly");
+            Assert.Greater(stateChangeCount, previousCount, "パイプ削除後のOnChangeBlockStateが発火していません");
+            AssertOnlyPowerGeneratorDetail();
+
             #region Internal
-            
-            void SetSteam()
+
+            void FeedSteamTick()
             {
-                foreach (var pipeBlock in pipes)
-                {
-                    var pipe = pipeBlock.GetComponent<FluidPipeComponent>();
-                    var steamStack = new FluidStack(10000d, SteamFluidId); // 大量の蒸気を供給
-                    pipe.AddLiquid(steamStack, default);
-                }
+                foreach (var pipeBlock in pipes) pipeBlock.GetComponent<FluidPipeComponent>().AddLiquid(new FluidStack(10000d, SteamFluidId), default);
+                TickAndCheckNotice();
             }
-            
-            void ValidateBlockStateDetails(BlockStateDetail[] details, FuelGearGeneratorState expectedState, float expectedRpm,
-                float expectedTorque, float expectedRate, double expectedSteamAmount, int expectedFluidId)
+
+            // 1tick進め、配る中身が動いたtickと通知が来たtickが一致することを確かめる
+            // Advance one tick and check that notices come exactly on ticks whose delivered contents moved
+            void TickAndCheckNotice()
             {
-                Assert.AreEqual(3, details.Length);
-                
-                var detail = details.FirstOrDefault(d => d.Key == FuelGearGeneratorBlockStateDetail.FuelGearGeneratorBlockStateDetailKey);
-                Assert.IsNotNull(detail, "CommonMachineBlockStateDetailが含まれていません");
-                
-                // 単一のBlockStateDetailから状態データを取得
-                var stateData = MessagePackSerializer.Deserialize<FuelGearGeneratorBlockStateDetail>(detail.Value);
-                
-                Assert.AreEqual(expectedState, stateData.State, "状態が期待値と一致しません");
-                Assert.AreEqual(expectedRpm, stateData.CurrentRpm, 0.01f, "RPMが期待値と一致しません");
-                Assert.AreEqual(expectedTorque, stateData.CurrentTorque, 0.01f, "トルクが期待値と一致しません");
-                Assert.AreEqual(expectedRate, stateData.SteamConsumptionRate, 0.01f, "消費率が期待値と一致しません");
-                Assert.AreEqual(expectedSteamAmount, stateData.SteamAmount, 0.01d, "蒸気量が期待値と一致しません");
-                Assert.AreEqual(expectedFluidId, stateData.SteamFluidId, "流体IDが期待値と一致しません");
+                var countBefore = stateChangeCount;
+                GameUpdater.UpdateOneTick();
+                var delivered = stateObservable.GetBlockStateDetails()[0].Value;
+                var contentsMoved = !delivered.SequenceEqual(lastDeliveredDetail);
+                lastDeliveredDetail = delivered;
+                Assert.AreEqual(contentsMoved, countBefore < stateChangeCount, $"配る中身が動いたtickだけ通知されるべき(rpm={generator.GenerateRpm.AsPrimitive()})");
             }
-            
-            (FuelGearGeneratorState state, float rpm, float torque, float rate, double steamAmount, int fluidId) ExtractDetails(BlockStateDetail[] details)
+
+            void AssertOnlyPowerGeneratorDetail()
             {
-                var detail = details.FirstOrDefault(d => d.Key == FuelGearGeneratorBlockStateDetail.FuelGearGeneratorBlockStateDetailKey);
-                Assert.IsNotNull(detail, "FuelGearGeneratorBlockStateDetailが含まれていません");
-                
-                var stateData = MessagePackSerializer.Deserialize<FuelGearGeneratorBlockStateDetail>(detail.Value);
-                
-                return (stateData.State, stateData.CurrentRpm, stateData.CurrentTorque, stateData.SteamConsumptionRate, 
-                        stateData.SteamAmount, stateData.SteamFluidId);
+                var details = stateObservable.GetBlockStateDetails();
+                Assert.AreEqual(1, details.Length, "回転数・トルクは歯車の複製で配るので、蒸気機関の状態は発電機の画面用だけ");
+                Assert.AreEqual(PowerGeneratorStateDetail.StateDetailKey, details[0].Key);
             }
-            
+
             #endregion
         }
     }

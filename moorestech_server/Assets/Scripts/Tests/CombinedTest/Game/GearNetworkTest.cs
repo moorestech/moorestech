@@ -194,7 +194,7 @@ namespace Tests.CombinedTest.Game
         public void MultiGeneratorOverrideRpmTest()
         {
             // 複数のジェネレーターのRPMがオーバーライドされるテスト
-            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var (_, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var worldBlockDatastore = ServerContext.WorldBlockDatastore;
             
             var fastGeneratorPosition = new Vector3Int(0, 0, 0);
@@ -219,15 +219,17 @@ namespace Tests.CombinedTest.Game
             worldBlockDatastore.TryAddBlock(ForUnitTestModBlockId.SmallGear, smallGearBPosition, BlockDirection.North, Array.Empty<BlockCreateParam>(), out var smallGearBBlock);
             var smallGearB = smallGearBBlock.GetComponent<GearComponent>();
 
-            // 小歯車は1tick目の過負荷で壊れ、tick末尾の再構築で網が作り直される。tick後の値は計算前なので、需給確定時の通知でRPMを読む
-            // The small gears break from overload on the first tick and the tick-end rebuild re-creates the networks, so read RPMs at the settlement notification rather than after the tick
+            // 小歯車は1tick目の過負荷で壊れ、tick末尾の再構築で網が作り直される。tick後の値は計算前なので、作り直し前に流れる歯車差分の送り出しの時点でRPMを読む
+            // The small gears break from overload on the first tick and the tick-end rebuild re-creates the networks, so read RPMs when the gear diff is published, before the rebuild
             var rpms = new Dictionary<IGearEnergyTransformer, float>();
             var transformers = new IGearEnergyTransformer[] { (IGearEnergyTransformer)fastGenerator, smallGearA, (IGearEnergyTransformer)generator, smallGearB };
-            var subscriptions = new List<IDisposable>();
-            foreach (var transformer in transformers)
-                subscriptions.Add(((IBlockStateObservable)transformer).OnChangeBlockState.Subscribe(_ => rpms[transformer] = transformer.CurrentRpm.AsPrimitive()));
-            GameUpdater.UpdateOneTick();
-            foreach (var subscription in subscriptions) subscription.Dispose();
+            using (serviceProvider.GetService<GearTickUpdater>().OnTickDiffPublished.Subscribe(_ =>
+                   {
+                       foreach (var transformer in transformers) rpms[transformer] = transformer.CurrentRpm.AsPrimitive();
+                   }))
+            {
+                GameUpdater.UpdateOneTick();
+            }
 
             foreach (var transformer in transformers) Assert.AreEqual(20f, rpms[transformer]);
         }

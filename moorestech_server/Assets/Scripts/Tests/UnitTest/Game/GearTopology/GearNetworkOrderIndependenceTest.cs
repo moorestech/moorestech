@@ -92,7 +92,6 @@ namespace Tests.UnitTest.Game.GearTopology
             public GearSimConsumption SimConsumption => GearSimConsumption.None;
             public float TorqueRequestRate => 1f;
             public Torque GetRequiredTorque(RPM rpm, bool isClockwise) => new(0);
-            public void NotifyStateChanged() { }
             public List<GearConnect> GetGearConnects() => Connections;
             public void Destroy() => IsDestroy = true;
         }

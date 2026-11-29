@@ -79,7 +79,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
         {
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.TestGearToElectricGenerator);
             Assert.AreEqual(100f, ((GearToElectricGeneratorBlockParam)master.BlockParam).MaxGeneratedPower, 0.001f, "テスト前提: 最大発電は 100");
-            var state = new GearToElectricGeneratorBlockStateDetail(true, new RPM(120f), new Torque(100f), new ElectricPower(72f), GearToElectricGenerationState.Generating);
+            var state = new GearToElectricGeneratorBlockStateDetail(new ElectricPower(72f), GearToElectricGenerationState.Generating);
             var block = _harness.CreateBlock(Vector3Int.zero, master, (GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, state));
 
             var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), _beltCache, Array.Empty<ItemId>(), _gearReplica, out _);

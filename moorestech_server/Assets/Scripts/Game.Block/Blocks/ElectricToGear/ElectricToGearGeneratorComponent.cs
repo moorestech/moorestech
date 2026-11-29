@@ -41,15 +41,11 @@ namespace Game.Block.Blocks.ElectricToGear
         // Demand only the power still missing from the one-tick battery
         public ElectricPower RequestEnergy => new(Mathf.Max(0f, BatteryCapacity - _batteryRemaining));
 
-        public new IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
+        public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
         public int SelectedIndex { get; private set; }
 
         private readonly ElectricToGearGeneratorBlockParam _param;
         private readonly Subject<Unit> _onChangeBlockState = new();
-
-        // 基底（ギア網）の状態変化を自前のSubjectへ転送する購読。基底Destroyに破棄フックが無いため明示破棄はしない
-        // Subscription forwarding base (gear-network) state changes into our Subject; not disposed explicitly since base Destroy has no hook
-        private readonly IDisposable _baseStateForward;
 
         private float _batteryRemaining;
         private float _lastChargedPower;
@@ -70,7 +66,6 @@ namespace Game.Block.Blocks.ElectricToGear
             _param = param;
             SelectedIndex = 0;
             _batteryRemaining = 0f;
-            _baseStateForward = base.OnChangeBlockState.Subscribe(_ => _onChangeBlockState.OnNext(Unit.Default));
         }
 
         // セーブ復元用コンストラクタ。indexは範囲へ、バッテリー残量は0から容量の範囲へクランプする
@@ -143,34 +138,13 @@ namespace Game.Block.Blocks.ElectricToGear
             };
         }
 
-        public new BlockStateDetail[] GetBlockStateDetails()
+        public BlockStateDetail[] GetBlockStateDetails()
         {
             BlockException.CheckDestroy(this);
 
-            var baseDetails = base.GetBlockStateDetails();
-            var result = new BlockStateDetail[baseDetails.Length + 1];
-            result[0] = CreateDetail();
-            Array.Copy(baseDetails, 0, result, 1, baseDetails.Length);
-            return result;
-
-            #region Internal
-
-            BlockStateDetail CreateDetail()
-            {
-                var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
-                var detail = new ElectricToGearGeneratorBlockStateDetail(
-                    IsCurrentClockwise,
-                    CurrentRpm,
-                    CurrentTorque,
-                    SelectedIndex,
-                    chargeRate,
-                    new ElectricPower(_lastChargedPower),
-                    _batteryRemaining);
-                var serialized = MessagePackSerializer.Serialize(detail);
-                return new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, serialized);
-            }
-
-            #endregion
+            var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
+            var detail = new ElectricToGearGeneratorBlockStateDetail(SelectedIndex, chargeRate, new ElectricPower(_lastChargedPower), _batteryRemaining);
+            return new[] { new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
         }
 
         // 出力確定状態の反転時のみ歯車網へ再計算を要求し、クライアントへも通知する

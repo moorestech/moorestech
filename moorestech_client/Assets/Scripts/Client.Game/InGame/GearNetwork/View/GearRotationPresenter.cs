@@ -46,8 +46,10 @@ namespace Client.Game.InGame.GearNetwork.View
 
             for (var i = 0; i < graph.GearCount; i++)
             {
+                // 受け口の無い歯車(回転を見せる部品の無いブロック)は値を読まない
+                // Skip reading gears whose block has no receivers (no part shows rotation)
                 var receivers = ResolveReceivers(i);
-                if (receivers == null) continue;
+                if (receivers == null || receivers.Receivers.Length == 0) continue;
                 var reading = graph.ReadGear(i);
                 foreach (var receiver in receivers.Receivers) receiver.SetGearRotation(reading);
             }
