@@ -3,6 +3,7 @@ using Client.Tests.Ui.Screens.Inventory.Support;
 using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.BlockInventory.Panel.Lifetime;
 using NUnit.Framework;
+using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
 using UniRx;
 using UnityEngine;
 
@@ -73,7 +74,7 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
             OpenMachineScreen();
             var shown = _lifetime.ShownToken;
 
-            _panel.State.Value = BlockInventoryTestPanels.OfType("Machine");
+            _panel.State.Value = BlockInventoryTestPanels.OfType("Machine", S.Machine);
 
             Assert.IsFalse(shown.IsCancellationRequested);
         }
@@ -95,7 +96,7 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
         private void OpenMachineScreen()
         {
             UiRoutingStateTestFactory.Transit(_control, UIStateEnum.SubInventory);
-            _panel.State.Value = BlockInventoryTestPanels.OfType("Chest");
+            _panel.State.Value = BlockInventoryTestPanels.OfType("Chest", S.Chest);
         }
     }
 }
