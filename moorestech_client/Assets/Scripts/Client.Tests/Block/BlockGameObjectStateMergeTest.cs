@@ -69,6 +69,18 @@ namespace Client.Tests.Block
             Assert.IsNull(_block.GetStateDetail<byte[]>("ItemA"));
         }
 
+        [Test]
+        public void 一度も開いていないブロック宛ての画面用の項目は捨てる()
+        {
+            _block.ApplyBlockState(Message(BlockStateMessageKind.Full, ("WireItem", 1)));
+            var callsBefore = _processor.Calls;
+
+            _block.ApplyBlockState(Message(BlockStateMessageKind.OpenScreen, ("MachineItem", 7)));
+
+            Assert.IsNull(_block.GetStateDetail<byte[]>("MachineItem"));
+            Assert.AreEqual(callsBefore, _processor.Calls, "discarded items notify nobody");
+        }
+
         private sealed class RecordingProcessor : IBlockStateChangeProcessor
         {
             public int Calls { get; private set; }
