@@ -110,7 +110,11 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             GameUpdater.UpdateOneTick();
             sink.TakeAll();
 
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }), world.GetOriginPosBlock(pos)));
+            // 機械の本物の項目も載せる(項目の集合が寿命中に変わるとエラーログになるため)
+            // Also carry the machine's real items (the item set changing during the block's life logs an error)
+            var blockData = world.GetOriginPosBlock(pos);
+            var details = new Dictionary<string, byte[]>(blockData.Block.GetBlockState().CurrentStateDetails) { ["dummy"] = new byte[] { 1 } };
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(details), blockData));
             world.RemoveBlock(pos, BlockRemoveReason.ManualRemove);
             GameUpdater.UpdateOneTick();
 
