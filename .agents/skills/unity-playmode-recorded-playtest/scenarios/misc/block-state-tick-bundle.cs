@@ -2,9 +2,10 @@ using Client.Game.InGame.Context;
 using Client.Playtest;
 using Cysharp.Threading.Tasks;
 using Game.Block.Interface;
-using Game.Gear.Common;
+using Client.Game.InGame.GearNetwork;
 using Server.Event.EventReceive;
 using UnityEngine;
+using VContainer;
 
 return PlaytestRunner.Run("block-state-tick-bundle", new PlaytestRunOptions { Record = true }, async p =>
 {
@@ -39,7 +40,7 @@ return PlaytestRunner.Run("block-state-tick-bundle", new PlaytestRunOptions { Re
         // A fresh BlockGameObject holds no state; the gear state only arrives through bundle routing
         p.PlaceBlockDirect("鉄の歯車", pos, BlockDirection.East);
         var view = await p.WaitBlockGameObject(pos);
-        await p.Until(() => view.GetStateDetail<GearStateDetail>(GearStateDetail.BlockStateDetailKey) != null, 15f, $"{label} 歯車状態受信");
+        await p.Until(() => ClientDIContext.DIContainer.DIContainerResolver.Resolve<GearNetworkClientCache>().TryReadGear(view.BlockInstanceId, out _), 15f, $"{label} 歯車の複製に反映");
         await p.Screenshot($"gear-{label}");
     }
     #endregion

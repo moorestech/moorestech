@@ -3,6 +3,7 @@ using Client.Game.InGame.Block;
 using Client.Game.InGame.Block.Preview;
 using Client.Game.InGame.BlockSystem.StateProcessor;
 using Client.Game.InGame.Context;
+using Client.Game.InGame.GearNetwork.View;
 using Core.Master;
 using Game.Block.Interface.Extension;
 using UnityEngine;
@@ -54,7 +55,7 @@ namespace Client.Game.InGame.BeltTransport.Cover
                 foreach (var collider in target.GetComponentsInChildren<Collider>(true)) Object.Destroy(collider);
                 foreach (var behaviour in target.GetComponentsInChildren<MonoBehaviour>(true))
                 {
-                    if (behaviour is IBlockStateChangeProcessor || behaviour is BlockGameObject || behaviour is BlockGameObjectChild) Object.Destroy(behaviour);
+                    if (behaviour is IBlockStateChangeProcessor || behaviour is IGearRotationReceiver || behaviour is BlockGameObject || behaviour is BlockGameObjectChild) Object.Destroy(behaviour);
                 }
                 BlockPreviewOnlyObjects.Initialize(target, blockId, false);
             }

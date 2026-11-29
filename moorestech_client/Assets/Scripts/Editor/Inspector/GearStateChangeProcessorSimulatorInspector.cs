@@ -85,13 +85,13 @@ public class GearStateChangeProcessorSimulatorInspector : Editor
                 return;
             }
 
-            if (sim.TargetProcessor.DebugCurrentGearState == null)
+            if (!sim.TargetProcessor.DebugHasGearRotation)
             {
                 EditorGUILayout.LabelField("State data is null");
             }
             else
             {
-                var state = sim.TargetProcessor.DebugCurrentGearState;
+                var state = sim.TargetProcessor.DebugCurrentGearRotation;
                 EditorGUILayout.LabelField($"RPM: {state.CurrentRpm}");
                 EditorGUILayout.LabelField($"Is Clockwise: {state.IsClockwise}");
             }

@@ -1,5 +1,5 @@
 using System;
-using Game.Gear.Common;
+using Game.Gear.Simulation;
 using UnityEngine;
 
 namespace Client.Game.InGame.BlockSystem.StateProcessor
@@ -29,15 +29,15 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor
             directionMode = mode;
         }
 
-        public override void Rotate(GearStateDetail gearStateDetail, float deltaTime)
+        public override void Rotate(GearRotationReading gearRotation, float deltaTime)
         {
             if (rotationTransform == null) return;
 
             // RPMからこのフレームの回転角を計算し、方向符号を掛ける
             // Compute this frame's rotation angle from RPM and apply the direction sign
-            var angle = gearStateDetail.CurrentRpm / 60 * deltaTime * 360 * rotationSpeed;
+            var angle = gearRotation.CurrentRpm / 60 * deltaTime * 360 * rotationSpeed;
             angle *= isReverse ? -1 : 1;
-            angle *= CalculateDirectionSign(gearStateDetail.IsClockwise);
+            angle *= CalculateDirectionSign(gearRotation.IsClockwise);
 
             rotationTransform.Rotate(GearWorldRotationSign.ToAxisVector(rotationAxis) * angle);
         }

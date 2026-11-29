@@ -1,5 +1,5 @@
 using System;
-using Game.Gear.Common;
+using Game.Gear.Simulation;
 using UnityEngine;
 
 namespace Client.Game.InGame.BlockSystem.StateProcessor
@@ -19,7 +19,7 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor
         // Transform rotation stops with processor updates
         public virtual void SetRotationEnabled(bool enabled) { }
 
-        public abstract void Rotate(GearStateDetail gearStateDetail, float deltaTime);
+        public abstract void Rotate(GearRotationReading gearRotation, float deltaTime);
     }
 
     public enum GearRotationDirectionMode
