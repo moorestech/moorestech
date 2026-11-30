@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Feedback;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Ground;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
@@ -83,7 +84,7 @@ namespace Client.Tests.PlaceSystem.Ground.Entry
         private static BlockMasterElement CreateWidePole()
         {
             return new BlockMasterElement(0, Guid.Empty, "WidePole", "TestBlockType", null, 1, null, "テスト", "テスト", 0, false,
-                new Vector3Int(3, 4, 3), null, false, null);
+                new Vector3Int(3, 4, 3), null, BlockScreenIds.None, null);
         }
     }
 }

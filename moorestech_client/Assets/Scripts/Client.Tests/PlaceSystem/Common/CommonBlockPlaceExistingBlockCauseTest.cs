@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using System.Reflection;
 using Client.Game.InGame.Block;
@@ -138,7 +139,7 @@ namespace Client.Tests.PlaceSystem.Common
                 false,
                 Vector3Int.one,
                 null,
-                false, // openable
+                BlockScreenIds.None,
                 null
             );
         }

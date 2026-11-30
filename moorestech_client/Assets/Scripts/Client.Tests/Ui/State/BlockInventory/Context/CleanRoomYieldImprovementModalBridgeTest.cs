@@ -11,6 +11,7 @@ using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.BlockInventory.Panel.Lifetime;
 using Client.Ui.State.Modal;
 using NUnit.Framework;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 using UniRx;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -40,7 +41,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Context
             // Start with the machine screen open; closing goes through real screen transitions and panel states
             _host = new GameObject("CleanRoomYieldImprovementModalBridgeTest");
             var routing = UiRoutingStateTestFactory.CreateSwitchable(_host, UIStateEnum.SubInventory, new[] { UIStateEnum.SubInventory, UIStateEnum.GameScreen }, out _control);
-            _panel = new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(BlockInventoryTestPanels.OfType("Machine")));
+            _panel = new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(BlockInventoryTestPanels.OfType("Machine", S.Machine)));
             var lifetime = new BlockInventoryScreenLifetime(routing, _panel);
             lifetime.Initialize();
 
