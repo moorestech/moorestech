@@ -62,7 +62,9 @@ namespace Client.Ui.State.Blueprint
 
                 // 要求時点の言語で文言を解決してpushし、要求IDは持ち手で受け取る（呼んだ後の Pending は同期購読者が差し替え得る）
                 // Resolve texts in the request-time language and push; take the id from the handle, as a synchronous subscriber may replace Pending after the call
-                var request = _modalService.RequestInputModal(
+                // 持ち手はこのスコープが持つ。応答前に例外で抜けてもモーダルを残さない（応答済みなら Dispose は何もしない）
+                // This scope owns the handle; leaving by exception before a reply still closes the modal (Dispose is a no-op once answered)
+                using var request = _modalService.RequestInputModal(
                     Localize.Get(LocalizationKeys.Ui.Blueprint.NameModalTitle),
                     Localize.Get(LocalizationKeys.Ui.Blueprint.NameModalMessage),
                     Localize.Get(LocalizationKeys.Ui.Blueprint.NameModalConfirm),
