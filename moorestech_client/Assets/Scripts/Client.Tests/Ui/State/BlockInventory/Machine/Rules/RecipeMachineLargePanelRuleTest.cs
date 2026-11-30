@@ -12,7 +12,7 @@ using NUnit.Framework;
 using Server.Boot;
 using Tests.Module.TestMod;
 using UniRx;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.State.BlockInventory.Machine.Rules
 {

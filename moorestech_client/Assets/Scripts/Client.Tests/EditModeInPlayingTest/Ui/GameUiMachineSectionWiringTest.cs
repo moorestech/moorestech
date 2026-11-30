@@ -1,4 +1,5 @@
 using System.Collections;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -142,8 +143,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui
             // Check dedicated bodies and title actions against production DI.
             var bodies = resolver.Resolve<IReadOnlyList<IBlockInventoryBodyFactory>>();
             var actions = resolver.Resolve<IReadOnlyList<IBlockInventoryTitleActionFactory>>();
-            var screenFields = typeof(BlockMasterElement.BlockScreenConst).GetFields(BindingFlags.Public | BindingFlags.Static);
-            foreach (var screen in screenFields.Select(field => (string)field.GetRawConstantValue()).Where(id => id != BlockMasterElement.BlockScreenConst.None))
+            var screenFields = typeof(BlockScreenIds).GetFields(BindingFlags.Public | BindingFlags.Static);
+            foreach (var screen in screenFields.Select(field => (string)field.GetRawConstantValue()).Where(id => id != BlockScreenIds.None))
             {
                 var components = BlockComponentRegistry.Resolve(screen);
                 if (components.Body != BlockInventoryBodyKind.SectionStack)

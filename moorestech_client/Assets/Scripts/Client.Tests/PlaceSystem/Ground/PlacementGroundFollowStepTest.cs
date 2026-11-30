@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using Client.Common;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Common;
@@ -120,7 +121,7 @@ namespace Client.Tests.PlaceSystem.Ground
                     false,
                     Vector3Int.one,
                     null,
-                    BlockMasterElement.BlockScreenConst.None,
+                    BlockScreenIds.None,
                     null
                 );
             }

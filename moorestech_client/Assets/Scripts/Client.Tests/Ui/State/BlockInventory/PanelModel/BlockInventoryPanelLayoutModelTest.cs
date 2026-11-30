@@ -8,7 +8,7 @@ using NUnit.Framework;
 using Server.Boot;
 using Tests.Module.TestMod;
 using UniRx;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 using T = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockTypeConst;
 
 namespace Client.Tests.Ui.State.BlockInventory.PanelModel

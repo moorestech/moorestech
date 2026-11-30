@@ -1,7 +1,7 @@
 using System;
 using Client.Ui.State.BlockInventory.Logic.Panel;
 using NUnit.Framework;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.State.BlockInventory.Panel
 {

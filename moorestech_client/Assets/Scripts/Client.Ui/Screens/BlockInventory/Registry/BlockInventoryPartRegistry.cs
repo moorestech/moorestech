@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using Client.Ui.Screens.BlockInventory.SectionStack;
 using Client.Ui.State.BlockInventory.Logic.Panel;
@@ -44,7 +45,7 @@ namespace Client.Ui.Screens.BlockInventory.Registry
             if (kind == BlockInventoryBodyKind.SectionStack) return _sectionStack.Create(panel.BlockScreen, mount);
             if (_bodies.TryGetValue(kind, out var factory)) return factory.Create(mount);
             WarnOnce($"body:{kind}", $"[BlockInventory] 本文 {kind} の登録が無いので標準の本文で描く（blockScreen={panel.BlockScreen}）");
-            return _sectionStack.Create(BlockMasterElement.BlockScreenConst.Generic, mount);
+            return _sectionStack.Create(BlockScreenIds.Generic, mount);
         }
 
         // 題の操作を持たない（None）か登録が無ければ空の部分。登録漏れだけ警告する（「無い」は None 1 本で表し null を使わない）

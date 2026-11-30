@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Linq;
 using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.BeltTransport.Statistics;
@@ -57,7 +58,7 @@ namespace Client.Tests.Ui.Screens.BlockInventory.Special
             _harness = new TrackedBlockHarness();
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.ChestId);
             var block = _harness.CreateBlock(Vector3Int.zero, master);
-            var screen = BlockMasterElement.BlockScreenConst.RocketLaunchPad;
+            var screen = BlockScreenIds.RocketLaunchPad;
             var beltCache = new BeltTransportClientCache(new BeltSegmentExitStatisticsTable());
             var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), beltCache, Array.Empty<ItemId>(), BlockInventoryBodyKind.RocketLaunchPad, screen, out _);
 

@@ -11,7 +11,7 @@ using Client.Ui.State.Items;
 using Client.Ui.State.Recipe.Data;
 using Core.Master;
 using T = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockTypeConst;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Machine.Regression
 {

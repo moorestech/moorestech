@@ -10,7 +10,7 @@ using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using UnityEngine.UIElements;
 using static Client.Tests.Ui.State.BlockInventory.Special.Cargo.OrbitalCargoSamples;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Special.Cargo
 {

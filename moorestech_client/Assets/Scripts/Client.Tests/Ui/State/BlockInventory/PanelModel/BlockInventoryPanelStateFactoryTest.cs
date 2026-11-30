@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using Client.Game.InGame.UI.Inventory.Train;
 using Client.Ui.State.BlockInventory.Logic.Panel;
 using Client.Ui.State.BlockInventory.Panel;
@@ -32,13 +33,13 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
         public void 取得成功のブロックはエラー無しでスロットと構成を持つ()
         {
             var slots = new[] { new SlotItem(new ItemId(1), 7) };
-            var master = BlockInventoryTestPanels.WithScreen(_chest, BlockMasterElement.BlockScreenConst.FilterSplitter);
+            var master = BlockInventoryTestPanels.WithScreen(_chest, BlockScreenIds.FilterSplitter);
             var state = BlockInventoryPanelStateFactory.FromBlock(true, slots, master, new BlockInstanceId(1), new Vector3Int(1, 2, 3));
             var open = (OpenBlockInventoryPanel)state;
             Assert.AreEqual(BlockInventoryPanelError.None, open.Error);
             Assert.AreEqual(_chest.BlockGuid, open.BlockGuid);
             Assert.AreEqual(BlockMasterElement.BlockTypeConst.Chest, open.BlockType);
-            Assert.AreEqual(BlockMasterElement.BlockScreenConst.FilterSplitter, open.BlockScreen);
+            Assert.AreEqual(BlockScreenIds.FilterSplitter, open.BlockScreen);
             Assert.AreEqual(BlockInventoryBodyKind.FilterSplitter, open.Components.Body);
             Assert.AreEqual(7, open.ItemSlots[0].Count);
             Assert.AreEqual(new BlockInstanceId(1), open.BlockInstanceId);
@@ -54,7 +55,7 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
         [Test]
         public void FromBlockは画面IDがNoneならClosedを返す()
         {
-            var replacement = Array.Find(MasterHolder.BlockMaster.Blocks.Data, b => b.BlockScreen == BlockMasterElement.BlockScreenConst.None);
+            var replacement = Array.Find(MasterHolder.BlockMaster.Blocks.Data, b => b.BlockScreen == BlockScreenIds.None);
             var position = new Vector3Int(1, 2, 3);
             var opened = BlockInventoryPanelStateFactory.FromBlock(true, Array.Empty<SlotItem>(), _chest, new BlockInstanceId(1), position);
             Assert.IsInstanceOf<OpenBlockInventoryPanel>(opened);

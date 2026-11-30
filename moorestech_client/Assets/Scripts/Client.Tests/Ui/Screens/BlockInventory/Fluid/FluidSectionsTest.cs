@@ -6,7 +6,7 @@ using Client.Ui.State.BlockInventory.Logic.Common;
 using Client.Ui.State.BlockInventory.Machine;
 using NUnit.Framework;
 using UnityEngine.UIElements;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Fluid
 {

@@ -1,4 +1,5 @@
 using System.Linq;
+using Core.Master.Validator.Block.Screen;
 using System.Reflection;
 using Client.Ui.State.BlockInventory.Logic.Panel;
 using Client.Ui.State.BlockInventory.SectionStack;
@@ -16,9 +17,9 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
         [Test]
         public void None以外の全ブロック画面IDが登録されている()
         {
-            var screens = typeof(BlockMasterElement.BlockScreenConst).GetFields(BindingFlags.Public | BindingFlags.Static)
+            var screens = typeof(BlockScreenIds).GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Select(field => (string)field.GetRawConstantValue())
-                .Where(screen => screen != BlockMasterElement.BlockScreenConst.None)
+                .Where(screen => screen != BlockScreenIds.None)
                 .ToArray();
             foreach (var screen in screens)
             {
@@ -34,8 +35,8 @@ namespace Client.Tests.Ui.State.BlockInventory.PanelModel
                     Assert.Throws<System.InvalidOperationException>(() => SectionStackConfigTable.Resolve(screen), screen);
                 }
             }
-            Assert.Throws<System.InvalidOperationException>(() => BlockComponentRegistry.Resolve(BlockMasterElement.BlockScreenConst.None));
-            Assert.Throws<System.InvalidOperationException>(() => SectionStackConfigTable.Resolve(BlockMasterElement.BlockScreenConst.None));
+            Assert.Throws<System.InvalidOperationException>(() => BlockComponentRegistry.Resolve(BlockScreenIds.None));
+            Assert.Throws<System.InvalidOperationException>(() => SectionStackConfigTable.Resolve(BlockScreenIds.None));
         }
     }
 }

@@ -7,7 +7,7 @@ using Core.Master;
 using Game.Block.Interface.State;
 using Mooresmaster.Model.BlocksModule;
 using UnityEngine.UIElements;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Special.Support
 {

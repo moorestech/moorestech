@@ -12,7 +12,7 @@ using Server.Protocol.PacketResponse;
 using UniRx;
 using UnityEngine;
 using UnityEngine.TestTools;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.State.BlockInventory.Special
 {

@@ -14,7 +14,7 @@ using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using UniRx;
 using UnityEngine;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.State.BlockInventory.Special
 {

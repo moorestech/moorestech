@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using Core.Master.Validator.Block.Screen;
 using Mooresmaster.Model.BlocksModule;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Ui.State.BlockInventory.Logic.Panel
 {
@@ -79,10 +79,15 @@ namespace Client.Ui.State.BlockInventory.Logic.Panel
 
         public static BlockInventoryComponents Resolve(string blockScreen)
         {
-            // 未知の値はマスタ検証が止め、None は開けないので、ここへ来たら登録漏れ
-            // Unknown values are stopped by master validation and None never opens, so reaching here is a missing registration
+            // 未登録の名前は起動時の照合が止め、None は開けないので、ここへ来たら登録漏れ
+            // Unregistered names are stopped by the startup check and None never opens, so reaching here is a missing registration
             if (blockScreen != null && ByScreen.TryGetValue(blockScreen, out var components)) return components;
             throw new InvalidOperationException($"ブロック画面ID {blockScreen} の本文が登録されていない");
+        }
+
+        public static bool IsRegistered(string blockScreen)
+        {
+            return blockScreen != null && ByScreen.ContainsKey(blockScreen);
         }
 
         private static BlockInventoryComponents Body(BlockInventoryBodyKind body)

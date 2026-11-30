@@ -1,4 +1,5 @@
 using System.Collections;
+using Core.Master.Validator.Block.Screen;
 using System.Linq;
 using Client.Common;
 using Client.Game.InGame.Block;
@@ -77,9 +78,9 @@ namespace Client.Tests.EditModeInPlayingTest
 
                 // 設置後の操作面の有無を比較
                 // Compare interaction on the two placed blocks.
-                Assert.AreEqual(BlockMasterElement.BlockScreenConst.None, bakedBlock.BlockMasterElement.BlockScreen);
+                Assert.AreEqual(BlockScreenIds.None, bakedBlock.BlockMasterElement.BlockScreen);
                 Assert.IsNull(bakedBlock.Interactable, BakedColliderBlockName);
-                Assert.AreEqual(BlockMasterElement.BlockScreenConst.Machine, authoredBlock.BlockMasterElement.BlockScreen);
+                Assert.AreEqual(BlockScreenIds.Machine, authoredBlock.BlockMasterElement.BlockScreen);
                 Assert.IsNotNull(authoredBlock.Interactable, AuthoredColliderBlockName);
             }
 

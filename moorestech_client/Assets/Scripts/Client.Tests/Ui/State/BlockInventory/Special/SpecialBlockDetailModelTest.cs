@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.BeltTransport;
@@ -68,7 +69,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
             var blockId = hasLaunchPad ? ForUnitTestModBlockId.RocketLaunchPadId : ForUnitTestModBlockId.ChestId;
             var master = MasterHolder.BlockMaster.GetBlockMaster(blockId);
             var block = _harness.CreateBlock(Vector3Int.zero, master);
-            var screen = BlockMasterElement.BlockScreenConst.RocketLaunchPad;
+            var screen = BlockScreenIds.RocketLaunchPad;
             var panel = BlockInventoryTestPanels.OpenBlock(master.BlockType, screen, master.BlockGuid, blockId, block.BlockInstanceId, Vector3Int.zero, Array.Empty<SlotItem>(), BlockInventoryPanelError.None);
             var model = new SpecialBlockDetailModel(new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(panel)), _harness.Tracker, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), new FakeUnlockedOrbitalCargoSource());
             model.Initialize();

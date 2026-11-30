@@ -29,7 +29,6 @@ namespace Core.Master.Validator
             errorLogs += RocketLaunchPadParamValidator.Validate(blocks);
             errorLogs += SpaceElevatorBaseParamValidator.Validate(blocks);
             errorLogs += FilterSplitterParamValidator.Validate(blocks);
-            errorLogs += BlockScreenValidator.Validate(blocks);
             return string.IsNullOrEmpty(errorLogs);
 
             #region Internal

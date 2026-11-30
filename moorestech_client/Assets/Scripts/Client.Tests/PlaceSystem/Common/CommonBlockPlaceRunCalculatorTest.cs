@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Common;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Common.Run;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Feedback;
@@ -160,7 +161,7 @@ namespace Client.Tests.PlaceSystem.Common
                 false,
                 blockSize,
                 null,
-                BlockMasterElement.BlockScreenConst.None,
+                BlockScreenIds.None,
                 null
             );
         }

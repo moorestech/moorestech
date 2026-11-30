@@ -248,26 +248,7 @@ properties:
       type: string
       optional: true
     - key: blockScreen
-      type: enum
-      options:
-      - None
-      - Generic
-      - Chest
-      - Machine
-      - ElectricGenerator
-      - FuelGearGenerator
-      - GearToElectricGenerator
-      - ElectricMiner
-      - GearMiner
-      - Pump
-      - CleanRoomAirFilter
-      - FluidPipe
-      - FilterSplitter
-      - ElectricToGearGenerator
-      - TrainPlatform
-      - ElectricPole
-      - SpaceElevatorBase
-      - RocketLaunchPad
+      type: string
     - key: blockParam
       switch: ./blockType
       cases:

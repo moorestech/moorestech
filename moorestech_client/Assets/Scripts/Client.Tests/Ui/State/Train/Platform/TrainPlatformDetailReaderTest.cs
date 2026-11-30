@@ -1,4 +1,5 @@
 using Client.Tests.Ui.State.BlockInventory.PanelModel;
+using Core.Master.Validator.Block.Screen;
 using System;
 using System.Collections.Generic;
 using Client.Ui.State.BlockInventory.Logic.Common;
@@ -77,7 +78,7 @@ namespace Client.Tests.Ui.State.Train.Platform
         [Test]
         public void チェストの列車画面では機能不足を表示し液体があれば液体欄を使う()
         {
-            var chest = BlockInventoryTestPanels.WithScreen(TestBlockParams.Find(BlockTypeConst.Chest), BlockScreenConst.TrainPlatform);
+            var chest = BlockInventoryTestPanels.WithScreen(TestBlockParams.Find(BlockTypeConst.Chest), BlockScreenIds.TrainPlatform);
             var body = TrainPlatformDetailReader.Read(chest, null, null, Slots, NoFluids);
             Assert.AreEqual($"{chest.Name} / {chest.BlockScreen}", body.Unavailable.Params[0].Value);
 
@@ -88,7 +89,7 @@ namespace Client.Tests.Ui.State.Train.Platform
         [Test]
         public void 配管の列車画面は初回受信を待ち届いた液体欄を表示する()
         {
-            var pipe = BlockInventoryTestPanels.WithScreen(TestBlockParams.Find(BlockTypeConst.FluidPipe), BlockScreenConst.TrainPlatform);
+            var pipe = BlockInventoryTestPanels.WithScreen(TestBlockParams.Find(BlockTypeConst.FluidPipe), BlockScreenIds.TrainPlatform);
             var waiting = TrainPlatformDetailReader.Read(pipe, null, null, Slots, NoFluids);
             Assert.IsNull(waiting.Unavailable);
             Assert.IsEmpty(waiting.Fluids);

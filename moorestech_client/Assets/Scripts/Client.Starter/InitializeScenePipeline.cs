@@ -1,4 +1,5 @@
 using Client.Localization;
+using Client.Ui.State.BlockInventory.Logic.Panel;
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -131,6 +132,7 @@ namespace Client.Starter
             try
             {
                 GameDictionaryComposer.Run();
+                BlockScreenRegistrationCheck.Run();
                 (serverResult, assetResult) = await UniTask.WhenAll(ConnectServerThenFetchTerrainAsync(), modAssetLoader.RunAsync());
             }
             catch (Exception e) when (e is not OperationCanceledException)

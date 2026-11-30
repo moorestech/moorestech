@@ -17,7 +17,7 @@ using NUnit.Framework;
 using UnityEngine.UIElements;
 using Mooresmaster.Model.BlocksModule;
 using static Client.Tests.Ui.State.Train.Fakes.TrainTestData;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Train
 {

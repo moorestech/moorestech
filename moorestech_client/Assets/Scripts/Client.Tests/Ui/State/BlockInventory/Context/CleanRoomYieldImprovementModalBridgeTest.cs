@@ -11,7 +11,7 @@ using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.BlockInventory.Panel.Lifetime;
 using Client.Ui.State.Modal;
 using NUnit.Framework;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 using UniRx;
 using UnityEngine;
 using UnityEngine.TestTools;

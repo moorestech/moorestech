@@ -2,7 +2,7 @@ using Client.Game.InGame.UI.UIState;
 using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.Routing;
 using NUnit.Framework;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.State.BlockInventory.PanelModel
 {

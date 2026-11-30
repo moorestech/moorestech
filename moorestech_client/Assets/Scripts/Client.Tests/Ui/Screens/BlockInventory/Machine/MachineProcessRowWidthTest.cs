@@ -85,7 +85,7 @@ namespace Client.Tests.Ui.Screens.BlockInventory.Machine
             var instance = MachineTestDetails.DefaultInstanceId;
             var slots = Enumerable.Repeat(new SlotItem(FirstItem, 1), 3).ToArray();
             var original = MachineTestDetails.Panel(instance, slots);
-            var panel = BlockInventoryTestPanels.OpenBlock(original.BlockType, Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst.Chest, original.BlockGuid, original.BlockId, instance, original.Position, slots, BlockInventoryPanelError.None);
+            var panel = BlockInventoryTestPanels.OpenBlock(original.BlockType, Core.Master.Validator.Block.Screen.BlockScreenIds.Chest, original.BlockGuid, original.BlockId, instance, original.Position, slots, BlockInventoryPanelError.None);
             var machine = new MachineSectionFactory(MachineModel, ContextModel, Commands, Content, RecipeSelect, OsCursor, ImprovementCommands);
             var rule = new RecipeMachineLargePanelRule(MachineModel);
             rule.Initialize();

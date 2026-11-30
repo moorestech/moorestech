@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using System.Collections.Generic;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Blueprint.Copy;
 using Game.Block.Interface;
@@ -34,7 +35,7 @@ namespace Client.Tests.PlaceSystem
 
             static BlockMasterElement MakeBlock(string blockType, Vector3Int size)
             {
-                return new BlockMasterElement(0, Guid.Empty, "TestBlock", blockType, null, 1, null, "テスト", "テスト", 0, false, size, null, BlockMasterElement.BlockScreenConst.None, null);
+                return new BlockMasterElement(0, Guid.Empty, "TestBlock", blockType, null, 1, null, "テスト", "テスト", 0, false, size, null, BlockScreenIds.None, null);
             }
 
             #endregion

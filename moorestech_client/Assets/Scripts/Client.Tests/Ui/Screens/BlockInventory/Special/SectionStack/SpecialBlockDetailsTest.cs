@@ -9,7 +9,7 @@ using Client.Ui.State.BlockInventory.Special.Details;
 using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using UnityEngine.UIElements;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Tests.Ui.Screens.BlockInventory.Special.SectionStack
 {

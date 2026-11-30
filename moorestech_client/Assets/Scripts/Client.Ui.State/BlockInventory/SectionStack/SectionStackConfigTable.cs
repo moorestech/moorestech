@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using S = Mooresmaster.Model.BlocksModule.BlockMasterElement.BlockScreenConst;
+using S = Core.Master.Validator.Block.Screen.BlockScreenIds;
 
 namespace Client.Ui.State.BlockInventory.SectionStack
 {
