@@ -111,8 +111,8 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Util
             var physicsHit = Physics.Raycast(ray, out var hit, float.PositiveInfinity, LayerConst.Without_Player_MapObject_Block_LayerMask);
             var maxDistance = physicsHit ? hit.distance : float.PositiveInfinity;
 
-            // 設置モード中は、それより手前で最初に入るブロックの面を設置面とする（ADR 0100）
-            // In placement mode, the first block face entered before that becomes the placement surface (ADR 0100)
+            // 設置・削除モード中は、それより手前で最初に入るブロックの面を設置面とする（ADR 0100）
+            // In placement or delete mode, the first block face entered before that becomes the placement surface (ADR 0100)
             var cells = PlacementAimTargetCells.Current;
             if (cells != null && PlacementAimCellTracer.TryTrace(cells, ray, maxDistance, out var distance, out var face))
             {

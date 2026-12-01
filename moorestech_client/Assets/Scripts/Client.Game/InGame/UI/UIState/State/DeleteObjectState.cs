@@ -1,6 +1,7 @@
 using Client.Game.InGame.Control;
 using Client.Game.InGame.Block;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Common;
+using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
 using Client.Game.InGame.Train.View.Object.Core;
 using Client.Game.InGame.UI.ProgressBar;
 using Client.Game.InGame.UI.UIState.State.DragDelete.Box;
@@ -24,6 +25,7 @@ namespace Client.Game.InGame.UI.UIState.State
         private readonly UiStateCameraPolicyService _cameraPolicyService;
         private readonly PlacementTargetPickService _placementTargetPickService;
         private readonly RightShortPressInputService _rightShortPressInputService;
+        private readonly BlockGameObjectDataStore _blockGameObjectDataStore;
 
         private readonly DeleteObjectService _deleteObjectService;
         private readonly BuildUndoService _buildUndoService;
@@ -36,6 +38,7 @@ namespace Client.Game.InGame.UI.UIState.State
             _buildUndoService = buildUndoService;
             _placementTargetPickService = placementTargetPickService;
             _rightShortPressInputService = rightShortPressInputService;
+            _blockGameObjectDataStore = blockGameObjectDataStore;
         }
 
         public void OnEnter(UITransitContext context)
@@ -47,6 +50,10 @@ namespace Client.Game.InGame.UI.UIState.State
             // 視点別カーソル/回転ポリシーを適用
             // Apply the per-view-mode cursor/rotation policy
             _cameraPolicyService.EnterBuildMode();
+
+            // 箱選択の照準をBPコピーと同じくブロックの占有セルで止める（素通りさせない）
+            // Stop the box-select aim at occupied block cells like blueprint copy (no pass-through)
+            PlacementAimTargetCells.Enable(_blockGameObjectDataStore.OccupiedCells);
         }
 
         public UITransitContext GetNextUpdate()
@@ -108,6 +115,7 @@ namespace Client.Game.InGame.UI.UIState.State
         {
             _cameraPolicyService.ExitToNeutral();
             _deleteObjectService.ClearAll();
+            PlacementAimTargetCells.Disable();
         }
 
         public void RestoreAfterApplicationFocus()

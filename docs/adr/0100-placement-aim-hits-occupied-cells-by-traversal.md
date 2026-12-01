@@ -41,6 +41,7 @@ ADR 0099 決定2 は「セル座標→ブロックの索引をたどって計算
 
 6. 照準がブロックに当たるのは、今と同じく設置モード中（`PlaceBlockPreviewDisplay` の `OnEnter`〜`OnExit` の間）だけとする。設置モードの外では占有セルをたどらず、今と同じく物理レイの結果だけで決める。今、設置モードの外でこの照準を使うのは削除ツールの箱選択（`DeleteBoxInput` → `PlacementUnitCellResolver.TryGetCursorCell`）だけで、その照準はブロックを素通りして地面に当たっている。これを変えない。
    原因（今の素通り）: 推測（根拠: `PlaceBlockPreviewDisplay.OnExit` で全ブロックを `Hidden` にし、`BlockPreviewOnlyObjectsView.Apply` は `Hidden` で当たり判定を無効にする。`DeleteObjectState` は表示を切り替えない。実機では確かめていない）
+   → 2026-12-01 のユーザー裁定で覆った。削除ツールの間も `DeleteObjectState` の `OnEnter`〜`OnExit` で占有セルをたどり、箱選択の照準は BP コピーと同じくブロックの面で止まる（`.decisions/2026-12-01-削除ツールの箱選択の照準はBPコピーと同じくブロックで止める.md`）。
    出所: ユーザー裁定 2026-11-12 質問「計算方式にすると、（箱選択が）ブロックの面の外側のセルを指すようになります。どうしますか？」→ 原文「なぜ今まで通り以外にする必要があるの」
    棄却: 箱選択もブロックの面の外側のセルを指すようにする（ADR 0079 の記述「1x1 設置と同じヒット面の外側セル」に合わせる案）
 
