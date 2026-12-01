@@ -19,8 +19,8 @@ namespace Client.Game.InGame.UI.UIState.State.PlaceBlock
 
         public void OnEnter()
         {
-            // 設置モード中だけ、照準が占有セルを走査する
-            // The aim traverses occupied cells only while in placement mode
+            // 照準の占有セル走査を有効化
+            // Enable aim traversal of occupied cells
             PlacementAimTargetCells.Enable(_blockGameObjectDataStore.OccupiedCells);
 
             // 入場時の既設ブロックも設置途中なら完了まで描画を待つ
@@ -55,8 +55,8 @@ namespace Client.Game.InGame.UI.UIState.State.PlaceBlock
 
         public void OnExit()
         {
-            // 設置モードを出たら照準は物理レイの結果だけに戻る
-            // Leaving placement mode returns the aim to the physics ray result only
+            // 退出で照準を物理レイのみへ戻す
+            // Leaving returns the aim to the physics ray only
             PlacementAimTargetCells.Disable();
 
             // 退出後にアニメーション完了が表示を再開しないよう購読を外す

@@ -66,8 +66,8 @@ namespace Client.Game.InGame.Block
             return _nearestIndex.TrySearchNearest(blockGuid, position, out var block, out _) ? block : null;
         }
 
-        // 設置モードを抜けずにシーンが破棄されても、照準が古い索引を持ち続けないよう自分の索引なら外す
-        // If the scene is destroyed without leaving placement mode, release the aim target when it is this store's index
+        // 設置・削除モードを抜けずにシーンが破棄されても、照準が古い索引を持ち続けないよう自分の索引なら外す
+        // If the scene is destroyed without leaving placement or delete mode, release the aim target when it is this store's index
         private void OnDestroy()
         {
             if (PlacementAimTargetCells.Current == OccupiedCells) PlacementAimTargetCells.Disable();

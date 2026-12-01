@@ -50,8 +50,8 @@ namespace Client.Tests.PlaceSystem.Ground.Entry
 
         public override void TearDown()
         {
-            // 照準の走査対象を設置モード外の状態へ戻す
-            // Return the aim traversal target to the outside-placement-mode state
+            // 走査対象をモード外へ戻す
+            // Return the traversal target to outside the modes
             PlacementAimTargetCells.Disable();
             base.TearDown();
         }

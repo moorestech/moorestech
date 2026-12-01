@@ -96,8 +96,8 @@ namespace Client.Tests.UIState
             var state = new DeleteObjectState(new FakeRemovalRestoreSender(), CreateCameraPolicy(applier), buildOperationHistory, new BuildUndoService(buildOperationHistory, null), new PlacementTargetPickService(null, null), rightShortPressInputService, new MouseCursorTooltipState(), new ProgressBarState(), CreateObject("DeleteTestCamera", true).AddComponent<Camera>(), new PlacementHeightOffset(), blockStore, null);
             state.OnEnter(new UITransitContext(UIStateEnum.DeleteBar));
             CollectionAssert.AreEqual(new[] { "Mode:PointerFree" }, applier.Calls);
-            // 削除モード中は箱選択の照準がBPコピーと同じく占有セルで止まる
-            // In delete mode the box-select aim stops at occupied cells like blueprint copy
+            // 箱選択の照準が占有セルで止まる
+            // The box-select aim stops at occupied cells
             Assert.AreSame(blockStore.OccupiedCells, PlacementAimTargetCells.Current);
 
             applier.Calls.Clear();
