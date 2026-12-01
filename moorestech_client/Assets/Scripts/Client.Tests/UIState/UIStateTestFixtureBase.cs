@@ -3,6 +3,7 @@ using System.Reflection;
 using Client.Game.Common;
 using Client.Input;
 using Client.Game.InGame.BlockSystem.PlaceSystem;
+using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
 using Client.Game.InGame.Control.ViewMode;
 using Client.Game.InGame.Hotbar;
 using Client.Game.InGame.Interact;
@@ -65,6 +66,7 @@ namespace Client.Tests.UIState
             // Reset the static aim state so nothing leaks across tests
             AimPointProvider.SetViewMode(PlayerViewMode.ThirdPerson);
             AimPointProvider.SetThirdPersonAimSource(ThirdPersonAimSource.ScreenCenter);
+            PlacementAimTargetCells.Disable();
             base.TearDown();
         }
 
