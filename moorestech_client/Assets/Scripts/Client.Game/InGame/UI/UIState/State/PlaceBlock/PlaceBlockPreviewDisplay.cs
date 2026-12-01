@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Client.Game.InGame.Block;
 using Client.Game.InGame.Block.Preview;
-using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
 using UniRx;
 
 namespace Client.Game.InGame.UI.UIState.State.PlaceBlock
@@ -19,10 +18,6 @@ namespace Client.Game.InGame.UI.UIState.State.PlaceBlock
 
         public void OnEnter()
         {
-            // 照準の占有セル走査を有効化
-            // Enable aim traversal of occupied cells
-            PlacementAimTargetCells.Enable(_blockGameObjectDataStore.OccupiedCells);
-
             // 入場時の既設ブロックも設置途中なら完了まで描画を待つ
             // Existing blocks entering mid-placement also wait for completion before rendering
             foreach (var block in _blockGameObjectDataStore.BlockGameObjectDictionary.Values)
@@ -55,10 +50,6 @@ namespace Client.Game.InGame.UI.UIState.State.PlaceBlock
 
         public void OnExit()
         {
-            // 退出で照準を物理レイのみへ戻す
-            // Leaving returns the aim to the physics ray only
-            PlacementAimTargetCells.Disable();
-
             // 退出後にアニメーション完了が表示を再開しないよう購読を外す
             // Unsubscribe so animation completion cannot re-enable display after leaving
             foreach (var subscription in _subscriptions) subscription.Dispose();

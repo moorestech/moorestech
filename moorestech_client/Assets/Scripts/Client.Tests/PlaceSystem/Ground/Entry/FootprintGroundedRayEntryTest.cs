@@ -43,10 +43,10 @@ namespace Client.Tests.PlaceSystem.Ground.Entry
         }
 
         [Test]
-        public void RayEntryPassesThroughBlocksOutsidePlacementMode()
+        public void RayEntryPassesThroughBlocksWhenNoIndexIsRegistered()
         {
-            // 索引にブロックがあっても、設置・削除モード外（走査対象なし）なら照準は素通りして地面に当たる（ADR 0100 決定6）
-            // Even with a block in the index, outside placement and delete modes (no traversal target) the aim passes through to the ground (ADR 0100 decision 6)
+            // 走査対象が未登録なら照準は素通りして地面に当たる
+            // With no traversal target registered the aim passes through to the ground
             CreateFace();
             PlacementAimTargetCells.Disable();
             var result = PlaceSystemUtil.ResolveFootprintGroundedRayHitBlockPosition(PlacementCamera, 0, BlockDirection.North, CreateWidePole(), out var cell, out var surfaceType);

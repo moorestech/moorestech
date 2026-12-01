@@ -1,4 +1,3 @@
-using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
 using UnityEngine;
 using Client.Game.InGame.UI.ProgressBar;
 using Client.Tests.BuildUndo;
@@ -92,13 +91,9 @@ namespace Client.Tests.UIState
             // Share the history with the service (avoids the trap of recording into a different instance than the one popped)
             var buildOperationHistory = new BuildOperationHistory();
             var rightShortPressInputService = new RightShortPressInputService(new RightShortPressInput());
-            var blockStore = CreateObject("DeleteTestBlockStore", true).AddComponent<BlockGameObjectDataStore>();
-            var state = new DeleteObjectState(new FakeRemovalRestoreSender(), CreateCameraPolicy(applier), buildOperationHistory, new BuildUndoService(buildOperationHistory, null), new PlacementTargetPickService(null, null), rightShortPressInputService, new MouseCursorTooltipState(), new ProgressBarState(), CreateObject("DeleteTestCamera", true).AddComponent<Camera>(), new PlacementHeightOffset(), blockStore, null);
+            var state = new DeleteObjectState(new FakeRemovalRestoreSender(), CreateCameraPolicy(applier), buildOperationHistory, new BuildUndoService(buildOperationHistory, null), new PlacementTargetPickService(null, null), rightShortPressInputService, new MouseCursorTooltipState(), new ProgressBarState(), CreateObject("DeleteTestCamera", true).AddComponent<Camera>(), new PlacementHeightOffset(), null, null);
             state.OnEnter(new UITransitContext(UIStateEnum.DeleteBar));
             CollectionAssert.AreEqual(new[] { "Mode:PointerFree" }, applier.Calls);
-            // 箱選択の照準が占有セルで止まる
-            // The box-select aim stops at occupied cells
-            Assert.AreSame(blockStore.OccupiedCells, PlacementAimTargetCells.Current);
 
             applier.Calls.Clear();
             Press(MouseDevice.rightButton);
@@ -108,7 +103,6 @@ namespace Client.Tests.UIState
             applier.Calls.Clear();
             state.OnExit();
             CollectionAssert.AreEqual(new[] { "Mode:PointerFree" }, applier.Calls);
-            Assert.IsNull(PlacementAimTargetCells.Current);
         }
 
         [Test]

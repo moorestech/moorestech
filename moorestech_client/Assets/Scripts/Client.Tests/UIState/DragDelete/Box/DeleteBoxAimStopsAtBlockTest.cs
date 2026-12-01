@@ -35,13 +35,12 @@ namespace Client.Tests.UIState
             camera.transform.SetPositionAndRotation(new Vector3(10000.5f, 10f, 10000.5f), Quaternion.Euler(90f, 0f, 0f));
             var heightOffset = new PlacementHeightOffset();
             var state = CreateDeleteState(camera, heightOffset, blockStore);
+            // EditMode では Awake が走らないので、置き場の起動時登録を再現する
+            // Awake does not run in EditMode, so reproduce the store's startup registration
+            PlacementAimTargetCells.Enable(blockStore.OccupiedCells);
 
-            // モード外は素通りしセル無し
-            // Outside the mode the aim finds no cell
-            Assert.IsFalse(PlacementUnitCellResolver.TryGetCursorCell(camera, heightOffset.Value, out _));
-
-            // ブロック上面の外側セルになる
-            // The cell is outside the block's top face
+            // 削除モード中はブロック上面の外側セルになる（BPコピーと同じ）
+            // In delete mode the cell is outside the block's top face, same as blueprint copy
             state.OnEnter(new UITransitContext(UIStateEnum.DeleteBar));
             // 入場でマウス照準になるので、レイを画面中央へ固定する
             // Entering switches to mouse aim, so pin the ray to screen center
@@ -49,13 +48,14 @@ namespace Client.Tests.UIState
             Assert.IsTrue(PlacementUnitCellResolver.TryGetCursorCell(camera, heightOffset.Value, out var cell));
             Assert.AreEqual(new Vector3Int(10000, 1, 10000), cell);
 
-            // モードを出たら素通りへ戻る
-            // Leaving the mode restores the pass-through
+            // モードの出入りで照準の走査対象は外れない
+            // Leaving the mode does not drop the aim traversal target
             state.OnExit();
             // 退出でカーソル照準へ戻るので、レイを画面中央へ固定し直す
             // Exiting returns to cursor aim, so pin the ray to screen center again
             AimPointProvider.SetThirdPersonAimSource(ThirdPersonAimSource.ScreenCenter);
-            Assert.IsFalse(PlacementUnitCellResolver.TryGetCursorCell(camera, heightOffset.Value, out _));
+            Assert.IsTrue(PlacementUnitCellResolver.TryGetCursorCell(camera, heightOffset.Value, out var cellAfterExit));
+            Assert.AreEqual(new Vector3Int(10000, 1, 10000), cellAfterExit);
         }
 
         private DeleteObjectState CreateDeleteState(Camera camera, PlacementHeightOffset heightOffset, BlockGameObjectDataStore blockStore)

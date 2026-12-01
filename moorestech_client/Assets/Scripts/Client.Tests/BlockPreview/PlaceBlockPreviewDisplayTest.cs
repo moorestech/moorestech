@@ -84,34 +84,34 @@ namespace Client.Tests
                 // 状態を書き換えず実アニメーションの開始・完了を通す
                 // Exercise actual animation start and completion without assigning its state
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 var animation = far.PlayPlaceAnimation();
                 display.OnEnter();
                 Assert.IsTrue(far.IsPlayingPlaceAnimation);
                 AssertPreview(far, false);
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 display.OnEnter();
                 AssertPreview(far, false);
                 await animation;
                 Assert.IsFalse(far.IsPlayingPlaceAnimation);
                 AssertPreview(far, true);
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 display.OnEnter();
                 AssertPreview(far, true);
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 // 出ると有効な枠は0個。出入りをくり返しても総数は増え続けない
                 // Leaving leaves no active frame, and repeated entry does not keep growing the total
                 Assert.AreEqual(0, Object.FindObjectsByType<BlockPreviewBoundingBox>(FindObjectsSortMode.None).Length);
                 var totalAfterFirstCycle = Object.FindObjectsByType<BlockPreviewBoundingBox>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length;
                 display.OnEnter();
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 display.OnEnter();
                 display.OnExit();
-                Assert.IsNull(PlacementAimTargetCells.Current);
+                Assert.AreSame(store.OccupiedCells, PlacementAimTargetCells.Current);
                 Assert.AreEqual(totalAfterFirstCycle, Object.FindObjectsByType<BlockPreviewBoundingBox>(FindObjectsInactive.Include, FindObjectsSortMode.None).Length);
                 // 撤去アニメーション中のブロックには照準が当たらない
                 // The aim no longer hits a block once its removal animation starts
