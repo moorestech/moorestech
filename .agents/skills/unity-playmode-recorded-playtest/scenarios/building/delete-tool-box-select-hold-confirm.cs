@@ -66,7 +66,7 @@ return PlaytestRunner.Run("delete-tool-box-select-hold-confirm", options, async 
     // Step 3: Shift+クリック2点の箱でチェスト2・3を選ぶ（終点確定だけでは消えない）
     // Step 3: box-select chests 2 and 3 with Shift+click then click; confirming the end alone deletes nothing
     p.Note("Step 3: Shift+クリックで始点、クリックで終点→範囲内2件");
-    await BoxSelect(cells[1] + new Vector3Int(-1, 0, -1), cells[2] + new Vector3Int(1, 0, 1), 2, "Step3");
+    await BoxSelect(cells[1] + new Vector3Int(-1, 0, -1), cells[2], 2, "Step3");
     p.Assert(p.GetBlock(cells[1]) != null && p.GetBlock(cells[2]) != null, "Step3: 終点確定だけでは撤去されない");
     await p.Screenshot("06-box-selected");
 
@@ -77,7 +77,7 @@ return PlaytestRunner.Run("delete-tool-box-select-hold-confirm", options, async 
     await p.WaitSeconds(0.5f);
     p.Assert(p.CurrentUiState == UIStateEnum.DeleteBar, "Step4: 選択があるときのESCは破壊モードに留まる");
     p.Assert(!HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteSelectedCount), $"Step4: 全解除で件数行が消える 実際:{TooltipText()}");
-    await BoxSelect(cells[1] + new Vector3Int(-1, 0, -1), cells[2] + new Vector3Int(1, 0, 1), 2, "Step4");
+    await BoxSelect(cells[1] + new Vector3Int(-1, 0, -1), cells[2], 2, "Step4");
     SemanticInput.KeyDown(Key.F);
     await p.WaitSeconds(2f + 0.3f);
     SemanticInput.KeyUp(Key.F);
@@ -133,7 +133,9 @@ return PlaytestRunner.Run("delete-tool-box-select-hold-confirm", options, async 
         await UniTask.DelayFrame(3);
         SemanticInput.KeyUp(Key.LeftShift);
         await p.Until(() => GameObject.Find("DeleteBoxStartMarker") != null && GameObject.Find("DeleteBoxStartMarker").activeSelf, 5f, $"{label}: 始点マーカーが出る");
-        await AimAtGround(p, endCell);
+        // 終点は手前のチェストに視線を遮られるので終点セルのブロック上面を狙う
+        // Aim at the end cell's block top because the sight line is blocked by the chest in front
+        await p.AimAt(new Vector3(endCell.x + 0.5f, endCell.y + 0.98f, endCell.z + 0.5f));
         await p.Until(() => ReadRequiredTooltipCount(LocalizationKeys.Ui.Tooltip.DeleteBoxTargetsInRange) == expectedCount, 5f, $"{label}: 範囲内の対象{expectedCount}件 実際:{TooltipText()}");
         await p.Screenshot($"05-{label}-box-end-hover");
         SemanticInput.MouseButtonDown(0);
