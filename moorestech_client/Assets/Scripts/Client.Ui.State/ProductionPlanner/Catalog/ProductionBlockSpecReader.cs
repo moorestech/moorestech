@@ -3,6 +3,7 @@ using System.Linq;
 using Core.Update;
 using Client.Game.InGame.ProductionPlan.Model;
 using Core.Master;
+using Game.Block.Blocks.Pump;
 using Mooresmaster.Model.BlocksModule;
 
 namespace Client.Ui.State.ProductionPlanner.Catalog
@@ -46,11 +47,11 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                     break;
                 case ElectricPumpBlockParam p:
                     var electricPump = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
-                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(electricPump, fluid.FluidGuid, fluid.Amount / fluid.GenerateTime));
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(electricPump, fluid.FluidGuid, PumpFluidGenerationUtility.RatedPerSecond(fluid.Amount, fluid.GenerateTime)));
                     break;
                 case GearPumpBlockParam p:
                     var gearPump = Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0, false);
-                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(gearPump, fluid.FluidGuid, fluid.Amount / fluid.GenerateTime));
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(gearPump, fluid.FluidGuid, PumpFluidGenerationUtility.RatedPerSecond(fluid.Amount, fluid.GenerateTime)));
                     break;
             }
             return sources;
