@@ -64,8 +64,7 @@ namespace Game.SpaceElevator
                 _isApplyingConnectionChange = true;
                 if (0 < refund) _pool.Add(refund);
                 _bases.Remove(block.BlockInstanceId);
-                _isApplyingConnectionChange = false;
-                PushAvailabilityToAll();
+                FinishConnectionChange();
             }
             #endregion
         }
@@ -92,12 +91,14 @@ namespace Game.SpaceElevator
             // 引いて接続し、新しい本数を全拠点へ配る
             // Take, connect, then push the new cost to all bases
             var required = RequiredForNext(tracked);
-            if (!_pool.HasEnough(required)) return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
             _isApplyingConnectionChange = true;
-            _pool.TryTake(required);
+            if (!_pool.TryTake(required))
+            {
+                FinishConnectionChange();
+                return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
+            }
             tracked.Base.MarkConnected();
-            _isApplyingConnectionChange = false;
-            PushAvailabilityToAll();
+            FinishConnectionChange();
             return SpaceElevatorConnectResult.Connected;
 
             #region Internal
@@ -115,6 +116,14 @@ namespace Game.SpaceElevator
 
         // 接続できるかはプールの HasEnough で決め、拠点へは結果だけを渡す
         // Connectability is decided by the pool's HasEnough; the base only receives the result
+        // 接続・撤去の操作を閉じ、確定した状態を全拠点へ1回だけ配る
+        // Close a connect/remove operation and push the settled state to every base once
+        private void FinishConnectionChange()
+        {
+            _isApplyingConnectionChange = false;
+            PushAvailabilityToAll();
+        }
+
         private void PushAvailabilityToAll()
         {
             foreach (var tracked in _bases.Values)

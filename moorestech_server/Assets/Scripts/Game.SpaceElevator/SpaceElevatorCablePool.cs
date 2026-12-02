@@ -77,7 +77,7 @@ namespace Game.SpaceElevator
 
         public bool CanAcceptArrival(ItemId itemId, int count)
         {
-            return !SpaceElevatorCableItems.Contains(itemId) || (0 <= count && count <= int.MaxValue - Amount);
+            return !SpaceElevatorCableItems.Contains(itemId) || CanAdd(count);
         }
 
         public SpaceElevatorCablePoolSaveData GetSaveData()
