@@ -2909,6 +2909,8 @@ git commit -m "生産計画の計算エンジン（自動選定・需要の解�
 
 ### Task 3: サーバーの計画データストア・セーブ（版 12→13）・編集プロトコル・放送イベント
 
+実装時の確認（R4・D8・D10）: 作成と更新を分ける。通信・データストアの実装は `CreateNew`／`Create`、`CreateUpdate`／`Update`、`CreateDelete`／`Delete`。削除済みの計画への更新は `NotFound` で放送しない。残る計画の更新同士は後着が勝つ。ロード経路では計画の要素ごとに不正な JSON を警告して除き、正常な計画を最大64件復元する。下の Upsert の見本はこの実装時の確認を優先する。
+
 計画をワールドに保存し、全員へ配る。`moorestech-save-migration` スキルの手順を先に読む。前例は `Game.Blueprint`（ワールド共有の名前付き一覧・`IBlueprintDatastore`）と `Game.Hotbar`（Lookup/Mutation 分離・イベントで返す）。
 
 **Files:**
@@ -2955,7 +2957,7 @@ git commit -m "生産計画の計算エンジン（自動選定・需要の解�
 - Produces（`Server.Protocol.PacketResponse`）: `ProductionPlanEditProtocol`（`ProtocolTag = "va:productionPlanEdit"`、要求 `ProductionPlanEditRequestMessagePack.CreateUpsert(ProductionPlanMessagePack)`／`CreateDelete(Guid)`、応答 `ProductionPlanEditResponseMessagePack`〈`ProductionPlanEditResult Result`〉）、`ProductionPlanListProtocol`（`ProtocolTag = "va:productionPlanList"`、要求 `ProductionPlanListRequestMessagePack`、応答 `ProductionPlanListResponseMessagePack`〈`List<ProductionPlanMessagePack> Plans`〉）
 - セーブ: 節 `productionPlans`（配列。`WorldSaveAllInfo.CurrentVersion = 13`）
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `ProductionPlanDatastoreTest.cs`:
 
@@ -3240,12 +3242,12 @@ namespace Tests.CombinedTest.Game
 }
 ```
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `Game.ProductionPlan` が無いコンパイルエラー
 
-- [ ] **Step 3: 保存形と列挙を書く**
+- [x] **Step 3: 保存形と列挙を書く**
 
 `ProductionPlanEnums.cs`:
 
@@ -3634,7 +3636,7 @@ namespace Game.ProductionPlan
 }
 ```
 
-- [ ] **Step 4: 転送 DTO と放送イベントを書く**
+- [x] **Step 4: 転送 DTO と放送イベントを書く**
 
 `ProductionPlanMessagePack.cs`:
 
@@ -3835,7 +3837,7 @@ namespace Server.Event.EventReceive.ProductionPlan
 }
 ```
 
-- [ ] **Step 5: 編集と一覧のプロトコルを書く**
+- [x] **Step 5: 編集と一覧のプロトコルを書く**
 
 `ProductionPlanEditProtocol.cs`（前例 `HotbarProtocol`。結果の種類だけを応答で返し、一覧はイベントで届く）:
 
@@ -3999,7 +4001,7 @@ namespace Server.Protocol.PacketResponse
 }
 ```
 
-- [ ] **Step 6: セーブへつなぎ、版を 13 に上げる**
+- [x] **Step 6: セーブへつなぎ、版を 13 に上げる**
 
 `WorldSaveAllInfo.cs`: `public const int CurrentVersion = 13;`。ctor の最後の引数の後に `List<ProductionPlanJsonObject> productionPlans` を足し、本体に `ProductionPlans = productionPlans;`（`??` で補わない。欠損は `WorldSaveRequiredFieldGuard` が止める）、プロパティ `[JsonProperty("productionPlans")] public List<ProductionPlanJsonObject> ProductionPlans { get; }` を足す（`using Game.ProductionPlan;`）。
 
@@ -4093,7 +4095,7 @@ namespace Game.SaveLoad.Migration.Steps.V12ToV13
 
 連鎖の配列 5 か所（Files の Modify 一覧）の末尾 `new SaveMigrationStepV11ToV12() }` を `new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13() }` に変え、`using Game.SaveLoad.Migration.Steps.V12ToV13;` を足す。
 
-- [ ] **Step 7: DI とプロトコルを登録する**
+- [x] **Step 7: DI とプロトコルを登録する**
 
 `ProductionPlanServiceRegistration.cs`（前例 `OrbitServiceRegistration.cs`。`GameplayServiceRegistration.cs` は今 202 行なので足さない。具象を 1 つ作り 2 つの口へ流すのは Hotbar の登録と同じ）:
 
@@ -4128,7 +4130,7 @@ namespace Server.Boot.Composition
             _packetResponseDictionary.Add(ProductionPlanListProtocol.ProtocolTag, new ProductionPlanListProtocol(serviceProvider));
 ```
 
-- [ ] **Step 8: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 8: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProductionPlan|SaveMigration|SaveLoad|MissingMaster|WorldSaveRequiredField|Hotbar)"`
 Expected: ErrorCount 0 / 全 PASS。`MissingMasterSectionCoverageTest` は新しい節の記帳漏れを落とすので、落ちたら `SectionsWithoutMasterPruning` を見直す。`Tier9` の黄金セーブ（版 7）と `SpaceElevatorUpstreamMigrationSaveLoadTest`（版 6/7 で書く）は連鎖が `productionPlans` を足すので変更不要の見込み。落ちたら版 13 の節を期待値に足す（期待値の数を緩めない）。
@@ -4141,7 +4143,7 @@ uloop execute-dynamic-code --project-path ./moorestech_client --code "$(cat .age
 
 Expected: `LOAD OK | blocks=N`（`LoadOrInitialize` → `SaveLoadPreparer.Prepare` が版 12→13 を通し、`productionPlans: []` が入ったワールドを読める）。`LOAD FAILED` なら例外の文が次の未対応を教えるので、そこを直してから進む。検証後は Editor にワールドが載ったままなので Unity を再起動し、置いたセーブは作業の終わりに `list-work-saves.sh` で探して消す。
 
-- [ ] **Step 9: コミットする**
+- [x] **Step 9: コミットする**
 
 ```bash
 git add moorestech_server/Assets/Scripts moorestech_client/Assets/Scripts/*/*.asmdef
@@ -4149,6 +4151,8 @@ git commit -m "生産計画をワールドに保存し全員へ配るサーバ�
 ```
 
 ### Task 4: クライアントの計画の受け取り・保持・送信（3 点セットのクライアント側）
+
+Task 3 で確定した通信契約: 下の Upsert の見本は、`ProductionPlanEditRequestMessagePack.CreateNew(plan)` と `CreateUpdate(plan)` に読み替える。`IProductionPlanEditSender` は `Create(ProductionPlanSnapshot, CancellationToken)`・`Update(ProductionPlanSnapshot, CancellationToken)`・`Delete(Guid, CancellationToken)` を公開する。初期一覧取得は `FinalizeAsync` の `exitToken` を使う。
 
 ログイン時に一覧を取り（初期データ）、放送イベントで差し替え（購読）、編集は要求を送って応答の結果だけを見る（楽観更新しない。一覧はエコーの放送で変わる）。前例 `ClientBlueprintLibrary.Refresh`・`HotbarNetworkEventHandler`・`MachineRecipeSelectCommand.SendSelection`。
 
@@ -4658,6 +4662,8 @@ git commit -m "生産計画の一覧をログイン時に取り、放送で差�
 ```
 
 ### Task 5: 画面の骨組み（UI 状態・経路・セッション・モデル・計画の新規/名前変更/削除・タブ・レシピビューアの入口）
+
+Task 3〜4 の確定契約: 下の送信例の Upsert は、新規作成とレシピビューアからの初回作成では `Create`、名前変更や既存計画の内容編集では `Update` に読み替える。L3 の `LoadMainGame()` は実 v8 ではなく EditModeInPlayingTestMod を使う。テストでは解放済みキャンプファイアのレシピの出力品目をサーバーティック経由で解放し、クライアントのカタログに反映するのを待って入口を検証する。
 
 画面を開いて閉じられ、計画を選び・作り・消せ、タブを切り替えられるところまで。タブの中身（Task 6・7）と右の列の設定（Task 8）はこの骨組みの容器へ後から入れる。前例は研究画面（`ResearchTreeState`・`ResearchTreePresenter`・`ResearchTreeView`・`ResearchScreenVisibility`・`ResearchTreeModel`）。
 
@@ -9393,6 +9399,8 @@ git commit -m "生産計画の合算一覧・ツリー・原料表タブと「�
 ```
 
 ### Task 8: 右の列（目標・ベルトの種類・押した工程の設定〈候補・モジュール・ここで止める〉）
+
+Task 2 の確定契約: `ProcessMachineMath.RunRateFor` の毎分量は、同じ素材の再投入を引いた正味量。現在の工程が自己投入するレシピの場合、候補台数は公称の `ProducedPerMinute` から現在の同素材の再投入分を引いて比較する。自己投入レシピの現在候補でもグラフの台数と一致することを確かめる。テストの編集送信口は Task 4 の `Create`／`Update`／`Delete` を使う。
 
 **Files:**
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Side/ProcessSettingsViewModel.cs`
