@@ -60,6 +60,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     // 1. Inventory -> pick the item in the recipe viewer -> "Add to production plan"
     p.Note("レシピビューアから生産計画を開く");
     var itemId = PlaytestItemOps.ResolveItemId(TargetItemName);
+    await p.Until(TutorialVisible, 5f, "開始時のチャレンジとチュートリアルの枠が出る");
     await p.PressKey(Key.Tab);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 15f);
     await p.ClickUi($"item-list-cell-{itemId.AsPrimitive()}");
@@ -74,6 +75,8 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     p.Assert(!(await PlaytestUiElementOps.FindUi("hotbar-hud")).Visible, "ホットバーは出ない");
     await p.UntilUiElement($"plan-node-{input.ToNodeKey()}", 10f);
     p.Assert(Root().Q(className: "plan-graph__edge-label")?.childCount == 2, "矢印に毎分量とベルト本数が出る");
+    p.Assert(Root().Q(className: "current-challenge-hud")?.resolvedStyle.display == DisplayStyle.None
+        && Root().Q("tutorial-overlay")?.childCount == 0, "生産計画を開くとチャレンジとチュートリアルの枠が消える");
     await CaptureScreen("01-graph");
 
     // 2. 目標の箱を左ドラッグで右へ動かす → 位置がサーバーへ保存される
@@ -142,6 +145,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await p.RightShortClick();
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
     p.Assert((await PlaytestUiElementOps.FindUi("inventory-panel")).Visible, "インベントリに戻る");
+    await p.Until(TutorialVisible, 5f, "右短押しで閉じると進行中のチャレンジとチュートリアルの枠が戻る");
 
     // 6. もう一度開き、Esc でインベントリへ（同じ品目は目標を増やさない）
     // 6. Open again and press Esc (the same item does not add another target)
@@ -178,6 +182,8 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     VisualElement Card(MaterialKey material) => Root().Q($"plan-node-{material.ToNodeKey()}");
 
     bool Shown(VisualElement element) => element != null && element.resolvedStyle.display != DisplayStyle.None && element.worldBound.width > 0f;
+
+    bool TutorialVisible() => Shown(Root().Q(className: "current-challenge-hud")) && Shown(Root().Q("tutorial-highlight-label"));
 
     #endregion
 });
