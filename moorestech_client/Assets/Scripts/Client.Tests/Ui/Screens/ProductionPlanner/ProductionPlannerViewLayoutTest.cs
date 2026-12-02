@@ -1,3 +1,5 @@
+using Client.Ui.Components.Controls;
+using Client.Ui.State.ProductionPlanner.ViewModel;
 using System.Linq;
 using Client.Tests.Ui.TestDoubles;
 using Client.Tests.Ui.Screens.GrabOverlay;
@@ -58,6 +60,36 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         {
             ClickTab("production-planner-tab-tree");
             CollectionAssert.Contains(_commands.Issued.ToList(), "selectTab:Tree");
+        }
+
+        [Test]
+        public void 長い名前の計画が上限まであっても一覧の末尾を押せて現在名と選択印が合う()
+        {
+            var model = Kit.OreChainPlan(ProductionPlannerTab.Graph, false);
+            var plans = Enumerable.Range(0, global::Game.ProductionPlan.ProductionPlanValidator.MaxPlans)
+                .Select(i => new PlanListEntry(System.Guid.NewGuid(), i.ToString("D2").PadRight(global::Game.ProductionPlan.ProductionPlanValidator.MaxNameLength, '長'), i == 0)).ToArray();
+            _view.Render(new ProductionPlannerViewModel(plans, model.Plan, model.Tab));
+            var selector = _view.Q<FormButton>("production-planner-plan-select");
+            Assert.IsNotNull(selector);
+            simulate.FrameUpdate();
+            simulate.Click(selector.worldBound.center);
+            simulate.FrameUpdate();
+            var list = _view.Q<GameScrollView>("production-planner-plans");
+            var last = plans.Last();
+            var button = list.Q<FormButton>($"production-planner-plan-{last.PlanGuid}");
+            Assert.IsTrue(list.Q<FormButton>($"production-planner-plan-{plans[0].PlanGuid}").ClassListContains(FormButton.FilledUssClassName));
+            list.SetScrollOffset(list.verticalScroller.highValue);
+            simulate.FrameUpdate();
+            Assert.IsTrue(list.contentViewport.worldBound.Contains(button.worldBound.center));
+            simulate.Click(button.worldBound.center);
+            CollectionAssert.Contains(_commands.Issued.ToList(), $"selectPlan:{last.PlanGuid}");
+            var updated = plans.Select(plan => new PlanListEntry(plan.PlanGuid, plan.Name, plan.PlanGuid == last.PlanGuid)).ToArray();
+            _view.Render(new ProductionPlannerViewModel(updated, model.Plan, model.Tab));
+            Assert.AreEqual(last.Name, selector.Q<Label>().text);
+            simulate.FrameUpdate();
+            simulate.Click(selector.worldBound.center);
+            simulate.FrameUpdate();
+            Assert.IsTrue(list.Q<FormButton>($"production-planner-plan-{last.PlanGuid}").ClassListContains(FormButton.FilledUssClassName));
         }
 
         // 押し方は ModeSwitchTest と同じ（選択肢の Button の中心をクリック）

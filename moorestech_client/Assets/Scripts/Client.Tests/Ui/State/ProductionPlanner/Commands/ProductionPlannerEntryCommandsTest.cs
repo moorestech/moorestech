@@ -67,6 +67,23 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             Assert.IsEmpty(_sender.Creates);
         }
 
+        [TestCase(ProductionPlanEditOutcome.Success)]
+        [TestCase(ProductionPlanEditOutcome.Invalid)]
+        [TestCase(ProductionPlanEditOutcome.RequestFailed)]
+        public void 応答前の連打は一件にまとまり応答後は再び送れる(ProductionPlanEditOutcome outcome)
+        {
+            _unlock.SetItem(_item, true);
+            _sender.HoldResponse();
+            _commands.AddTargetAndOpen(_item);
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(1, _sender.Creates.Count);
+            if (outcome != ProductionPlanEditOutcome.Success)
+                UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _sender.Complete(outcome);
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(2, _sender.Creates.Count);
+        }
+
         [Test]
         public void 未解放のアイテムは足さずトーストを出す()
         {

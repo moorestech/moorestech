@@ -18,6 +18,16 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         public List<Guid> Deletes { get; } = new();
         public ProductionPlanEditOutcome NextOutcome { get; private set; } = ProductionPlanEditOutcome.Success;
 
+        private UniTaskCompletionSource<ProductionPlanEditOutcome> _pending;
+        public void HoldResponse() => _pending = new UniTaskCompletionSource<ProductionPlanEditOutcome>();
+
+        public void Complete(ProductionPlanEditOutcome outcome)
+        {
+            var pending = _pending;
+            _pending = null;
+            pending.TrySetResult(outcome);
+        }
+
         public void SetNextOutcome(ProductionPlanEditOutcome outcome)
         {
             NextOutcome = outcome;
@@ -26,6 +36,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         public UniTask<ProductionPlanEditOutcome> Create(ProductionPlanSnapshot plan, CancellationToken ct)
         {
             Creates.Add(plan);
+            if (_pending != null) return _pending.Task;
             return UniTask.FromResult(NextOutcome);
         }
 
