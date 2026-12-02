@@ -13,7 +13,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
     /// </summary>
     public sealed class FakeProductionPlanEditSender : IProductionPlanEditSender
     {
-        public List<ProductionPlanSnapshot> Upserts { get; } = new();
+        public List<ProductionPlanSnapshot> Creates { get; } = new();
+        public List<ProductionPlanSnapshot> Updates { get; } = new();
         public List<Guid> Deletes { get; } = new();
         public ProductionPlanEditOutcome NextOutcome { get; private set; } = ProductionPlanEditOutcome.Success;
 
@@ -22,9 +23,15 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             NextOutcome = outcome;
         }
 
-        public UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct)
+        public UniTask<ProductionPlanEditOutcome> Create(ProductionPlanSnapshot plan, CancellationToken ct)
         {
-            Upserts.Add(plan);
+            Creates.Add(plan);
+            return UniTask.FromResult(NextOutcome);
+        }
+
+        public UniTask<ProductionPlanEditOutcome> Update(ProductionPlanSnapshot plan, CancellationToken ct)
+        {
+            Updates.Add(plan);
             return UniTask.FromResult(NextOutcome);
         }
 

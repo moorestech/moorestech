@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 計画を編集した新しい値を作る純関数（元の計画は変えない）
+    /// Pure functions that return an edited copy of a plan (the original is untouched)
+    /// </summary>
+    public static class ProductionPlanEditing
+    {
+        public static ProductionPlanSnapshot CreateEmpty(Guid planGuid, string name)
+        {
+            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+        }
+
+        public static ProductionPlanSnapshot AddTarget(ProductionPlanSnapshot plan, Guid itemGuid, double perMinute)
+        {
+            // 既にある目標は足さない（毎分量も変えない）
+            // An existing target is not added again (its amount stays)
+            if (plan.Targets.Any(t => t.ItemGuid == itemGuid)) return plan;
+            return With(plan, plan.Targets.Append(new PlanTarget(itemGuid, perMinute)).ToList());
+        }
+
+        public static ProductionPlanSnapshot SetTargetPerMinute(ProductionPlanSnapshot plan, Guid itemGuid, double perMinute)
+        {
+            return With(plan, plan.Targets.Select(t => t.ItemGuid == itemGuid ? new PlanTarget(itemGuid, perMinute) : t).ToList());
+        }
+
+        public static ProductionPlanSnapshot RemoveTarget(ProductionPlanSnapshot plan, Guid itemGuid)
+        {
+            return With(plan, plan.Targets.Where(t => t.ItemGuid != itemGuid).ToList());
+        }
+
+        public static ProductionPlanSnapshot SetProcessSetting(ProductionPlanSnapshot plan, PlanProcessSetting setting)
+        {
+            // 既定に戻した工程は持たない（自動は保存しない）
+            // A process returned to default is dropped (auto is never pinned)
+            var processes = plan.Processes.Where(p => !p.Material.Equals(setting.Material)).ToList();
+            if (!setting.IsDefault) processes.Add(setting);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.NodePositions);
+        }
+
+        public static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.Processes, plan.NodePositions);
+        }
+
+        public static ProductionPlanSnapshot SetNodePosition(ProductionPlanSnapshot plan, MaterialKey material, Vector2 position)
+        {
+            var nodes = plan.NodePositions.Where(n => !n.Material.Equals(material)).Append(new PlanNodePosition(material, position)).ToList();
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
+        }
+
+        public static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.Processes, plan.NodePositions);
+        }
+
+        private static ProductionPlanSnapshot With(ProductionPlanSnapshot plan, IReadOnlyList<PlanTarget> targets)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.Processes, plan.NodePositions);
+        }
+    }
+}

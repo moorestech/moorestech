@@ -24,6 +24,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         private ProductionPlannerSession _session;
         private ProductionPlannerEntryCommands _commands;
         private ItemId _item;
+        private ClientProductionPlanStore _store;
 
         [SetUp]
         public void SetUp()
@@ -37,7 +38,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, true);
             _requester = new RecordingTransitionRequester();
             _session = new ProductionPlannerSession();
-            _commands = new ProductionPlannerEntryCommands(new ClientProductionPlanStore(), _session, _sender, new CatalogFromUnlock(_unlock), _requester, Toaster);
+            _store = new ClientProductionPlanStore();
+            _commands = new ProductionPlannerEntryCommands(_store, _session, _sender, new CatalogFromUnlock(_unlock), _requester, Toaster);
         }
 
         [Test]
@@ -46,7 +48,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _unlock.SetItem(_item, true);
             _commands.AddTargetAndOpen(_item);
 
-            var sent = _sender.Upserts.Single();
+            var sent = _sender.Creates.Single();
             Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(_item), sent.Targets.Single().ItemGuid);
             Assert.AreEqual(ProductionPlannerEntryCommands.DefaultPerMinute, sent.Targets.Single().PerMinute);
             Assert.IsTrue(_session.TryGetSelectedPlanGuid(out var selected));
@@ -55,12 +57,23 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         }
 
         [Test]
+        public void 既存の計画に追加すると同じ識別子で更新を送る()
+        {
+            var existing = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "Existing");
+            _store.Apply(new[] { ProductionPlanWireWriter.ToWire(existing) });
+            _unlock.SetItem(_item, true);
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(existing.PlanGuid, _sender.Updates.Single().PlanGuid);
+            Assert.IsEmpty(_sender.Creates);
+        }
+
+        [Test]
         public void 未解放のアイテムは足さずトーストを出す()
         {
             _unlock.SetItem(_item, false);
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
             _commands.AddTargetAndOpen(_item);
-            Assert.AreEqual(0, _sender.Upserts.Count);
+            Assert.AreEqual(0, _sender.Creates.Count);
             Assert.AreEqual(1, ShownToasts.Count);
             Assert.AreEqual(0, _requester.Requested.Count);
         }
