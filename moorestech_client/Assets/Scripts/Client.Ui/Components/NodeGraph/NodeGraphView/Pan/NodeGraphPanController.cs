@@ -6,8 +6,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Components.NodeGraph
 {
     /// <summary>
-    /// ビューポートの押下を分類してパン・タップ・滑走にする。web: web@6248097123/src/shared/treeView/useTreePanGesture.ts と viewport/usePanInertia.ts
-    /// Classifies viewport presses into pan, tap and glide; web: useTreePanGesture.ts and viewport/usePanInertia.ts
+    /// ビューポートの押下を分類してパン・タップ・滑走・箱の移動にする。web: web@6248097123/src/shared/treeView/useTreePanGesture.ts と viewport/usePanInertia.ts
+    /// Classifies viewport presses into pan, tap, glide and node move; web: useTreePanGesture.ts and viewport/usePanInertia.ts
     /// </summary>
     /// <remarks>
     /// UiPressMove は時刻を持たないので、ポインタ事象の時刻を UiPressGesture より先に登録した受け手で記録して速度に使う（A-116）
@@ -17,16 +17,19 @@ namespace Client.Ui.Components.NodeGraph
     {
         private readonly NodeGraphView _view;
         private readonly NodeGraphPointerFeedback _pointerFeedback;
+        private readonly NodeGraphNodeDragger _dragger;
         private readonly NodeGraphPanInertiaTracker _tracker = new();
         private UiMotionHandle _glide;
         private long _lastPointerTimestamp;
         private VisualElement _lastPointerDownTarget;
         private string _pressedNodeKey;
+        private bool _draggingNode;
 
-        public NodeGraphPanController(NodeGraphView view, NodeGraphPointerFeedback pointerFeedback)
+        public NodeGraphPanController(NodeGraphView view, NodeGraphPointerFeedback pointerFeedback, NodeGraphNodeDragger dragger)
         {
             _view = view;
             _pointerFeedback = pointerFeedback;
+            _dragger = dragger;
 
             // 同じ要素の同じ相の受け手は登録順に走るので、記録と滑走の停止を先に登録する
             // Callbacks on the same element and phase run in registration order, so recording and glide stop go first
@@ -46,14 +49,21 @@ namespace Client.Ui.Components.NodeGraph
 
         public void OnPressStarted(Vector2 panelPosition)
         {
-            // 押した時点でノードのキーを覚える。離すまでに SetGraph で包みが外れても親を辿らずに済む
-            // Remember the node key at press time so a wrapper removed by SetGraph before release needs no parent walk
+            // 押した時点でノードのキーを覚える。箱を動かせる View で箱を押したら、この押下は箱の移動になる
+            // Remember the node key at press time; on node-draggable views a press on a node becomes a node move
             _tracker.Reset();
             _pressedNodeKey = _view.FindNodeKey(_lastPointerDownTarget);
+            _draggingNode = _dragger.TryBegin(_pressedNodeKey);
         }
 
         public void OnDragMoved(UiPressMove move)
         {
+            if (_draggingNode)
+            {
+                _dragger.DragBy(move.SinceLast, _view.ViewportScale);
+                return;
+            }
+
             // パン中は握った手のカーソルとクラスにする（Web の :active の grabbing）
             // Show the grabbing cursor and class while panning (the Web :active grabbing)
             _pointerFeedback.StartPanning();
@@ -66,6 +76,12 @@ namespace Client.Ui.Components.NodeGraph
 
         public void OnDragEnded(Vector2 panelPosition)
         {
+            if (_draggingNode)
+            {
+                _draggingNode = false;
+                _dragger.End();
+                return;
+            }
             _pointerFeedback.EndPanning(panelPosition);
             // silent-ok: 止まってから離した・遅い回は Web と同じく滑走しない / 正常系で知らせる相手はいない
             if (!_tracker.TryStartFling(_lastPointerTimestamp, out var velocity)) return;
@@ -74,13 +90,20 @@ namespace Client.Ui.Components.NodeGraph
 
         public void OnTapped(VisualElement pressTarget)
         {
+            if (_draggingNode) _dragger.Cancel();
+            _draggingNode = false;
             _view.TapNode(_pressedNodeKey);
         }
 
         public void OnAborted(bool dragged)
         {
-            // 取消・捕捉の喪失はドラッグ済みでも滑走させず、握った手を戻す
-            // A cancel or lost capture never glides, even after dragging, and drops the grabbing cursor
+            // 取消・捕捉の喪失はドラッグ済みでも滑走させず、握った手を戻す。箱の移動中なら元の位置へ戻す
+            // A cancel or lost capture never glides, drops the grabbing cursor, and puts a dragged node back
+            if (_draggingNode)
+            {
+                _draggingNode = false;
+                _dragger.Cancel();
+            }
             _pointerFeedback.AbortPanning();
             _tracker.Reset();
             CancelGlide();

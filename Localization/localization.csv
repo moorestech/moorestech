@@ -574,3 +574,12 @@ ui.commandRejected.productionPlanTargetLocked,This item is not unlocked yet,This
 ui.commandRejected.productionPlanTargetNotProducible,No unlocked machine can make this item,No unlocked machine can make this item,このアイテムを作れる解放済みの機械がありません,Kein freigeschalteter Apparat kann diesen Gegenstand herstellen,이 아이템을 만들 수 있는 해금된 기계가 없습니다
 ui.commandRejected.productionPlanTargetsFull,This plan already has the most targets it can hold (32),This plan already has the most targets it can hold (32),この計画の目標は上限（32）に達しています,Dieser Plan hat bereits die maximale Anzahl an Zielen (32),이 계획의 목표가 상한(32)에 도달했습니다
 ui.commandRejected.productionPlanNameTooLong,The plan name is too long (up to 40 characters),The plan name is too long (up to 40 characters),計画の名前が長すぎます（40 字まで）,Der Planname ist zu lang (höchstens 40 Zeichen),계획 이름이 너무 깁니다(40자까지)
+ui.productionPlanner.supplied,Supplied {value}/min,Supplied {value}/min,供給 {value}/分,Geliefert {value}/min,공급 {value}/분
+ui.productionPlanner.locked,Not unlocked,Not unlocked,未解放,Nicht freigeschaltet,미해금
+ui.productionPlanner.surplus,Surplus {value}/min,Surplus {value}/min,余剰 {value}/分,Überschuss {value}/min,잉여 {value}/분
+ui.productionPlanner.beltCount,{count} belts,{count} belts,ベルト {count}本,{count} Bänder,벨트 {count}개
+ui.productionPlanner.noBelt,No belt unlocked,No belt unlocked,ベルト未解放,Kein Band freigeschaltet,벨트 미해금
+ui.productionPlanner.notConverged,The chain loops and could not be solved; numbers are approximate,The chain loops and could not be solved; numbers are approximate,レシピが循環して計算が収まりません（数は途中の値）,Die Kette ist zyklisch und nicht lösbar; Werte sind Näherungen,레시피가 순환해 계산이 수렴하지 않습니다(값은 근사치)
+ui.productionPlanner.electricPower,Power {value} W,Power {value} W,必要電力 {value} W,Strom {value} W,필요 전력 {value} W
+ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})
+ui.productionPlanner.noGearPower,Gear power: none,Gear power: none,歯車動力なし,Keine Zahnradleistung,기어 동력 없음

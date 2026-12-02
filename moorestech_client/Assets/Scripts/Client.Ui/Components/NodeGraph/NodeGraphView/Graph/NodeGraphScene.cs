@@ -6,118 +6,159 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Components.NodeGraph
 {
     /// <summary>
-    /// キャンバスの中身（線の層とノードの包み）を組み、押下の対象からノードのキーを引く。web: TreeView.tsx の renderedLines・renderedNodes と useTreePanGesture.ts の nodeIdAt
-    /// Builds the canvas content (edge layer and node wrappers) and resolves a node key from a press target; web: renderedLines/renderedNodes in TreeView.tsx and nodeIdAt in useTreePanGesture.ts
+    /// キャンバス上の線・ラベル・ノードの包みを組む
+    /// Builds lines, labels and node wrappers on the canvas
     /// </summary>
     internal sealed class NodeGraphScene
     {
         private readonly VisualElement _canvas;
         private readonly NodeGraphEdgeLayer _edgeLayer = new();
+        private readonly VisualElement _labelLayer = new() { pickingMode = PickingMode.Ignore };
         private readonly Dictionary<VisualElement, string> _keyByWrapper = new();
+        private readonly Dictionary<string, VisualElement> _wrapperByKey = new();
+        private readonly Dictionary<string, Vector2> _pointByKey = new();
+        private readonly List<(string from, string to)> _lineKeys = new();
+        private readonly List<(NodeGraphEdgeLabel label, VisualElement holder)> _labels = new();
         private NodeGraphCanvasBounds _bounds;
 
         public NodeGraphScene(VisualElement canvas)
         {
             _canvas = canvas;
             _canvas.Add(_edgeLayer);
+            _labelLayer.AddToClassList("node-graph__label-layer");
+            _canvas.Add(_labelLayer);
             ApplyBounds(NodeGraphGeometry.ComputeCanvasBounds(Array.Empty<Vector2>(), NodeGraphGeometry.CanvasPadding));
         }
 
         public bool HasNodes => 0 < _keyByWrapper.Count;
 
-        public void Rebuild(IReadOnlyList<NodeGraphNode> nodes)
+        public void Rebuild(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> labels)
         {
-            // 前回の包みを外し、重なったキーを除いた列で境界を決める
-            // Remove the previous wrappers and size the canvas from the nodes without duplicate keys
+            // 前の包み・ラベルを外し、重複キーを除いたノードの境界を決める
+            // Remove previous wrappers and labels, then size the canvas from the de-duplicated nodes
             foreach (var wrapper in _keyByWrapper.Keys) wrapper.RemoveFromHierarchy();
             _keyByWrapper.Clear();
-            var placedNodes = new List<NodeGraphNode>();
-            var nodeByKey = IndexByKey();
+            _wrapperByKey.Clear();
+            _pointByKey.Clear();
+            _lineKeys.Clear();
+            _labelLayer.Clear();
+            _labels.Clear();
+            var placed = new List<NodeGraphNode>();
+            var keys = new HashSet<string>();
+            foreach (var node in nodes)
+            {
+                if (!keys.Add(node.Key))
+                {
+                    Debug.LogError($"[NodeGraphView] duplicate node key '{node.Key}' is not placed");
+                    continue;
+                }
+                placed.Add(node);
+            }
             var positions = new List<Vector2>();
-            foreach (var node in placedNodes) positions.Add(node.TreePosition);
+            foreach (var node in placed) positions.Add(node.TreePosition);
             ApplyBounds(NodeGraphGeometry.ComputeCanvasBounds(positions, NodeGraphGeometry.CanvasPadding));
 
-            // 線を先（下）、ノードを後（上）に入力の順で置く。z-index は使わず子の順で決める
-            // Lines first (below), then nodes (above) in input order; child order decides, never z-index
-            _edgeLayer.SetLines(BuildLines());
-            foreach (var node in placedNodes) AddWrapper(node);
+            // 点の表を作り、線・ノード・ラベルを置く
+            // Build the point table, then place lines, nodes and labels
+            foreach (var node in placed) _pointByKey[node.Key] = ToCanvasPoint(node.TreePosition);
+            foreach (var node in placed) AddLines(node);
+            foreach (var node in placed) AddWrapper(node);
+            foreach (var label in labels) AddLabel(label);
+            Redraw();
 
             #region Internal
 
-            Dictionary<string, NodeGraphNode> IndexByKey()
+            void AddLines(NodeGraphNode node)
             {
-                // 重なったキーは後のノードを置かず開発者へ知らせる（Web は黙って上書きする。A-117）
-                // A duplicate key drops the later node and tells the developer (the Web overwrites silently; A-117)
-                var index = new Dictionary<string, NodeGraphNode>();
-                foreach (var node in nodes)
+                foreach (var previousKey in node.PreviousKeys)
                 {
-                    if (index.TryAdd(node.Key, node))
+                    if (_pointByKey.ContainsKey(previousKey))
                     {
-                        placedNodes.Add(node);
+                        _lineKeys.Add((node.Key, previousKey));
                         continue;
                     }
-                    Debug.LogError($"[NodeGraphView] duplicate node key '{node.Key}' is not placed");
+                    Debug.LogError($"[NodeGraphView] node '{node.Key}' refers to missing previous key '{previousKey}'; the line is not drawn");
                 }
-                return index;
-            }
-
-            List<NodeGraphLine> BuildLines()
-            {
-                // 線は子の点を始点に親の点へ向かう。グラフに無い親は描かずに知らせる（Web は黙って飛ばす。A-117）
-                // A line runs from the child point to the parent point; a parent missing from the graph is not drawn and is reported (the Web skips silently; A-117)
-                var lines = new List<NodeGraphLine>();
-                foreach (var node in placedNodes)
-                {
-                    foreach (var previousKey in node.PreviousKeys)
-                    {
-                        if (!nodeByKey.TryGetValue(previousKey, out var previous))
-                        {
-                            Debug.LogError($"[NodeGraphView] node '{node.Key}' refers to missing previous key '{previousKey}'; the line is not drawn");
-                            continue;
-                        }
-                        lines.Add(NodeGraphGeometry.LineBetween(ToCanvasPoint(node.TreePosition), ToCanvasPoint(previous.TreePosition)));
-                    }
-                }
-                return lines;
             }
 
             void AddWrapper(NodeGraphNode node)
             {
-                // 包みは点に置く、中のカードが押下を受ける
-                // Wrapper at the point; inner card takes presses
-                var point = ToCanvasPoint(node.TreePosition);
                 var wrapper = new VisualElement { pickingMode = PickingMode.Ignore };
                 wrapper.AddToClassList("node-graph__node");
-                wrapper.style.left = point.x;
-                wrapper.style.top = point.y;
                 wrapper.Add(node.Card);
                 _canvas.Add(wrapper);
                 _keyByWrapper.Add(wrapper, node.Key);
+                _wrapperByKey.Add(node.Key, wrapper);
+            }
+
+            void AddLabel(NodeGraphEdgeLabel label)
+            {
+                if (!_pointByKey.ContainsKey(label.FromKey) || !_pointByKey.ContainsKey(label.ToKey))
+                {
+                    Debug.LogError($"[NodeGraphView] edge label '{label.FromKey}' -> '{label.ToKey}' refers to a missing node; not placed");
+                    return;
+                }
+                var holder = new VisualElement { pickingMode = PickingMode.Ignore };
+                holder.AddToClassList("node-graph__edge-label");
+                IgnorePicking(label.Label);
+                holder.Add(label.Label);
+                _labelLayer.Add(holder);
+                _labels.Add((label, holder));
+            }
+
+            void IgnorePicking(VisualElement element)
+            {
+                element.pickingMode = PickingMode.Ignore;
+                foreach (var child in element.Children()) IgnorePicking(child);
             }
 
             #endregion
         }
 
-        public Vector2 ToCanvasPoint(Vector2 treePoint)
+        public void MoveNode(string key, Vector2 treePosition)
         {
-            return NodeGraphGeometry.ToCanvasPoint(treePoint, _bounds);
+            // ドラッグ中は境界を変えず、点だけ動かして線・ラベル・包みを置き直す
+            // While dragging, keep the bounds and only move the point, re-placing lines, labels and the wrapper
+            _pointByKey[key] = ToCanvasPoint(treePosition);
+            Redraw();
         }
 
-        public bool ContainsKey(string key)
+        public Vector2 TreePositionOf(string key)
         {
-            return _keyByWrapper.ContainsValue(key);
+            var point = _pointByKey[key];
+            return new Vector2(point.x - _bounds.OffsetX, _bounds.OffsetY - point.y);
         }
+
+        public Vector2 ToCanvasPoint(Vector2 treePoint) => NodeGraphGeometry.ToCanvasPoint(treePoint, _bounds);
+
+        public bool ContainsKey(string key) => _wrapperByKey.ContainsKey(key);
 
         public bool TryFindNodeKey(VisualElement pressTarget, out string key)
         {
-            // 押下の対象から親を辿り、最初に見つかった包みのキーを返す（Web の closest）
-            // Walk up from the press target and return the first wrapper's key (the Web closest)
             for (var current = pressTarget; current != null && current != _canvas; current = current.parent)
             {
                 if (_keyByWrapper.TryGetValue(current, out key)) return true;
             }
             key = null;
             return false;
+        }
+
+        private void Redraw()
+        {
+            var lines = new List<NodeGraphLine>();
+            foreach (var (from, to) in _lineKeys) lines.Add(NodeGraphGeometry.LineBetween(_pointByKey[from], _pointByKey[to]));
+            _edgeLayer.SetLines(lines);
+            foreach (var (key, wrapper) in _wrapperByKey)
+            {
+                wrapper.style.left = _pointByKey[key].x;
+                wrapper.style.top = _pointByKey[key].y;
+            }
+            foreach (var (label, holder) in _labels)
+            {
+                var middle = (_pointByKey[label.FromKey] + _pointByKey[label.ToKey]) * 0.5f;
+                holder.style.left = middle.x;
+                holder.style.top = middle.y;
+            }
         }
 
         private void ApplyBounds(NodeGraphCanvasBounds bounds)

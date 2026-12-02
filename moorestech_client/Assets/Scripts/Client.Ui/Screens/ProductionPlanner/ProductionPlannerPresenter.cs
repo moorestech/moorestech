@@ -41,6 +41,8 @@ namespace Client.Ui.Screens.ProductionPlanner
             // Mount on the same stage overlay layer as research and follow the model only while shown
             var materials = new ProductionMaterialPresenter(_content);
             var view = new ProductionPlannerView(_commands, materials, _osCursor);
+            view.AddSection(new Graph.PlanGraphTabView(view.TabContent(ProductionPlannerTab.Graph), _commands, materials, _osCursor));
+            view.AddSection(new Graph.PlanPowerFooter(view.GraphFooter));
             view.Render(_model.Current.Value);
             _gameUiRoot.GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(view);
             _routing.Current.Select(ProductionPlannerScreenVisibility.IsShown).DistinctUntilChanged().Subscribe(SetShown);

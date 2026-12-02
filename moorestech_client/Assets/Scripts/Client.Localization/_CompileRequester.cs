@@ -5,5 +5,5 @@ public class LocalizationCompileRequester
 {
 // CSV更新時はこの印もcommit
 // Commit this marker with CSV changes
-    private const string dummyText = "92-12-05-3B-05-0E-29-32-14-F9-17-97-F6-6D-6C-B0";
+    private const string dummyText = "E0-24-82-99-E6-70-53-CD-1A-9F-75-A3-80-9F-8B-89";
 }

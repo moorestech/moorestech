@@ -39,3 +39,23 @@
 .node-graph__node > * {
     flex-shrink: 0;
 }
+
+/* 矢印のラベル: 中点に中心を合わせる。押下を拾わない（ノードの押下とパンを邪魔しない） */
+/* Edge label: centered on the midpoint; never picks presses (does not block node presses or pans) */
+.node-graph__label-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.node-graph__edge-label {
+    position: absolute;
+    width: 0;
+    height: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.node-graph__edge-label > * {
+    flex-shrink: 0;
+}

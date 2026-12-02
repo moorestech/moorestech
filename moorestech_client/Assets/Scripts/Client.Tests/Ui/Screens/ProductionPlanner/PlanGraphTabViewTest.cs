@@ -1,11 +1,17 @@
 using System.Linq;
-using Client.Tests.Ui.TestDoubles;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.ProductionPlanner.Commands;
 using Client.Tests.Ui.Screens.GrabOverlay;
+using Client.Tests.Ui.TestDoubles;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layers;
+using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Graph;
 using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
 using Client.Ui.State.ProductionPlanner.ViewModel;
 using NUnit.Framework;
 using UnityEngine;
@@ -17,7 +23,9 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
     public class PlanGraphTabViewTest : ScreenTestHost
     {
         private Texture2D _texture;
-        private RecordingProductionPlannerCommands _commands;
+        private ProductionPlannerSession _session;
+        private FakeProductionPlanEditSender _sender;
+        private PlanContext _context;
         private ProductionPlannerView _view;
 
         [SetUp]
@@ -26,11 +34,17 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
             var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
             var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
-            _commands = new RecordingProductionPlannerCommands();
-            _view = new ProductionPlannerView(_commands, materials, cursor);
-            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), _commands, materials, cursor));
+            var vm = Kit.OreChainPlan(ProductionPlannerTab.Graph, false);
+            _context = ((PlanReadyState)vm.Plan).Context;
+            _session = new ProductionPlannerSession();
+            _sender = new FakeProductionPlanEditSender();
+            var store = new ClientProductionPlanStore();
+            store.Apply(new[] { ProductionPlanWireWriter.ToWire(_context.Plan) });
+            var commands = new ProductionPlannerCommands(store, _session, _sender, null, null, Toaster);
+            _view = new ProductionPlannerView(commands, materials, cursor);
+            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
             _view.AddSection(new PlanPowerFooter(_view.GraphFooter));
-            _view.Render(Kit.OreChainPlan(ProductionPlannerTab.Graph, false));
+            _view.Render(vm);
             _view.SetShown(true);
             UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
             simulate.FrameUpdate();
@@ -48,26 +62,56 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         {
             var counts = _view.Query<Label>(className: "plan-node-card__count").ToList().Select(l => l.text).ToList();
             CollectionAssert.Contains(counts, "2 machines (2.0)");
+            Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__name").ToList().Count);
+            Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__machine-name").ToList().Count);
             var edgeTexts = _view.Query<Label>(className: "plan-graph__edge-label-text").ToList().Select(l => l.text).ToList();
-            Assert.IsTrue(edgeTexts.Any(t => t.Contains("15/min")), string.Join(" | ", edgeTexts));
+            Assert.IsTrue(edgeTexts.Any(t => t.EndsWith("15/min")));
+            Assert.IsTrue(edgeTexts.Any(t => t.EndsWith("1 belts")));
         }
 
         [Test]
         public void 箱を押すとその工程を選ぶ()
         {
-            var card = _view.Query(className: "plan-node-card").First();
-            var center = card.worldBound.center;
+            var target = PlanGraphBuilder.Build(_context).Nodes.Single(n => n.Result.IsTarget);
+            var center = _view.Q($"plan-node-{target.Key}").worldBound.center;
             simulate.MouseDown(center, MouseButton.LeftMouse);
             simulate.MouseUp(center, MouseButton.LeftMouse);
             simulate.FrameUpdate();
-            Assert.IsTrue(_commands.Issued.Any(r => r.StartsWith("selectProcess:")));
+            Assert.IsTrue(_session.TryGetSelectedProcess(out var material));
+            Assert.AreEqual(target.Material, material);
+        }
+
+        [Test]
+        public void 箱を選んだ後のドラッグは選択を保ちツリー座標を更新として送る()
+        {
+            var target = PlanGraphBuilder.Build(_context).Nodes.Single(n => n.Result.IsTarget);
+            var cardName = $"plan-node-{target.Key}";
+            var center = _view.Q(cardName).worldBound.center;
+            simulate.MouseDown(center, MouseButton.LeftMouse);
+            simulate.MouseUp(center, MouseButton.LeftMouse);
+            _view.Render(Kit.OreChainPlanWithSelectedTarget());
+            simulate.FrameUpdate();
+            Assert.IsTrue(_view.Q(cardName).ClassListContains("plan-node-card--selected"));
+            center = _view.Q(cardName).worldBound.center;
+            var delta = new Vector2(30f, 20f);
+            simulate.MouseDown(center, MouseButton.LeftMouse);
+            simulate.MouseMove(center + delta);
+            simulate.MouseUp(center + delta, MouseButton.LeftMouse);
+
+            var sent = _sender.Updates.Single();
+            Assert.AreEqual(_context.Plan.PlanGuid, sent.PlanGuid);
+            Assert.IsTrue(sent.TryGetNodePosition(target.Material, out var position));
+            Assert.AreEqual(target.TreePosition + new Vector2(delta.x, -delta.y), position);
+            Assert.IsTrue(_session.TryGetSelectedProcess(out var selected));
+            Assert.AreEqual(target.Material, selected);
         }
 
         [Test]
         public void 下の帯に必要電力が出る()
         {
             var footer = _view.GraphFooter.Query<Label>().ToList().Select(l => l.text).ToList();
-            Assert.IsTrue(footer.Any(t => t.Contains("150")), string.Join(" | ", footer));
+            Assert.IsTrue(footer.Any(t => t.EndsWith("Power 150 W")));
+            Assert.IsTrue(footer.Any(t => t.EndsWith("Gear power: none")));
         }
     }
 }
