@@ -27,7 +27,7 @@ namespace Client.Network.API.Requests
             var response = await _packetExchangeManager.GetPacketResponse<PlayerInventoryResponseProtocol.PlayerInventoryResponseProtocolMessagePack>(request, ct);
             // 装備と選択インデックスも落とさず変換する
             // Preserve equipment and the selected index during conversion
-            return new PlayerInventoryResponse(response);
+            return response == null ? null : new PlayerInventoryResponse(response);
         }
 
         public async UniTask<InventoryResponse> GetInventory(InventoryIdentifierMessagePack identifier, CancellationToken ct)
@@ -39,7 +39,13 @@ namespace Client.Network.API.Requests
             // Carry transport failures to the screen instead of keeping stale inventory
             if (reason != PacketWaitCompletionReason.Received)
             {
-                var result = reason == PacketWaitCompletionReason.Timeout ? InventoryRequestResult.Timeout : InventoryRequestResult.DeserializeFailed;
+                var result = reason switch
+                {
+                    PacketWaitCompletionReason.Timeout => InventoryRequestResult.Timeout,
+                    PacketWaitCompletionReason.DeserializeFailed => InventoryRequestResult.DeserializeFailed,
+                    PacketWaitCompletionReason.RequestFailed => InventoryRequestResult.RequestFailed,
+                    _ => throw new System.ArgumentOutOfRangeException(nameof(reason), reason, "Unexpected inventory completion reason"),
+                };
                 UnityEngine.Debug.LogWarning($"Inventory request failed: {result}");
                 return new InventoryResponse(identifier, new List<IItemStack>(), new List<FluidMessagePack>(), result);
             }

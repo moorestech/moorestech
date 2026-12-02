@@ -23,6 +23,7 @@ namespace Client.Network.API.Requests
             var request = new GetChallengeInfoProtocol.RequestChallengeMessagePack();
             var response = await _packetExchangeManager.GetPacketResponse<GetChallengeInfoProtocol.ResponseChallengeInfoMessagePack>(request, ct);
 
+            if (response == null) return null; // silent-ok: 初期取得失敗を伝播 / ハンドシェイクで要求名を表示する
             var result = new List<ChallengeCategoryResponse>();
             foreach (var category in response.Categories)
             {
@@ -42,6 +43,7 @@ namespace Client.Network.API.Requests
             var request = new GetGameUnlockStateProtocol.RequestGameUnlockStateProtocolMessagePack();
             var response = await _packetExchangeManager.GetPacketResponse<GetGameUnlockStateProtocol.ResponseGameUnlockStateProtocolMessagePack>(request, ct);
 
+            if (response == null) return null; // silent-ok: 初期取得失敗を伝播 / ハンドシェイクで要求名を表示する
             return new UnlockStateResponse(
                 lockedCraftRecipeGuids: response.LockedCraftRecipeGuids,
                 unlockedCraftRecipeGuids: response.UnlockedCraftRecipeGuids,
@@ -65,7 +67,7 @@ namespace Client.Network.API.Requests
             var request = new GetResearchInfoProtocol.RequestResearchInfoMessagePack();
             var response = await _packetExchangeManager.GetPacketResponse<GetResearchInfoProtocol.ResponseResearchInfoMessagePack>(request, ct);
 
-            return response.ToDictionary();
+            return response?.ToDictionary();
         }
 
         public async UniTask<List<string>> GetPlayedSkitIds(CancellationToken ct)
@@ -73,7 +75,7 @@ namespace Client.Network.API.Requests
             var request = new GetPlayedSkitIdsProtocol.RequestGetPlayedSkitIdsMessagePack();
             var response = await _packetExchangeManager.GetPacketResponse<GetPlayedSkitIdsProtocol.ResponseGetPlayedSkitIdsMessagePack>(request, ct);
 
-            return response.PlayedSkitIds;
+            return response?.PlayedSkitIds;
         }
 
         public async UniTask<CompleteResearchProtocol.ResponseCompleteResearchMessagePack> CompleteResearch(Guid researchGuid, CancellationToken ct)

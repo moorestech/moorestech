@@ -75,6 +75,11 @@ namespace Client.Game.InGame.UI.UIState.State
         {
             var invResponse = await ClientContext.VanillaApi.Response.Inventory.GetMyPlayerInventory(ct);
 
+            if (invResponse == null)
+            {
+                Debug.LogWarning("GetMyPlayerInventory failed; keeping the previous inventory.");
+                return;
+            }
             ApplyInventoryResponse(invResponse);
         }
 
