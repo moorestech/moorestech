@@ -29,7 +29,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var recipe = BuildRecipe(SplitRecipe, Crusher, 1, new[] { Amount(Ore, 1), Amount(Slag, 1) }, new[] { Amount(Dust, 1), Amount(Slag, 2) });
             var sources = new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Miner, Slag, 1) };
-            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var settings = new[]
+            {
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(SplitRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Slag, new ManualSourceChoice(Miner.BlockGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            };
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, settings);
             var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(BuildCatalog(new[] { recipe }, sources), plan), plan.Targets, out _);
             var slag = rows.Where(row => row.Material.Equals(Slag)).ToArray();
             Assert.AreEqual(10d, slag.Single(row => row.Depth == 0).MachineCount);
