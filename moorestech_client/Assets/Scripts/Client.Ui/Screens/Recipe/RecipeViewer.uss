@@ -113,3 +113,10 @@
     white-space: nowrap;
     -unity-text-align: middle-center;
 }
+
+/* 見出しの下の「生産計画に追加」。見出しとの間を空け、幅は中身に合わせて左へ寄せる */
+/* "Add to production plan" under the header; spaced from it and left-aligned at its content width */
+.recipe-viewer .recipe-viewer__add-to-plan {
+    margin-top: var(--mantine-spacing-xs);
+    align-self: flex-start;
+}

@@ -1,3 +1,5 @@
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.State.ProductionPlanner.Commands;
 using System;
 using Client.Tests.Ui.Content;
 using Client.Tests.Ui.State.Recipe;
@@ -25,7 +27,7 @@ namespace Client.Tests.Ui.Screens.Recipe
             // Names resolve through the master, so load the test mod; without a texture the ID text stands in
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var content = new GameContentPresentation(new FakeContentTextureSource(null, null, null));
-            return new RecipeEntryPartsContext(content, commands, selection);
+            return new RecipeEntryPartsContext(content, commands, selection, new RecordingEntryCommands());
         }
 
         public static RecipeViewerItemSelected Selected(int itemId, params RecipeEntryViewModel[] entries)
@@ -61,5 +63,13 @@ namespace Client.Tests.Ui.Screens.Recipe
             var clip = view.Q<ProgressArrowGlyph>($"craft-progress-arrow-{guid}").Q(className: "progress-arrow-glyph__fill-clip");
             return clip.style.width.value.value / (ProgressArrowGlyphPath.ArrowSpan / ProgressArrowGlyphPath.ViewBoxWidth * 100f);
         }
+    }
+    /// <summary>
+    /// レシピビューアの L1 用に、生産計画の入口を押した品目を記録する偽
+    /// Fake that records items sent to the production-planner entry, for recipe viewer L1 tests
+    /// </summary>
+    public sealed class RecordingEntryCommands : CommandRecorder<ItemId>, IProductionPlannerEntryCommands
+    {
+        public void AddTargetAndOpen(ItemId itemId) => Record(itemId);
     }
 }
