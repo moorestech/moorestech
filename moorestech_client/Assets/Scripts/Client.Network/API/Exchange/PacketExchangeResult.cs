@@ -21,6 +21,7 @@ namespace Client.Network.API
 
         public static PacketExchangeResult<TResponse> Received(TResponse response)
         {
+            if (response == null) throw new ArgumentNullException(nameof(response));
             return new PacketExchangeResult<TResponse>(response, PacketWaitCompletionReason.Received, default);
         }
 
@@ -32,7 +33,7 @@ namespace Client.Network.API
             return new PacketExchangeResult<TResponse>(null, reason, default);
         }
 
-        public static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind)
+        internal static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind)
         {
             return new PacketExchangeResult<TResponse>(null, PacketWaitCompletionReason.RequestFailed, kind);
         }

@@ -53,13 +53,13 @@ namespace Client.Tests.Network
         }
 
         [Test]
-        public void 受信済みの復号は応答を返す()
+        public void 初期値は未受信で空の応答を受信済みにできない()
         {
-            var data = MessagePackSerializer.Serialize(new RemoveBlockProtocol.RemoveBlockResponseMessagePack(true, RemoveBlockProtocol.RemoveBlockFailureReason.InventoryFull));
-            var result = PacketWaitResultDecoder.Decode<RemoveBlockProtocol.RemoveBlockResponseMessagePack>("va:removeBlock", data, PacketWaitCompletionReason.Received);
-            Assert.IsTrue(result.Response.Success);
-            Assert.AreEqual(PacketWaitCompletionReason.Received, result.Reason);
+            var result = default(PacketExchangeResult<RemoveBlockProtocol.RemoveBlockResponseMessagePack>);
+            Assert.AreEqual(PacketWaitCompletionReason.NotReceived, result.Reason);
+            Assert.IsNull(result.Response);
             Assert.IsFalse(result.TryGetServerFailure(out _));
+            Assert.Throws<ArgumentNullException>(() => PacketExchangeResult<RemoveBlockProtocol.RemoveBlockResponseMessagePack>.Received(null));
         }
     }
 }
