@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
@@ -9,6 +10,22 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 {
     public class DemandSolverTest
     {
+        [Test]
+        public void 二百一工程の末端から採掘機まで需要が届く()
+        {
+            var materials = Enumerable.Range(0, 201).Select(_ => MaterialKey.Item(Guid.NewGuid())).Prepend(Ore).ToArray();
+            var recipes = Enumerable.Range(0, 201).Select(index => BuildRecipe(Guid.NewGuid(), Crusher, 1d,
+                new[] { Amount(materials[index], 1) }, new[] { Amount(materials[index + 1], 1) })).ToArray();
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60d) });
+            var plan = Plan(new[] { Target(materials.Last(), 10d) }, Array.Empty<PlanProcessSetting>());
+
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.AreEqual(202d, result.Processes.Sum(process => process.MachineCountCeiling));
+            Assert.IsTrue(result.TryGetProcess(Ore, out var ore));
+            Assert.AreEqual(10d, ore.ProducedPerMinute);
+        }
+
         [TestCase(true, 180d, 1d)]
         [TestCase(false, 57.14285715d, 2d)]
         public void 近似収束の両側で台数と電力を確定する(bool coproducts, double demand, double expectedMachines)

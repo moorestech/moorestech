@@ -1,8 +1,11 @@
 using System;
 using System.Linq;
+using System.IO;
+using Newtonsoft.Json.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.Commands;
 using Core.Master;
 using NUnit.Framework;
 using Server.Boot;
@@ -34,6 +37,45 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             }
 
             #endregion
+        }
+
+        [TestCase("TestElectricMiner", 0.16d, 1, 400d, 1d)]
+        [TestCase("GearMiner", 11d, 1, 60d, 11d)]
+        [TestCase("ElectricPump", 6d, 5, 50d, 2d)]
+        [TestCase("GearPump", 9d, 1, 60d, 9d)]
+        public void 採取設定の実機能力で整数台数を確定する(string blockName, double seconds, int amount, double demand, double expected)
+        {
+            // 実マスタのコピーで採取条件だけを変え、製品と同じ経路で取り方を読む
+            // Change only the extraction settings in a copy of the mod, then use the production reader.
+            var path = Path.Combine(TestModDirectory.ForUnitTestModDirectory, "mods", "forUnitTest", "master", "blocks.json");
+            var json = JObject.Parse(File.ReadAllText(path));
+            var block = json["data"].Single(row => (string)row["name"] == blockName);
+            var param = block["blockParam"];
+            if (param["mineSettings"] is JArray mining)
+            {
+                mining[0]["time"] = seconds;
+            }
+            else
+            {
+                var fluid = param["generateFluid"][0];
+                fluid["generateTime"] = seconds;
+                fluid["amount"] = amount;
+            }
+
+            var master = new BlockMaster(json).Blocks.Data.Single(row => row.Name == blockName);
+            var source = ProductionBlockSpecReader.ReadSources(master).Single();
+            var count = ProcessMachineMath.MachineCount(new SourceProcess(source), demand, ProcessModifiers.None);
+            Assert.AreEqual(expected, ProcessMachineMath.Ceiling(count));
+        }
+
+        [Test]
+        public void 上限を超える加工時間でも実機と計画の加工周期が巻き戻らない()
+        {
+            const double seconds = 220000000d;
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, seconds, Array.Empty<MaterialAmount>(), new[] { Amount(Ingot, 1) });
+            Assert.AreEqual(uint.MaxValue, global::Game.Block.Blocks.Machine.Module.MachineModuleEffect.ProcessingTicks(seconds, 1f));
+            Assert.AreEqual(1d + uint.MaxValue, recipe.CycleTicks(1d));
+            Assert.AreEqual(1200d / (1d + uint.MaxValue), recipe.PerMinutePerMachine(Ingot));
         }
 
         [Test]
@@ -117,6 +159,19 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             CollectionAssert.AreEqual(expected, manual.FittedModules);
             Assert.AreEqual(1.35d, manual.MachineCount, 1e-6);
             Assert.AreEqual(manual.MachineCount, settings.AutoMachineCount);
+        }
+
+        [Test]
+        public void 同じレシピの残った目標に装着を引き継ぐ()
+        {
+            var source = WetSmeltWithSlag();
+            var catalog = new ProductionCatalog(source.RecipesProducing(Ingot), source.SourcesFor(Water), source.Belts,
+                new[] { _speed }, 1, Array.Empty<Guid>());
+            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
+            var before = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, new[] { setting });
+            var edited = ProductionPlanMachineEdit.TransferRecipeModules(catalog, before, ProductionPlanEditing.RemoveTarget(before, Ingot.Guid));
+            Assert.AreEqual(_speed.ItemGuid, edited.GetProcessSetting(Slag).ModuleItemGuids.First());
+            Assert.IsEmpty(edited.GetProcessSetting(Ingot).ModuleItemGuids);
         }
 
         private ProductionPlanResult Calculate(ProductionModule module) => Calculate(module, new[] { module.ItemGuid });
