@@ -1,7 +1,7 @@
 namespace Game.Block.Interface.Component
 {
-    // 接続サービスが拠点へ押す、プール残量・次の1基に要る本数・接続できるか（プールが判定）の組
-    // What the connection service pushes to a base: pool amount, cables needed for the next base, and connectability judged by the pool
+    // プール残量・次の本数・接続可否の組
+    // Pool amount, next cost and connectability
     public readonly struct SpaceElevatorCableAvailability
     {
         public int PoolAmount { get; }

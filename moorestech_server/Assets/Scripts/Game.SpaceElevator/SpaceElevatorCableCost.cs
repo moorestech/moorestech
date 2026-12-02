@@ -1,8 +1,8 @@
 namespace Game.SpaceElevator
 {
     /// <summary>
-    ///     次の1基の接続に要るケーブル本数。1基目の本数に、接続済みの数だけ倍率を掛ける（ADR 0110）
-    ///     Cables needed to connect the next base: the first count multiplied once per connected base (ADR 0110)
+    ///     次の1基のケーブル本数（1基目×倍率^接続数）
+    ///     Cables for the next base: first count times multiplier^connected
     /// </summary>
     public class SpaceElevatorCableCost
     {

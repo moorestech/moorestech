@@ -20,8 +20,8 @@ namespace Client.Ui.State.BlockInventory.Special.Details
         public IReadOnlyList<InletSlotBinding> InletBindings { get; }
         public bool Connected { get; }
         public int CablePoolAmount { get; }
-        // 次の1基の接続に要る本数（サーバーが接続済みの数から算出。ADR 0110）
-        // Cables needed for the next base, computed by the server from the connected count (ADR 0110)
+        // 次の1基の本数（サーバー算出）
+        // Cables for the next base, computed by the server
         public long RequiredCableCountForNextBase { get; }
         public float ClimbProgress { get; }
         public OrbitalCargoDetail Cargo { get; }

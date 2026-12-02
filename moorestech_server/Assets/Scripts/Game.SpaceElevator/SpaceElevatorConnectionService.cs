@@ -11,8 +11,8 @@ using UnityEngine;
 namespace Game.SpaceElevator
 {
     /// <summary>
-    ///     拠点の接続・撤去時の返却・残量と次の1基の本数と接続できるかの配信を受け持つ。次の1基の本数は接続済みの数で倍々に増える（ADR 0110）
-    ///     Owns connecting, the refund on removal and pushing the pool amount, next base's cost and connectability; the cost doubles per connected base (ADR 0110)
+    ///     拠点の接続と撤去時の返却、残量・次の本数・接続可否の配信。本数は接続数で倍々（ADR 0110）
+    ///     Connects, refunds on removal, pushes pool, next cost and connectability; cost doubles per connection (ADR 0110)
     /// </summary>
     public class SpaceElevatorConnectionService : IBootInitializable
     {
@@ -77,8 +77,8 @@ namespace Game.SpaceElevator
             // Refuse until a cargo is selected, before consuming cables (ADR 0106 7)
             if (tracked.CargoSelector.Selection is UnselectedOrbitalCargo) return Refuse(SpaceElevatorConnectResult.CargoNotSelected, "");
 
-            // 次の1基の本数を引いて接続し、接続数が増えた後の本数を全拠点へ配る
-            // Take the next base's cost, connect, then push the cost for the new connected count to all bases
+            // 引いて接続し、新しい本数を全拠点へ配る
+            // Take, connect, then push the new cost to all bases
             var required = RequiredForNext(tracked);
             if (!_pool.TryTake(required)) return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
             tracked.Base.MarkConnected();

@@ -15,8 +15,8 @@ using static Tests.CombinedTest.Game.SpaceElevator.SpaceElevatorConnectionTest;
 
 namespace Tests.CombinedTest.Game.SpaceElevator
 {
-    // 接続に要るケーブルが接続済みの数で倍々に増える（ADR 0110）。テストmodは1基目100本・倍率2
-    // The connection cost doubles per connected base (ADR 0110); the test mod uses 100 for the first and a multiplier of 2
+    // 接続本数が倍々に増える（ADR 0110）
+    // The connection cost doubles per connected base (ADR 0110)
     public class SpaceElevatorCableCostDoublingTest
     {
         [Test]
@@ -32,8 +32,8 @@ namespace Tests.CombinedTest.Game.SpaceElevator
                 PlaceBase(new Vector3Int(20, 0, 0), ForUnitTestItemId.TestElevatorSatellite),
             };
 
-            // 各基で1本足りないと拒否、ちょうどで接続できる
-            // Each base is refused one cable short and connects at the exact amount
+            // 1本不足は拒否、ちょうどで接続
+            // One short is refused, exact amount connects
             var costs = new[] { 100, 200, 400 };
             for (var i = 0; i < bases.Length; i++)
             {
