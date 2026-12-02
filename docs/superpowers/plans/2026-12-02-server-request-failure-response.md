@@ -57,6 +57,7 @@
 - Create: `moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure/RequestFailureClassifier.cs`
 - Modify: `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs:92-128`
 - Test: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure/RequestFailureResponseTest.cs`
+- Test（追従）: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/GetMapDataTerrainChunkTest.cs:113-136,158-162`
 
 **Interfaces:**
 - Produces:
@@ -80,7 +81,10 @@ using Server.Boot;
 using Server.Protocol;
 using Server.Protocol.PacketResponse;
 using Server.Protocol.RequestFailure;
+using System.Text.RegularExpressions;
 using Tests.Module.TestMod;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 {
@@ -95,6 +99,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
         {
             var packet = CreatePacket();
             var request = MessagePackSerializer.Serialize(new ProtocolMessagePackBase { Tag = "va:notRegistered", SequenceId = 7 });
+            LogAssert.Expect(LogType.Error, new Regex("PacketResponseCreator Error"));
 
             var response = ReadSingleFailure(packet.GetPacketResponse(request, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1)));
 
@@ -109,6 +114,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
             var packet = CreatePacket();
             var itemId = MasterHolder.ItemMaster.GetItemId(Stack100ItemGuid);
             var command = new SendCommandProtocol.SendCommandProtocolMessagePack($"give {itemId.AsPrimitive()} 230") { SequenceId = 9 };
+            LogAssert.Expect(LogType.Error, new Regex("PacketResponseCreator Error"));
 
             var response = ReadSingleFailure(packet.GetPacketResponse(MessagePackSerializer.Serialize(command), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1)));
 
@@ -120,6 +126,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
         public void 読めない要求は何も返さない()
         {
             var packet = CreatePacket();
+            LogAssert.Expect(LogType.Error, new Regex("PacketResponseCreator Error"));
             Assert.AreEqual(0, packet.GetPacketResponse(new byte[] { 0xc1 }, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1)).Count);
         }
 
@@ -150,6 +157,26 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 
 実装者メモ: `MoorestechServerDIContainerGenerator().Create(...)` の戻り値の 1 要素目が `PacketResponseCreator` であることは `Tests/CombinedTest/Server/PacketTest/BlueprintProtocolTest.cs` の `packet` の取り方で確かめ、違えば同ファイルと同じ取り方に合わせる。`ItemId.AsPrimitive()` が無ければ `CommandProtocol` が `new ItemId(int.Parse(...))` で読む整数表現を出す既存メソッドを使う。
 
+- [ ] **Step 1b: 例外後の応答 0 件を固定している既存テストを追従させる**
+
+`GetMapDataTerrainChunkTest` の 2 件（`範囲外のChunkIndexは空のチャンクを返さずエラーになる`・`templateワールドへのTerrainChunk要求は空のチャンクを返さずエラーになる`）は、例外後に応答 0 件を固定している。変更後は失敗応答が 1 件返るので、次のように直す。
+
+- `SendTerrainChunkRequest`（158-162 行）を次に置き換える（using に `using Server.Protocol.RequestFailure;` を足す）:
+
+```csharp
+        // 例外になった要求には種類Unknownの失敗応答が1件だけ返る
+        // A request that threw gets exactly one failure response of kind Unknown
+        private static void AssertTerrainChunkRequestFailsWithUnknown(PacketResponseCreator packetResponseCreator, int chunkIndex)
+        {
+            var request = RequestMapDataMessagePack.CreateTerrainChunkRequest(chunkIndex);
+            var responses = packetResponseCreator.GetPacketResponse(MessagePackSerializer.Serialize(request), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1));
+            Assert.AreEqual(1, responses.Count);
+            Assert.AreEqual(RequestFailureKind.Unknown, MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]).Kind);
+        }
+```
+
+- 2 件の `Assert.AreEqual(0, SendTerrainChunkRequest(packetResponseCreator, X));` を `AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, X);` に置き換え、直前のコメントを「パケット層はエラーログを出し、種類Unknownの失敗応答を返す」/「the packet layer logs the error and returns a failure response of kind Unknown」に直す（`LogAssert.Expect` はそのまま）。ファイルが 200 行以下であることを `wc -l` で確かめる。
+
 - [ ] **Step 2: 例外型を足し、ItemStack の上限検査で投げる**
 
 `ItemStackCountExceedsMaxStackException.cs`:
@@ -163,7 +190,7 @@ namespace Core.Item.Interface
     // Signals an attempt to build an ItemStack whose count exceeds the max stack
     public class ItemStackCountExceedsMaxStackException : ArgumentOutOfRangeException
     {
-        public ItemStackCountExceedsMaxStackException(string message) : base(message)
+        public ItemStackCountExceedsMaxStackException(string message) : base(null, message)
         {
         }
     }
@@ -281,13 +308,13 @@ namespace Server.Protocol.RequestFailure
 
 - [ ] **Step 5: コンパイルしテストを実行して通ることを確認する**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureResponseTest|ItemStack|SendCommand|PacketResponseCreator"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureResponseTest|GetMapDataTerrainChunkTest|ItemStack|SendCommand|PacketResponseCreator"`
 Expected: ErrorCount 0 / 全 PASS
 
 - [ ] **Step 6: コミットする**
 
 ```bash
-git add moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure
+git add moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/GetMapDataTerrainChunkTest.cs
 git commit -m "サーバーは要求の処理中に例外が出たら失敗の種類つきの応答を同じSequenceIdで返す"
 ```
 
@@ -312,7 +339,7 @@ git commit -m "サーバーは要求の処理中に例外が出たら失敗の�
   - `PacketWaitCompletionReason.RequestFailed`（enum 末尾に追加）
   - `ProtocolPacketHeader.IsRequestFailure`（`public readonly bool`）
   - `namespace Client.Network.API { public readonly struct PacketExchangeResult<TResponse> where TResponse : ProtocolMessagePackBase { public readonly TResponse Response; public readonly PacketWaitCompletionReason Reason; public static PacketExchangeResult<TResponse> Received(TResponse response); public static PacketExchangeResult<TResponse> NotReceived(PacketWaitCompletionReason reason); public static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind); public bool TryGetServerFailure(out RequestFailureKind kind) } }`（コンストラクタは private。失敗の種類は `ServerFailed` で作った結果からだけ `TryGetServerFailure` で取り出せる。`NotReceived` に `Received`・`RequestFailed` を渡したら `ArgumentOutOfRangeException`）
-  - `namespace Client.Network.API { internal static class PacketWaitResultDecoder { internal static PacketExchangeResult<TResponse> Decode<TResponse>(string requestTag, byte[] data, PacketWaitCompletionReason reason) } }`
+  - `namespace Client.Network.API { public static class PacketWaitResultDecoder { public static PacketExchangeResult<TResponse> Decode<TResponse>(string requestTag, byte[] data, PacketWaitCompletionReason reason) } }`（Client.Network には `InternalsVisibleTo("Client.Tests")` が無く、テストから呼ぶため public）
   - `PacketExchangeManager.GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct)` の戻り値を `UniTask<PacketExchangeResult<TResponse>>` に変える
   - `PacketExchangeManager.GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct)` → `UniTask<PacketExchangeResult<TResponse>>`（共通の 10 秒期限）
   - `GetPacketResponse<TResponse>` と `GetPacketResponseWithReason<TResponse>` の公開形は変えない（中で `PacketExchangeResult` から取り出す）
@@ -529,9 +556,9 @@ namespace Client.Network.API
 {
     // 待ちの完了理由と受信バイト列から、呼び出し元へ返す結果を作る
     // Build the caller-facing result from the wait's completion reason and received bytes
-    internal static class PacketWaitResultDecoder
+    public static class PacketWaitResultDecoder
     {
-        internal static PacketExchangeResult<TResponse> Decode<TResponse>(string requestTag, byte[] data, PacketWaitCompletionReason reason) where TResponse : ProtocolMessagePackBase
+        public static PacketExchangeResult<TResponse> Decode<TResponse>(string requestTag, byte[] data, PacketWaitCompletionReason reason) where TResponse : ProtocolMessagePackBase
         {
             if (reason == PacketWaitCompletionReason.Timeout)
             {
@@ -667,19 +694,9 @@ namespace Client.Network.API
                 PacketWaitCompletionReason.RequestFailed => SpecialBlockRequestOutcome.Failed(timeoutCode),
 ```
 
-- [ ] **Step 5: コンパイルしテストを実行して通ることを確認する**
+- [ ] **Step 5: Task 3 へ続ける（ここではコンパイル・コミットしない）**
 
-この時点では Task 3 の呼び出し側（`GetFinalPacketResponse` の戻り値変更）が未追従でコンパイルが通らない。Task 3 と同じコミット単位にせず、Task 3 を終えてから Step 5〜6 をまとめて実行する（実装者は Task 2 → Task 3 を続けて行う）。
-
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureWaitTest|ProtocolPacketHeaderTest|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
-Expected: ErrorCount 0 / 全 PASS
-
-- [ ] **Step 6: コミットする**（Task 3 の Step 5 の後）
-
-```bash
-git add moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets/Scripts/Client.Ui.State/BlockInventory/Special/Commands/SpecialBlockResponseCodes.cs moorestech_client/Assets/Scripts/Client.Tests/Network moorestech_client/Assets/Scripts/Client.Tests/Ui/State/BlockInventory/Special/Commands/SpecialBlockResponseCodesTest.cs
-git commit -m "クライアントは失敗応答を見出しで見分けて待ちをRequestFailedで完了し、失敗の種類を結果型で返す"
-```
+`GetFinalPacketResponse` の戻り値変更で呼び出し側（Task 3 の対象）が未追従のため、この時点ではコンパイルが通らない。Task 2 と Task 3 は 1 つのコミットにまとめる。コンパイル・テスト・コミットは Task 3 の Step 6〜7 で両タスク分をまとめて行う。
 
 ## Task 3: 削除ツールが失敗応答を種類ごとの理由つき拒否にする
 
@@ -949,16 +966,16 @@ namespace Client.Tests.UIState.DragDelete.Completion
 
 `RequestFailureDeleteReason` の写像は `TrainCarRemovalRequestsTest` の追加ケースと、Task 5 の録画テストで固定する。
 
-- [ ] **Step 6: コンパイルしテストを実行して通ることを確認する**（ここで Task 2 の Step 5 も合わせて実行する）
+- [ ] **Step 6: コンパイルしテストを実行して通ることを確認する**（Task 2 の分もここでまとめて確かめる）
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailure|ProtocolPacketHeaderTest|LateRemoval|TrainCarRemovalRequestsTest|PendingBoxTarget|LateRemovalUndo|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 7: コミットする**（Task 2 のコミットの後に）
+- [ ] **Step 7: コミットする**（Task 2 と Task 3 をまとめた 1 コミット）
 
 ```bash
-git add Localization/localization.csv moorestech_client/Assets/Scripts/Client.Game moorestech_client/Assets/Scripts/Client.Network/API/Requests moorestech_client/Assets/Scripts/Client.Tests/UIState/DragDelete/Completion moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs
-git commit -m "削除ツールの撤去5種はサーバーの失敗応答を種類ごとの理由つき拒否にして保留に残さない"
+git add Localization/localization.csv moorestech_client/Assets/Scripts/Client.Game moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets/Scripts/Client.Ui.State/BlockInventory/Special/Commands/SpecialBlockResponseCodes.cs moorestech_client/Assets/Scripts/Client.Tests/Network moorestech_client/Assets/Scripts/Client.Tests/Ui/State/BlockInventory/Special/Commands/SpecialBlockResponseCodesTest.cs moorestech_client/Assets/Scripts/Client.Tests/UIState/DragDelete/Completion moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs
+git commit -m "クライアントは失敗応答を見出しで見分けて待ちを完了し、削除ツールの撤去5種は失敗の種類ごとの理由つき拒否にして保留に残さない"
 ```
 
 （`_CompileRequester.cs` は翻訳の再生成で変わったときだけ含める）
@@ -1043,3 +1060,9 @@ Expected: `"Success": true`、全アサーション合格、`recording.mp4` と 
   - 検査7-1（ADR agent前提7「今のタイムアウトと同じ」との食い違い）: `FromWait` は timeoutCode に写すよう直した（文言が変更前と同じになる）。`WorldQueryApi.GetMapData` は `RequestFailed` で再送しない（同じ要求を送り直しても同じ例外になるため。読み込みは今のタイムアウト時の最終結果と同じく null で終わる）。`InventoryQueryApi` は `DeserializeFailed` に畳まれるが、画面は Success 以外を同じに扱うので文言は変わらない。ADR の「タイムアウトと同じ」はこの範囲（文言・null を受け取ること）を指すと読む。
   - 検査6（撤去 5 か所に同じ判定と翻訳キー変換が並ぶ）: 共通化しない。各撤去は既に自分の応答型ごとの null・拒否の分岐を持ち、失敗の種類→翻訳キーの対応は `RequestFailureDeleteReason` 1 か所にまとめてあるため。
   - 検査7-2（`[Key(2)] Kind { get; set; }` が単純プロパティ禁止と食い違う）: MessagePack の復号に setter が要り、全プロトコルの MessagePack 型が同じ形（前例 `EventStreamMessagePack`）なので、この形のままにする。
+- 反証検査への対応（agent前提）:
+  - `PacketWaitResultDecoder` は public にする（Client.Network に `InternalsVisibleTo("Client.Tests")` が無く、AssemblyInfo を新設するより前例の少ない変更で済むため）。
+  - サーバーの新テストは catch の `LogError` を `LogAssert.Expect` で受ける（前例 `GetMapDataTerrainChunkTest`）。
+  - `GetMapDataTerrainChunkTest` の 2 件は「例外後は応答 0 件」を固定していたので、「失敗応答 1 件・種類 Unknown」へ書き換える（ADR 0110 の決定どおりの挙動変化）。
+  - Task 2 と Task 3 は 1 コミットにまとめる（`GetFinalPacketResponse` の戻り値変更で、Task 2 単体ではコンパイルが通らないため）。
+  - 例外型のコンストラクタは `base(null, message)`（`ArgumentOutOfRangeException(string)` の引数は paramName のため）。
