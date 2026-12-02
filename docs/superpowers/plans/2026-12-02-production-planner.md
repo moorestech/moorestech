@@ -6134,3 +6134,1214 @@ git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uit
 git commit -m "生産計画画面の骨組み（UI状態・経路・計画の新規/名前変更/削除・タブ）とレシピビューアの入口を足す"
 ```
 
+### Task 6: グラフタブ（NodeGraphView に箱のドラッグと矢印ラベルを足す・工程の箱・動力の帯）
+
+共有部品 `NodeGraphView` に opt-in の口を 2 つ足す（研究・チャレンジは何も変わらない）: ①箱のドラッグ移動（`EnableNodeDrag()` を呼んだ View だけ。動かした先はツリー座標で `OnNodeMoved` に流れる）、②矢印の中点に置くラベル（`NodeGraphContent` の新しい ctor の引数）。そのうえで工程の箱・矢印のラベル・下の帯を描く。
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/Graph/NodeGraphEdgeLabel.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/Graph/NodeGraphContent.cs`（ラベル付きの ctor を足し、既存の ctor はラベル無しでそこへ渡す）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/Graph/NodeGraphScene.cs`（ラベルの配置・`MoveNode`・`TreePositionOf`）
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/Drag/NodeGraphNodeMove.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/Drag/NodeGraphNodeDragger.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Components/NodeGraph/NodeGraphView/NodeGraphView.cs`・`Pan/NodeGraphPanController.cs`・`NodeGraphView.uss`
+- Modify: `.agents/skills/ref-uitk-design/references/component-catalog.md`（ノードグラフの行に `EnableNodeDrag()`・`OnNodeMoved`・ラベル付き `NodeGraphContent` を足し、使う画面に production-planner）
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphViewModel.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphAutoLayout.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanNodeCard.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanPowerFooter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraph.uss`（tss に 1 行 `@import`）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerPresenter.cs`（区画を 2 つ登録）
+- Modify: `Localization/localization.csv`・`_CompileRequester.cs`（`PP-2026-12-02-6`）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Components/NodeGraph/NodeGraphView/NodeGraphViewNodeDragTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Components/NodeGraph/NodeGraphView/NodeGraphViewEdgeLabelTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/PlanGraphBuilderTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/PlanGraphTabViewTest.cs`
+
+**Interfaces:**
+- Consumes: Task 2 の `ProductionPlanResult`・`ProcessResult`・`PlanEdge`・`EdgeBeltLoad` 系・`PowerTotals`、Task 5 の `PlanContext`・`IProductionPlannerSection`・`ProductionMaterialPresenter`・`ProductionNumberText`・`MaterialRefResolver`・`IProductionPlannerCommands.SelectProcess/MoveNode`
+- Produces（共有部品）: `sealed class NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)`、`NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)`（`IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels`）、`readonly struct NodeGraphNodeMove(string key, Vector2 treePosition)`、`NodeGraphView.EnableNodeDrag()`・`IObservable<NodeGraphNodeMove> NodeGraphView.OnNodeMoved`
+- Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, MaterialRef display, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)`（`string Key`）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`NodeGraphViewNodeDragTest.cs`（前例 `NodeGraphViewGestureTest` の押し方。ズーム 1 倍でキャンバスとパネルの px が等しい）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Ui.Components.NodeGraph;
+using NUnit.Framework;
+using UniRx;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Client.Tests.Ui.Components.NodeGraph
+{
+    public class NodeGraphViewNodeDragTest : NodeGraphTestStage
+    {
+        private NodeGraphView _view;
+        private VisualElement _card;
+        private List<NodeGraphNodeMove> _moves;
+        private List<string> _taps;
+
+        [SetUp]
+        public void MountGraph()
+        {
+            _view = MountView(MountHost(400f, 300f));
+            _card = Card("card-a");
+            _view.SetGraph(new NodeGraphContent(new[] { Node("a", 0f, 0f, _card), Node("b", 100f, 0f, Card("card-b")) }, NodeGraphFocus.None));
+            _moves = new List<NodeGraphNodeMove>();
+            _taps = new List<string>();
+            _view.OnNodeMoved.Subscribe(_moves.Add);
+            _view.OnNodeTapped.Subscribe(_taps.Add);
+            simulate.FrameUpdate();
+        }
+
+        [Test]
+        public void 有効にしていなければ箱の押下はパンになる()
+        {
+            Drag(_card.worldBound.center, new Vector2(20f, 10f));
+            AssertViewport(20f, 10f, 1f, ReadViewport(_view));
+            CollectionAssert.IsEmpty(_moves);
+        }
+
+        [Test]
+        public void 有効にすると箱だけが動き離すとツリー座標で流れる()
+        {
+            _view.EnableNodeDrag();
+            var before = _card.worldBound.center;
+            Drag(before, new Vector2(20f, 10f));
+
+            AssertViewport(0f, 0f, 1f, ReadViewport(_view));
+            Assert.AreEqual(before.x + 20f, _card.worldBound.center.x, Tolerance);
+            Assert.AreEqual(1, _moves.Count);
+            Assert.AreEqual("a", _moves[0].Key);
+            // ツリー座標は Y が上向きなので画面で下へ 10 は -10
+            // Tree coordinates are Y-up, so 10 down on screen is -10
+            Assert.AreEqual(new Vector2(20f, -10f), _moves[0].TreePosition);
+            CollectionAssert.IsEmpty(_taps);
+        }
+
+        [Test]
+        public void 箱の外の押下は有効でもパンになる()
+        {
+            _view.EnableNodeDrag();
+            Drag(_view.worldBound.min + new Vector2(5f, 5f), new Vector2(20f, 10f));
+            AssertViewport(20f, 10f, 1f, ReadViewport(_view));
+            CollectionAssert.IsEmpty(_moves);
+        }
+
+        [Test]
+        public void 動かした後の再描画で箱の位置が変わってもキャンバスは画面上で動かない()
+        {
+            _view.EnableNodeDrag();
+            var otherBefore = _view.Q("card-b").worldBound.center;
+            _view.SetGraph(new NodeGraphContent(new[] { Node("a", -300f, 0f, Card("card-a2")), Node("b", 100f, 0f, Card("card-b2")) }, NodeGraphFocus.None));
+            simulate.FrameUpdate();
+            Assert.AreEqual(otherBefore.x, _view.Q("card-b2").worldBound.center.x, Tolerance, "左へ広がった境界の分を視点で打ち消す");
+        }
+
+        private void Drag(Vector2 start, Vector2 delta)
+        {
+            simulate.MouseDown(start, MouseButton.LeftMouse);
+            simulate.MouseMove(start + delta * 0.5f);
+            simulate.MouseMove(start + delta);
+            simulate.MouseUp(start + delta, MouseButton.LeftMouse);
+            simulate.FrameUpdate();
+        }
+    }
+}
+```
+
+`Card(string)` が testid（`name`）を付ける形でなければ、`_view.Q("card-b")` の代わりに作ったカードを変数に持って比べる。
+
+`NodeGraphViewEdgeLabelTest.cs`:
+
+```csharp
+using Client.Ui.Components.NodeGraph;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Client.Tests.Ui.Components.NodeGraph
+{
+    public class NodeGraphViewEdgeLabelTest : NodeGraphTestStage
+    {
+        [Test]
+        public void ラベルは線の中点に置かれ押下を拾わない()
+        {
+            var view = MountView(MountHost(400f, 300f));
+            var a = Card("card-a");
+            var b = Card("card-b");
+            var label = new Label("12/min") { name = "edge-label" };
+            view.SetGraph(new NodeGraphContent(new[] { Node("a", 0f, 0f, a), Node("b", 200f, 0f, b, "a") }, new[] { new NodeGraphEdgeLabel("a", "b", label) }, NodeGraphFocus.None));
+            simulate.FrameUpdate();
+
+            var expected = (a.parent.worldBound.position + b.parent.worldBound.position) * 0.5f;
+            Assert.AreEqual(expected.x, label.parent.worldBound.position.x, 1f);
+            Assert.AreEqual(PickingMode.Ignore, label.parent.pickingMode);
+        }
+
+        [Test]
+        public void 両端の無いラベルは置かずにログに出す()
+        {
+            var view = MountView(MountHost(400f, 300f));
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("NodeGraphView"));
+            view.SetGraph(new NodeGraphContent(new[] { Node("a", 0f, 0f, Card("card-a")) }, new[] { new NodeGraphEdgeLabel("a", "missing", new Label("x")) }, NodeGraphFocus.None));
+        }
+    }
+}
+```
+
+`Node(key, x, y, card, params previousKeys)` の形は `NodeGraphTestStage` の実際の署名に合わせる（前のキーを渡す口が無ければ `new NodeGraphNode("b", new Vector2(200, 0), new[] { "a" }, b)` を直接書く）。
+
+`PlanGraphBuilderTest.cs`（自動配置は目標が右端・原料が左へ、手で動かした箱は保存位置、矢印の向き）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
+using NUnit.Framework;
+using UnityEngine;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class PlanGraphBuilderTest
+    {
+        [Test]
+        public void 目標を右端に原料ほど左の列へ並べ矢印は供給側から使う側()
+        {
+            var graph = PlanGraphBuilder.Build(Context(Array.Empty<PlanNodePosition>()));
+            var ingot = graph.Nodes.Single(n => n.Material.Equals(Ingot));
+            var dust = graph.Nodes.Single(n => n.Material.Equals(Dust));
+            var ore = graph.Nodes.Single(n => n.Material.Equals(Ore));
+            Assert.AreEqual(0f, ingot.TreePosition.x);
+            Assert.AreEqual(-PlanGraphAutoLayout.ColumnWidth, dust.TreePosition.x);
+            Assert.AreEqual(-PlanGraphAutoLayout.ColumnWidth * 2f, ore.TreePosition.x);
+            CollectionAssert.AreEqual(new[] { dust.Key }, ingot.PreviousKeys);
+            Assert.AreEqual(15d, graph.Edges.Single(e => e.FromKey == dust.Key && e.ToKey == ingot.Key).PerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 手で動かした箱は保存した位置に置く()
+        {
+            var graph = PlanGraphBuilder.Build(Context(new[] { new PlanNodePosition(Dust, new Vector2(50f, 60f)) }));
+            Assert.AreEqual(new Vector2(50f, 60f), graph.Nodes.Single(n => n.Material.Equals(Dust)).TreePosition);
+        }
+
+        [Test]
+        public void 循環しても列の深さは素材数で頭打ちになる()
+        {
+            var plan = Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>());
+            var catalog = TankCycle();
+            var graph = PlanGraphBuilder.Build(new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, default, false));
+            Assert.IsTrue(graph.Nodes.All(n => -PlanGraphAutoLayout.ColumnWidth * graph.Nodes.Count <= n.TreePosition.x));
+        }
+
+        private static PlanContext Context(PlanNodePosition[] nodes)
+        {
+            var catalog = OreChain();
+            var basePlan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            var plan = new ProductionPlanSnapshot(basePlan.PlanGuid, basePlan.Name, basePlan.Targets, basePlan.Belt, basePlan.Processes, nodes);
+            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, default, false);
+        }
+    }
+}
+```
+
+`MaterialRefResolver` がマスタに無い Guid（fixture の素材）で警告を出すので、このテストは `[SetUp]` でテスト mod を読み、`LogAssert.ignoreFailingMessages = true` にするか、`PlanGraphBuilder` が `MaterialRef` の解決を受け取る形にする。ここでは前者を採らず、`PlanGraphBuilder.Build` は `MaterialRef` を作らず `MaterialKey` だけを持ち、`MaterialRefResolver.Resolve` は View 側（`PlanGraphTabView`）で呼ぶ。上の Interfaces の `PlanGraphNodeViewModel` から `MaterialRef display` を外す（判断記録 D13。L0 をマスタから切り離すため）。
+
+`PlanGraphTabViewTest.cs`（L1。台数と素材名が箱に出る・箱を押すと工程を選ぶ・下の帯に電力）:
+
+```csharp
+using System.Linq;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.Screens.ProductionPlanner.Graph;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    public class PlanGraphTabViewTest : ScreenTestHost
+    {
+        private Texture2D _texture;
+        private RecordingProductionPlannerCommands _commands;
+        private ProductionPlannerView _view;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
+            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
+            _commands = new RecordingProductionPlannerCommands();
+            _view = new ProductionPlannerView(_commands, materials, cursor);
+            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), _commands, materials, cursor));
+            _view.AddSection(new PlanPowerFooter(_view.GraphFooter));
+            _view.Render(Kit.OreChainPlan(ProductionPlannerTab.Graph, false));
+            _view.SetShown(true);
+            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_texture);
+        }
+
+        [Test]
+        public void 箱に台数と素材名が出て矢印に毎分とベルト本数が出る()
+        {
+            var counts = _view.Query<Label>(className: "plan-node-card__count").ToList().Select(l => l.text).ToList();
+            CollectionAssert.Contains(counts, "2 machines (2.0)");
+            var edgeTexts = _view.Query<Label>(className: "plan-graph__edge-label-text").ToList().Select(l => l.text).ToList();
+            Assert.IsTrue(edgeTexts.Any(t => t.Contains("15/min")), string.Join(" | ", edgeTexts));
+        }
+
+        [Test]
+        public void 箱を押すとその工程を選ぶ()
+        {
+            var card = _view.Query(className: "plan-node-card").First();
+            var center = card.worldBound.center;
+            simulate.MouseDown(center, MouseButton.LeftMouse);
+            simulate.MouseUp(center, MouseButton.LeftMouse);
+            simulate.FrameUpdate();
+            Assert.IsTrue(_commands.Recorded.Any(r => r.StartsWith("selectProcess:")));
+        }
+
+        [Test]
+        public void 下の帯に必要電力が出る()
+        {
+            var footer = _view.GraphFooter.Query<Label>().ToList().Select(l => l.text).ToList();
+            Assert.IsTrue(footer.Any(t => t.Contains("150")), string.Join(" | ", footer));
+        }
+    }
+}
+```
+
+`simulate` が `ScreenTestHost` 側に無ければ（`UiTestHost` が持つ）そのまま使えることを確かめる。`RecordingProductionPlannerCommands` は `SelectProcess` を `selectProcess:<MaterialKey>` で記録する。
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `NodeGraphEdgeLabel`・`EnableNodeDrag`・`PlanGraphBuilder` が無いコンパイルエラー
+
+- [ ] **Step 3: 共有部品に矢印ラベルを足す**
+
+`NodeGraphEdgeLabel.cs`:
+
+```csharp
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Components.NodeGraph
+{
+    /// <summary>
+    /// 線（fromKey → toKey）の中点に置く表示。押下は拾わない
+    /// Element placed at the midpoint of a line (fromKey → toKey); never picks presses
+    /// </summary>
+    public sealed class NodeGraphEdgeLabel
+    {
+        public string FromKey { get; }
+        public string ToKey { get; }
+        public VisualElement Label { get; }
+
+        public NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)
+        {
+            FromKey = fromKey;
+            ToKey = toKey;
+            Label = label;
+        }
+    }
+}
+```
+
+`NodeGraphContent.cs`: フィールド `public IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels { get; }` と ctor `NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)` を足し、既存の `NodeGraphContent(nodes, initialFocus)` は `: this(nodes, Array.Empty<NodeGraphEdgeLabel>(), initialFocus)` にする（研究・チャレンジの呼び出しは変えない）。`HasSameShapeAs` の末尾に「ラベルの数と各ラベルの `FromKey`・`ToKey`・`Label` の参照が同じ」を足す（研究・チャレンジは常に空なので結果は変わらない）。
+
+`NodeGraphScene.cs`（`Rebuild` を「点の表→線とラベル」の形に組み直し、ドラッグ中の移動を足す。全文）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Components.NodeGraph
+{
+    /// <summary>
+    /// キャンバス上の線・ラベル・ノードの包みを組む
+    /// Builds lines, labels and node wrappers on the canvas
+    /// </summary>
+    internal sealed class NodeGraphScene
+    {
+        private readonly VisualElement _canvas;
+        private readonly NodeGraphEdgeLayer _edgeLayer = new();
+        private readonly VisualElement _labelLayer = new() { pickingMode = PickingMode.Ignore };
+        private readonly Dictionary<VisualElement, string> _keyByWrapper = new();
+        private readonly Dictionary<string, VisualElement> _wrapperByKey = new();
+        private readonly Dictionary<string, Vector2> _pointByKey = new();
+        private readonly List<(string from, string to)> _lineKeys = new();
+        private readonly List<(NodeGraphEdgeLabel label, VisualElement holder)> _labels = new();
+        private NodeGraphCanvasBounds _bounds;
+
+        public NodeGraphScene(VisualElement canvas)
+        {
+            _canvas = canvas;
+            _canvas.Add(_edgeLayer);
+            _labelLayer.AddToClassList("node-graph__label-layer");
+            _canvas.Add(_labelLayer);
+            ApplyBounds(NodeGraphGeometry.ComputeCanvasBounds(Array.Empty<Vector2>(), NodeGraphGeometry.CanvasPadding));
+        }
+
+        public bool HasNodes => 0 < _keyByWrapper.Count;
+
+        public void Rebuild(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> labels)
+        {
+            // 前の包み・ラベルを外し、重複キーを除いたノードの境界を決める
+            // Remove previous wrappers and labels, then size the canvas from the de-duplicated nodes
+            foreach (var wrapper in _keyByWrapper.Keys) wrapper.RemoveFromHierarchy();
+            _keyByWrapper.Clear();
+            _wrapperByKey.Clear();
+            _pointByKey.Clear();
+            _lineKeys.Clear();
+            _labelLayer.Clear();
+            _labels.Clear();
+            var placed = new List<NodeGraphNode>();
+            foreach (var node in nodes)
+            {
+                if (_wrapperByKey.ContainsKey(node.Key) || placed.Exists(p => p.Key == node.Key))
+                {
+                    Debug.LogError($"[NodeGraphView] duplicate node key '{node.Key}' is not placed");
+                    continue;
+                }
+                placed.Add(node);
+            }
+            var positions = new List<Vector2>();
+            foreach (var node in placed) positions.Add(node.TreePosition);
+            ApplyBounds(NodeGraphGeometry.ComputeCanvasBounds(positions, NodeGraphGeometry.CanvasPadding));
+
+            // 点の表を作り、線・ノード・ラベルを置く
+            // Build the point table, then place lines, nodes and labels
+            foreach (var node in placed) _pointByKey[node.Key] = ToCanvasPoint(node.TreePosition);
+            foreach (var node in placed) AddLines(node);
+            foreach (var node in placed) AddWrapper(node);
+            foreach (var label in labels) AddLabel(label);
+            Redraw();
+
+            #region Internal
+
+            void AddLines(NodeGraphNode node)
+            {
+                foreach (var previousKey in node.PreviousKeys)
+                {
+                    if (_pointByKey.ContainsKey(previousKey))
+                    {
+                        _lineKeys.Add((node.Key, previousKey));
+                        continue;
+                    }
+                    Debug.LogError($"[NodeGraphView] node '{node.Key}' refers to missing previous key '{previousKey}'; the line is not drawn");
+                }
+            }
+
+            void AddWrapper(NodeGraphNode node)
+            {
+                var wrapper = new VisualElement { pickingMode = PickingMode.Ignore };
+                wrapper.AddToClassList("node-graph__node");
+                wrapper.Add(node.Card);
+                _canvas.Add(wrapper);
+                _keyByWrapper.Add(wrapper, node.Key);
+                _wrapperByKey.Add(node.Key, wrapper);
+            }
+
+            void AddLabel(NodeGraphEdgeLabel label)
+            {
+                if (!_pointByKey.ContainsKey(label.FromKey) || !_pointByKey.ContainsKey(label.ToKey))
+                {
+                    Debug.LogError($"[NodeGraphView] edge label '{label.FromKey}' -> '{label.ToKey}' refers to a missing node; not placed");
+                    return;
+                }
+                var holder = new VisualElement { pickingMode = PickingMode.Ignore };
+                holder.AddToClassList("node-graph__edge-label");
+                label.Label.pickingMode = PickingMode.Ignore;
+                holder.Add(label.Label);
+                _labelLayer.Add(holder);
+                _labels.Add((label, holder));
+            }
+
+            #endregion
+        }
+
+        public void MoveNode(string key, Vector2 canvasDelta)
+        {
+            // ドラッグ中は境界を変えず、点だけ動かして線・ラベル・包みを置き直す
+            // While dragging, keep the bounds and only move the point, re-placing lines, labels and the wrapper
+            _pointByKey[key] += canvasDelta;
+            Redraw();
+        }
+
+        public Vector2 TreePositionOf(string key)
+        {
+            var point = _pointByKey[key];
+            return new Vector2(point.x - _bounds.OffsetX, _bounds.OffsetY - point.y);
+        }
+
+        public Vector2 ToCanvasPoint(Vector2 treePoint) => NodeGraphGeometry.ToCanvasPoint(treePoint, _bounds);
+
+        public bool ContainsKey(string key) => _wrapperByKey.ContainsKey(key);
+
+        public bool TryFindNodeKey(VisualElement pressTarget, out string key)
+        {
+            for (var current = pressTarget; current != null && current != _canvas; current = current.parent)
+            {
+                if (_keyByWrapper.TryGetValue(current, out key)) return true;
+            }
+            key = null;
+            return false;
+        }
+
+        private void Redraw()
+        {
+            var lines = new List<NodeGraphLine>();
+            foreach (var (from, to) in _lineKeys) lines.Add(NodeGraphGeometry.LineBetween(_pointByKey[from], _pointByKey[to]));
+            _edgeLayer.SetLines(lines);
+            foreach (var (key, wrapper) in _wrapperByKey)
+            {
+                wrapper.style.left = _pointByKey[key].x;
+                wrapper.style.top = _pointByKey[key].y;
+            }
+            foreach (var (label, holder) in _labels)
+            {
+                var middle = (_pointByKey[label.FromKey] + _pointByKey[label.ToKey]) * 0.5f;
+                holder.style.left = middle.x;
+                holder.style.top = middle.y;
+            }
+        }
+
+        private void ApplyBounds(NodeGraphCanvasBounds bounds)
+        {
+            _bounds = bounds;
+            _canvas.style.width = bounds.Width;
+            _canvas.style.height = bounds.Height;
+        }
+    }
+}
+```
+
+線の向き（`LineBetween(node, previous)`）は元の実装と同じ。ラベルの層は線より上・ノードより下（`_canvas` へ線→ラベル層→ノードの順に足すので、`Rebuild` のたびに足すノードは常にラベル層より後ろの兄弟になる）。既存の `NodeGraphViewRenderTest`・`NodeGraphViewLookTest` が通ることで、研究・チャレンジの見た目が変わらないことを確かめる。
+
+`NodeGraphView.uss` に足す:
+
+```css
+/* 矢印のラベル: 中点に中心を合わせる。押下を拾わない（ノードの押下とパンを邪魔しない） */
+/* Edge label: centered on the midpoint; never picks presses (does not block node presses or pans) */
+.node-graph__label-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.node-graph__edge-label {
+    position: absolute;
+    width: 0;
+    height: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.node-graph__edge-label > * {
+    flex-shrink: 0;
+}
+```
+
+- [ ] **Step 4: 共有部品に箱のドラッグを足す**
+
+`NodeGraphNodeMove.cs`:
+
+```csharp
+using UnityEngine;
+
+namespace Client.Ui.Components.NodeGraph
+{
+    /// <summary>
+    /// ドラッグで動かした箱の行き先（ツリー座標・Y 上向き）
+    /// Destination of a dragged node (tree coordinates, Y up)
+    /// </summary>
+    public readonly struct NodeGraphNodeMove
+    {
+        public string Key { get; }
+        public Vector2 TreePosition { get; }
+
+        public NodeGraphNodeMove(string key, Vector2 treePosition)
+        {
+            Key = key;
+            TreePosition = treePosition;
+        }
+    }
+}
+```
+
+`NodeGraphNodeDragger.cs`:
+
+```csharp
+using System;
+using UniRx;
+using UnityEngine;
+
+namespace Client.Ui.Components.NodeGraph
+{
+    /// <summary>
+    /// 有効にした View だけ、箱の押下からのドラッグを箱の移動にする
+    /// For views that enable it, turns a drag that starts on a node into moving that node
+    /// </summary>
+    internal sealed class NodeGraphNodeDragger
+    {
+        private readonly NodeGraphScene _scene;
+        private readonly Subject<NodeGraphNodeMove> _onNodeMoved = new();
+        private Vector2 _draggedCanvas;
+
+        public bool IsEnabled { get; private set; }
+        public IObservable<NodeGraphNodeMove> OnNodeMoved => _onNodeMoved;
+
+        public NodeGraphNodeDragger(NodeGraphScene scene)
+        {
+            _scene = scene;
+        }
+
+        public void Enable()
+        {
+            IsEnabled = true;
+        }
+
+        public bool CanDrag(string pressedKey) => IsEnabled && pressedKey != null && _scene.ContainsKey(pressedKey);
+
+        public void DragBy(string key, Vector2 panelDelta, float viewportScale)
+        {
+            // パネルの px をズームで割ってキャンバスの px にする
+            // Divide panel px by the zoom to get canvas px
+            var canvasDelta = panelDelta / viewportScale;
+            _draggedCanvas += canvasDelta;
+            _scene.MoveNode(key, canvasDelta);
+        }
+
+        public void End(string key)
+        {
+            // 押している間に SetGraph でキーが消えたら流さず知らせる
+            // If SetGraph removed the key during the press, report instead of emitting
+            var moved = _draggedCanvas;
+            _draggedCanvas = Vector2.zero;
+            if (!_scene.ContainsKey(key))
+            {
+                Debug.LogWarning($"[NodeGraphView] node move dropped: node '{key}' is no longer in the graph");
+                return;
+            }
+            // silent-ok: 動いていない（閾値ちょうど）なら流さない / 正常系
+            if (moved == Vector2.zero) return;
+            _onNodeMoved.OnNext(new NodeGraphNodeMove(key, _scene.TreePositionOf(key)));
+        }
+
+        public void Cancel(string key)
+        {
+            // 取消は元の位置へ戻す
+            // A cancel puts the node back
+            if (_scene.ContainsKey(key)) _scene.MoveNode(key, -_draggedCanvas);
+            _draggedCanvas = Vector2.zero;
+        }
+    }
+}
+```
+
+`NodeGraphPanController.cs`: ctor に `NodeGraphNodeDragger dragger` を足して `_dragger` に持ち、`private bool _draggingNode;` を足す。
+
+```csharp
+        public void OnPressStarted(Vector2 panelPosition)
+        {
+            _tracker.Reset();
+            _pressedNodeKey = _view.FindNodeKey(_lastPointerDownTarget);
+            // 有効な View で箱を押したら、この押下は箱の移動になる
+            // On views that enable it, a press on a node becomes a node move
+            _draggingNode = _dragger.CanDrag(_pressedNodeKey);
+        }
+
+        public void OnDragMoved(UiPressMove move)
+        {
+            if (_draggingNode)
+            {
+                _dragger.DragBy(_pressedNodeKey, move.SinceLast, _view.ViewportScale);
+                return;
+            }
+            // （既存のパンの処理はそのまま）
+        }
+
+        public void OnDragEnded(Vector2 panelPosition)
+        {
+            if (_draggingNode)
+            {
+                _draggingNode = false;
+                _dragger.End(_pressedNodeKey);
+                return;
+            }
+            // （既存の滑走の処理はそのまま）
+        }
+
+        public void OnAborted(bool dragged)
+        {
+            if (_draggingNode)
+            {
+                _draggingNode = false;
+                _dragger.Cancel(_pressedNodeKey);
+            }
+            // （既存の取消の処理はそのまま）
+        }
+```
+
+`OnTapped` は変えない（閾値未満の解放はドラッグ中でもタップ）。
+
+`NodeGraphView.cs`（足すのは次の 4 か所。合計 12 行ほどで 200 行未満に収まる。収まらなければ `OnCustomStyleResolved` を `NodeGraphClipInset` へ切り出す）:
+
+```csharp
+        private readonly NodeGraphNodeDragger _dragger;
+
+        public IObservable<NodeGraphNodeMove> OnNodeMoved => _dragger.OnNodeMoved;
+
+        // ctor: _scene の直後に作り、パンへ渡す
+        // ctor: create right after _scene and hand it to the pan controller
+        _dragger = new NodeGraphNodeDragger(_scene);
+        _pan = new NodeGraphPanController(this, _pointerFeedback, _dragger);
+
+        public void EnableNodeDrag() => _dragger.Enable();
+
+        internal float ViewportScale => _viewport.Scale;
+```
+
+`SetGraph` は `_scene.Rebuild(content.Nodes)` を次に替える:
+
+```csharp
+            // 箱を動かせる View では、境界の広がりで画面上の絵が動かないよう視点で打ち消す
+            // On node-draggable views, offset the viewport so growing bounds do not shift the picture on screen
+            var originBefore = _scene.ToCanvasPoint(Vector2.zero);
+            _scene.Rebuild(content.Nodes, content.EdgeLabels);
+            var shift = originBefore - _scene.ToCanvasPoint(Vector2.zero);
+            if (_dragger.IsEnabled && shift != Vector2.zero) PanBy(shift * _viewport.Scale);
+```
+
+- [ ] **Step 5: グラフの VM と自動配置を書く**
+
+`PlanGraphViewModel.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
+{
+    public sealed class PlanGraphNodeViewModel
+    {
+        public MaterialKey Material { get; }
+        public ProcessResult Result { get; }
+        public Vector2 TreePosition { get; }
+        public IReadOnlyList<string> PreviousKeys { get; }
+        public bool IsSelected { get; }
+        public string Key => Material.ToNodeKey();
+
+        public PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)
+        {
+            Material = material;
+            Result = result;
+            TreePosition = treePosition;
+            PreviousKeys = previousKeys;
+            IsSelected = isSelected;
+        }
+    }
+
+    public sealed class PlanGraphEdgeViewModel
+    {
+        public string FromKey { get; }
+        public string ToKey { get; }
+        public double PerMinute { get; }
+        public EdgeBeltLoad Belt { get; }
+
+        public PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)
+        {
+            FromKey = fromKey;
+            ToKey = toKey;
+            PerMinute = perMinute;
+            Belt = belt;
+        }
+    }
+
+    public sealed class PlanGraphViewModel
+    {
+        public IReadOnlyList<PlanGraphNodeViewModel> Nodes { get; }
+        public IReadOnlyList<PlanGraphEdgeViewModel> Edges { get; }
+        public DemandSolveStatus Status { get; }
+
+        public PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)
+        {
+            Nodes = nodes;
+            Edges = edges;
+            Status = status;
+        }
+    }
+}
+```
+
+`PlanGraphAutoLayout.cs`（目標を x=0、使う側から 1 段遠いほど左の列。循環しても素材数で頭打ち）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
+{
+    /// <summary>
+    /// 工程の箱の自動配置（右端が目標、原料ほど左。列の中は上から並べる）
+    /// Automatic box layout (targets on the right, raw materials further left; stacked top-down in each column)
+    /// </summary>
+    public static class PlanGraphAutoLayout
+    {
+        public const float ColumnWidth = 280f;
+        public const float RowHeight = 150f;
+
+        public static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets)
+        {
+            // 深さ = 目標からの最長の段数。循環でも増え続けないよう素材数で打ち切る
+            // Depth is the longest step count from the targets; capped by the material count so cycles cannot grow it forever
+            var materials = result.Processes.Select(p => p.Process.Material).ToList();
+            var depth = materials.ToDictionary(m => m, _ => 0);
+            var targetKeys = new HashSet<MaterialKey>(targets.Select(t => MaterialKey.Item(t.ItemGuid)));
+            for (var pass = 0; pass < materials.Count; pass++)
+            {
+                var changed = false;
+                foreach (var edge in result.Edges)
+                {
+                    if (!depth.ContainsKey(edge.From) || !depth.ContainsKey(edge.To)) continue;
+                    // 入力は使う側より 1 段左、副産物は作る側と同じ段の 1 つ右寄り（列を増やさない）
+                    // Inputs sit one column left of the consumer; by-products share the producer's column (no extra column)
+                    var (left, right) = edge.Kind == PlanEdgeKind.Input ? (edge.From, edge.To) : (edge.To, edge.From);
+                    var wanted = edge.Kind == PlanEdgeKind.Input ? depth[right] + 1 : Math.Max(0, depth[right] - 1);
+                    if (targetKeys.Contains(left) || wanted <= depth[left] || materials.Count < wanted) continue;
+                    depth[left] = wanted;
+                    changed = true;
+                }
+                if (!changed) break;
+            }
+
+            // 列ごとに見つかった順で上から置く（Y 上向きなので下へ行くほど負）
+            // Place top-down within each column in discovery order (Y up, so lower rows are negative)
+            var positions = new Dictionary<MaterialKey, Vector2>();
+            foreach (var column in materials.GroupBy(m => depth[m]))
+            {
+                var row = 0;
+                foreach (var material in column) positions[material] = new Vector2(-column.Key * ColumnWidth, -row++ * RowHeight);
+            }
+            return positions;
+        }
+    }
+}
+```
+
+`PlanGraphBuilder.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
+{
+    /// <summary>
+    /// 計算結果からグラフの箱と矢印を組む（手で動かした箱は保存位置）
+    /// Builds graph boxes and arrows from the result (hand-moved boxes use their saved position)
+    /// </summary>
+    public static class PlanGraphBuilder
+    {
+        public static PlanGraphViewModel Build(PlanContext context)
+        {
+            var result = context.Result;
+            var auto = PlanGraphAutoLayout.Layout(result, context.Plan.Targets);
+            var hasSelection = context.TryGetSelectedProcess(out var selected);
+
+            // 箱の前のキーは、その箱へ入ってくる矢印の出どころ
+            // A box's previous keys are the sources of arrows entering it
+            var nodes = new List<PlanGraphNodeViewModel>();
+            foreach (var process in result.Processes)
+            {
+                var material = process.Process.Material;
+                var position = context.Plan.TryGetNodePosition(material, out var saved) ? saved : auto[material];
+                var previous = result.Edges.Where(e => e.To.Equals(material)).Select(e => e.From.ToNodeKey()).Distinct().ToList();
+                nodes.Add(new PlanGraphNodeViewModel(material, process, position, previous, hasSelection && selected.Equals(material)));
+            }
+            var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.From.ToNodeKey(), e.To.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
+            return new PlanGraphViewModel(nodes, edges, result.Status);
+        }
+    }
+}
+```
+
+同じ 2 つの箱の間に入力と副産物の矢印が両方ある場合、線は 1 本で、ラベルは 2 つ重なる。v8 マスタにその形は無い（判断記録 D14）。
+
+- [ ] **Step 6: 箱・グラフタブ・下の帯を描く**
+
+`PlanNodeCard.cs`（機械はアイコンだけ、台数と素材名を大きく、毎分は小さく）:
+
+```csharp
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Graph
+{
+    /// <summary>
+    /// 工程の箱（機械のアイコン・台数・素材のアイコンと名前・毎分・供給/未解放/余剰）。押下は拾わない（NodeGraphView のタップで受ける）
+    /// Process box (machine icon, count, material icon and name, per minute, supplied/locked/surplus); picks no presses (taps come through NodeGraphView)
+    /// </summary>
+    public static class PlanNodeCard
+    {
+        public static VisualElement Create(PlanGraphNodeViewModel node, ProductionMaterialPresenter materials)
+        {
+            var card = new VisualElement { name = $"plan-node-{node.Key}", pickingMode = PickingMode.Position };
+            card.AddToClassList("plan-node-card");
+            card.EnableInClassList("plan-node-card--selected", node.IsSelected);
+            card.EnableInClassList("plan-node-card--target", node.Result.IsTarget);
+
+            // 1 行目: 機械のアイコンと台数（大）
+            // Row 1: machine icon and count (large)
+            var head = Row("plan-node-card__head");
+            switch (node.Result.Process)
+            {
+                case RecipeProcess recipe:
+                    head.Add(Icon(materials.MachineIcon(recipe.Recipe.Machine)));
+                    head.Add(Text(ProductionNumberText.MachineCount(node.Result.MachineCount, node.Result.MachineCountCeiling), "plan-node-card__count"));
+                    break;
+                case SourceProcess source:
+                    head.Add(Icon(materials.MachineIcon(source.Source.Machine)));
+                    head.Add(Text(ProductionNumberText.MachineCount(node.Result.MachineCount, node.Result.MachineCountCeiling), "plan-node-card__count"));
+                    break;
+                case SuppliedProcess:
+                    head.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Supplied, new[] { new Client.Localization.LocalizationTextParam("value", ProductionNumberText.Decimal(node.Result.ProducedPerMinute)) }), "plan-node-card__count"));
+                    break;
+                default:
+                    head.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Locked), "plan-node-card__count"));
+                    break;
+            }
+            card.Add(head);
+
+            // 2 行目: 素材のアイコンと名前（大）、3 行目: 毎分（小）と余剰
+            // Row 2: material icon and name (large); row 3: per minute (small) and surplus
+            var display = MaterialRefResolver.Resolve(node.Material);
+            var name = Row("plan-node-card__material");
+            if (materials.TryIcon(display, out var icon)) name.Add(Icon(icon));
+            name.Add(Text(materials.Name(display), "plan-node-card__name"));
+            card.Add(name);
+            card.Add(Text(ProductionNumberText.PerMinute(node.Result.ProducedPerMinute), "plan-node-card__per-minute"));
+            if (0d < node.Result.SurplusPerMinute) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Surplus, new[] { new Client.Localization.LocalizationTextParam("value", ProductionNumberText.Decimal(node.Result.SurplusPerMinute)) }), "plan-node-card__surplus"));
+            return card;
+        }
+
+        private static VisualElement Row(string className)
+        {
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.AddToClassList(className);
+            return row;
+        }
+
+        private static GameIcon Icon(Client.Ui.State.Items.UiIcon icon)
+        {
+            var element = new GameIcon { pickingMode = PickingMode.Ignore };
+            element.AddToClassList("plan-node-card__icon");
+            element.SetIcon(icon, GameIconFallback.IdText);
+            return element;
+        }
+
+        private static LocalizedLabel Text(UiText text, string className)
+        {
+            var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
+            label.AddToClassList(className);
+            return label;
+        }
+    }
+}
+```
+
+（`UiIcon` の namespace は `GameContentPresentation.cs` の using に合わせる。カード自身は `PickingMode.Position` で、`NodeGraphScene.TryFindNodeKey` が親を辿って包みのキーを引けるようにする。研究のカードと同じく Button・Clickable は使わない。）
+
+`PlanGraphTabView.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.Components.NodeGraph;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Graph
+{
+    /// <summary>
+    /// グラフタブ（素材ごとの箱・矢印の毎分とベルト本数・未収束の注意）
+    /// Graph tab (one box per material, per-minute and belt count on arrows, non-convergence notice)
+    /// </summary>
+    public sealed class PlanGraphTabView : IProductionPlannerSection
+    {
+        private readonly NodeGraphView _graph;
+        private readonly LocalizedLabel _notConverged;
+        private readonly ProductionMaterialPresenter _materials;
+
+        public PlanGraphTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
+        {
+            _materials = materials;
+            _notConverged = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.NotConverged)) { name = "production-planner-not-converged" };
+            _notConverged.AddToClassList("plan-graph__warning");
+            _graph = new NodeGraphView("production-planner", osCursor);
+            _graph.AddToClassList("plan-graph");
+            _graph.EnableNodeDrag();
+
+            // 箱を押すと工程を選び、動かすと位置を保存する
+            // A tap selects the process; a move saves the position
+            _graph.OnNodeTapped.Subscribe(key =>
+            {
+                if (MaterialKey.TryParseNodeKey(key, out var material)) commands.SelectProcess(material);
+            });
+            _graph.OnNodeMoved.Subscribe(move =>
+            {
+                if (MaterialKey.TryParseNodeKey(move.Key, out var material)) commands.MoveNode(material, move.TreePosition);
+            });
+            // 下の帯（GraphFooter）より前に入れる
+            // Insert before the footer (GraphFooter)
+            host.Insert(0, _graph);
+            host.Insert(0, _notConverged);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
+            if (tab != ProductionPlannerTab.Graph) return;
+            var graph = PlanGraphBuilder.Build(context);
+            UiDisplay.SetShown(_notConverged, graph.Status == DemandSolveStatus.NotConverged);
+
+            var nodes = new List<NodeGraphNode>();
+            foreach (var node in graph.Nodes) nodes.Add(new NodeGraphNode(node.Key, node.TreePosition, node.PreviousKeys, PlanNodeCard.Create(node, _materials)));
+            var labels = new List<NodeGraphEdgeLabel>();
+            foreach (var edge in graph.Edges) labels.Add(new NodeGraphEdgeLabel(edge.FromKey, edge.ToKey, EdgeLabel(edge)));
+            var focus = 0 < graph.Nodes.Count ? NodeGraphFocus.At(graph.Nodes[0].TreePosition) : NodeGraphFocus.None;
+            _graph.SetGraph(new NodeGraphContent(nodes, labels, focus));
+        }
+
+        private static VisualElement EdgeLabel(PlanGraphEdgeViewModel edge)
+        {
+            // 「N/分」と、アイテムの矢印なら「ベルト N本」
+            // "N/min", plus "N belts" on item arrows
+            var box = new VisualElement();
+            box.AddToClassList("plan-graph__edge-label");
+            box.Add(Line(ProductionNumberText.PerMinute(edge.PerMinute)));
+            if (edge.Belt is ItemBeltLoad belts) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltCount, new[] { new Client.Localization.LocalizationTextParam("count", belts.Belts.ToString()) })));
+            if (edge.Belt is NoBeltLoad) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt)));
+            return box;
+
+            LocalizedLabel Line(UiText text)
+            {
+                var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("plan-graph__edge-label-text");
+                label.AddToClassList(UiTypographyClass.TextXs);
+                return label;
+            }
+        }
+    }
+}
+```
+
+`NodeGraphFocus.At(Vector2)` の実際の名前は `NodeGraphFocus.cs` に合わせる。最初に開いたときだけ注目点へ寄り、その後の Render では視点を動かさない（`NodeGraphView` の既存の振る舞い）。
+
+`PlanPowerFooter.cs`（必要電力と歯車動力。採掘量は出さない）:
+
+```csharp
+using System.Globalization;
+using System.Linq;
+using Client.Localization;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Graph
+{
+    /// <summary>
+    /// グラフ下の帯（必要電力・回転数ごとの歯車トルクと合計の歯車動力）
+    /// Footer under the graph (electric power, gear torque per rpm and total gear power)
+    /// </summary>
+    public sealed class PlanPowerFooter : IProductionPlannerSection
+    {
+        private readonly LocalizedLabel _electric;
+        private readonly LocalizedLabel _gear;
+
+        public PlanPowerFooter(VisualElement footer)
+        {
+            _electric = Create(footer, "production-planner-power-electric");
+            _gear = Create(footer, "production-planner-power-gear");
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            var power = context.Result.Power;
+            _electric.SetText(new UiText(LocalizationKeys.Ui.ProductionPlanner.ElectricPower, new[] { new LocalizationTextParam("value", ProductionNumberText.Decimal(power.ElectricWatts)) }));
+            var perRpm = string.Join(" / ", power.GearByRpm.Select(g => $"{ProductionNumberText.Decimal(g.Torque)}@{g.Rpm.ToString(CultureInfo.InvariantCulture)}rpm"));
+            _gear.SetText(new UiText(LocalizationKeys.Ui.ProductionPlanner.GearPower, new[] { new LocalizationTextParam("total", ProductionNumberText.Decimal(power.GearPower)), new LocalizationTextParam("detail", perRpm) }));
+        }
+
+        private static LocalizedLabel Create(VisualElement footer, string testid)
+        {
+            var label = new LocalizedLabel { name = testid };
+            label.AddToClassList(UiTypographyClass.TextSm);
+            label.AddToClassList("production-planner__power");
+            footer.Add(label);
+            return label;
+        }
+    }
+}
+```
+
+`PlanGraph.uss`:
+
+```css
+/* グラフはタブの中身いっぱい、下の帯の上 */
+/* The graph fills the tab content above the footer */
+.plan-graph {
+    flex-grow: 1;
+}
+
+.plan-graph__warning {
+    color: var(--mantine-color-red-text);
+}
+
+/* 箱: 中心を点に据える。台数と素材名を大きく、毎分は小さく */
+/* Box: centered on its point; count and material name large, per minute small */
+.plan-node-card {
+    width: 190px;
+    translate: -50% -50%;
+    padding: var(--mantine-spacing-xs);
+    border-width: 1px;
+    border-color: var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-sm);
+    background-color: var(--mantine-color-dark-7);
+}
+
+.plan-node-card--target {
+    border-color: var(--mantine-color-blue-text);
+}
+
+.plan-node-card--selected {
+    border-width: 2px;
+    border-color: var(--mantine-color-green-text);
+}
+
+.plan-node-card__head,
+.plan-node-card__material {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-node-card__icon {
+    width: 28px;
+    height: 28px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-node-card__count,
+.plan-node-card__name {
+    font-size: var(--mantine-font-size-lg);
+    -unity-font-style: bold;
+}
+
+.plan-node-card__per-minute {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-node-card__surplus {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-graph__edge-label {
+    align-items: center;
+    padding: 0 var(--mantine-spacing-xs);
+    background-color: var(--mantine-color-dark-8);
+    border-radius: var(--mantine-radius-xs);
+}
+
+.production-planner__power {
+    margin-right: var(--mantine-spacing-lg);
+}
+```
+
+`ProductionPlannerPresenter.Initialize` の `var view = …` の直後に 2 行:
+
+```csharp
+            view.AddSection(new Graph.PlanGraphTabView(view.TabContent(ProductionPlannerTab.Graph), _commands, materials, _osCursor));
+            view.AddSection(new Graph.PlanPowerFooter(view.GraphFooter));
+```
+
+文言（CSV の末尾）:
+
+```csv
+ui.productionPlanner.supplied,Supplied {value}/min,Supplied {value}/min,供給 {value}/分,Geliefert {value}/min,공급 {value}/분
+ui.productionPlanner.locked,Not unlocked,Not unlocked,未解放,Nicht freigeschaltet,미해금
+ui.productionPlanner.surplus,Surplus {value}/min,Surplus {value}/min,余剰 {value}/分,Überschuss {value}/min,잉여 {value}/분
+ui.productionPlanner.beltCount,{count} belts,{count} belts,ベルト {count}本,{count} Bänder,벨트 {count}개
+ui.productionPlanner.noBelt,No belt unlocked,No belt unlocked,ベルト未解放,Kein Band freigeschaltet,벨트 미해금
+ui.productionPlanner.notConverged,The chain loops and could not be solved; numbers are approximate,The chain loops and could not be solved; numbers are approximate,レシピが循環して計算が収まりません（数は途中の値）,Die Kette ist zyklisch und nicht lösbar; Werte sind Näherungen,레시피가 순환해 계산이 수렴하지 않습니다(값은 근사치)
+ui.productionPlanner.electricPower,Power {value},Power {value},必要電力 {value},Strom {value},필요 전력 {value}
+ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})
+```
+
+`_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-6` に。`component-catalog.md` のノードグラフの行に「`EnableNodeDrag()`（opt-in。箱の押下からのドラッグを箱の移動にし、離すと `IObservable<NodeGraphNodeMove> OnNodeMoved` にツリー座標で流す。境界の広がりは視点で打ち消す）／`NodeGraphContent(nodes, edgeLabels, focus)`（`NodeGraphEdgeLabel(fromKey, toKey, VisualElement)` を線の中点に置く。押下は拾わない）」を足し、使う画面に「production-planner」を足す。
+
+- [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "NodeGraph|Research|Challenge|PlanGraph|ProductionPlanner|UiThemeImportBundle"`
+Expected: ErrorCount 0 / 全 PASS（研究・チャレンジの既存 L1 が変わらず通ること）
+
+- [ ] **Step 8: コミットする**
+
+```bash
+git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uitk-design/references/component-catalog.md
+git commit -m "生産計画のグラフタブを足し、NodeGraphViewに箱のドラッグと矢印ラベルをopt-inで足す"
+```
+
