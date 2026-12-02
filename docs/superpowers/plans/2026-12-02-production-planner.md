@@ -2071,8 +2071,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             bool IsObtainable(MaterialKey candidate)
             {
                 // 採掘・ポンプがある、または入力が全部得られるレシピがある。作り方の無い素材は得られると数えない
-                // Has a miner/pump or a recipe whose inputs are all obtainable; a material with no way is not counted as obtainable
                 // 数えると、その素材を経る経路を「賄える」とした一方で自動が別の経路を選び、部分解放でループを見逃す
+                // Has a miner/pump or a recipe whose inputs are all obtainable; a material with no way is not counted as obtainable
                 // Counting it would call a route "fed" while auto picks another route, missing loops under partial unlocks
                 if (0 < catalog.SourcesFor(candidate).Count) return true;
                 foreach (var producer in catalog.RecipesProducing(candidate))
@@ -2215,8 +2215,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public static ProcessModifiers From(ProductionCatalog catalog, ProductionMachine machine, IReadOnlyList<System.Guid> moduleItemGuids)
         {
             // 1 スロットにスタック上限まで挿した前提。枠を超える分は数えず、空でないモジュールを捨てたときだけログへ
-            // Assume each slot holds a full stack; entries beyond the slot count are ignored, logged only when a real module is dropped
             // （編集は FitModules で切り詰めるので、ここへ来るのは自動の機械が替わったとき。保存の形は枠の数だけの列で空の枠も並ぶ）
+            // Assume each slot holds a full stack; entries beyond the slot count are ignored, logged only when a real module is dropped
             // (Edits trim with FitModules, so this only happens when auto switches machines; the saved form lists empty slots too)
             for (var i = machine.ModuleSlotCount; i < moduleItemGuids.Count; i++)
             {
