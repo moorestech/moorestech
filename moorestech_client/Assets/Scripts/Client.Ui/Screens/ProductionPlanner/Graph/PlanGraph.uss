@@ -64,6 +64,10 @@
     border-radius: var(--mantine-radius-xs);
 }
 
+.plan-graph__edge-label .plan-graph__edge-label-text {
+    white-space: nowrap;
+}
+
 .production-planner__power {
     margin-right: var(--mantine-spacing-lg);
 }

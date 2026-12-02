@@ -18,7 +18,8 @@ namespace Client.Tests.Ui.Components.NodeGraph
             simulate.FrameUpdate();
 
             var expected = (a.parent.worldBound.position + b.parent.worldBound.position) * 0.5f;
-            Assert.AreEqual(expected.x, label.parent.worldBound.position.x, 1f);
+            Assert.AreEqual(expected.x, label.worldBound.center.x, 1f);
+            Assert.AreEqual(expected.y, label.worldBound.center.y, 1f);
             Assert.AreEqual(PickingMode.Ignore, label.parent.pickingMode);
         }
 
