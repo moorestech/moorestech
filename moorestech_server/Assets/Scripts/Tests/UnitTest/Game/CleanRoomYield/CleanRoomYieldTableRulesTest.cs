@@ -87,7 +87,7 @@ namespace Tests.UnitTest.Game.CleanRoomYield
                 (new[] { .10f, .70f, .10f, 0f, 0f }, .10f),
                 (new[] { .04f, .08f, .70f, .10f, 0f }, .08f),
                 (new[] { .02f, .04f, .06f, .70f, .10f }, .08f),
-                (new[] { .02f, .03f, .05f, .10f, .70f }, .10f),
+                (new[] { .02f, .03f, .07f, .10f, .70f }, .08f),
             };
             Assert.AreEqual("", CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 5));
         }
@@ -150,6 +150,20 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             StringAssert.Contains("good share", CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3));
             tables[1] = (new[] { .15f, .05f, 0f }, .8f);
             StringAssert.Contains("good share", CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3));
+        }
+
+        [TestCase(.10f, .62f, .05f, .23f, "good share")]
+        [TestCase(.25f, .60f, .04f, .11f, "Lv2+ share")]
+        public void TierTableWithLowerYieldThanPreviousIsRejectedTest(float lv1, float lv2, float lv3, float failed, string comparison)
+        {
+            // 良品合計とLv2以上の減少を個別に検出する
+            // Isolate a drop in each of the two cumulative rates
+            var tables = Tables();
+            tables[1] = (new[] { .15f, .65f, 0f }, .20f);
+            tables[2] = (new[] { lv1, lv2, lv3 }, failed);
+            var logs = CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3);
+            StringAssert.Contains($"QualityTierDieTables[2] {comparison}", logs);
+            StringAssert.Contains("QualityTierDieTables[1]", logs);
         }
 
         [Test]

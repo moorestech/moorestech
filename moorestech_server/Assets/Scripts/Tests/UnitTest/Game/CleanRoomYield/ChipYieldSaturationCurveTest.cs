@@ -124,6 +124,20 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         }
 
         [Test]
+        public void MixedModulesGainGoodAndUpperLevelDiesWithQualityImprovementsTest()
+        {
+            // Lv1とLv2を混ぜた状態で、部屋の昇格とLv2追加を確かめる
+            // Check a room upgrade and one additional Lv2 module in a mixed loadout
+            var classB = GoodDieSharesForSlots(ClassRows[1], (1, 8), (2, 1));
+            var classA = GoodDieSharesForSlots(ClassRows[0], (1, 8), (2, 1));
+            var moreLv2 = GoodDieSharesForSlots(ClassRows[0], (1, 8), (2, 2));
+            Assert.Greater(classA.Sum(), classB.Sum());
+            Assert.Greater(classA.Skip(1).Sum(), classB.Skip(1).Sum());
+            Assert.Greater(moreLv2.Sum(), classA.Sum());
+            Assert.Greater(moreLv2.Skip(1).Sum(), classA.Skip(1).Sum());
+        }
+
+        [Test]
         public void ReplacingLowerTierWithUpperRaisesUpperLevelWithShrinkingGainsTest()
         {
             // クラスCの9枠でLv1→2とLv2→3

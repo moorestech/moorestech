@@ -47,8 +47,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             var mixed = new double[levelCount];
             mixedFailedRate = 0d;
 
-            // LvKの取り分は (w_K − w_{K+1}) ÷ w_1。上のLvほど自分以上のモジュールでしか伸びない
-            // Tier K takes (w_K - w_{K+1}) / w_1, so each tier grows only with modules at or above it
+            // LvK表の取り分は (w_K − w_{K+1}) ÷ w_1。下位表にも上位チップの枠がある
+            // The tier K table takes (w_K - w_{K+1}) / w_1, and lower tables can also yield higher-level chips
             for (var tierIndex = 0; tierIndex < tierCount; tierIndex++)
             {
                 var share = TierShare(tierIndex);

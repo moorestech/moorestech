@@ -46,6 +46,8 @@ namespace Game.Block.Blocks.Machine.Module
             {
                 if (tier <= moduleTier) sum += effect;
             }
+            // 品質効果の上限は利用側で決めるため、ここでは下限だけを適用する
+            // Apply only the lower bound here because callers decide the upper limit.
             return Math.Max(sum, 0f);
         }
 

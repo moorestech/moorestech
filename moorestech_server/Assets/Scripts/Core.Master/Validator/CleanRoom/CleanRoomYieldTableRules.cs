@@ -29,8 +29,8 @@ namespace Core.Master.Validator
             return logs;
         }
 
-        // 浮動小数の和の許容誤差
-        // Tolerance for floating-point sums
+        // 浮動小数の和を比較するときの許容誤差
+        // Tolerance when comparing floating-point sums
         private const float RateTolerance = 1e-4f;
 
         // 各Tierの表は失敗込みで和1、品質ゲートと既定レベルを満たす
@@ -40,10 +40,9 @@ namespace Core.Master.Validator
             var logs = "";
             if (tierTables.Count != dieLevelCount + 1) logs += $"[CleanRoomMaster] {roleLabel} requires {dieLevelCount + 1} quality tier tables (found {tierTables.Count})\n";
 
-            // 十分入れた表は良品の割合がモジュール無しの表より大きい（混ぜたとき1個ごとに良品が伸びる前提）
-            // A full-module table must have a larger good share than the no-module table, so blending raises good dies per module
-            // silent-ok: 表が0枚なら上の表の枚数の検査がログ済み / 起動時のマスタ検証で止まる
-            var noModuleGoodShare = 0 < tierTables.Count ? GoodShare(tierTables[0].levelRates) : 0f;
+            var noModuleGoodShare = 0f;
+            var previousGoodShare = 0f;
+            var previousLv2AndAboveShare = 0f;
             for (var tier = 0; tier < tierTables.Count; tier++)
             {
                 var (rates, failedRate) = tierTables[tier];
@@ -53,29 +52,40 @@ namespace Core.Master.Validator
                 // 非有限値も独立に記録し、合計の検査から漏らさない
                 // Report non-finite values independently so the sum check cannot hide them
                 var sum = failedRate;
+                var goodShare = 0f;
+                var lv2AndAboveShare = 0f;
                 logs += ValidateRate(prefix, "FailedRate", failedRate);
                 for (var index = 0; index < rates.Count; index++)
                 {
                     var rate = rates[index];
                     logs += ValidateRate(prefix, $"LevelRates[{index}]", rate);
                     sum += rate;
+                    goodShare += rate;
+                    if (0 < index) lv2AndAboveShare += rate;
                     if (tier + 1 <= index && rate != 0f) logs += $"{prefix} Lv{index + 1} violates the quality gate\n";
                 }
                 if (float.IsNaN(sum) || float.IsInfinity(sum) || RateTolerance < System.Math.Abs(sum - 1f)) logs += $"{prefix} rates sum to {sum}, not 1\n";
                 if (0 < tier && tier <= dieLevelCount && tier <= rates.Count && !(0f < rates[tier - 1])) logs += $"{prefix} default Lv{tier} must be positive\n";
-                var goodShare = GoodShare(rates);
-                if (0 < tier && !(noModuleGoodShare < goodShare)) logs += $"{prefix} good share {goodShare} must exceed the no-module table's {noModuleGoodShare}\n";
+
+                // 上位表への配分が増えても、良品とLv2以上の割合が減らないようにする
+                // Shifting weight to a higher tier must preserve the good and Lv2+ shares
+                if (tier == 0)
+                {
+                    noModuleGoodShare = goodShare;
+                }
+                else
+                {
+                    var previousTable = $"QualityTierDieTables[{tier - 1}]";
+                    if (!(noModuleGoodShare < goodShare)) logs += $"{prefix} good share {goodShare} must exceed the no-module table's {noModuleGoodShare}\n";
+                    if (goodShare + RateTolerance < previousGoodShare) logs += $"{prefix} good share {goodShare} is below {previousTable} value {previousGoodShare}\n";
+                    if (lv2AndAboveShare + RateTolerance < previousLv2AndAboveShare) logs += $"{prefix} Lv2+ share {lv2AndAboveShare} is below {previousTable} value {previousLv2AndAboveShare}\n";
+                }
+                previousGoodShare = goodShare;
+                previousLv2AndAboveShare = lv2AndAboveShare;
             }
             return logs;
 
             #region Internal
-
-            static float GoodShare(IReadOnlyList<float> levelRates)
-            {
-                var sum = 0f;
-                foreach (var rate in levelRates) sum += rate;
-                return sum;
-            }
 
             static string ValidateRate(string prefix, string name, float value)
             {

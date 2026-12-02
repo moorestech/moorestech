@@ -75,6 +75,7 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             var classYield = new CleanRoomClassYield(0, 1f, 0f, 0f);
             var atTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(3));
             var aboveTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(4));
+            Assert.AreEqual(0.247260, atTop.LevelRates[2], 1e-5);
             Assert.AreEqual(3, atTop.QualityTier);
             Assert.AreEqual(3, aboveTop.QualityTier);
             Assert.AreEqual(atTop.LevelRates, aboveTop.LevelRates);
