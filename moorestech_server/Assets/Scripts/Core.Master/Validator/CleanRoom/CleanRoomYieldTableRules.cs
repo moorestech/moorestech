@@ -45,8 +45,8 @@ namespace Core.Master.Validator
             if (tierTables.Count != dieLevelCount + 1) logs += $"[CleanRoomMaster] {roleLabel} requires {dieLevelCount + 1} quality tier tables (found {tierTables.Count})\n";
 
             var noModuleGoodShare = 0f;
-            var highestGoodShare = (tier: 0, rate: 0d);
-            var highestCumulativeShares = new (int tier, double rate)[dieLevelCount];
+            var highestGoodShare = (tier: 0, rate: 0f);
+            var highestCumulativeShares = new (int tier, float rate)[dieLevelCount];
             for (var tier = 0; tier < tierTables.Count; tier++)
             {
                 var (rates, failedRate) = tierTables[tier];
@@ -92,7 +92,7 @@ namespace Core.Master.Validator
 
             // 丸めの許容差がLvごとに積み重ならないよう、過去の最高値と比べる
             // Compare with the highest prior rate so rounding tolerance does not accumulate across tiers
-            void ValidateTierShare(string prefix, int tier, string name, double rate, ref (int tier, double rate) highestShare)
+            void ValidateTierShare(string prefix, int tier, string name, float rate, ref (int tier, float rate) highestShare)
             {
                 if (IsBelowRateTolerance(rate, highestShare.rate)) logs += $"{prefix} {name} {rate} is below QualityTierDieTables[{highestShare.tier}] value {highestShare.rate}\n";
                 if (highestShare.rate < rate) highestShare = (tier, rate);
@@ -100,17 +100,19 @@ namespace Core.Master.Validator
 
             void ValidateLevelShares(int tier, IReadOnlyList<float> rates, string prefix)
             {
-                var cumulativeShare = 0d;
-                for (var index = rates.Count - 1; 0 < index; index--)
+                // 累積率も既存の良品率と同じ順序・精度で足し、許容差を適用する
+                // Sum each cumulative share in ascending level order at the good-share comparison precision
+                for (var index = 1; index < rates.Count && index < dieLevelCount; index++)
                 {
-                    cumulativeShare += rates[index];
-                    if (index < dieLevelCount)
-                        ValidateTierShare(prefix, tier, $"Lv{index + 1}+ share", cumulativeShare, ref highestCumulativeShares[index]);
+                    var cumulativeShare = 0f;
+                    for (var levelIndex = index; levelIndex < rates.Count; levelIndex++)
+                        cumulativeShare += rates[levelIndex];
+                    ValidateTierShare(prefix, tier, $"Lv{index + 1}+ share", cumulativeShare, ref highestCumulativeShares[index]);
                 }
 
                 // 対象Lvの率は上位ダイの増加に隠れるため、直下の表とも直接比べる
                 // Compare the target level directly, since higher-level gains can mask a drop.
-                if (0 < tier && tier <= dieLevelCount && tier <= rates.Count && tier <= tierTables[tier - 1].levelRates.Count)
+                if (1 < tier && tier <= dieLevelCount && tier <= rates.Count && tier <= tierTables[tier - 1].levelRates.Count)
                 {
                     var previousRate = tierTables[tier - 1].levelRates[tier - 1];
                     var rate = rates[tier - 1];
@@ -120,9 +122,9 @@ namespace Core.Master.Validator
 
             // 確率を集計したあと、既存のfloat精度で許容差の境界を比較する
             // Compare at the existing float precision after aggregating the rates
-            static bool IsBelowRateTolerance(double rate, double previousRate)
+            static bool IsBelowRateTolerance(float rate, float previousRate)
             {
-                return (float)(rate + RateTolerance) < (float)previousRate;
+                return (float)(rate + RateTolerance) < previousRate;
             }
 
             static string ValidateRate(string prefix, string name, float value)
