@@ -67,6 +67,51 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(DemandSolveStatus.NotConverged, ProductionPlanCalculator.Calculate(catalog, plan).Status);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 表示用の毎分60に丸まっても採取と加工の台数は正確な流量を使う(bool fromSource)
+        {
+            const double target = 25.714285714285715d;
+            var recipes = new[]
+            {
+                BuildRecipe(SmeltRecipe, Furnace, 1d, new[] { Amount(Slag, 7) }, new[] { Amount(Ingot, 3) }),
+                BuildRecipe(CrushRecipe, Crusher, 0.95d, Array.Empty<MaterialAmount>(), new[] { Amount(Slag, 1) }),
+            };
+            var catalog = BuildCatalog(fromSource ? recipes.Take(1).ToArray() : recipes,
+                fromSource ? new[] { new ProductionSource(Miner, Slag, 60) } : Array.Empty<ProductionSource>());
+            var plan = Plan(new[] { Target(Ingot, target) }, Array.Empty<PlanProcessSetting>());
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Slag, out var slag));
+            Assert.AreEqual(60d, slag.DemandPerMinute);
+            Assert.AreEqual(60d, slag.ProducedPerMinute);
+            Assert.AreEqual(2d, slag.MachineCountCeiling);
+            Assert.AreEqual(fromSource ? 100d : 80d, slag.Power.ElectricWatts);
+
+            var exactDemand = MaterialRunRatio.FromDouble(target) * MaterialRunRatio.FromDouble(7d) / MaterialRunRatio.FromDouble(3d);
+            var edge = result.Edges.Single(link => link.From.Equals(Slag) && link.To.Equals(Ingot));
+            Assert.Greater(exactDemand.CompareTo(MaterialRunRatio.FromDouble(60d)), 0);
+            Assert.AreEqual(0, exactDemand.CompareTo(slag.ExactDemandPerMinute));
+            Assert.AreEqual(0, exactDemand.CompareTo(slag.ExactProducedPerMinute));
+            Assert.AreEqual(0, exactDemand.CompareTo(edge.ExactPerMinute));
+        }
+
+        [TestCase(false, 2d, 1d)]
+        [TestCase(true, 3d, 2d)]
+        public void 別目標の微量需要を合算して採掘機とベルトの定格を判定する(bool extra, double machines, double belts)
+        {
+            var targets = extra ? new[] { Target(Dust, 240d), Target(Ingot, 2e-15) } : new[] { Target(Dust, 240d) };
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(targets, Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Ore, out var ore));
+            Assert.AreEqual(120d, ore.DemandPerMinute);
+            Assert.AreEqual(machines, ore.MachineCountCeiling);
+            Assert.AreEqual(machines * 50d, ore.Power.ElectricWatts);
+            var edge = result.Edges.Single(link => link.From.Equals(Ore) && link.To.Equals(Dust));
+            Assert.AreEqual(120d, edge.PerMinute);
+            Assert.AreEqual(belts, ((ItemBeltLoad)edge.Belt).Belts);
+        }
+
         private static ProductionPlanSnapshot MakePlan(PlanTarget[] targets)
             => Plan(targets, new[]
             {

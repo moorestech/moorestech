@@ -10,20 +10,24 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             IReadOnlyDictionary<MaterialKey, double> ownCredits, IReadOnlyDictionary<MaterialKey, double> ownDemand)
             => demand - Value(ownDemand, material) - (Value(credits, material) - Value(ownCredits, material));
 
-        internal static Dictionary<MaterialKey, double> CountsForBalance(ProcessTable table, IReadOnlyDictionary<MaterialKey, double> rates,
+        internal static Dictionary<MaterialKey, double> CountsForBalance(ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> rates,
             IReadOnlyDictionary<MaterialKey, double> recipeCounts)
         {
             var equipment = new Dictionary<MaterialKey, double>();
             foreach (var (material, runs) in rates)
             {
                 var process = table.Get(material);
-                equipment[material] = process is RecipeProcess ? recipeCounts[material]
-                    : ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
+                equipment[material] = process switch
+                {
+                    RecipeProcess => recipeCounts[material],
+                    SourceProcess source => runs.EquipmentCountForCapacity(source.Source.CapacityNumerator, source.Source.CapacityDivisor),
+                    _ => 0d,
+                };
             }
             return equipment;
         }
 
-        internal static (Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>) BalanceFlows(
+        internal static (Dictionary<MaterialKey, MaterialRunRatio> Rates, Dictionary<MaterialKey, MaterialRunRatio> Demand, Dictionary<MaterialKey, double> Credits) BalanceFlows(
             IReadOnlyList<PlanTarget> targets, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
         {
             // 群をまたぐ変換比を保持したまま総需要と副産物を集計
@@ -43,14 +47,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 }
             }
 
-            var rates = exactRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+            var rates = exactRates.ToDictionary(pair => pair.Key, pair => pair.Value);
             foreach (var (material, demand) in demands)
             {
                 if (table.Get(material) is RecipeProcess) continue;
                 var remainder = demand - (credits.TryGetValue(material, out var credit) ? credit : default);
-                if (remainder.Sign > 0) rates.Add(material, remainder.Runs);
+                if (remainder.Sign > 0) rates.Add(material, remainder);
             }
-            return (rates, demands.ToDictionary(pair => pair.Key, pair => pair.Value.Runs), credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs));
+            return (rates, demands, credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs));
 
             #region Internal
 

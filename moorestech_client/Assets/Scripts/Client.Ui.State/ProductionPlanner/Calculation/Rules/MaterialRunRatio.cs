@@ -55,15 +55,27 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(count) + 1);
         }
 
+        internal double EquipmentCountForCapacity(double numerator, double divisor)
+        {
+            var rate = FromDouble(numerator) / FromDouble(divisor);
+            var count = (this / rate).EquipmentCount();
+            return KeepRepresentableCapacity(count, rate);
+        }
+
         internal double MachineCount(double cycleTicks, MaterialRunRatio amount, MaterialRunRatio unitsPerCraft)
         {
-            var count = MachineCount(cycleTicks);
+            var rate = unitsPerCraft * FromDouble(60d * Core.Update.GameUpdater.TicksPerSecond) / FromDouble(cycleTicks);
+            return amount.KeepRepresentableCapacity(MachineCount(cycleTicks), rate);
+        }
+
+        private double KeepRepresentableCapacity(double count, MaterialRunRatio capacity)
+        {
             var integer = Math.Round(count);
             if (integer < 1d || !double.IsFinite(integer)) return count;
             // ピッタリの能力を手入力する際の表現可能な最近接値も定格として扱う
             // The nearest representable material amount is also a valid input for exact equipment capacity.
-            var nominal = (FromDouble(integer) * unitsPerCraft * FromDouble(60d * Core.Update.GameUpdater.TicksPerSecond) / FromDouble(cycleTicks)).Runs;
-            return double.IsFinite(nominal) && amount.CompareTo(FromDouble(nominal)) == 0 ? integer : count;
+            var nominal = (FromDouble(integer) * capacity).Runs;
+            return double.IsFinite(nominal) && CompareTo(FromDouble(nominal)) == 0 ? integer : count;
         }
 
         private static double Rounded(BigInteger numerator, BigInteger denominator)

@@ -49,6 +49,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public MaterialKey From { get; }
         public MaterialKey To { get; }
         public double PerMinute { get; }
+        internal MaterialRunRatio ExactPerMinute { get; }
         public PlanEdgeKind Kind { get; }
         public EdgeBeltLoad Belt { get; }
 
@@ -57,8 +58,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             From = from;
             To = to;
             PerMinute = perMinute;
+            ExactPerMinute = double.IsFinite(perMinute) ? MaterialRunRatio.FromDouble(perMinute) : default;
             Kind = kind;
             Belt = belt;
+        }
+        internal PlanEdge(MaterialKey from, MaterialKey to, MaterialRunRatio perMinute, PlanEdgeKind kind, EdgeBeltLoad belt)
+            : this(from, to, perMinute.Runs, kind, belt)
+        {
+            ExactPerMinute = perMinute;
         }
     }
 }

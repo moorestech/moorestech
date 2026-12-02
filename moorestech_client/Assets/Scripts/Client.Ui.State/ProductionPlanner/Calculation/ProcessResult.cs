@@ -35,6 +35,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public MaterialKey EquipmentOwner { get; }
         public double ProducedPerMinute { get; }
         public double DemandPerMinute { get; }
+        internal MaterialRunRatio ExactProducedPerMinute { get; }
+        internal MaterialRunRatio ExactDemandPerMinute { get; }
         public double SurplusPerMinute { get; }
         public double MachineCount { get; }
         internal ProcessModifiers Modifiers { get; }
@@ -48,11 +50,21 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             EquipmentOwner = equipmentOwner;
             ProducedPerMinute = producedPerMinute;
             DemandPerMinute = demandPerMinute;
+            ExactProducedPerMinute = double.IsFinite(producedPerMinute) ? MaterialRunRatio.FromDouble(producedPerMinute) : default;
+            ExactDemandPerMinute = double.IsFinite(demandPerMinute) ? MaterialRunRatio.FromDouble(demandPerMinute) : default;
             SurplusPerMinute = surplusPerMinute;
             MachineCount = machineCount;
             Modifiers = modifiers;
             Power = power;
             IsTarget = isTarget;
+        }
+
+        internal ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, MaterialRunRatio producedPerMinute, MaterialRunRatio demandPerMinute,
+            double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
+            : this(process, equipmentOwner, producedPerMinute.Runs, demandPerMinute.Runs, surplusPerMinute, machineCount, modifiers, power, isTarget)
+        {
+            ExactProducedPerMinute = producedPerMinute;
+            ExactDemandPerMinute = demandPerMinute;
         }
 
         // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）

@@ -32,10 +32,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // Produced is run rate × output per craft (or the run rate itself); surplus is produced + by-products − demand
                 var process = table.Get(material);
                 var runRate = Value(solution.RunRate, material);
-                var demand = Value(solution.GrossDemand, material);
+                var demand = solution.ExactDemand.TryGetValue(material, out var exactDemand)
+                    ? exactDemand : MaterialRunRatio.FromDouble(Value(solution.GrossDemand, material));
                 var modifiers = table.ModifiersOf(material);
-                var produced = process is RecipeProcess r ? Flow(material, runRate, r.Recipe.OutputPerCraft(material), modifiers.YieldOf(material)) : runRate;
-                var surplus = Math.Max(0d, produced + Value(solution.ByproductCredit, material) - demand);
+                var produced = process is RecipeProcess r ? Flow(material, runRate, r.Recipe.OutputPerCraft(material), modifiers.YieldOf(material)) : Flow(material, runRate, 1d, 1d);
+                var surplus = Math.Max(0d, produced.Runs + Value(solution.ByproductCredit, material) - demand.Runs);
                 var count = Value(solution.MachineCounts, material);
                 var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
                 return new ProcessResult(process, owner, produced, demand, surplus, count, modifiers, Power(process, count, modifiers), targets.Contains(material));
@@ -43,7 +44,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             List<PlanEdge> BuildEdges()
             {
-                var flows = new List<(MaterialKey from, MaterialKey to, double amount, PlanEdgeKind kind)>();
+                var flows = new List<(MaterialKey from, MaterialKey to, MaterialRunRatio amount, PlanEdgeKind kind)>();
                 foreach (var material in solution.Materials)
                 {
                     if (table.Get(material) is not RecipeProcess recipe) continue;
@@ -57,22 +58,22 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     }
                 }
                 return flows.GroupBy(flow => (flow.from, flow.to, flow.kind))
-                    .Select(group => Edge(group.Key.from, group.Key.to, group.Sum(flow => flow.amount), group.Key.kind)).ToList();
+                    .Select(group => Edge(group.Key.from, group.Key.to, group.Aggregate(default(MaterialRunRatio), (total, flow) => total + flow.amount), group.Key.kind)).ToList();
             }
 
-            double Flow(MaterialKey owner, double runs, double units, double yieldMultiplier)
+            MaterialRunRatio Flow(MaterialKey owner, double runs, double units, double yieldMultiplier)
             {
-                if (!solution.ExactRecipeRates.TryGetValue(owner, out var exact)) return ProcessMachineMath.MultiplyFlow(runs, units * yieldMultiplier);
-                return (exact * MaterialRunRatio.FromDouble(units) * MaterialRunRatio.FromDouble(yieldMultiplier)).Runs;
+                if (!solution.ExactRates.TryGetValue(owner, out var exact)) return MaterialRunRatio.FromDouble(ProcessMachineMath.MultiplyFlow(runs, units * yieldMultiplier));
+                return exact * MaterialRunRatio.FromDouble(units) * MaterialRunRatio.FromDouble(yieldMultiplier);
             }
 
-            PlanEdge Edge(MaterialKey from, MaterialKey to, double perMinute, PlanEdgeKind kind)
+            PlanEdge Edge(MaterialKey from, MaterialKey to, MaterialRunRatio perMinute, PlanEdgeKind kind)
             {
                 // アイテムの矢印だけ本数を算出
                 // Count belts on item edges only.
                 var carried = kind == PlanEdgeKind.Input ? from : to;
                 EdgeBeltLoad load = carried.Kind == MaterialKind.Fluid ? FluidLoad.Instance
-                    : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(ProcessMachineMath.CapacityRatio(perMinute, belt.ItemsPerMinute)))
+                    : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(perMinute.EquipmentCountForCapacity(belt.ItemsPerMinute, 1d)))
                     : NoBeltLoad.Instance;
                 return new PlanEdge(from, to, perMinute, kind, load);
             }

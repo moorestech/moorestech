@@ -87,12 +87,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 solution = null;
                 if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var exactRates, out var recipeCounts)) return false;
-                var (balanced, demand, byproducts) = DemandEquipment.BalanceFlows(targets, table, exactRates);
+                var (flowRates, flowDemand, byproducts) = DemandEquipment.BalanceFlows(targets, table, exactRates);
+                var balanced = flowRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+                var demand = flowDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 if (!Finite(demand) || !Finite(byproducts) || !Finite(balanced)) return false;
-                var balancedCounts = DemandEquipment.CountsForBalance(table, balanced, recipeCounts);
+                var balancedCounts = DemandEquipment.CountsForBalance(table, flowRates, recipeCounts);
                 if (!DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
                 rate = balanced;
-                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), exactRates);
+                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), flowRates, flowDemand);
                 return true;
             }
 

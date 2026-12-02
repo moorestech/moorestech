@@ -101,7 +101,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 Assert.IsTrue(result.TryGetProcess(Slag, out var byproduct));
                 Assert.AreEqual(Ingot, byproduct.EquipmentOwner);
                 Assert.AreEqual(0d, byproduct.MachineCountCeiling);
-                Assert.AreEqual(400d, solution.ByproductCredit[Slag]);
+                Assert.AreEqual(demand, solution.ByproductCredit[Slag]);
             }
         }
 
