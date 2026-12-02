@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
@@ -25,7 +26,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             if (!hasSelected) return new ProductionPlannerViewModel(entries, NoPlanState.Instance, session.Tab);
 
             var hasProcess = session.TryGetSelectedProcess(out var process);
-            if (selected != _plan || catalog != _catalog)
+            if (catalog != _catalog || !HasSameInputs(selected, _plan))
             {
                 _result = ProductionPlanCalculator.Calculate(catalog, selected);
                 _plan = selected;
@@ -33,6 +34,36 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             }
             var context = new PlanContext(selected, _result, catalog, hasProcess, process, session.ShowPower);
             return new ProductionPlannerViewModel(entries, context, session.Tab);
+        }
+
+        private static bool HasSameInputs(ProductionPlanSnapshot plan, ProductionPlanSnapshot previous)
+        {
+            if (ReferenceEquals(plan, previous)) return true;
+            if (previous == null || plan.Targets.Count != previous.Targets.Count || plan.Processes.Count != previous.Processes.Count) return false;
+            if (plan.Belt.GetType() != previous.Belt.GetType() ||
+                plan.Belt is FixedBeltChoice belt && belt.BlockGuid != ((FixedBeltChoice)previous.Belt).BlockGuid) return false;
+
+            // 目標順は自動配置と収支の探索順にも使う
+            // Preserve target order, which drives layout and traversal.
+            for (var i = 0; i < plan.Targets.Count; i++)
+            {
+                var current = plan.Targets[i];
+                var old = previous.Targets[i];
+                if (current.ItemGuid != old.ItemGuid || current.PerMinute != old.PerMinute) return false;
+            }
+
+            // 放送で複製された設定は中身で照合する
+            // Match settings copied by a broadcast by their actual values.
+            for (var i = 0; i < plan.Processes.Count; i++)
+            {
+                var current = plan.Processes[i];
+                var old = previous.Processes[i];
+                if (!current.Material.Equals(old.Material) || current.Endpoint != old.Endpoint || !current.ModuleItemGuids.SequenceEqual(old.ModuleItemGuids)) return false;
+                if (current.Machine.GetType() != old.Machine.GetType()) return false;
+                if (current.Machine is ManualRecipeChoice recipe && recipe.RecipeGuid != ((ManualRecipeChoice)old.Machine).RecipeGuid) return false;
+                if (current.Machine is ManualSourceChoice source && source.BlockGuid != ((ManualSourceChoice)old.Machine).BlockGuid) return false;
+            }
+            return true;
         }
     }
 }

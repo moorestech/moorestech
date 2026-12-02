@@ -28,6 +28,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
     {
         private readonly NodeGraphView _graph;
         private System.Guid? _shownPlan;
+        private ProductionPlanResult _shownResult;
+        private NodeGraphContent _shownContent;
         private readonly ProductionMaterialPresenter _materials;
         private readonly Dictionary<string, MaterialKey> _materialsByNodeKey = new();
 
@@ -69,6 +71,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
             if (tab != ProductionPlannerTab.Graph) return;
             var graph = PlanGraphBuilder.Build(context);
+            var reuseElements = _shownPlan == context.Plan.PlanGuid && _shownResult == context.Result;
             if (_shownPlan != context.Plan.PlanGuid)
             {
                 _shownPlan = context.Plan.PlanGuid;
@@ -84,12 +87,18 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             {
                 var key = Key(node.Key);
                 _materialsByNodeKey.Add(key, node.Material);
-                nodes.Add(new NodeGraphNode(key, node.TreePosition, node.PreviousKeys.Select(Key).ToArray(), PlanNodeCard.Create(node, _materials)));
+                var previous = reuseElements ? _shownContent.Nodes[nodes.Count] : null;
+                var card = reuseElements ? previous.Card : PlanNodeCard.Create(node, _materials);
+                if (reuseElements) card.EnableInClassList("plan-node-card--selected", node.IsSelected);
+                nodes.Add(new NodeGraphNode(key, node.TreePosition, previous?.PreviousKeys ?? node.PreviousKeys.Select(Key).ToArray(), card));
             }
             var labels = new List<NodeGraphEdgeLabel>();
-            foreach (var edge in graph.Edges) labels.Add(new NodeGraphEdgeLabel(Key(edge.FromKey), Key(edge.ToKey), EdgeLabel(edge)));
+            if (!reuseElements)
+                foreach (var edge in graph.Edges) labels.Add(new NodeGraphEdgeLabel(Key(edge.FromKey), Key(edge.ToKey), EdgeLabel(edge)));
             var focus = 0 < graph.Nodes.Count ? NodeGraphFocus.At(graph.Nodes[0].TreePosition) : NodeGraphFocus.None;
-            _graph.SetGraph(new NodeGraphContent(nodes, labels, focus));
+            _shownContent = new NodeGraphContent(nodes, reuseElements ? _shownContent.EdgeLabels : labels, focus);
+            _shownResult = context.Result;
+            _graph.SetGraph(_shownContent);
 
             #region Internal
 

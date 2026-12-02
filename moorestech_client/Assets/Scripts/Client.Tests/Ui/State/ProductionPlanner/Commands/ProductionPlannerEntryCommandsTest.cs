@@ -65,6 +65,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _store.Apply(new[] { ProductionPlanWireWriter.ToWire(existing) });
             _unlock.SetItem(_item, true);
             _commands.AddTargetAndOpen(_item, System.Threading.CancellationToken.None);
+            _store.Apply(new[] { ProductionPlanWireWriter.ToWire(_sender.Updates.Single()) });
             Assert.AreEqual(existing.PlanGuid, _sender.Updates.Single().PlanGuid);
             Assert.IsEmpty(_sender.Creates);
         }
@@ -72,7 +73,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [TestCase(ProductionPlanEditOutcome.Success)]
         [TestCase(ProductionPlanEditOutcome.Invalid)]
         [TestCase(ProductionPlanEditOutcome.RequestFailed)]
-        public void 応答前の連打は一件にまとまり応答後は再び送れる(ProductionPlanEditOutcome outcome)
+        public void 連打は放送まで一件にまとまり失敗後は再送できる(ProductionPlanEditOutcome outcome)
         {
             _unlock.SetItem(_item, true);
             _sender.HoldResponse();
@@ -83,7 +84,33 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
                 UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
             _sender.Complete(outcome);
             _commands.AddTargetAndOpen(_item, System.Threading.CancellationToken.None);
-            Assert.AreEqual(2, _sender.Creates.Count);
+            if (outcome != ProductionPlanEditOutcome.Success)
+            {
+                Assert.AreEqual(2, _sender.Creates.Count);
+                _store.Apply(new[] { ProductionPlanWireWriter.ToWire(_sender.Creates.Last()) });
+                return;
+            }
+            Assert.AreEqual(1, _sender.Creates.Count);
+            _store.Apply(new[] { ProductionPlanWireWriter.ToWire(_sender.Creates.Single()) });
+            _commands.AddTargetAndOpen(_item, System.Threading.CancellationToken.None);
+            Assert.AreEqual(1, _sender.Creates.Count);
+            Assert.IsEmpty(_sender.Updates);
+        }
+
+        [Test]
+        public void 応答前に反映されて消えた計画が後日戻っても入口を開かない()
+        {
+            _unlock.SetItem(_item, true);
+            _sender.HoldResponse();
+            _commands.AddTargetAndOpen(_item, System.Threading.CancellationToken.None);
+            var created = new[] { ProductionPlanWireWriter.ToWire(_sender.Creates.Single()) };
+            _store.Apply(created);
+            _store.Apply(Array.Empty<Server.Event.EventReceive.ProductionPlan.ProductionPlanMessagePack>());
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _sender.Complete(ProductionPlanEditOutcome.Success);
+            _store.Apply(created);
+            Assert.IsEmpty(_requester.Requested);
+            Assert.AreEqual(1, ShownToasts.Count);
         }
 
         [Test]

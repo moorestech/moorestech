@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 
@@ -11,6 +12,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public bool IsSelected { get; }
         public bool IsAutoPick { get; }
         public bool ShowRecipe { get; }
+        public IReadOnlyList<(MaterialKey Material, double Amount)> RecipeInputs { get; }
+        public IReadOnlyList<(MaterialKey Material, double Amount)> RecipeOutputs { get; }
         public double MachineCount { get; }
 
         public IReadOnlyList<Guid> FittedModules { get; }
@@ -23,6 +26,16 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             MachineCount = machineCount;
             FittedModules = fittedModules;
             ShowRecipe = showRecipe;
+            if (showRecipe && candidate is RecipeProcess recipe)
+            {
+                RecipeInputs = recipe.Recipe.Inputs.Select(input => (input.Material, input.Amount)).ToArray();
+                RecipeOutputs = recipe.Recipe.Outputs.Select(output => (output.Material, output.Amount)).ToArray();
+            }
+            else
+            {
+                RecipeInputs = Array.Empty<(MaterialKey, double)>();
+                RecipeOutputs = Array.Empty<(MaterialKey, double)>();
+            }
         }
     }
 

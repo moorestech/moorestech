@@ -40,7 +40,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             return process switch
             {
-                RecipeProcess r => runRate * r.Recipe.ProcessingSeconds(modifiers.TimeMultiplier) / 60d,
+                RecipeProcess r => runRate * r.Recipe.CycleSeconds(modifiers.TimeMultiplier) / 60d,
                 SourceProcess s => runRate / s.Source.PerMinutePerMachine,
                 _ => 0d,
             };
@@ -60,7 +60,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             for (var i = 0; i < count; i++)
             {
                 var guid = moduleItemGuids[i];
-                if (catalog.TryGetModule(guid, out var module) && !module.WorksOn(allowQualityModule)) guid = Guid.Empty;
+                if (!catalog.TryGetModule(guid, out var module) || !module.WorksOn(allowQualityModule)) guid = Guid.Empty;
                 fitted[i] = guid;
                 hasModule |= guid != Guid.Empty;
             }

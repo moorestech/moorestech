@@ -14,9 +14,27 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     /// 押した工程の設定の VM を組む
     /// Builds the VM for the selected process's settings
     /// </summary>
-    public static class ProcessSettingsBuilder
+    public sealed class ProcessSettingsBuilder
     {
-        public static bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings)
+        private ProductionPlanResult _result;
+        private ProcessSettingsViewModel _settings;
+
+        public bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings)
+        {
+            // 同じ計算結果と選択素材ならタブを替えても試算は変わらない
+            // Tab changes keep previews valid for the same result and selected material.
+            if (_result == context.Result && _settings != null && context.TryGetSelectedProcess(out var selected) && _settings.Material.Equals(selected))
+            {
+                settings = _settings;
+                return true;
+            }
+            var shown = TryBuildSettings(context, out settings);
+            _settings = settings;
+            _result = context.Result;
+            return shown;
+        }
+
+        private static bool TryBuildSettings(PlanContext context, out ProcessSettingsViewModel settings)
         {
             settings = null;
             // silent-ok: 工程を押していない・計画の再計算で消えた / 右の列は設定の区画を隠すだけ
@@ -84,9 +102,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 var result = ProductionPlanCalculator.Calculate(context.Catalog, preview);
                 // silent-ok: 候補へ切り替えて需要も産出も消えた素材には設備が要らない / 候補に0台と表示する
                 if (!result.TryGetProcess(material, out var output)) return 0d;
-                if (!result.TryGetProcess(output.EquipmentOwner, out var owner))
-                    throw new InvalidOperationException($"Candidate preview lost equipment owner {output.EquipmentOwner}");
-                return owner.MachineCount;
+                return output.MachineCount;
             }
 
             #endregion

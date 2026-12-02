@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
 using System.Threading;
 using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.ProductionPlan.Model;
@@ -62,22 +63,28 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 Debug.LogWarning($"[{EditCommandName}] target rate edit belongs to an inactive plan {planGuid}");
                 return false;
             }
+            plan = await _planList.Latest(EditCommandName, planGuid, _session.ScreenLifetime);
+            if (plan == null) return false; // silent-ok: Latest が失敗を通知済み / トーストを表示
             var outcome = await _sender.Update(ProductionPlanEditing.SetTargetPerMinute(plan, itemGuid, perMinute), CancellationToken.None);
             if (outcome == ProductionPlanEditOutcome.Success) return true;
             ProductionPlanEditReporter.Report(_toaster, EditCommandName, outcome);
             return false;
         }
 
-        public void RemoveTarget(Guid itemGuid)
+        public void RemoveTarget(Guid itemGuid) => RemoveTargetAsync(itemGuid).Forget();
+        private async UniTaskVoid RemoveTargetAsync(Guid itemGuid)
         {
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.RemoveTarget(plan, itemGuid)).Forget();
+            var plan = await LatestSelected();
+            if (plan != null) Send(ProductionPlanEditing.RemoveTarget(plan, itemGuid)).Forget();
         }
 
         // 画面の中の品目一覧から目標を足す（裁定「画面の中で品目を選ぶ」）。目標にできない品目・上限は理由つきで弾く
         // Add a target from the in-screen item list (ruling "pick items inside the screen"); ineligible items and the limit are refused with a reason
-        public void AddTarget(Guid itemGuid)
+        public void AddTarget(Guid itemGuid) => AddTargetAsync(itemGuid).Forget();
+        private async UniTaskVoid AddTargetAsync(Guid itemGuid)
         {
-            if (!TryGetSelected(out var plan)) return;
+            var plan = await LatestSelected();
+            if (plan == null) return; // silent-ok: 取得失敗は通知済み / 画面で理由が見える
             if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
             {
                 Debug.LogWarning($"[{EditCommandName}] target {itemGuid} refused before sending: {reason}");
@@ -87,49 +94,87 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             if (edited != plan) Send(edited).Forget();
         }
 
-        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules)
+        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules) => ChooseMachine(material, candidate, fittedModules).Forget();
+        public void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules) => ChooseMachine(material, null, fittedModules).Forget();
+
+        private async UniTask ChooseMachine(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules)
         {
-            // 候補を選ぶと手動で固定し、終点は作る側へ戻す
-            // Picking a candidate pins it manually and switches the endpoint back to producing
-            PlanMachineChoice machine = candidate switch
+            var refresh = !_store.HasCompleteList;
+            var plan = await LatestSelected();
+            if (plan == null) return; // silent-ok: 取得失敗は通知済み / トーストを表示
+            if (refresh)
+            {
+                // 一覧を取り直した場合は新しい設備所有者の装着列を候補へ収める
+                // Refit the latest owner's modules when a full refresh changed the plan
+                var catalog = _catalog.GetCurrent();
+                var result = ProductionPlanCalculator.Calculate(catalog, plan);
+                if (!result.TryGetProcess(material, out var current))
+                {
+                    ProductionPlanEditReporter.Report(_toaster, EditCommandName, ProductionPlanEditOutcome.NotFound);
+                    return;
+                }
+                var selected = candidate ?? ProcessResolver.ResolveAuto(catalog, material);
+                var modules = plan.GetProcessSetting(current.EquipmentOwner).ModuleItemGuids;
+                fittedModules = ProcessMachineMath.TryGetMachine(selected, out var machine)
+                    ? ProcessMachineMath.FitModules(modules, Math.Min(machine.ModuleSlotCount, global::Game.ProductionPlan.ProductionPlanValidator.MaxModulesPerProcess), machine.AllowQualityModule, catalog)
+                    : Array.Empty<Guid>();
+            }
+            PlanMachineChoice choice = candidate switch
             {
                 RecipeProcess recipe => new ManualRecipeChoice(recipe.Recipe.RecipeGuid),
                 SourceProcess source => new ManualSourceChoice(source.Source.Machine.BlockGuid),
                 _ => AutoMachineChoice.Instance,
             };
-            // モジュールは替えた先の機械の枠に収めた列（枠の少ない機械へ替えたら切り詰める。裁定「5件とも直す」の③）
-            // Modules are the list fitted to the new machine (trimmed when switching to fewer slots; ruling item 3)
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, machine, fittedModules, ProcessEndpoint.Produce))).Forget();
+            Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, choice, fittedModules, ProcessEndpoint.Produce))).Forget();
         }
 
-        public void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules)
+        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => SetEndpointAsync(material, endpoint).Forget();
+        private async UniTaskVoid SetEndpointAsync(MaterialKey material, ProcessEndpoint endpoint)
         {
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, AutoMachineChoice.Instance, fittedModules, ProcessEndpoint.Produce))).Forget();
-        }
-
-        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint)
-        {
-            if (!TryGetSelected(out var plan)) return;
+            var plan = await LatestSelected();
+            if (plan == null) return; // silent-ok: 取得失敗は通知済み / 画面で理由が見える
             var current = plan.GetProcessSetting(material);
             Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, current.Machine, current.ModuleItemGuids, endpoint))).Forget();
         }
 
-        public void SetModules(MaterialKey material, Guid[] moduleItemGuids)
+        public void CycleModule(MaterialKey material, int index) => CycleModuleAsync(material, index).Forget();
+        private async UniTaskVoid CycleModuleAsync(MaterialKey material, int index)
         {
-            if (!TryGetSelected(out var plan)) return;
-            var current = plan.GetProcessSetting(material);
-            Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, current.Machine, moduleItemGuids, current.Endpoint))).Forget();
+            var plan = await LatestSelected();
+            if (plan == null) return; // silent-ok: 取得失敗は通知済み / トーストを表示
+            var catalog = _catalog.GetCurrent();
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            if (!result.TryGetProcess(material, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine) ||
+                index < 0 || Math.Min(machine.ModuleSlotCount, global::Game.ProductionPlan.ProductionPlanValidator.MaxModulesPerProcess) <= index)
+            {
+                ProductionPlanEditReporter.Report(_toaster, EditCommandName, ProductionPlanEditOutcome.NotFound);
+                return;
+            }
+            var owner = process.EquipmentOwner;
+            var current = plan.GetProcessSetting(owner);
+            var slots = Math.Min(machine.ModuleSlotCount, global::Game.ProductionPlan.ProductionPlanValidator.MaxModulesPerProcess);
+            var modules = ModuleSlotCycle.Next(current.ModuleItemGuids, index, slots, machine.AllowQualityModule, catalog.Modules);
+            Send(ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(owner, current.Machine, modules, current.Endpoint))).Forget();
         }
 
-        public void SetBelt(PlanBeltChoice belt)
+        public void SetBelt(PlanBeltChoice belt) => SetBeltAsync(belt).Forget();
+        private async UniTaskVoid SetBeltAsync(PlanBeltChoice belt)
         {
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetBelt(plan, belt)).Forget();
+            var plan = await LatestSelected();
+            if (plan != null) Send(ProductionPlanEditing.SetBelt(plan, belt)).Forget();
         }
 
-        public void MoveNode(MaterialKey material, Vector2 treePosition)
+        public void MoveNode(MaterialKey material, Vector2 treePosition) => MoveNodeAsync(material, treePosition).Forget();
+        private async UniTaskVoid MoveNodeAsync(MaterialKey material, Vector2 treePosition)
         {
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetNodePosition(plan, material, treePosition)).Forget();
+            var plan = await LatestSelected();
+            if (plan != null) Send(ProductionPlanEditing.SetNodePosition(plan, material, treePosition)).Forget();
         }
+
+        private UniTask<ProductionPlanSnapshot> LatestSelected() =>
+            TryGetSelected(out var selected)
+                ? _planList.Latest(EditCommandName, selected.PlanGuid, _session.ScreenLifetime)
+                : UniTask.FromResult<ProductionPlanSnapshot>(null);
 
         private bool TryGetSelected(out ProductionPlanSnapshot plan)
         {

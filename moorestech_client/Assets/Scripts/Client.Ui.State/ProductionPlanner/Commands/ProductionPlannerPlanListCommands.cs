@@ -1,5 +1,7 @@
 using System;
 using System.Threading;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
 using Client.Game.InGame.ProductionPlan;
 using Client.Localization;
 using Client.Ui.State.Commands;
@@ -42,45 +44,67 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // Refuse the plan-count limit before asking; then ask for a name, create an empty plan and select it
             var lifetime = _session.ScreenLifetime;
             var selection = _session.SelectionVersion;
-            var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
-            if (cancelled || lifetime.IsCancellationRequested) return; // silent-ok: 作成元の画面を閉じた / モーダルを開かない
-            if (!complete)
-            {
-                Reject(CreateCommandName, UiCommandRejectReason.ProductionPlanRequestFailed);
-                return;
-            }
+            if (!await EnsureList(CreateCommandName, lifetime)) return;
             if (!ProductionPlanEditGuard.TryAcceptNewPlan(_store.Plans.Value.Count, out var countReason))
             {
                 Reject(CreateCommandName, countReason);
                 return;
             }
             if (!TryReadName(CreateCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.NewPlanTitle), string.Empty), out var name)) return;
+            if (!await EnsureList(CreateCommandName, lifetime)) return;
             if (!ProductionPlanEditGuard.TryAcceptNewPlan(_store.Plans.Value.Count, out countReason))
             {
                 Reject(CreateCommandName, countReason);
                 return;
             }
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
+            using var target = _store.ObserveTarget(plan.PlanGuid, Guid.Empty);
             if (!ProductionPlanEditReporter.Report(_toaster, CreateCommandName, await _sender.Create(plan, CancellationToken.None))) return;
-            await _store.WaitForTarget(plan.PlanGuid, Guid.Empty, lifetime);
-            if (!lifetime.IsCancellationRequested && selection == _session.SelectionVersion) _session.SelectPlan(plan.PlanGuid);
+            var confirmed = await target.Confirm(lifetime);
+            if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 操作元の選択を離れた / 利用者の選択を保つ
+            if (confirmed) _session.SelectPlan(plan.PlanGuid);
+            else Reject(CreateCommandName, UiCommandRejectReason.ProductionPlanRequestFailed);
         }
 
         internal async UniTaskVoid Rename()
         {
+            var lifetime = _session.ScreenLifetime;
             if (!TrySelected(out var plan)) return;
             if (!TryReadName(RenameCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.RenamePlanTitle), plan.Name), out var name)) return;
+            plan = await Latest(RenameCommandName, plan.PlanGuid, lifetime);
+            if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
             ProductionPlanEditReporter.Report(_toaster, RenameCommandName, await _sender.Update(ProductionPlanEditing.Rename(plan, name), CancellationToken.None));
         }
 
         internal async UniTaskVoid Delete()
         {
+            var lifetime = _session.ScreenLifetime;
             if (!TrySelected(out var plan)) return;
             using var request = _modal.RequestModal(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanTitle), plan.Name, Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanConfirm), ModalVariant.Confirm, _session.ScreenLifetime);
             var (result, _) = await request.Response;
             // silent-ok: 確認で取り消した / 利用者自身の操作なので知らせる相手はいない
             if (result != ModalResult.Confirm) return;
+            plan = await Latest(DeleteCommandName, plan.PlanGuid, lifetime);
+            if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
             ProductionPlanEditReporter.Report(_toaster, DeleteCommandName, await _sender.Delete(plan.PlanGuid, CancellationToken.None));
+        }
+
+        private async UniTask<bool> EnsureList(string command, CancellationToken lifetime)
+        {
+            var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
+            if (cancelled || lifetime.IsCancellationRequested) return false; // silent-ok: 操作元の画面を閉じた / 送信を取り消す
+            if (!complete) Reject(command, UiCommandRejectReason.ProductionPlanRequestFailed);
+            return complete;
+        }
+
+        internal async UniTask<ProductionPlanSnapshot> Latest(string command, Guid planGuid, CancellationToken lifetime)
+        {
+            // 再取得で対象が消えたときに別の計画へ操作を移さない
+            // Preserve the operation's identity if a refresh removes the target plan
+            if (!await EnsureList(command, lifetime)) return null; // silent-ok: 一覧取得の失敗は通知済み / 画面で理由が見える
+            var plan = _store.Plans.Value.FirstOrDefault(value => value.PlanGuid == planGuid);
+            if (plan == null) Reject(command, UiCommandRejectReason.ProductionPlanNotFound);
+            return plan;
         }
 
         private async UniTask<(ModalResult result, string text)> AskName(string title, string current)

@@ -28,7 +28,7 @@ namespace Client.Ui.Components.NodeGraph
     {
         private readonly List<NodeGraphLine> _lines = new();
         private readonly Dictionary<string, List<Route>> _routesByNode = new();
-        private readonly Dictionary<Vector2Int, int> _lanes = new();
+        private readonly Dictionary<Vector2Int, List<Route>> _lanes = new();
         private readonly NodeGraphEdgeLayer _layer;
 
         public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer) => _layer = layer;
@@ -42,14 +42,14 @@ namespace Client.Ui.Components.NodeGraph
 
         public void Add(string from, string to, VisualElement label, IReadOnlyDictionary<string, Vector2> points)
         {
-            var midpoint = Vector2Int.RoundToInt((points[from] + points[to]) * 0.5f);
-            var lane = 0;
+            var route = new Route(from, to, label, _lines.Count);
             if (label != null)
             {
-                _lanes.TryGetValue(midpoint, out lane);
-                _lanes[midpoint] = lane + 1;
+                var midpoint = route.Midpoint(points);
+                var group = GetGroup(midpoint);
+                route.SetLane(midpoint, group.Count);
+                group.Add(route);
             }
-            var route = new Route(from, to, label, lane, _lines.Count);
             for (var i = 0; i < route.SegmentCount; i++) _lines.Add(default);
             Index(from);
             if (from != to) Index(to);
@@ -70,9 +70,44 @@ namespace Client.Ui.Components.NodeGraph
 
         public void Move(string node, IReadOnlyDictionary<string, Vector2> points)
         {
-            if (_routesByNode.TryGetValue(node, out var routes))
-                foreach (var route in routes) route.Update(points, _lines);
+            // silent-ok: 独立した箱には引き直す辺がない / 箱の位置は呼び出し元が反映する
+            if (!_routesByNode.TryGetValue(node, out var routes)) return;
+            var changed = new HashSet<Vector2Int>();
+            foreach (var route in routes)
+            {
+                var next = route.Midpoint(points);
+                if (!route.HasLabel || route.Group == next)
+                {
+                    route.Update(points, _lines);
+                    continue;
+                }
+
+                // 移動元と移動先の両方で空き順を詰め直す
+                // Reassign lanes at both the departed and the newly occupied midpoint.
+                changed.Add(route.Group);
+                changed.Add(next);
+                _lanes[route.Group].Remove(route);
+                GetGroup(next).Add(route);
+                route.SetLane(next, 0);
+            }
+            foreach (var midpoint in changed)
+            {
+                var group = _lanes[midpoint];
+                group.Sort((left, right) => left.Order.CompareTo(right.Order));
+                for (var lane = 0; lane < group.Count; lane++)
+                {
+                    group[lane].SetLane(midpoint, lane);
+                    group[lane].Update(points, _lines);
+                }
+                if (group.Count == 0) _lanes.Remove(midpoint);
+            }
             _layer.MarkDirtyRepaint();
+        }
+
+        private List<Route> GetGroup(Vector2Int midpoint)
+        {
+            if (!_lanes.TryGetValue(midpoint, out var group)) _lanes.Add(midpoint, group = new List<Route>());
+            return group;
         }
 
         private sealed class Route
@@ -80,17 +115,28 @@ namespace Client.Ui.Components.NodeGraph
             private readonly string _from;
             private readonly string _to;
             private readonly VisualElement _label;
-            private readonly int _lane;
+            private int _lane;
+            internal Vector2Int Group { get; private set; }
+            internal bool HasLabel => _label != null;
+            internal int Order => _start;
             private readonly int _start;
             internal int SegmentCount => _label == null ? 1 : _from == _to ? 6 : 4;
 
-            internal Route(string from, string to, VisualElement label, int lane, int start)
+            internal Route(string from, string to, VisualElement label, int start)
             {
                 _from = from;
                 _to = to;
                 _label = label;
-                _lane = lane;
                 _start = start;
+            }
+
+            internal Vector2Int Midpoint(IReadOnlyDictionary<string, Vector2> points) =>
+                Vector2Int.RoundToInt((points[_from] + points[_to]) * 0.5f);
+
+            internal void SetLane(Vector2Int midpoint, int lane)
+            {
+                Group = midpoint;
+                _lane = lane;
             }
 
             internal void Update(IReadOnlyDictionary<string, Vector2> points, List<NodeGraphLine> lines)

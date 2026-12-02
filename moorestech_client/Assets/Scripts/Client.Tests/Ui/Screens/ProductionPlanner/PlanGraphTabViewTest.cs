@@ -9,6 +9,7 @@ using Client.Ui.Foundation.Layers;
 using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Graph;
+using Client.Ui.State.Modal;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
@@ -37,10 +38,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var vm = Kit.OreChainPlan(ProductionPlannerTab.Graph, false);
             _context = (PlanContext)vm.Plan;
             _session = new ProductionPlannerSession();
+            _session.SetShown(true);
             _sender = new FakeProductionPlanEditSender();
             var store = new ClientProductionPlanStore();
             store.Apply(new[] { ProductionPlanWireWriter.ToWire(_context.Plan) });
-            var commands = new ProductionPlannerCommands(store, _session, _sender, null, null, Toaster);
+            var list = new ProductionPlannerPlanListCommands(store, _session, _sender, new ModalRequestService(), Toaster);
+            var commands = new ProductionPlannerCommands(store, _session, _sender, list, null, Toaster);
             _view = new ProductionPlannerView(commands, materials, cursor);
             _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
             _view.AddSection(new PlanPowerFooter(_view.GraphFooter));
@@ -61,7 +64,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 箱に台数と素材名が出て矢印に毎分とベルト本数が出る()
         {
             var counts = _view.Query<Label>(className: "plan-node-card__count").ToList().Select(l => l.text).ToList();
-            CollectionAssert.Contains(counts, "2 machines (2.0)");
+            CollectionAssert.Contains(counts, "3 machines (2.0)");
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__name").ToList().Count);
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__machine-name").ToList().Count);
             var edgeTexts = _view.Query<Label>(className: "plan-graph__edge-label-text").ToList().Select(l => l.text).ToList();
@@ -135,7 +138,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 下の帯に必要電力が出る()
         {
             var footer = _view.GraphFooter.Query<Label>().ToList().Select(l => l.text).ToList();
-            Assert.IsTrue(footer.Any(t => t.EndsWith("Power 150 W")));
+            Assert.IsTrue(footer.Any(t => t.EndsWith("Power 180 W")));
             Assert.IsTrue(footer.Any(t => t.EndsWith("Gear power: none")));
         }
     }

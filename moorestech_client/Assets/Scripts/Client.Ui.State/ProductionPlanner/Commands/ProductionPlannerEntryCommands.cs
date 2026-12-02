@@ -29,7 +29,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private readonly IUiStateTransitionRequester _requester;
         private readonly IUiCommandResultToaster _toaster;
 
-        private bool _sending;
+        private CancellationToken? _pendingLifetime;
 
         public ProductionPlannerEntryCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, IProductionCatalogLookup catalog, IUiStateTransitionRequester requester, IUiCommandResultToaster toaster)
         {
@@ -68,36 +68,38 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     _toaster.Report(CommandName, UiCommandRejected.Of(reason));
                     return;
                 }
+                if (_pendingLifetime == lifetime)
+                {
+                    Debug.LogWarning($"[{CommandName}] entry edit already pending for this screen");
+                    return;
+                }
                 if (edited == plan)
                 {
                     Open(plan.PlanGuid);
                     return;
                 }
-                // 最初の作成が返るまで、同じ入口から二つ目の計画を作らせない
-                // Coalesce repeated entry presses until the outstanding edit completes
-                if (_sending)
-                {
-                    Debug.Log($"[{CommandName}] entry edit already pending");
-                    return;
-                }
-                ProductionPlanEditOutcome outcome;
-                _sending = true;
+                // 表示期間ごとに、応答と放送の双方が揃うまで再送を止める
+                // Coalesce edits for this opening until both the response and the broadcast arrive
+                _pendingLifetime = lifetime;
+                using var target = _store.ObserveTarget(edited.PlanGuid, itemGuid);
                 try
                 {
-                    outcome = await (isNew ? _sender.Create(edited, CancellationToken.None) : _sender.Update(edited, CancellationToken.None));
+                    var outcome = await (isNew ? _sender.Create(edited, CancellationToken.None) : _sender.Update(edited, CancellationToken.None));
+                    if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 元の画面を離れた / 現在の選択を保つ
+                    if (outcome != ProductionPlanEditOutcome.Success)
+                    {
+                        ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
+                        return;
+                    }
+                    var confirmed = await target.Confirm(lifetime);
+                    if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 元の画面を離れた / 現在の選択を保つ
+                    if (confirmed) Open(edited.PlanGuid);
+                    else ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
                 }
                 finally
                 {
-                    _sending = false;
+                    if (_pendingLifetime == lifetime) _pendingLifetime = null;
                 }
-                if (outcome != ProductionPlanEditOutcome.Success)
-                {
-                    ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
-                    return;
-                }
-                await _store.WaitForTarget(edited.PlanGuid, itemGuid, lifetime);
-                if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 画面か選択が変わった / 現在の画面を保つ
-                Open(edited.PlanGuid);
             }
 
             void Open(Guid planGuid)

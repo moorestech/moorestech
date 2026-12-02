@@ -15,10 +15,13 @@ namespace Tests.CombinedTest.Game
 {
     public class ProductionPlanSaveLoadTest
     {
-        [TestCase(null)]
-        [TestCase(23)]
-        [TestCase(true)]
-        public void JSONの名前が不正な計画だけを取り除き正常な計画を復元する(object invalidName)
+        [TestCase(null, "name")]
+        [TestCase(23, "name")]
+        [TestCase(true, "name")]
+        [TestCase(23, "Name")]
+        [TestCase(false, "NAME")]
+        [TestCase("別名", "Name")]
+        public void JSONの名前が不正な計画だけを取り除き正常な計画を復元する(object invalidName, string propertyName)
         {
             var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             source.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
@@ -26,7 +29,7 @@ namespace Tests.CombinedTest.Game
             var plans = (JArray)save["productionPlans"];
             var broken = (JObject)plans[0].DeepClone();
             if (invalidName == null) broken.Remove("name");
-            else broken["name"] = JToken.FromObject(invalidName);
+            else broken[propertyName] = JToken.FromObject(invalidName);
             plans.Insert(0, broken);
             save["currentTick"] = 103;
 

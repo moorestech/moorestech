@@ -115,22 +115,23 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsFalse(_commands.Issued.Any(c => c.StartsWith("setTarget:")));
         }
 
-        [Test]
-        public void 有効な入力をEnterで送ったあと離れても二重送信しない()
+        [TestCase(0, "17")]
+        [TestCase(1, "0.001")]
+        public void 有効な入力をEnterで送ったあと離れても二重送信しない(int index, string rate)
         {
             var vm = Kit.FullSideColumn();
             Render(vm);
-            var item = ((PlanContext)vm.Plan).Plan.Targets[1].ItemGuid;
+            var item = ((PlanContext)vm.Plan).Plan.Targets[index].ItemGuid;
             var field = _view.Q($"production-planner-target-{item}").Q<TextField>();
             field.Focus();
             simulate.FrameUpdate();
-            field.value = "0.001";
+            field.value = rate;
             using var enter = KeyDownEvent.GetPooled('\0', KeyCode.Return, EventModifiers.None);
             enter.target = field;
             field.SendEvent(enter);
             field.Blur();
             simulate.FrameUpdate();
-            Assert.AreEqual(1, _commands.Issued.Count(c => c == $"setTarget:{item}:0.001"));
+            CollectionAssert.AreEqual(new[] { $"setTarget:{item}:{rate}" }, _commands.Issued.Where(c => c.StartsWith("setTarget:")));
         }
 
         [Test]

@@ -28,7 +28,19 @@ namespace Client.Game.InGame.ProductionPlan
 
             void OnPlansReceived(byte[] payload)
             {
-                var packet = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(payload);
+                // ネットワーク受信境界で放送の復号失敗を隔離し、直前の一覧を表示用に保持する
+                // Isolate decoding failures at the network receive boundary and retain the last displayable list
+                ProductionPlanListMessagePack packet;
+                try
+                {
+                    packet = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(payload);
+                }
+                catch (System.Exception error)
+                {
+                    UnityEngine.Debug.LogError($"[ProductionPlanNetworkEventHandler] cannot decode plan list: {error}");
+                    _store.Apply(null);
+                    return;
+                }
                 _store.Apply(packet?.Plans);
             }
 

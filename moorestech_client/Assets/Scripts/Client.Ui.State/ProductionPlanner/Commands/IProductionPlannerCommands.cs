@@ -36,7 +36,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules);
         void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules);
         void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint);
-        void SetModules(MaterialKey material, Guid[] moduleItemGuids);
+        void CycleModule(MaterialKey material, int index);
         void SetBelt(PlanBeltChoice belt);
         void MoveNode(MaterialKey material, Vector2 treePosition);
     }

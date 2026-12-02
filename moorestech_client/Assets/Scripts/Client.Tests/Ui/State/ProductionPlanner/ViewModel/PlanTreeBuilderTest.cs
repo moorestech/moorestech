@@ -18,21 +18,21 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             CollectionAssert.AreEqual(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, rows.Select(r => r.Depth));
             Assert.AreEqual(15d, rows[1].PerMinute, 1e-9);
-            Assert.AreEqual(0.5d, rows[1].MachineCount, 1e-9);
+            Assert.AreEqual(0.50625d, rows[1].MachineCount, 1e-9);
             Assert.IsFalse(rows[1].HasNextSibling, "一人っ子は └");
         }
 
         [Test]
         public void 同じ素材を2つの目標が使えば使い先ごとに行を分けその分の台数を出す()
         {
-            // 粉 15/分（インゴット用）と粉 30/分（目標）: 粉砕機は合計 1.5 台、インゴット側の行は 0.5 台
-            // Dust 15/min for ingot and dust 30/min as a target: 1.5 crushers total, 0.5 on the ingot row
+            // 粉 15/分（インゴット用）と粉 30/分（目標）: 粉砕機は合計 1.51875 台、インゴット側の行は 0.50625 台
+            // Dust 15/min for ingot and dust 30/min as a target: 1.51875 crushers total, 0.50625 on the ingot row
             var plan = Plan(new[] { Target(Ingot, 30), Target(Dust, 30) }, Array.Empty<PlanProcessSetting>());
             var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets, out _);
             var dustRows = rows.Where(r => r.Material.Equals(Dust)).ToList();
             Assert.AreEqual(2, dustRows.Count);
-            Assert.AreEqual(0.5d, dustRows.Single(r => r.Depth == 1).MachineCount, 1e-9);
-            Assert.AreEqual(1.0d, dustRows.Single(r => r.Depth == 0).MachineCount, 1e-9);
+            Assert.AreEqual(0.50625d, dustRows.Single(r => r.Depth == 1).MachineCount, 1e-9);
+            Assert.AreEqual(1.0125d, dustRows.Single(r => r.Depth == 0).MachineCount, 1e-9);
         }
 
         [Test]

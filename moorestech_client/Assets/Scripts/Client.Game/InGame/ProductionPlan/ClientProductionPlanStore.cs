@@ -51,18 +51,68 @@ namespace Client.Game.InGame.ProductionPlan
             _plans.Value = converted;
         }
 
-        public async UniTask WaitForTarget(Guid planGuid, Guid itemGuid, CancellationToken lifetime)
+        public TargetObservation ObserveTarget(Guid planGuid, Guid itemGuid) => new(this, planGuid, itemGuid);
+
+        public sealed class TargetObservation : IDisposable
         {
-            // 応答と放送の到着順を問わず、要求した計画と目標が届いてから表示する
-            // Display only once the requested plan and target arrive, regardless of response/broadcast order.
-            await Plans.Where(plans => plans.Any(plan =>
-                plan.PlanGuid == planGuid && (itemGuid == Guid.Empty || plan.Targets.Any(target => target.ItemGuid == itemGuid))))
-                .First().ToUniTask(cancellationToken: lifetime).SuppressCancellationThrow();
+            private readonly ClientProductionPlanStore _store;
+            private readonly Guid _planGuid;
+            private readonly Guid _itemGuid;
+            private readonly UniTaskCompletionSource _appeared = new();
+            private readonly IDisposable _subscription;
+            private bool _seen;
+            private bool _removed;
+
+            internal TargetObservation(ClientProductionPlanStore store, Guid planGuid, Guid itemGuid)
+            {
+                _store = store;
+                _planGuid = planGuid;
+                _itemGuid = itemGuid;
+                _subscription = store.Plans.Subscribe(Observe);
+            }
+
+            private void Observe(IReadOnlyList<ProductionPlanSnapshot> plans)
+            {
+                if (!_store.HasCompleteList) return; // silent-ok: 不完全な放送は反映の証拠にならない / 一覧取得で再確認する
+                if (!ContainsTarget(plans))
+                {
+                    _removed |= _seen;
+                    return;
+                }
+                _seen = true;
+                _appeared.TrySetResult();
+            }
+
+            private bool ContainsTarget(IReadOnlyList<ProductionPlanSnapshot> plans) =>
+                plans.Any(plan => plan.PlanGuid == _planGuid && (_itemGuid == Guid.Empty || plan.Targets.Any(target => target.ItemGuid == _itemGuid)));
+
+            public async UniTask<bool> Confirm(CancellationToken lifetime)
+            {
+                // 送信前から観測し、放送欠落時だけ既存の通信期限で全量取得する
+                // Observe from before sending and refresh the full list on a missing echo using the network deadline
+                if (!_seen && !lifetime.IsCancellationRequested)
+                {
+                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
+                    using var timer = deadline.CancelAfterSlim(Client.Network.API.PacketExchangeManager.ResponseTimeout, DelayType.Realtime);
+                    await _appeared.Task.AttachExternalCancellation(deadline.Token).SuppressCancellationThrow();
+                }
+                if (lifetime.IsCancellationRequested || _removed) return false;
+                if (!_seen || !_store.HasCompleteList)
+                {
+                    var (cancelled, complete) = await _store.Fetch(lifetime).SuppressCancellationThrow();
+                    if (cancelled || !complete) return false;
+                }
+                return !_removed && ContainsTarget(_store.Plans.Value);
+            }
+
+            public void Dispose() => _subscription.Dispose();
         }
 
-        public async UniTask<bool> EnsureComplete(CancellationToken ct)
+        public UniTask<bool> EnsureComplete(CancellationToken ct) =>
+            HasCompleteList ? UniTask.FromResult(true) : Fetch(ct);
+
+        private async UniTask<bool> Fetch(CancellationToken ct)
         {
-            if (_state == ListState.Complete) return true;
             var revision = _revision;
             var plans = await ClientContext.VanillaApi.Response.ProductionPlan.GetAll(ct);
             ct.ThrowIfCancellationRequested();

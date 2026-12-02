@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -31,6 +32,22 @@ namespace Client.Ui.Components.NodeGraph
         }
 
         public bool HasNodes => 0 < _keyByWrapper.Count;
+
+        internal void SetContent(NodeGraphContent content, NodeGraphContent previous)
+        {
+            // 枠と経路が同じなら位置だけを確定する。境界の変化は全点の座標に影響する
+            // Commit only positions for retained elements; a changed origin affects all canvas points.
+            if (previous != null && content.HasSameElements(previous) && _wrapperByKey.Count == content.Nodes.Count)
+            {
+                var bounds = NodeGraphGeometry.ComputeCanvasBounds(content.Nodes.Select(node => node.TreePosition).ToArray(), NodeGraphGeometry.CanvasPadding);
+                if (bounds.Width != _bounds.Width || bounds.Height != _bounds.Height || bounds.OffsetX != _bounds.OffsetX || bounds.OffsetY != _bounds.OffsetY)
+                    ApplyBounds(bounds);
+                foreach (var node in content.Nodes)
+                    if (_pointByKey[node.Key] != ToCanvasPoint(node.TreePosition)) TryMoveNode(node.Key, node.TreePosition);
+                return;
+            }
+            Rebuild(content.Nodes, content.EdgeLabels);
+        }
 
         public void Rebuild(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> labels)
         {

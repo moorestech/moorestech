@@ -54,9 +54,11 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 // Unlock the campfire recipe output on the server and await its appearance in the client catalog
                 var guid = new System.Guid("00000000-0000-0000-e0de-000000000021");
                 var unlocked = MasterHolder.ItemMaster.GetItemId(guid);
-                await new UnlockTarget(unlocked).ExecuteAsync();
+                var otherGuid = new System.Guid("dfd0ae76-ae7d-46cd-8abc-0c69407645a2");
+                var otherItem = MasterHolder.ItemMaster.GetItemId(otherGuid);
+                await new UnlockTargets(unlocked, otherItem).ExecuteAsync();
                 var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>();
-                await UniTask.WaitUntil(() => catalog.GetCurrent().CanBeTarget(guid)).Timeout(System.TimeSpan.FromSeconds(10));
+                await UniTask.WaitUntil(() => catalog.GetCurrent().CanBeTarget(guid) && catalog.GetCurrent().CanBeTarget(otherGuid)).Timeout(System.TimeSpan.FromSeconds(10));
                 using var backgroundInput = EditorBackgroundInputScope.Open();
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
                 await OpenFromRecipe(unlocked, uiStateControl);
@@ -72,7 +74,7 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 // 新規参加時の全量取得と、接続済み画面の全量放送の両方で同じ2件を受ける
                 // Compare both plans through an initial fetch and through the live full-list broadcast
                 var first = store.Plans.Value.Single();
-                var second = new ProductionPlanSnapshot(System.Guid.NewGuid(), "別の計画", new[] { new PlanTarget(guid, 23) }, first.Belt, first.Processes, first.NodePositions);
+                var second = new ProductionPlanSnapshot(System.Guid.NewGuid(), "別の計画", new[] { new PlanTarget(otherGuid, 23) }, first.Belt, first.Processes, first.NodePositions);
                 var token = System.Threading.CancellationToken.None;
                 Assert.AreEqual(ProductionPlanEditOutcome.Success, await resolver.Resolve<IProductionPlanEditSender>().Create(second, token));
                 await UniTask.WaitUntil(() => store.Plans.Value.Count == 2).Timeout(System.TimeSpan.FromSeconds(10));
@@ -81,6 +83,7 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 foreach (var received in new[] { store.Plans.Value, joining.Plans.Value })
                 {
                     CollectionAssert.AreEqual(new[] { first.PlanGuid, second.PlanGuid }, received.Select(plan => plan.PlanGuid));
+                    CollectionAssert.AreEqual(new[] { guid, otherGuid }, received.Select(plan => plan.Targets.Single().ItemGuid));
                     CollectionAssert.AreEqual(new[] { 10d, 23d }, received.Select(plan => plan.Targets.Single().PerMinute));
                 }
 
@@ -91,7 +94,10 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await UniTask.DelayFrame(2);
                 SemanticInput.MouseButtonUp(1);
                 await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.PlayerInventory).Timeout(System.TimeSpan.FromSeconds(5));
-                await OpenFromRecipe(unlocked, uiStateControl);
+                await OpenFromRecipe(otherItem, uiStateControl);
+                var reopened = store.Plans.Value.Single(plan => plan.PlanGuid == first.PlanGuid);
+                CollectionAssert.AreEqual(new[] { guid, otherGuid }, reopened.Targets.Select(target => target.ItemGuid));
+                CollectionAssert.AreEqual(new[] { 10d, 10d }, reopened.Targets.Select(target => target.PerMinute));
                 await SemanticInput.TapKey(Key.Escape);
                 await UniTask.WaitUntil(() => !IsShown(root, "production-planner-panel") && IsShown(root, "inventory-panel")).Timeout(System.TimeSpan.FromSeconds(5));
             }
@@ -118,15 +124,24 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
 
             #endregion
         }
-        private sealed class UnlockTarget : Client.Tests.EditModeInPlayingTest.Util.ServerTestAction
+        private sealed class UnlockTargets : Client.Tests.EditModeInPlayingTest.Util.ServerTestAction
         {
             private readonly ItemId _item;
 
-            public UnlockTarget(ItemId item) => _item = item;
+            private readonly ItemId _otherItem;
+
+            public UnlockTargets(ItemId item, ItemId otherItem)
+            {
+                _item = item;
+                _otherItem = otherItem;
+            }
 
             protected override void ExecuteOnServer()
             {
-                global::Game.Context.ServerContext.GetService<IGameUnlockStateDataController>().UnlockItem(_item);
+                var unlock = global::Game.Context.ServerContext.GetService<IGameUnlockStateDataController>();
+                unlock.UnlockBlock(new System.Guid("95932dae-27c5-48b1-a4fe-dd5b08f32945"));
+                unlock.UnlockItem(_item);
+                unlock.UnlockItem(_otherItem);
             }
         }
     }

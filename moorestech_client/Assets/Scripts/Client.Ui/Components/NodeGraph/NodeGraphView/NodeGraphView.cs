@@ -73,11 +73,11 @@ namespace Client.Ui.Components.NodeGraph
         {
             // silent-ok: 前回と同じ形なら組み直さない（カードの中身は画面側が描き直し済み） / NodeGraphContentShapeTest が形の比較を、各画面の L1 が視点の保持を見る
             if (_shownContent != null && content.HasSameShapeAs(_shownContent)) return;
-            _shownContent = content;
             // 箱を動かせる View では、境界の広がりで画面上の絵が動かないよう視点で打ち消す
             // On node-draggable views, offset the viewport so growing bounds do not shift the picture on screen
             var originBefore = _scene.ToCanvasPoint(Vector2.zero);
-            _scene.Rebuild(content.Nodes, content.EdgeLabels);
+            _scene.SetContent(content, _shownContent);
+            _shownContent = content;
             var shift = originBefore - _scene.ToCanvasPoint(Vector2.zero);
             if (_dragger.IsEnabled && shift != Vector2.zero) PanBy(shift * _viewport.Scale);
             // ドラッグ中の作り直し（他者の編集の放送）でも箱を指に付けたままにする

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Game.ProductionPlan;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -29,9 +30,16 @@ namespace Game.SaveLoad.Json.WorldVersions
                 // Deserialize external save JSON one plan at a time and exclude broken entries from restoration
                 try
                 {
-                    if (entry is not JObject obj || obj["name"]?.Type != JTokenType.String)
+                    // DTO と同じ照合規則で名前欄を特定し、変換時の上書きを防ぐ
+                    // Match the DTO's name field before conversion so an alias cannot overwrite it
+                    var names = (entry as JObject)?.Properties()
+                        .Where(property => string.Equals(property.Name, "name", StringComparison.OrdinalIgnoreCase)).ToArray();
+                    if (names == null || names.Length != 1 || names[0].Value.Type != JTokenType.String)
                     {
-                        plans.Errors.Add(plans.Count, "Required property 'name' must be a string");
+                        var reason = names != null && 1 < names.Length
+                            ? $"Required property 'name' occurs more than once ({string.Join(", ", names.Select(property => property.Path))})"
+                            : "Required property 'name' must be a string";
+                        plans.Errors.Add(plans.Count, reason);
                         plans.Add(null);
                         continue;
                     }

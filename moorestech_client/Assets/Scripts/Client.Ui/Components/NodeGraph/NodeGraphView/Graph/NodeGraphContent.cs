@@ -29,14 +29,20 @@ namespace Client.Ui.Components.NodeGraph
         // Whether the shape needs no rebuild (order, keys, positions, prerequisites, cards, focus); the single criterion shared by research and challenges
         public bool HasSameShapeAs(NodeGraphContent other)
         {
+            if (!HasSameElements(other)) return false;
+            for (var i = 0; i < Nodes.Count; i++)
+                if (Nodes[i].TreePosition != other.Nodes[i].TreePosition) return false;
+            var hasFocus = InitialFocus.TryGetPoint(out var focus);
+            return hasFocus == other.InitialFocus.TryGetPoint(out var otherFocus) && focus == otherFocus;
+        }
+
+        internal bool HasSameElements(NodeGraphContent other)
+        {
             if (Nodes.Count != other.Nodes.Count) return false;
             for (var i = 0; i < Nodes.Count; i++)
             {
-                if (!HasSamePlacement(Nodes[i], other.Nodes[i])) return false;
+                if (!HasSameNode(Nodes[i], other.Nodes[i])) return false;
             }
-            var hasFocus = InitialFocus.TryGetPoint(out var focus);
-            var otherHasFocus = other.InitialFocus.TryGetPoint(out var otherFocus);
-            if (hasFocus != otherHasFocus || focus != otherFocus) return false;
             // 矢印のラベルも並び・両端・要素の同一性まで見る
             // Edge labels are compared by order, endpoints and element identity too
             if (EdgeLabels.Count != other.EdgeLabels.Count) return false;
@@ -48,11 +54,11 @@ namespace Client.Ui.Components.NodeGraph
 
             #region Internal
 
-            bool HasSamePlacement(NodeGraphNode node, NodeGraphNode otherNode)
+            bool HasSameNode(NodeGraphNode node, NodeGraphNode otherNode)
             {
                 // カードの差し替えも組み直しが要るので要素の同一性まで見る
                 // Swapping a card also needs a rebuild, so compare element identity too
-                return node.Key == otherNode.Key && node.TreePosition == otherNode.TreePosition && node.PreviousKeys.SequenceEqual(otherNode.PreviousKeys) && ReferenceEquals(node.Card, otherNode.Card);
+                return node.Key == otherNode.Key && node.PreviousKeys.SequenceEqual(otherNode.PreviousKeys) && ReferenceEquals(node.Card, otherNode.Card);
             }
 
             bool HasSameLabel(NodeGraphEdgeLabel label, NodeGraphEdgeLabel otherLabel)

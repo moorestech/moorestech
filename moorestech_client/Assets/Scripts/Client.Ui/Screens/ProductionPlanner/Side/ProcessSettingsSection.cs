@@ -22,6 +22,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
     /// </summary>
     public sealed class ProcessSettingsSection : IProductionPlannerSection
     {
+        private readonly ProcessSettingsBuilder _settings = new();
         private readonly IProductionPlannerCommands _commands;
         private readonly ProductionMaterialPresenter _materials;
         private readonly IUiOsCursor _osCursor;
@@ -46,7 +47,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         {
             _subscriptions.Clear();
             _body.Clear();
-            var shown = ProcessSettingsBuilder.TryBuild(context, out var settings);
+            var shown = _settings.TryBuild(context, out var settings);
             UiDisplay.SetShown(_root, shown);
             // silent-ok: 工程を押していない / 区画を隠したのが見えている
             if (!shown) return;
@@ -115,7 +116,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                         button.SetLabel(UiText.FromVerbatim($"⚠ {guid}"));
                     }
                     var index = slot;
-                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SetModules(settings.EquipmentOwner, ModuleSlotCycle.Next(settings.ModuleItemGuids, index, settings.ModuleSlotCount, settings.AllowQualityModule, context.Catalog.Modules).ToArray())));
+                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.CycleModule(material, index)));
                     slots.Add(button);
                 }
                 return slots;

@@ -7,8 +7,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 {
     public readonly struct MaterialAmount
     {
-        public MaterialKey Material { get; }
-        public double Amount { get; }
+        internal MaterialKey Material { get; }
+        internal double Amount { get; }
 
         public MaterialAmount(MaterialKey material, double amount)
         {
@@ -26,8 +26,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         public Guid RecipeGuid { get; }
         public ProductionMachine Machine { get; }
         public double Seconds { get; }
-        public IReadOnlyList<MaterialAmount> Inputs { get; }
-        public IReadOnlyList<MaterialAmount> Outputs { get; }
+        internal IReadOnlyList<MaterialAmount> Inputs { get; }
+        internal IReadOnlyList<MaterialAmount> Outputs { get; }
 
         public ProductionRecipe(Guid recipeGuid, ProductionMachine machine, double seconds, IReadOnlyList<MaterialAmount> inputs, IReadOnlyList<MaterialAmount> outputs)
         {
@@ -58,10 +58,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             return total;
         }
 
-        // 加工時間は実機と同じ順でティックへ丸める
-        // Round processing time to ticks in the same order as the machine
-        internal double ProcessingSeconds(double timeMultiplier) => Core.Update.GameUpdater.TicksToSeconds(global::Game.Block.Blocks.Machine.Module.MachineModuleEffect.ProcessingTicks(Seconds, (float)timeMultiplier));
+        // 加工時間は実機と同じ順で丸め、待機から加工を開始する1 tickを加える
+        // Round processing ticks as on the machine and include its idle-to-processing tick
+        internal double CycleSeconds(double timeMultiplier) => Core.Update.GameUpdater.SecondsPerTick + Core.Update.GameUpdater.TicksToSeconds(global::Game.Block.Blocks.Machine.Module.MachineModuleEffect.ProcessingTicks(Seconds, (float)timeMultiplier));
 
-        internal double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * 60d / ProcessingSeconds(1d);
+        internal double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * 60d / CycleSeconds(1d);
     }
 }

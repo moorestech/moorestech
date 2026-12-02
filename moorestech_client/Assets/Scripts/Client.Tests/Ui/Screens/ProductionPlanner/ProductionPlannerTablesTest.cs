@@ -59,7 +59,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.Greater(name.resolvedStyle.fontSize, perMinute.resolvedStyle.fontSize);
             Assert.IsNull(row.Q<Label>(className: "plan-table__machine-name"), "機械名の字は出さない");
             Assert.IsNotNull(row.Q(className: "plan-table__machine-icon"));
-            Assert.IsTrue(_view.Q<Label>("production-planner-merged-total").text.Contains("4"));
+            Assert.IsTrue(_view.Q<Label>("production-planner-merged-total").text.Contains("5"));
         }
 
         [Test]
@@ -70,7 +70,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Render(ProductionPlannerTab.MergedList, true);
             var visiblePower = _view.Query<Label>(className: "plan-table__power").ToList()
                 .Where(label => label.resolvedStyle.display == DisplayStyle.Flex).Select(label => label.text);
-            Assert.IsTrue(visiblePower.Any(text => text.EndsWith("60 W")));
+            Assert.IsTrue(visiblePower.Any(text => text.EndsWith("90 W")));
 
             simulate.Click(_view.Q("production-planner-show-power").worldBound.center);
             simulate.FrameUpdate();

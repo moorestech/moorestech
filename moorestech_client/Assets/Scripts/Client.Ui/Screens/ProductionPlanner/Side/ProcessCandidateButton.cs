@@ -1,7 +1,8 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Client.Ui.Components.Slots;
-using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.Foundation.Text;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -40,22 +41,22 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             count.AddToClassList(UiTypographyClass.TextBold);
             details.Add(count);
             if (row.IsAutoPick) details.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoBadge), "plan-side__auto-badge"));
-            if (row.ShowRecipe && row.Candidate is RecipeProcess recipe)
+            if (row.ShowRecipe)
             {
-                var formula = UiText.Join(" → ", new[] { Side(recipe.Recipe.Inputs), Side(recipe.Recipe.Outputs) });
+                var formula = UiText.Join(" → ", new[] { Side(row.RecipeInputs), Side(row.RecipeOutputs) });
                 content.Add(Text(formula, "plan-side__candidate-line"));
             }
             return content;
 
             #region Internal
 
-            UiText Side(IReadOnlyList<MaterialAmount> amounts)
+            UiText Side(IReadOnlyList<(MaterialKey Material, double Amount)> amounts)
             {
                 if (amounts.Count == 0) return UiText.FromVerbatim("∅");
                 return UiText.Join(" + ", amounts.Select(amount => UiText.Join(" × ", new[]
                 {
                     materials.Name(MaterialRefResolver.Resolve(amount.Material)),
-                    UiText.FromVerbatim(ProductionNumberText.Decimal(amount.Amount)),
+                    UiText.FromVerbatim(amount.Amount.ToString("R", CultureInfo.InvariantCulture)),
                 })).ToArray());
             }
 

@@ -39,22 +39,22 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 速度モジュールは処理時間を縮め電力を増やす()
         {
-            // 処理時間 1/1.5・電力 1.5 倍 → 炉 2.0 台が 1.3375 台（2 台）、電力 2 × 30 × 1.5
-            // Time ×1/1.5 and power ×1.5 → furnace 2.0 becomes 1.3375 (2 machines), power 2 × 30 × 1.5
+            // 処理時間 1/1.5・電力 1.5 倍 → 炉 2.0125 台が 1.35 台（2 台）、電力 2 × 30 × 1.5
+            // Time ×1/1.5 and power ×1.5 → furnace 2.0125 becomes 1.35 (2 machines), power 2 × 30 × 1.5
             var result = Calculate(_speed);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
-            Assert.AreEqual(1.3375d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(1.35d, ingot.MachineCount, 1e-6);
             Assert.AreEqual(90d, ingot.Power.ElectricWatts, 1e-6);
         }
 
         [Test]
         public void 生産性モジュールはアイテムの出力を期待値で増やす()
         {
-            // 追加出力の確率 1 で 1 回 4 個 → 7.5 回/分、処理時間 1.5 倍 → 1.5 台。粉の需要は半分の 7.5
-            // Extra-output chance 1 gives 4 per craft → 7.5 crafts/min, time ×1.5 → 1.5 machines; dust demand halves to 7.5
+            // 追加出力の確率 1 で 1 回 4 個 → 7.5 回/分、処理時間 1.5 倍 → 1.50625 台。粉の需要は半分の 7.5
+            // Extra-output chance 1 gives 4 per craft → 7.5 crafts/min, time ×1.5 → 1.50625 machines; dust demand halves to 7.5
             var result = Calculate(_productivity);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
-            Assert.AreEqual(1.5d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(1.50625d, ingot.MachineCount, 1e-6);
             Assert.IsTrue(result.TryGetProcess(Dust, out var dust));
             Assert.AreEqual(7.5d, dust.DemandPerMinute, 1e-6);
         }
@@ -66,7 +66,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             // Slot 0 empty and slot 1 a speed module gives the same count as one speed module
             var result = Calculate(_speed, new[] { Guid.Empty, _speed.ItemGuid });
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
-            Assert.AreEqual(1.3375d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(1.35d, ingot.MachineCount, 1e-6);
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
 
@@ -77,7 +77,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanProcessSetting.IsDefault)
             var catalog = CatalogWith(_speed);
             Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog).Count);
-            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
+            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.NewGuid(), Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
             Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
         }
 
@@ -92,12 +92,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(plan, result, catalog, true, Ingot, false);
-            Assert.IsTrue(Client.Ui.State.ProductionPlanner.ViewModel.Side.ProcessSettingsBuilder.TryBuild(context, out var settings));
+            Assert.IsTrue(new Client.Ui.State.ProductionPlanner.ViewModel.Side.ProcessSettingsBuilder().TryBuild(context, out var settings));
             var expected = new[] { _speed.ItemGuid, Guid.Empty };
             CollectionAssert.AreEqual(expected, settings.AutoFittedModules);
             var manual = settings.Candidates.Single(row => row.IsSelected);
             CollectionAssert.AreEqual(expected, manual.FittedModules);
-            Assert.AreEqual(1.3375d, manual.MachineCount, 1e-6);
+            Assert.AreEqual(1.35d, manual.MachineCount, 1e-6);
             Assert.AreEqual(manual.MachineCount, settings.AutoMachineCount);
         }
 

@@ -33,7 +33,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
         public void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules) => Record($"chooseAuto:{material.ToNodeKey()}");
         public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
-        public void SetModules(MaterialKey material, Guid[] moduleItemGuids) => Record($"modules:{material.ToNodeKey()}:{string.Join(",", moduleItemGuids)}");
+        public void CycleModule(MaterialKey material, int index) => Record($"modules:{material.ToNodeKey()}:{index}");
         public void SetBelt(PlanBeltChoice belt) => Record($"belt:{belt.GetType().Name}");
         public void MoveNode(MaterialKey material, Vector2 treePosition) => Record($"move:{material.ToNodeKey()}:{treePosition}");
     }

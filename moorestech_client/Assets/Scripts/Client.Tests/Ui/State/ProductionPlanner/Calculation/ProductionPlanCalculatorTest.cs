@@ -55,7 +55,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { SelectRecipe(Ingot) });
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
-            AssertCount(result, Ingot, 1.5, 2);
+            AssertCount(result, Ingot, 1.525, 2);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
             Assert.AreEqual(3000d, ingot.ProducedPerMinute, 1e-9);
             Assert.AreEqual(3000d, ingot.DemandPerMinute, 1e-9);
@@ -82,7 +82,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.IsFalse(solution.RunRate.ContainsKey(Slag));
             Assert.AreEqual(100d, solution.GrossDemand[Slag], 1e-9);
             Assert.AreEqual(100d, solution.ByproductCredit[Slag], 1e-9);
-            AssertCount(result, Dust, 1d, 1);
+            AssertCount(result, Dust, 121d / 120d, 2);
             AssertCount(result, Slag, 0d, 0);
             Assert.AreEqual(90d, result.Edges.Single(e => e.Kind == PlanEdgeKind.Input).PerMinute, 1e-9);
             Assert.AreEqual(100d, result.Edges.Single(e => e.Kind == PlanEdgeKind.Byproduct).PerMinute, 1e-9);
@@ -92,12 +92,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public void 台数は小数と切り上げを持ち電力は切り上げた台数で数える()
         {
             var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>()));
-            AssertCount(result, Ingot, 2.0, 2);
-            AssertCount(result, Dust, 0.5, 1);
+            AssertCount(result, Ingot, 2.0125, 3);
+            AssertCount(result, Dust, 0.50625, 1);
             AssertCount(result, Ore, 0.125, 1);
-            // 炉 2 台 × 30 ＋ 粉砕機 1 台 × 40 ＋ 採掘機 1 台 × 50
-            // Furnace 2 × 30 + crusher 1 × 40 + miner 1 × 50
-            Assert.AreEqual(150d, result.Power.ElectricWatts, 1e-9);
+            // 炉 3 台 × 30 ＋ 粉砕機 1 台 × 40 ＋ 採掘機 1 台 × 50
+            // Furnace 3 × 30 + crusher 1 × 40 + miner 1 × 50
+            Assert.AreEqual(180d, result.Power.ElectricWatts, 1e-9);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot) && ingot.IsTarget);
         }
 
@@ -176,7 +176,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             var result = ProductionPlanCalculator.Calculate(DivergentCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.NotConverged, result.Status);
-            AssertCount(result, Ingot, 1000d / 60d, 17);
+            AssertCount(result, Ingot, 1050d / 60d, 18);
         }
 
         private static void AssertCount(ProductionPlanResult result, MaterialKey material, double expected, int ceiling)
