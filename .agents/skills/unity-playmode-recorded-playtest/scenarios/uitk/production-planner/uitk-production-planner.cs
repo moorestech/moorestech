@@ -27,25 +27,22 @@ const string TargetItemName = "砕いた石材";
 const string CrusherBlockName = "原始的な粉砕機";
 var crushRecipeGuid = System.Guid.Parse("38a31836-436b-4b09-9c36-912eff32d861");
 
-// 録画の前に注入したキーが通常フレームへ届くことを確認する
-// Verify delivery of an injected key to a normal frame before recording
-PlaytestUiOps.PrepareBackgroundInput();
-await UniTask.DelayFrame(5);
-var inputState = $"focus={Application.isFocused}, background={InputSystem.settings.backgroundBehavior}, keyboard={Keyboard.current.enabled}, mouse={Mouse.current.enabled}";
-SemanticInput.KeyDown(Key.F12);
-await UniTask.DelayFrame(3);
-var keyReached = Keyboard.current.f12Key.isPressed;
-SemanticInput.KeyUp(Key.F12);
-await UniTask.DelayFrame(3);
-if (!keyReached || Keyboard.current.f12Key.isPressed || !Keyboard.current.enabled || !Mouse.current.enabled)
-    throw new System.InvalidOperationException($"プレイテストの注入入力が成立しない: {inputState}");
-Debug.Log($"[ProductionPlanner playtest] F12 press/release passed: {inputState}");
-
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 {
-    p.Note($"注入入力確認: {inputState}");
     await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
+
+    // Runner が復元を担う入力設定の下で、注入キーの受理・解放を結果へ残す
+    // Verify key delivery and release under the input settings owned and restored by the runner
+    var inputState = $"focus={Application.isFocused}, background={InputSystem.settings.backgroundBehavior}, keyboard={Keyboard.current.enabled}, mouse={Mouse.current.enabled}";
+    SemanticInput.KeyDown(Key.F12);
+    await UniTask.DelayFrame(3);
+    var keyReached = Keyboard.current.f12Key.isPressed;
+    SemanticInput.KeyUp(Key.F12);
+    await UniTask.DelayFrame(3);
+    if (!keyReached || Keyboard.current.f12Key.isPressed || !Keyboard.current.enabled || !Mouse.current.enabled)
+        throw new System.InvalidOperationException($"プレイテストの注入入力が成立しない: {inputState}");
+    p.Note($"注入入力確認: {inputState}");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
     await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
