@@ -16,6 +16,8 @@ namespace Game.ProductionPlan
         public const int MaxModulesPerProcess = 16;
         public const double MaxPerMinute = 1_000_000d;
 
+        public static bool IsValidPerMinute(double value) => value > 0d && value <= MaxPerMinute;
+
         public static bool TryValidate(ProductionPlanJsonObject plan, out string reason)
         {
             reason = Check();
@@ -42,7 +44,7 @@ namespace Game.ProductionPlan
                 {
                     if (target == null || !IsGuid(target.ItemGuidStr)) return "target itemGuid is not a Guid";
                     if (!seen.Add(Guid.Parse(target.ItemGuidStr))) return $"target {target.ItemGuidStr} is duplicated";
-                    if (double.IsNaN(target.PerMinute) || target.PerMinute <= 0d || MaxPerMinute < target.PerMinute) return $"target perMinute {target.PerMinute} is out of range";
+                    if (!IsValidPerMinute(target.PerMinute)) return $"target perMinute {target.PerMinute} is out of range";
                 }
                 return null;
             }

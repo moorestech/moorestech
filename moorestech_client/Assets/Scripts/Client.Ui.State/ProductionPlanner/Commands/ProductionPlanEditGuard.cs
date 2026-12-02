@@ -12,6 +12,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     /// </summary>
     public static class ProductionPlanEditGuard
     {
+        public static bool IsValidTargetRate(double rate) => ProductionPlanValidator.IsValidPerMinute(rate);
+
         public static bool TryAcceptTarget(ProductionCatalog catalog, ProductionPlanSnapshot plan, Guid itemGuid, out UiCommandRejectReason reason)
         {
             // 未解放 → 機械で作れない（手作りだけ） → 目標の数、の順で理由を決める。既にある目標は数に入れない（足しても増えない）

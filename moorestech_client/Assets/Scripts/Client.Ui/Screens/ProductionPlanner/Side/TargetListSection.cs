@@ -31,7 +31,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         private readonly TargetPickerPanel _picker;
         private readonly CompositeDisposable _rowSubscriptions = new();
         private readonly Dictionary<Guid, GameTextField> _fields = new();
-        private Guid _planGuid;
+        private ProductionPlanSnapshot _latestPlan;
         private Guid[] _lastTargetGuids = Array.Empty<Guid>();
 
         public TargetListSection(VisualElement side, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
@@ -57,12 +57,13 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // 並びが同じなら作り直さず、入力中でない欄の値だけ合わせる（エコーで入力中の欄を壊さない）
             // Same order: keep rows and only sync fields not being edited (the echo must not destroy a field in use)
             var guids = context.Plan.Targets.Select(t => t.ItemGuid).ToArray();
-            if (_planGuid == context.Plan.PlanGuid && guids.SequenceEqual(_lastTargetGuids))
+            var samePlan = _latestPlan?.PlanGuid == context.Plan.PlanGuid;
+            _latestPlan = context.Plan;
+            if (samePlan && guids.SequenceEqual(_lastTargetGuids))
             {
                 foreach (var target in context.Plan.Targets) SyncField(_fields[target.ItemGuid], target.PerMinute);
                 return;
             }
-            _planGuid = context.Plan.PlanGuid;
             _lastTargetGuids = guids;
             _rowSubscriptions.Clear();
             _fields.Clear();
@@ -91,8 +92,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             var itemGuid = target.ItemGuid;
             var field = new GameTextField($"production-planner-target-{itemGuid}", false, GameTextFieldLook.MantineInput);
             field.AddToClassList("plan-side__target-field");
-            field.SetValueWithoutNotify(ProductionNumberText.Decimal(target.PerMinute));
-            var owner = _planGuid;
+            field.SetValueWithoutNotify(EditableRate(target.PerMinute));
+            var owner = _latestPlan.PlanGuid;
             var edited = false;
             _rowSubscriptions.Add(field.OnValueChanged.Subscribe(_ => edited = true));
             field.Field.RegisterCallback<FocusOutEvent>(_ => CommitEdit());
@@ -114,31 +115,36 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             void CommitEdit()
             {
                 // silent-ok: 未編集・送信済み・別計画の欄は送らない / 現在の計画は Render で表示する
-                if (!edited || owner != _planGuid) return;
+                if (!edited || owner != _latestPlan.PlanGuid || !_fields.TryGetValue(itemGuid, out var active) || active != field) return;
                 edited = false;
-                Commit(itemGuid, field.Field.value);
+                Commit(itemGuid, field);
             }
 
             #endregion
         }
 
-        private void Commit(Guid itemGuid, string text)
+        private void Commit(Guid itemGuid, GameTextField field)
         {
-            // 数として読めない値は送らずログへ（0 以下はコマンドが弾いてログへ出す）
-            // Unparsable text is not sent and is logged (the command refuses and logs non-positive values)
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            // 入力中に届いた変更も含めて、拒否時は最新の保存値を表示する
+            // Restore the latest saved rate on rejection, including updates received while editing
+            var text = field.Field.value;
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && ProductionPlanEditGuard.IsValidTargetRate(value))
             {
                 _commands.SetTargetPerMinute(itemGuid, value);
                 return;
             }
-            Debug.LogWarning($"[productionPlanner.edit] '{text}' for {itemGuid} is not a number; not sent");
+            Debug.LogWarning($"[productionPlanner.edit] '{text}' for {itemGuid} is not a valid target rate; restored the saved value");
+            var saved = _latestPlan.Targets.First(target => target.ItemGuid == itemGuid);
+            field.SetValueWithoutNotify(EditableRate(saved.PerMinute));
         }
+
+        private static string EditableRate(double rate) => rate.ToString("R", CultureInfo.InvariantCulture);
 
         private static void SyncField(GameTextField field, double perMinute)
         {
             // silent-ok: 入力中の欄（GameTextField がフォーカス中の印を付けている）は上書きしない / 欄を離れた時点で利用者の値が送られる
             if (field.ClassListContains(GameTextField.FocusedUssClassName)) return;
-            field.SetValueWithoutNotify(ProductionNumberText.Decimal(perMinute));
+            field.SetValueWithoutNotify(EditableRate(perMinute));
         }
 
         public static LocalizedLabel Heading(LocalizationKey key)

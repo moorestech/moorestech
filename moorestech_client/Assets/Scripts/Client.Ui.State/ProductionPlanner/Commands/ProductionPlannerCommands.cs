@@ -50,9 +50,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         {
             // 0 以下・非数は送らない（入力途中の値）。理由はログへ
             // Do not send non-positive or NaN values (mid-typing); the reason is logged
-            if (double.IsNaN(perMinute) || perMinute <= 0d)
+            if (!ProductionPlanEditGuard.IsValidTargetRate(perMinute))
             {
-                Debug.LogWarning($"[{EditCommandName}] perMinute {perMinute} for {itemGuid} is not positive; not sent");
+                Debug.LogWarning($"[{EditCommandName}] perMinute {perMinute} for {itemGuid} is out of range; not sent");
                 return;
             }
             if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetTargetPerMinute(plan, itemGuid, perMinute)).Forget();
