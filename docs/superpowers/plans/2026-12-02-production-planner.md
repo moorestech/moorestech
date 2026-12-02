@@ -86,3 +86,1069 @@
 新しい画面は「書き手」を 1 本だけ足す: 計画の変更はすべてサーバーへの編集要求で、クライアントの共有モデル（`ClientProductionPlanStore`）はサーバーのエコーだけが書く。
 
 ---
+
+### Task 1: 計画のモデルと生産カタログ（マスタ＋解放状態）
+
+計算の入力になる 2 つの不変の値を作る。計画の中身（`ProductionPlanSnapshot`）はサーバーから届く形をクライアントで扱う値で、生産カタログ（`ProductionCatalog`）はマスタと解放状態から「今使えるレシピ・取り方・ベルト・モジュール」を引ける表。
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/MaterialKey.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanTarget.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanMachineChoice.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanBeltChoice.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanProcessSetting.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanNodePosition.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/ProductionPlanSnapshot.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/MachinePowerSpec.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionMachine.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionRecipe.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionSource.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionBelt.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionModule.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionCatalog.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionCatalogFromMaster.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionBlockSpecReader.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog/ProductionCatalogSource.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Recipe/Source/FakeGameUnlockStateData.cs`（ブロックとアイテムの解放表も差し替えられるようにする）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Catalog/ProductionCatalogFromMasterTest.cs`
+
+**Interfaces:**
+- Consumes: `IGameUnlockStateData`（`Game.UnlockState`）の `MachineRecipeUnlockStateInfos`・`BlockUnlockStateInfos`・`ItemUnlockStateInfos`、`MasterHolder.MachineRecipesMaster.MachineRecipes.Data`・`MasterHolder.BlockMaster.Blocks.Data`・`MasterHolder.ItemMaster.Items.Modules`、`ClientModuleSlotStackLimitDatastore.CurrentStackLimit`／`OnStackLimitChanged`、`IVanillaApiEvent.SubscribeEventResponse(UnlockedEventPacket.EventTag, …)`
+- Produces（`Client.Game.InGame.ProductionPlan.Model`）:
+  - `enum MaterialKind { Item, Fluid }`、`readonly struct MaterialKey : IEquatable<MaterialKey>`（`MaterialKind Kind`・`Guid Guid`・`static MaterialKey Item(Guid)`・`static MaterialKey Fluid(Guid)`・`string ToNodeKey()`・`static bool TryParseNodeKey(string key, out MaterialKey material)`）
+  - `sealed class PlanTarget(Guid itemGuid, double perMinute)`（`ItemGuid`・`PerMinute`）
+  - `abstract class PlanMachineChoice`、`sealed class AutoMachineChoice`（`Instance`）、`sealed class ManualRecipeChoice(Guid recipeGuid)`、`sealed class ManualSourceChoice(Guid blockGuid)`
+  - `abstract class PlanBeltChoice`、`sealed class AutoBeltChoice`（`Instance`）、`sealed class FixedBeltChoice(Guid blockGuid)`
+  - `enum ProcessEndpoint { Produce, Supply }`、`sealed class PlanProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)`（`static PlanProcessSetting Default(MaterialKey)`・`bool IsDefault`）
+  - `sealed class PlanNodePosition(MaterialKey material, Vector2 position)`
+  - `sealed class ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanProcessSetting> processes, IReadOnlyList<PlanNodePosition> nodePositions)`（`PlanProcessSetting GetProcessSetting(MaterialKey)`〈無ければ `Default`〉・`bool TryGetNodePosition(MaterialKey, out Vector2)`）
+- Produces（`Client.Ui.State.ProductionPlanner.Catalog`）:
+  - `abstract class MachinePowerSpec`、`sealed class NoPowerSpec`（`Instance`）、`sealed class ElectricPowerSpec(double watts)`、`sealed class GearPowerSpec(double torque, double rpm)`
+  - `sealed class ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount)`
+  - `readonly struct MaterialAmount(MaterialKey material, double amount)`、`sealed class ProductionRecipe(Guid recipeGuid, ProductionMachine machine, double seconds, IReadOnlyList<MaterialAmount> inputs, IReadOnlyList<MaterialAmount> outputs)`（`double OutputPerCraft(MaterialKey)`・`double PerMinutePerMachine(MaterialKey)`〈モジュール無し〉）
+  - `sealed class ProductionSource(ProductionMachine machine, MaterialKey material, double perMinutePerMachine)`
+  - `sealed class ProductionBelt(Guid blockGuid, BlockId blockId, int sortPriority, double itemsPerMinute)`
+  - `sealed class ProductionModule(Guid itemGuid, ItemId itemId, ModuleMasterElement master)`
+  - `sealed class ProductionCatalog`（`IReadOnlyList<ProductionRecipe> RecipesProducing(MaterialKey)`・`IReadOnlyList<ProductionSource> SourcesFor(MaterialKey)`・`bool TryGetRecipe(Guid, out ProductionRecipe)`・`bool TryGetSource(Guid blockGuid, MaterialKey, out ProductionSource)`・`IReadOnlyList<ProductionBelt> Belts`・`bool TryGetBelt(Guid, out ProductionBelt)`・`bool TryGetDefaultBelt(out ProductionBelt)`・`IReadOnlyList<ProductionModule> Modules`・`bool TryGetModule(Guid, out ProductionModule)`・`int ModuleStackLimit`・`bool IsItemUnlocked(Guid)`・`static ProductionCatalog Empty`）
+  - `static class ProductionCatalogFromMaster`（`static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)`）
+  - `sealed class ProductionCatalogSource : IInitializable`（`IReadOnlyReactiveProperty<ProductionCatalog> Current`）
+
+- [ ] **Step 1: 計画のモデルを書く**
+
+`MaterialKey.cs`:
+
+```csharp
+using System;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    public enum MaterialKind
+    {
+        Item,
+        Fluid,
+    }
+
+    /// <summary>
+    /// 計画の素材（アイテムか液体）。工程とグラフの箱はこれ1つにつき1つ
+    /// A plan material (item or fluid); one process and one graph box per key
+    /// </summary>
+    public readonly struct MaterialKey : IEquatable<MaterialKey>
+    {
+        public MaterialKind Kind { get; }
+        public Guid Guid { get; }
+
+        public MaterialKey(MaterialKind kind, Guid guid)
+        {
+            Kind = kind;
+            Guid = guid;
+        }
+
+        public static MaterialKey Item(Guid guid) => new(MaterialKind.Item, guid);
+        public static MaterialKey Fluid(Guid guid) => new(MaterialKind.Fluid, guid);
+
+        // グラフのノードキー（"Item:<guid>"）。押下の戻りを素材へ戻すため往復できる形にする
+        // Graph node key ("Item:<guid>"); round-trippable so taps map back to the material
+        public string ToNodeKey() => $"{Kind}:{Guid}";
+
+        public static bool TryParseNodeKey(string key, out MaterialKey material)
+        {
+            material = default;
+            var parts = key.Split(':');
+            if (parts.Length != 2 || !Enum.TryParse(parts[0], out MaterialKind kind) || !Guid.TryParse(parts[1], out var guid)) return false;
+            material = new MaterialKey(kind, guid);
+            return true;
+        }
+
+        public bool Equals(MaterialKey other) => Kind == other.Kind && Guid == other.Guid;
+        public override bool Equals(object obj) => obj is MaterialKey other && Equals(other);
+        public override int GetHashCode() => HashCode.Combine((int)Kind, Guid);
+        public override string ToString() => ToNodeKey();
+    }
+}
+```
+
+`PlanTarget.cs`:
+
+```csharp
+using System;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// 計画の目標1行（アイテムと毎分量）
+    /// One plan target row (item and per-minute amount)
+    /// </summary>
+    public sealed class PlanTarget
+    {
+        public Guid ItemGuid { get; }
+        public double PerMinute { get; }
+
+        public PlanTarget(Guid itemGuid, double perMinute)
+        {
+            ItemGuid = itemGuid;
+            PerMinute = perMinute;
+        }
+    }
+}
+```
+
+`PlanMachineChoice.cs`（自動か手動かを型で分ける。手動はレシピか取り方〈採掘機・ポンプ〉のどちらか）:
+
+```csharp
+using System;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// 工程の機械の選び方。自動は保存せず開くたびに最新を選び直す
+    /// How a process picks its machine; Auto is never pinned and re-picks the newest on every open
+    /// </summary>
+    public abstract class PlanMachineChoice
+    {
+    }
+
+    public sealed class AutoMachineChoice : PlanMachineChoice
+    {
+        public static readonly AutoMachineChoice Instance = new();
+
+        private AutoMachineChoice()
+        {
+        }
+    }
+
+    public sealed class ManualRecipeChoice : PlanMachineChoice
+    {
+        public Guid RecipeGuid { get; }
+
+        public ManualRecipeChoice(Guid recipeGuid)
+        {
+            RecipeGuid = recipeGuid;
+        }
+    }
+
+    public sealed class ManualSourceChoice : PlanMachineChoice
+    {
+        public Guid BlockGuid { get; }
+
+        public ManualSourceChoice(Guid blockGuid)
+        {
+            BlockGuid = blockGuid;
+        }
+    }
+}
+```
+
+`PlanBeltChoice.cs`:
+
+```csharp
+using System;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// 計画で本数を数えるベルトの選び方
+    /// Which belt the plan counts with
+    /// </summary>
+    public abstract class PlanBeltChoice
+    {
+    }
+
+    public sealed class AutoBeltChoice : PlanBeltChoice
+    {
+        public static readonly AutoBeltChoice Instance = new();
+
+        private AutoBeltChoice()
+        {
+        }
+    }
+
+    public sealed class FixedBeltChoice : PlanBeltChoice
+    {
+        public Guid BlockGuid { get; }
+
+        public FixedBeltChoice(Guid blockGuid)
+        {
+            BlockGuid = blockGuid;
+        }
+    }
+}
+```
+
+`PlanProcessSetting.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    public enum ProcessEndpoint
+    {
+        Produce,
+        Supply,
+    }
+
+    /// <summary>
+    /// 工程ごとの手動設定（機械・モジュール・ここで止める）。既定のままの工程は保存しない
+    /// Per-process manual settings (machine, modules, stop here); processes left at default are not stored
+    /// </summary>
+    public sealed class PlanProcessSetting
+    {
+        public MaterialKey Material { get; }
+        public PlanMachineChoice Machine { get; }
+        // スロット順に詰めたモジュールのアイテム。途中の空きは持たない
+        // Module items packed in slot order; no gaps in between
+        public IReadOnlyList<Guid> ModuleItemGuids { get; }
+        public ProcessEndpoint Endpoint { get; }
+
+        public PlanProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)
+        {
+            Material = material;
+            Machine = machine;
+            ModuleItemGuids = moduleItemGuids;
+            Endpoint = endpoint;
+        }
+
+        public static PlanProcessSetting Default(MaterialKey material)
+        {
+            return new PlanProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Produce);
+        }
+
+        public bool IsDefault => Machine is AutoMachineChoice && ModuleItemGuids.Count == 0 && Endpoint == ProcessEndpoint.Produce;
+    }
+}
+```
+
+`PlanNodePosition.cs`:
+
+```csharp
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// グラフで手で動かした箱の位置（ツリー座標・Y 上向き）
+    /// Position of a box moved by hand in the graph (tree coordinates, Y up)
+    /// </summary>
+    public sealed class PlanNodePosition
+    {
+        public MaterialKey Material { get; }
+        public Vector2 Position { get; }
+
+        public PlanNodePosition(MaterialKey material, Vector2 position)
+        {
+            Material = material;
+            Position = position;
+        }
+    }
+}
+```
+
+`ProductionPlanSnapshot.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// サーバーが持つ計画1件の不変の写し。計算結果は持たない（マスタと解放状態から毎回出す）
+    /// Immutable copy of one server-held plan; carries no results (they are recomputed from master and unlock state)
+    /// </summary>
+    public sealed class ProductionPlanSnapshot
+    {
+        public Guid PlanGuid { get; }
+        public string Name { get; }
+        public IReadOnlyList<PlanTarget> Targets { get; }
+        public PlanBeltChoice Belt { get; }
+        public IReadOnlyList<PlanProcessSetting> Processes { get; }
+        public IReadOnlyList<PlanNodePosition> NodePositions { get; }
+
+        public ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanProcessSetting> processes, IReadOnlyList<PlanNodePosition> nodePositions)
+        {
+            PlanGuid = planGuid;
+            Name = name;
+            Targets = targets;
+            Belt = belt;
+            Processes = processes;
+            NodePositions = nodePositions;
+        }
+
+        public PlanProcessSetting GetProcessSetting(MaterialKey material)
+        {
+            // 保存されていない工程は既定（自動・モジュール無し・作る）
+            // A process without a stored setting is the default (auto, no modules, produce)
+            foreach (var process in Processes)
+            {
+                if (process.Material.Equals(material)) return process;
+            }
+            return PlanProcessSetting.Default(material);
+        }
+
+        public bool TryGetNodePosition(MaterialKey material, out Vector2 position)
+        {
+            foreach (var node in NodePositions)
+            {
+                if (!node.Material.Equals(material)) continue;
+                position = node.Position;
+                return true;
+            }
+            position = default;
+            return false;
+        }
+    }
+}
+```
+
+- [ ] **Step 2: カタログの値の型を書く**
+
+`MachinePowerSpec.cs`:
+
+```csharp
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 機械1台の定格の動力（電力・歯車・不要）
+    /// Rated drive of one machine (electric, gear or none)
+    /// </summary>
+    public abstract class MachinePowerSpec
+    {
+    }
+
+    public sealed class NoPowerSpec : MachinePowerSpec
+    {
+        public static readonly NoPowerSpec Instance = new();
+
+        private NoPowerSpec()
+        {
+        }
+    }
+
+    public sealed class ElectricPowerSpec : MachinePowerSpec
+    {
+        public double Watts { get; }
+
+        public ElectricPowerSpec(double watts)
+        {
+            Watts = watts;
+        }
+    }
+
+    public sealed class GearPowerSpec : MachinePowerSpec
+    {
+        public double Torque { get; }
+        public double Rpm { get; }
+
+        public GearPowerSpec(double torque, double rpm)
+        {
+            Torque = torque;
+            Rpm = rpm;
+        }
+    }
+}
+```
+
+`ProductionMachine.cs`:
+
+```csharp
+using System;
+using Core.Master;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 計画で使える機械1種（加工機・採掘機・ポンプ）
+    /// One machine kind usable in plans (processor, miner or pump)
+    /// </summary>
+    public sealed class ProductionMachine
+    {
+        public Guid BlockGuid { get; }
+        public BlockId BlockId { get; }
+        public int SortPriority { get; }
+        public MachinePowerSpec Power { get; }
+        public int ModuleSlotCount { get; }
+
+        public ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount)
+        {
+            BlockGuid = blockGuid;
+            BlockId = blockId;
+            SortPriority = sortPriority;
+            Power = power;
+            ModuleSlotCount = moduleSlotCount;
+        }
+    }
+}
+```
+
+`ProductionRecipe.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    public readonly struct MaterialAmount
+    {
+        public MaterialKey Material { get; }
+        public double Amount { get; }
+
+        public MaterialAmount(MaterialKey material, double amount)
+        {
+            Material = material;
+            Amount = amount;
+        }
+    }
+
+    /// <summary>
+    /// 解放済みの機械レシピ1件。量は1回の加工あたり（アイテムは count×percent、液体は amount）
+    /// One unlocked machine recipe; amounts are per craft (items count×percent, fluids amount)
+    /// </summary>
+    public sealed class ProductionRecipe
+    {
+        public Guid RecipeGuid { get; }
+        public ProductionMachine Machine { get; }
+        public double Seconds { get; }
+        public IReadOnlyList<MaterialAmount> Inputs { get; }
+        public IReadOnlyList<MaterialAmount> Outputs { get; }
+
+        public ProductionRecipe(Guid recipeGuid, ProductionMachine machine, double seconds, IReadOnlyList<MaterialAmount> inputs, IReadOnlyList<MaterialAmount> outputs)
+        {
+            RecipeGuid = recipeGuid;
+            Machine = machine;
+            Seconds = seconds;
+            Inputs = inputs;
+            Outputs = outputs;
+        }
+
+        public double OutputPerCraft(MaterialKey material)
+        {
+            var total = 0d;
+            foreach (var output in Outputs)
+            {
+                if (output.Material.Equals(material)) total += output.Amount;
+            }
+            return total;
+        }
+
+        public double InputPerCraft(MaterialKey material)
+        {
+            var total = 0d;
+            foreach (var input in Inputs)
+            {
+                if (input.Material.Equals(material)) total += input.Amount;
+            }
+            return total;
+        }
+
+        // モジュール無しの1台あたり毎分出力（自動選定の同機械内の比較に使う）
+        // Per-machine output per minute without modules (used to compare recipes of one machine)
+        public double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * 60d / Seconds;
+    }
+}
+```
+
+`ProductionSource.cs`:
+
+```csharp
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 原料の取り方（採掘機・ポンプ）。鉱脈がある前提の1台あたり毎分量
+    /// How a raw material is obtained (miner or pump); per-machine rate assuming a vein is present
+    /// </summary>
+    public sealed class ProductionSource
+    {
+        public ProductionMachine Machine { get; }
+        public MaterialKey Material { get; }
+        public double PerMinutePerMachine { get; }
+
+        public ProductionSource(ProductionMachine machine, MaterialKey material, double perMinutePerMachine)
+        {
+            Machine = machine;
+            Material = material;
+            PerMinutePerMachine = perMinutePerMachine;
+        }
+    }
+}
+```
+
+`ProductionBelt.cs`:
+
+```csharp
+using System;
+using Core.Master;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 本数を数えるベルト1種。1マスに1個なので beltSpeedPerSecond×60 が毎分の運搬量（BeltConstants.ItemWidth＝1マス）
+    /// One belt kind for counting; one item per cell, so beltSpeedPerSecond×60 is items per minute (BeltConstants.ItemWidth = one cell)
+    /// </summary>
+    public sealed class ProductionBelt
+    {
+        public Guid BlockGuid { get; }
+        public BlockId BlockId { get; }
+        public int SortPriority { get; }
+        public double ItemsPerMinute { get; }
+
+        public ProductionBelt(Guid blockGuid, BlockId blockId, int sortPriority, double itemsPerMinute)
+        {
+            BlockGuid = blockGuid;
+            BlockId = blockId;
+            SortPriority = sortPriority;
+            ItemsPerMinute = itemsPerMinute;
+        }
+    }
+}
+```
+
+`ProductionModule.cs`:
+
+```csharp
+using System;
+using Core.Master;
+using Mooresmaster.Model.ItemsModule;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 解放済みのモジュール1種
+    /// One unlocked module kind
+    /// </summary>
+    public sealed class ProductionModule
+    {
+        public Guid ItemGuid { get; }
+        public ItemId ItemId { get; }
+        public ModuleMasterElement Master { get; }
+
+        public ProductionModule(Guid itemGuid, ItemId itemId, ModuleMasterElement master)
+        {
+            ItemGuid = itemGuid;
+            ItemId = itemId;
+            Master = master;
+        }
+    }
+}
+```
+
+- [ ] **Step 3: カタログ本体を書く**
+
+`ProductionCatalog.cs`（引き方を内に持つ。自動選定の順位付けは Task 2 の `ProcessResolver` が持ち、ここは「解放済みで使えるもの」だけを返す）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 今の解放状態で計画に使えるレシピ・取り方・ベルト・モジュールの表
+    /// Table of recipes, sources, belts and modules usable in plans under the current unlock state
+    /// </summary>
+    public sealed class ProductionCatalog
+    {
+        public static readonly ProductionCatalog Empty = new(Array.Empty<ProductionRecipe>(), Array.Empty<ProductionSource>(), Array.Empty<ProductionBelt>(), Array.Empty<ProductionModule>(), 0, new HashSet<Guid>());
+
+        private readonly Dictionary<MaterialKey, List<ProductionRecipe>> _recipesByOutput = new();
+        private readonly Dictionary<MaterialKey, List<ProductionSource>> _sourcesByMaterial = new();
+        private readonly Dictionary<Guid, ProductionRecipe> _recipeByGuid = new();
+        private readonly IReadOnlyCollection<Guid> _unlockedItemGuids;
+
+        public IReadOnlyList<ProductionBelt> Belts { get; }
+        public IReadOnlyList<ProductionModule> Modules { get; }
+        public int ModuleStackLimit { get; }
+
+        public ProductionCatalog(IReadOnlyList<ProductionRecipe> recipes, IReadOnlyList<ProductionSource> sources, IReadOnlyList<ProductionBelt> belts, IReadOnlyList<ProductionModule> modules, int moduleStackLimit, IReadOnlyCollection<Guid> unlockedItemGuids)
+        {
+            // 出力素材ごとにレシピを引けるようにする。自分の出力を入力にも持つレシピ（素材を減らさない往復）はその素材の作り方に数えない
+            // Index recipes by output; a recipe that also consumes its own output (no net gain) does not count as a way to make it
+            foreach (var recipe in recipes)
+            {
+                _recipeByGuid[recipe.RecipeGuid] = recipe;
+                foreach (var output in recipe.Outputs)
+                {
+                    if (0 < recipe.InputPerCraft(output.Material)) continue;
+                    if (!_recipesByOutput.TryGetValue(output.Material, out var list)) _recipesByOutput[output.Material] = list = new List<ProductionRecipe>();
+                    if (!list.Contains(recipe)) list.Add(recipe);
+                }
+            }
+            foreach (var source in sources)
+            {
+                if (!_sourcesByMaterial.TryGetValue(source.Material, out var list)) _sourcesByMaterial[source.Material] = list = new List<ProductionSource>();
+                list.Add(source);
+            }
+            Belts = belts;
+            Modules = modules;
+            ModuleStackLimit = moduleStackLimit;
+            _unlockedItemGuids = unlockedItemGuids;
+        }
+
+        public IReadOnlyList<ProductionRecipe> RecipesProducing(MaterialKey material)
+        {
+            return _recipesByOutput.TryGetValue(material, out var list) ? list : Array.Empty<ProductionRecipe>();
+        }
+
+        public IReadOnlyList<ProductionSource> SourcesFor(MaterialKey material)
+        {
+            return _sourcesByMaterial.TryGetValue(material, out var list) ? list : Array.Empty<ProductionSource>();
+        }
+
+        public bool TryGetRecipe(Guid recipeGuid, out ProductionRecipe recipe) => _recipeByGuid.TryGetValue(recipeGuid, out recipe);
+
+        public bool TryGetSource(Guid blockGuid, MaterialKey material, out ProductionSource source)
+        {
+            source = SourcesFor(material).FirstOrDefault(s => s.Machine.BlockGuid == blockGuid);
+            return source != null;
+        }
+
+        public bool TryGetBelt(Guid blockGuid, out ProductionBelt belt)
+        {
+            belt = Belts.FirstOrDefault(b => b.BlockGuid == blockGuid);
+            return belt != null;
+        }
+
+        public bool TryGetDefaultBelt(out ProductionBelt belt)
+        {
+            // 研究で後に解放されるもの（sortPriority 最大）。同点は速い方、次に Guid の順で決める
+            // The one unlocked later in research (largest sortPriority); ties go to the faster, then by Guid
+            belt = Belts.OrderByDescending(b => b.SortPriority).ThenByDescending(b => b.ItemsPerMinute).ThenBy(b => b.BlockGuid.ToString(), StringComparer.Ordinal).FirstOrDefault();
+            return belt != null;
+        }
+
+        public bool TryGetModule(Guid itemGuid, out ProductionModule module)
+        {
+            module = Modules.FirstOrDefault(m => m.ItemGuid == itemGuid);
+            return module != null;
+        }
+
+        public bool IsItemUnlocked(Guid itemGuid) => _unlockedItemGuids.Contains(itemGuid);
+    }
+}
+```
+
+`ProductionBlockSpecReader.cs`（ブロック種別ごとの param を機械・取り方・ベルトへ読み替える。種別の判定はここ 1 か所）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Core.Master;
+using Mooresmaster.Model.BlocksModule;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// ブロックのマスタを生産計画の機械・取り方・ベルトへ読み替える
+    /// Reads block masters into production machines, sources and belts
+    /// </summary>
+    internal static class ProductionBlockSpecReader
+    {
+        // 加工機（機械レシピを持つ 3 種）。それ以外は false
+        // Processors (the three kinds with machine recipes); false for anything else
+        public static bool TryReadProcessor(BlockMasterElement block, out ProductionMachine machine)
+        {
+            machine = block.BlockParam switch
+            {
+                ElectricMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount),
+                CleanRoomMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount),
+                GearMachineBlockParam p => Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), p.ModuleSlotCount),
+                _ => null,
+            };
+            return machine != null;
+        }
+
+        // 採掘機とポンプを、取れる素材ごとの取り方へ展開する（採掘は 60/time 個/分、ポンプは amount/generateTime×60）
+        // Expand miners and pumps into one source per material (mining 60/time per minute, pumps amount/generateTime×60)
+        public static List<ProductionSource> ReadSources(BlockMasterElement block)
+        {
+            var sources = new List<ProductionSource>();
+            switch (block.BlockParam)
+            {
+                case ElectricMinerBlockParam p:
+                    AddMining(Create(block, new ElectricPowerSpec(p.RequiredPower), 0), p.MineSettings);
+                    break;
+                case GearMinerBlockParam p:
+                    AddMining(Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0), p.MineSettings);
+                    break;
+                case ElectricPumpBlockParam p:
+                    AddPumping(Create(block, new ElectricPowerSpec(p.RequiredPower), 0), p.GenerateFluid);
+                    break;
+                case GearPumpBlockParam p:
+                    AddPumping(Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0), p.GenerateFluid);
+                    break;
+            }
+            return sources;
+
+            #region Internal
+
+            void AddMining(ProductionMachine machine, MineSettingsMasterElement[] settings)
+            {
+                foreach (var setting in settings) sources.Add(new ProductionSource(machine, MaterialKey.Item(setting.ItemGuid), 60d / setting.Time));
+            }
+
+            void AddPumping(ProductionMachine machine, GenerateFluidElement[] fluids)
+            {
+                foreach (var fluid in fluids) sources.Add(new ProductionSource(machine, MaterialKey.Fluid(fluid.FluidGuid), fluid.Amount / fluid.GenerateTime * 60d));
+            }
+
+            #endregion
+        }
+
+        // 直進で出口が1つのベルトだけを数える（坂と分岐器を除く。分岐器は直進でも出口が3つ）
+        // Count only straight belts with a single exit (slopes and splitters excluded; splitters are straight but have three exits)
+        public static bool TryReadBelt(BlockMasterElement block, out ProductionBelt belt)
+        {
+            belt = block.BlockParam switch
+            {
+                BeltConveyorBlockParam p when p.SlopeType == BeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(block, p.BeltSpeedPerSecond),
+                GearBeltConveyorBlockParam p when p.SlopeType == GearBeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(block, p.BeltSpeedPerSecond),
+                _ => null,
+            };
+            return belt != null;
+        }
+
+        private static ProductionMachine Create(BlockMasterElement block, MachinePowerSpec power, int moduleSlotCount)
+        {
+            // 消費 0 の電気機械（石窯など）は動力不要として扱う
+            // Electric machines with zero draw (kilns etc.) count as needing no power
+            if (power is ElectricPowerSpec electric && electric.Watts <= 0) power = NoPowerSpec.Instance;
+            return new ProductionMachine(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), block.SortPriority ?? 0, power, moduleSlotCount);
+        }
+
+        private static ProductionBelt CreateBelt(BlockMasterElement block, double beltSpeedPerSecond)
+        {
+            return new ProductionBelt(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), block.SortPriority ?? 0, beltSpeedPerSecond * 60d);
+        }
+    }
+}
+```
+
+生成物の型名（`MineSettingsMasterElement`・`GenerateFluidElement`・`InventoryConnectors.OutputConnects` が配列か、数値が `double` か `float` か）はコンパイルエラーに従って生成物の名前・型へ合わせる（`Mooresmaster.Model.BlocksModule` を手で書かない。値の意味は変えない）。`float` の値は `double` 引数へ暗黙に広がる。
+
+`ProductionCatalogFromMaster.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Core.Master;
+using Game.UnlockState;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// マスタと解放状態から生産カタログを組む（解放済みのものだけを入れる）
+    /// Builds the production catalog from master and unlock state (unlocked entries only)
+    /// </summary>
+    public static class ProductionCatalogFromMaster
+    {
+        public static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)
+        {
+            // 解放済みのブロックを加工機・取り方・ベルトへ振り分ける
+            // Sort unlocked blocks into processors, sources and belts
+            var processors = new Dictionary<Guid, ProductionMachine>();
+            var sources = new List<ProductionSource>();
+            var belts = new List<ProductionBelt>();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data)
+            {
+                if (!IsBlockUnlocked(block.BlockGuid)) continue;
+                if (ProductionBlockSpecReader.TryReadProcessor(block, out var machine)) processors[block.BlockGuid] = machine;
+                sources.AddRange(ProductionBlockSpecReader.ReadSources(block));
+                if (ProductionBlockSpecReader.TryReadBelt(block, out var belt)) belts.Add(belt);
+            }
+
+            return new ProductionCatalog(BuildRecipes(), sources, belts, BuildModules(), moduleStackLimit, BuildUnlockedItems());
+
+            #region Internal
+
+            bool IsBlockUnlocked(Guid blockGuid) => unlock.BlockUnlockStateInfos.TryGetValue(blockGuid, out var info) && info.IsUnlocked;
+
+            List<ProductionRecipe> BuildRecipes()
+            {
+                // 解放済みレシピのうち、機械も解放済みのものを入れる。機械でないブロックを指すレシピはマスタの誤りとして知らせる
+                // Add unlocked recipes whose machine is unlocked too; a recipe pointing at a non-machine block is a master error and is reported
+                var recipes = new List<ProductionRecipe>();
+                foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data)
+                {
+                    if (!unlock.MachineRecipeUnlockStateInfos.TryGetValue(recipe.MachineRecipeGuid, out var info) || !info.IsUnlocked) continue;
+                    if (!IsBlockUnlocked(recipe.BlockGuid)) continue;
+                    if (!processors.TryGetValue(recipe.BlockGuid, out var machine))
+                    {
+                        Debug.LogWarning($"[ProductionCatalogFromMaster] recipe {recipe.MachineRecipeGuid} points at block {recipe.BlockGuid}, which is not a processing machine; skipped");
+                        continue;
+                    }
+                    recipes.Add(new ProductionRecipe(recipe.MachineRecipeGuid, machine, recipe.Time, Inputs(), Outputs()));
+
+                    List<MaterialAmount> Inputs()
+                    {
+                        // 消費しない入力（isRemain）は需要に入れない
+                        // Inputs that are not consumed (isRemain) add no demand
+                        var list = new List<MaterialAmount>();
+                        foreach (var input in recipe.InputItems)
+                        {
+                            if (input.IsRemain.HasValue && input.IsRemain.Value) continue;
+                            list.Add(new MaterialAmount(MaterialKey.Item(input.ItemGuid), input.Count));
+                        }
+                        foreach (var input in recipe.InputFluids) list.Add(new MaterialAmount(MaterialKey.Fluid(input.FluidGuid), input.Amount));
+                        return list;
+                    }
+
+                    List<MaterialAmount> Outputs()
+                    {
+                        // アイテムは count×percent の期待値、液体は amount
+                        // Items use the expected count×percent; fluids use amount
+                        var list = new List<MaterialAmount>();
+                        foreach (var output in recipe.OutputItems) list.Add(new MaterialAmount(MaterialKey.Item(output.ItemGuid), output.Count * output.Percent));
+                        foreach (var output in recipe.OutputFluids) list.Add(new MaterialAmount(MaterialKey.Fluid(output.FluidGuid), output.Amount));
+                        return list;
+                    }
+                }
+                return recipes;
+            }
+
+            List<ProductionModule> BuildModules()
+            {
+                // モジュールの節は任意。無いマスタではモジュールを選べない
+                // The modules section is optional; a master without it offers no modules
+                var modules = new List<ProductionModule>();
+                var masterModules = MasterHolder.ItemMaster.Items.Modules;
+                if (masterModules == null) return modules; // silent-ok: マスタに modules の節が無いだけ / 工程の設定でモジュール欄が空になり見える
+                foreach (var module in masterModules)
+                {
+                    var itemId = MasterHolder.ItemMaster.GetItemId(module.ItemGuid);
+                    if (!unlock.ItemUnlockStateInfos.TryGetValue(itemId, out var info) || !info.IsUnlocked) continue;
+                    modules.Add(new ProductionModule(module.ItemGuid, itemId, module));
+                }
+                return modules;
+            }
+
+            HashSet<Guid> BuildUnlockedItems()
+            {
+                var items = new HashSet<Guid>();
+                foreach (var (itemId, info) in unlock.ItemUnlockStateInfos)
+                {
+                    if (info.IsUnlocked) items.Add(MasterHolder.ItemMaster.GetItemGuid(itemId));
+                }
+                return items;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProductionCatalogSource.cs`（前例 `Client.Ui.State/Recipe/Source/UnlockedMachineRecipeSource.cs`。解放の放送と、モジュールのスタック上限の変化で組み直す）:
+
+```csharp
+using Client.Game.InGame.MachineUpgrade;
+using Client.Network.API;
+using Game.UnlockState;
+using Server.Event.EventReceive;
+using UniRx;
+using VContainer.Unity;
+
+namespace Client.Ui.State.ProductionPlanner.Catalog
+{
+    /// <summary>
+    /// 解放状態の変化を購読して生産カタログを組み直す
+    /// Rebuilds the production catalog by following unlock-state changes
+    /// </summary>
+    public sealed class ProductionCatalogSource : IInitializable
+    {
+        private readonly IGameUnlockStateData _unlockState;
+        private readonly ClientModuleSlotStackLimitDatastore _stackLimit;
+        private readonly IVanillaApiEvent _vanillaApiEvent;
+        private readonly ReactiveProperty<ProductionCatalog> _current = new(ProductionCatalog.Empty);
+
+        public IReadOnlyReactiveProperty<ProductionCatalog> Current => _current;
+
+        // 解放状態を ctor で受けると、その購読（ClientGameUnlockStateData）が先に登録され、組み直しは反映後の値を読む
+        // Taking the unlock state in the ctor registers its subscription first, so rebuilds read the applied values
+        public ProductionCatalogSource(IGameUnlockStateData unlockState, ClientModuleSlotStackLimitDatastore stackLimit, IVanillaApiEvent vanillaApiEvent)
+        {
+            _unlockState = unlockState;
+            _stackLimit = stackLimit;
+            _vanillaApiEvent = vanillaApiEvent;
+        }
+
+        public void Initialize()
+        {
+            Rebuild();
+            _vanillaApiEvent.SubscribeEventResponse(UnlockedEventPacket.EventTag, _ => Rebuild());
+            _stackLimit.OnStackLimitChanged.Subscribe(_ => Rebuild());
+
+            #region Internal
+
+            void Rebuild()
+            {
+                _current.Value = ProductionCatalogFromMaster.Build(_unlockState, _stackLimit.CurrentStackLimit);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ClientModuleSlotStackLimitDatastore` の namespace は実ファイル（`Client.Game/InGame/MachineUpgrade/ClientModuleSlotStackLimitDatastore.cs`）の宣言に合わせる。DI 登録は Task 4 の `ProductionPlannerGameUiRegistration` で行う。
+
+- [ ] **Step 4: 偽の解放状態にブロックとアイテムを足す**
+
+`FakeGameUnlockStateData.cs` の `BlockUnlockStateInfos`・`ItemUnlockStateInfos` を差し替え可能な辞書にし、口を 2 つ足す（既存の `SetMachineRecipe` は変えない）:
+
+```csharp
+        private readonly Dictionary<Guid, BlockUnlockStateInfo> _blocks = new();
+        private readonly Dictionary<ItemId, ItemUnlockStateInfo> _items = new();
+
+        public IReadOnlyDictionary<ItemId, ItemUnlockStateInfo> ItemUnlockStateInfos => _items;
+        public IReadOnlyDictionary<Guid, BlockUnlockStateInfo> BlockUnlockStateInfos => _blocks;
+
+        public void SetBlock(Guid blockGuid, bool unlocked)
+        {
+            _blocks[blockGuid] = new BlockUnlockStateInfo(blockGuid, unlocked);
+        }
+
+        public void SetItem(ItemId itemId, bool unlocked)
+        {
+            _items[itemId] = new ItemUnlockStateInfo(itemId, unlocked);
+        }
+```
+
+- [ ] **Step 5: カタログの組み立てのテストを書く**
+
+`ProductionCatalogFromMasterTest.cs`（`forUnitTest` mod の値: `TestElectricMachine` `00000000-0000-0000-0000-000000000001` は電力 100・スロット 4、レシピ `bd3d4d7d-9c3b-4ae1-875b-950327eedd9d` は 1.5 秒で item1×3＋item2×1→item3×1、`TestElectricMiner` `…0006` は item1 を time 1、`ElectricPump` は液体 `00000000-0000-0000-1234-000000000001` を 10/4 秒、ベルトは全部 `sortPriority` 無しで `FastBelt` `7b3e1a10-0001-4000-8000-000000000013` が最速の直進 1 出口〈10 マス/秒〉、`BeltConveyorSplitter` `…00b1` は 10 マス/秒だが出口 3）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.Recipe.Source;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
+{
+    public class ProductionCatalogFromMasterTest
+    {
+        private static readonly Guid TestElectricMachine = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        private static readonly Guid TestElectricMiner = Guid.Parse("00000000-0000-0000-0000-000000000006");
+        private static readonly Guid Recipe1 = Guid.Parse("bd3d4d7d-9c3b-4ae1-875b-950327eedd9d");
+        private static readonly Guid Item1 = Guid.Parse("00000000-0000-0000-1234-000000000001");
+        private static readonly Guid Item3 = Guid.Parse("00000000-0000-0000-1234-000000000003");
+        private static readonly Guid FastBelt = Guid.Parse("7b3e1a10-0001-4000-8000-000000000013");
+        private static readonly Guid BeltConveyorSplitter = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
+        private FakeGameUnlockStateData _unlock;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // テスト用 mod をロードし、ブロック・アイテム・レシピを全部解放した偽を作る
+            // Load the test mod and build a fake with every block, item and recipe unlocked
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            _unlock = new FakeGameUnlockStateData();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, true);
+            foreach (var itemId in MasterHolder.ItemMaster.GetItemAllIds()) _unlock.SetItem(itemId, true);
+            foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) _unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
+        }
+
+        [Test]
+        public void 解放済みのレシピは1回あたりの量と機械の定格で入る()
+        {
+            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            Assert.IsTrue(catalog.TryGetRecipe(Recipe1, out var recipe));
+            Assert.AreEqual(1.5d, recipe.Seconds, 1e-9);
+            Assert.AreEqual(3d, recipe.InputPerCraft(MaterialKey.Item(Item1)), 1e-9);
+            Assert.AreEqual(1d, recipe.OutputPerCraft(MaterialKey.Item(Item3)), 1e-9);
+            Assert.AreEqual(TestElectricMachine, recipe.Machine.BlockGuid);
+            Assert.AreEqual(100d, ((ElectricPowerSpec)recipe.Machine.Power).Watts, 1e-9);
+            Assert.AreEqual(4, recipe.Machine.ModuleSlotCount);
+            Assert.AreEqual(3, catalog.ModuleStackLimit);
+        }
+
+        [Test]
+        public void 未解放のレシピと未解放の機械のレシピは入らない()
+        {
+            _unlock.SetMachineRecipe(Recipe1, false);
+            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).TryGetRecipe(Recipe1, out _), "レシピが未解放");
+
+            _unlock.SetMachineRecipe(Recipe1, true);
+            _unlock.SetBlock(TestElectricMachine, false);
+            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).TryGetRecipe(Recipe1, out _), "機械が未解放");
+        }
+
+        [Test]
+        public void 採掘機とポンプは毎分の取り方になる()
+        {
+            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            Assert.IsTrue(catalog.TryGetSource(TestElectricMiner, MaterialKey.Item(Item1), out var miner));
+            Assert.AreEqual(60d, miner.PerMinutePerMachine, 1e-9);
+            var water = catalog.SourcesFor(MaterialKey.Fluid(Item1));
+            Assert.IsTrue(water.Any(s => Math.Abs(s.PerMinutePerMachine - 150d) < 1e-9), "ポンプは 10/4 秒 = 150/分");
+        }
+
+        [Test]
+        public void ベルトは直進1出口だけで既定は同点なら最速()
+        {
+            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            Assert.IsFalse(catalog.TryGetBelt(BeltConveyorSplitter, out _), "分岐器は数えない");
+            Assert.IsTrue(catalog.TryGetDefaultBelt(out var belt));
+            Assert.AreEqual(FastBelt, belt.BlockGuid);
+            Assert.AreEqual(600d, belt.ItemsPerMinute, 1e-3);
+        }
+
+        [Test]
+        public void ブロックが1つも解放されていなければベルトの既定は無い()
+        {
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, false);
+            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            Assert.IsFalse(catalog.TryGetDefaultBelt(out _));
+            Assert.AreEqual(0, catalog.Belts.Count);
+        }
+    }
+}
+```
+
+- [ ] **Step 6: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.(ProductionPlanner|Recipe)\."`
+Expected: ErrorCount 0 / 全 PASS（`FakeGameUnlockStateData` を使う既存の Recipe のテストも通る）
+
+- [ ] **Step 7: コミットする**
+
+```bash
+git add moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Recipe/Source/FakeGameUnlockStateData.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner
+git commit -m "生産計画の計画モデルと、マスタと解放状態から組む生産カタログを足す"
+```
+
