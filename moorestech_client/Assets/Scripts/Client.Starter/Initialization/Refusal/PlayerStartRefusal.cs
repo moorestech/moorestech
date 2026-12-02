@@ -1,4 +1,5 @@
 using Mooresmaster.Localization.Generated;
+using UnityEngine;
 
 namespace Client.Starter.Initialization.Refusal
 {
@@ -13,6 +14,7 @@ namespace Client.Starter.Initialization.Refusal
         {
             Key = key;
             LogReason = logReason;
+            Debug.LogWarning(logReason);
         }
     }
 }

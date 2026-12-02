@@ -4,7 +4,6 @@ using Client.Game.Common;
 using Client.Starter.Initialization.Progress;
 using Cysharp.Threading.Tasks;
 using Mooresmaster.Localization.Generated;
-using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace Client.Starter.Initialization.Refusal
@@ -13,7 +12,6 @@ namespace Client.Starter.Initialization.Refusal
     {
         internal static async UniTask ShowRefusalAsync(PlayerStartRefusal refusal, LoadingProgressLog progressLog, CancellationToken exitToken)
         {
-            Debug.LogWarning(refusal.LogReason);
             await ShowFailureAsync(refusal.Key, progressLog, exitToken);
         }
 
