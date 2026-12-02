@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using Core.Item;
 using Core.Master;
 using Game.Construction;
 using Game.Context;
@@ -83,6 +85,23 @@ namespace Tests.UnitTest.Server
             Assert.AreEqual(2, refundItems[0].Count);
             Assert.AreEqual(MasterHolder.ItemMaster.GetItemId(Material2Guid), refundItems[1].Id);
             Assert.AreEqual(1, refundItems[1].Count);
+        }
+
+        [Test]
+        public void CreateRefundItemsはMaxStackを超えるコストを上限ごとに分けて返す()
+        {
+            CreateServer();
+            var material1Id = MasterHolder.ItemMaster.GetItemId(Material1Guid);
+            var material2Id = MasterHolder.ItemMaster.GetItemId(Material2Guid);
+            Assert.AreEqual(100, ItemStackLevelDataStore.Instance.GetMaxStack(material2Id));
+
+            // 核融合炉の鋼鉄板600(上限200)と同じ形: 上限超えのコストで例外にならず総数を保つ
+            // Same shape as the fusion reactor's 600 steel plates (limit 200): no exception and totals preserved
+            var refundItems = ConstructionCostService.CreateRefundItems(new[] { (material2Id, 230), (material1Id, 2) });
+
+            CollectionAssert.AreEqual(new[] { 100, 100, 30 }, refundItems.Where(s => s.Id == material2Id).Select(s => s.Count).ToArray());
+            CollectionAssert.AreEqual(new[] { 2 }, refundItems.Where(s => s.Id == material1Id).Select(s => s.Count).ToArray());
+            Assert.AreEqual(4, refundItems.Count);
         }
 
         [Test]
