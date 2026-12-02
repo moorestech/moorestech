@@ -7136,7 +7136,7 @@ git commit -m "生産計画画面の骨組み（UI状態・経路・計画の新
 **Interfaces:**
 - Consumes: Task 2 の `ProductionPlanResult`・`ProcessResult`・`PlanEdge`・`EdgeBeltLoad` 系・`PowerTotals`、Task 5 の `PlanContext`・`IProductionPlannerSection`・`ProductionMaterialPresenter`・`ProductionNumberText`・`MaterialRefResolver`・`IProductionPlannerCommands.SelectProcess/MoveNode`
 - Produces（共有部品）: `sealed class NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)`、`NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)`（`IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels`）、`readonly struct NodeGraphNodeMove(string key, Vector2 treePosition)`、`NodeGraphView.EnableNodeDrag()`・`IObservable<NodeGraphNodeMove> NodeGraphView.OnNodeMoved`
-- Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)`（`string Key`）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
+- Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)`（`string Key`。受取量は Task 7 で追加）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
 
 - [x] **Step 1: 失敗するテストを書く**
 
@@ -8503,7 +8503,11 @@ git commit -m "生産計画のグラフタブを足し、NodeGraphViewに箱の�
 
 3 つのタブはどれも「State の純関数で行を組む → Screen の View が行を描く」。行の組み立ては L0 で、描画は L1 で確かめる。
 
+実装時の確認（R9・R17・D18・D21）: `ProductionByproductFlow` で需要に充当した受取量を集計する。合算一覧とグラフの箱は自工程産出に受取を加え、内訳を表示する。ツリーは枝の割当量に応じ、副産物を優先して供給元と原料までたどる。複数の供給元では出力量に比例して配分する。各枝は稼働の取り分を示し、合算台数は機械を持つ工程だけに数える。下の実装例はこの契約の追加前。
+
 **Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionByproductFlow.cs`（副産物の入る量をグラフ・合算・ツリーで共用）
+- Modify: `PlanGraphViewModel.cs`・`PlanGraphBuilder.cs`・`PlanNodeCard.cs`・`ProductionNumberText.cs`（グラフで自工程産出と副産物の受取を表示）
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRow.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRowsBuilder.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeRow.cs`
@@ -8527,8 +8531,8 @@ git commit -m "生産計画のグラフタブを足し、NodeGraphViewに箱の�
 **Interfaces:**
 - Consumes: Task 2 の `ProductionPlanResult`・`ProcessResult`・`PlanEdge`（`Kind == Input` は `From` が材料・`To` が使う側の素材）・`ProcessPower`、Task 5 の `PlanContext`・`IProductionPlannerSection`・`ProductionMaterialPresenter`・`ProductionNumberText`・`MaterialRefResolver`・`IProductionPlannerCommands.SetShowPower/SelectProcess`
 - Produces（`Client.Ui.State.ProductionPlanner.ViewModel.Tables`）:
-  - `sealed class MergedListRow(ProcessResult process)`（`MaterialKey Material`）・`static class MergedListRowsBuilder { static IReadOnlyList<MergedListRow> Build(ProductionPlanResult result); static int TotalMachines(IReadOnlyList<MergedListRow> rows) }`（目標が先、その後は計算の順。台数の合計は切り上げた台数の和）
-  - `sealed class PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle)`・`static class PlanTreeBuilder { const int MaxRows = 400; static IReadOnlyList<PlanTreeRow> Build(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
+  - `sealed class MergedListRow(ProcessResult process, double receivedByproductPerMinute)`（`MaterialKey Material`・`double ReceivedByproductPerMinute`）・`static class MergedListRowsBuilder { static IReadOnlyList<MergedListRow> Build(ProductionPlanResult result); static int TotalMachines(IReadOnlyList<MergedListRow> rows) }`（目標が先、その後は計算の順。台数の合計は切り上げた台数の和）
+  - `sealed class PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle, bool isByproductSource)`（`bool IsByproductSource`）・`static class PlanTreeBuilder`（`MaxRows = 400`、`Build(ProductionPlanResult, IReadOnlyList<PlanTarget>)`・`Build(ProductionPlanResult, IReadOnlyList<PlanTarget>, out bool truncated)`）
   - `sealed class RawMaterialRow(MaterialKey material, ProcessResult process, double perMinute)`・`static class RawMaterialRowsBuilder { static IReadOnlyList<RawMaterialRow> Build(ProductionPlanResult result) }`
   - `static class ProductionPowerText { static UiText Of(ProcessPower power) }`（電気は「N W」、歯車は「トルク N @ R rpm」、無しは空）
 
