@@ -168,6 +168,7 @@ namespace Server.Protocol.PacketResponse
         TrainCarNotFound = 2,
         BlockNotFound = 3,
         Timeout = 4,
-        DeserializeFailed = 5
+        DeserializeFailed = 5,
+        RequestFailed = 6
     }
 }

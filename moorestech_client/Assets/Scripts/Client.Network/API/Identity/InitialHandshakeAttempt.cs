@@ -11,9 +11,11 @@ namespace Client.Network.API.Identity
         public readonly InitialHandshakeResponse Response;
         public readonly HandshakeRejection Rejection;
         public readonly string LogReason;
+        public readonly bool IsInitialDataFetchFailed;
 
-        private InitialHandshakeAttempt(InitialHandshakeResponse response, HandshakeRejection rejection, string logReason)
+        private InitialHandshakeAttempt(InitialHandshakeResponse response, HandshakeRejection rejection, string logReason, bool isInitialDataFetchFailed)
         {
+            IsInitialDataFetchFailed = isInitialDataFetchFailed;
             Response = response;
             Rejection = rejection;
             LogReason = logReason;
@@ -21,14 +23,19 @@ namespace Client.Network.API.Identity
 
         public static InitialHandshakeAttempt Succeeded(InitialHandshakeResponse response)
         {
-            return new InitialHandshakeAttempt(response, HandshakeRejection.None, null);
+            return new InitialHandshakeAttempt(response, HandshakeRejection.None, null, false);
         }
 
         // 拒否コードがNoneの拒否は、サーバーが成功と答えたのに応答が使えなかったプロトコル不整合を表す
         // A refusal carrying None means the server answered success but its payload was unusable: a protocol mismatch
         public static InitialHandshakeAttempt Refused(HandshakeRejection rejection, string logReason)
         {
-            return new InitialHandshakeAttempt(null, rejection, logReason);
+            return new InitialHandshakeAttempt(null, rejection, logReason, false);
+        }
+
+        public static InitialHandshakeAttempt InitialDataFetchFailed(string logReason)
+        {
+            return new InitialHandshakeAttempt(null, HandshakeRejection.None, logReason, true);
         }
 
         public bool IsRefused => LogReason != null;

@@ -62,13 +62,13 @@ namespace Client.Network.API.Identity
 
             // 必須応答が欠けた要求名を起動元へ渡す
             // Report the missing required response to the bootstrapper
-            if (mapObjects == null) return Refuse("GetMapObjectInfo の取得に失敗しました");
-            if (worldData == null) return Refuse("GetWorldData の取得に失敗しました");
-            if (inventory == null) return Refuse("GetMyPlayerInventory の取得に失敗しました");
-            if (challenges == null) return Refuse("GetChallengeResponse の取得に失敗しました");
-            if (unlockState == null) return Refuse("GetUnlockState の取得に失敗しました");
-            if (playedSkitIds == null) return Refuse("GetPlayedSkitIds の取得に失敗しました");
-            if (researchNodeStates == null) return Refuse("GetResearchNodeStates の取得に失敗しました");
+            if (mapObjects == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetMapObjectInfo の取得に失敗しました");
+            if (worldData == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetWorldData の取得に失敗しました");
+            if (inventory == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetMyPlayerInventory の取得に失敗しました");
+            if (challenges == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetChallengeResponse の取得に失敗しました");
+            if (unlockState == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetUnlockState の取得に失敗しました");
+            if (playedSkitIds == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetPlayedSkitIds の取得に失敗しました");
+            if (researchNodeStates == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetResearchNodeStates の取得に失敗しました");
 
             // 地形取得がレイアウトを参照するため、地図応答が欠けたら起動を拒否する
             // Refuse startup without a map response because terrain fetching requires its layout
