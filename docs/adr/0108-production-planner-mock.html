@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>生産計画</title>
+<style>
+:root{--text:#c9ccd3;--hi:#f2f4f8;--muted:#7d828c;--line:#2a3040;--panel:#0d1220;--panel2:#121a2c;--cyan:#00ddff;--ok:#7fd48a;--raw:#e0a050;--bad:#ff7878}
+*{box-sizing:border-box}
+html,body{margin:0;background:#05070d;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;color:var(--text)}
+#stage{position:relative;width:1600px;height:900px;overflow:hidden;background:#070a12}
+#top{height:52px;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line)}
+#top h1{font-size:20px;color:var(--hi);margin:0;font-weight:600}
+.plan{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel);padding:5px 12px;border-radius:3px;font-size:14px;color:var(--hi)}
+.plan i{font-style:normal;color:var(--muted);font-size:11px}
+.close{margin-left:auto;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.close b{border:1px solid var(--line);padding:4px 8px;border-radius:3px;color:var(--hi);font-weight:400}
+#main{display:flex;height:848px}
+#graphwrap{width:1270px;position:relative;border-right:1px solid var(--line)}
+#graph{position:absolute;inset:0 0 44px 0;background-image:radial-gradient(rgba(166,167,171,.13) 1px,transparent 1px);background-size:24px 24px}
+svg{position:absolute;inset:0;width:100%;height:100%}
+.node{position:absolute;width:124px;height:70px;background:var(--panel2);border:1.5px solid #3a4560;border-radius:5px;display:flex;gap:7px;align-items:center;padding:0 8px}
+.node.goal{border-color:var(--ok)}.node.raw{border-color:var(--raw)}.node.sel{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(0,221,255,.18)}
+.ic{width:28px;height:28px;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:600;flex:none}
+.nt{line-height:1.25;min-width:0}
+.cnt{font-size:16px;color:var(--hi);font-weight:600}.cnt small{font-size:12px;color:var(--muted);font-weight:400;margin-left:3px}
+.mc{font-size:10px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:76px}.it{font-size:11px;color:var(--muted);white-space:nowrap}
+.el{position:absolute;transform:translate(-50%,-50%);font-size:11px;line-height:1.3;text-align:center;color:var(--text);background:rgba(7,10,18,.92);padding:1px 4px;border-radius:2px;white-space:nowrap}
+.el b{display:block;color:var(--cyan);font-weight:400}
+#foot{position:absolute;left:0;right:0;bottom:0;height:44px;border-top:1px solid var(--line);display:flex;align-items:center;gap:28px;padding:0 20px;font-size:14px;background:var(--panel)}
+#foot .k{color:var(--muted);margin-right:6px}#foot .v{color:var(--hi)}
+#foot .zoom{margin-left:auto;color:var(--muted);font-size:13px}
+#side{flex:1;padding:18px 20px;overflow:hidden}
+h2{font-size:13px;color:var(--muted);font-weight:400;margin:0 0 10px;letter-spacing:.05em}
+.goalrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.goalrow .nm{flex:1;color:var(--hi);font-size:15px}
+.num{width:70px;text-align:right;background:rgba(0,0,0,.4);border:1px solid var(--line);color:var(--hi);padding:4px 8px;font-size:15px;border-radius:2px}
+.u{color:var(--muted);font-size:13px}.x{color:var(--muted);font-size:16px;margin-left:4px}
+.add{margin-top:12px;border:1px dashed var(--line);color:var(--text);text-align:center;padding:8px;font-size:13px;border-radius:3px}
+.belt{margin-top:26px;display:flex;align-items:center;gap:10px;font-size:13px}
+.belt .sel{flex:1;border:1px solid var(--line);background:var(--panel);padding:6px 10px;border-radius:3px;color:var(--hi)}
+#proc{display:none;margin-top:28px;border-top:1px solid var(--line);padding-top:18px}
+.show #proc{display:block}
+.ph{display:flex;align-items:center;gap:10px;margin-bottom:14px}.ph .nm{font-size:16px;color:var(--hi)}.ph .sub{font-size:12px;color:var(--muted)}
+.cand{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:3px;padding:8px 10px;margin-bottom:6px;font-size:13px}
+.cand.on{border-color:var(--cyan);background:rgba(0,221,255,.07)}
+.cand .r{margin-left:auto;color:var(--muted)}
+.auto{font-size:11px;color:var(--cyan);border:1px solid rgba(0,221,255,.5);padding:0 5px;border-radius:2px}
+.slots{display:flex;gap:8px;margin:14px 0}.slot{width:46px;height:46px;border:1px solid var(--line);border-radius:3px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px}
+.stop{display:flex;align-items:center;gap:10px;font-size:13px}
+.sw{width:38px;height:20px;border-radius:10px;background:rgba(255,255,255,.12);position:relative}.sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:var(--muted)}
+.tabs{display:flex;gap:2px;margin-left:18px}
+.tab{padding:6px 16px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent}
+.tab.on{color:var(--hi);border-bottom-color:var(--cyan)}
+.cap{width:1600px;padding:28px 20px 10px;font-size:15px;color:var(--muted);background:#05070d}
+.stage2{position:relative;width:1600px;height:720px;overflow:hidden;background:#070a12}
+.stage2 #main{height:568px}
+.tbl{padding:18px 24px;width:1270px;border-right:1px solid var(--line);height:100%}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{color:var(--muted);font-weight:400;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+td{padding:9px 10px;border-bottom:1px solid rgba(42,48,64,.6);color:var(--hi)}
+td.n,th.n{text-align:right}
+td .ic{display:inline-flex;width:22px;height:22px;font-size:11px;vertical-align:middle;margin-right:8px}
+td small{color:var(--muted);margin-left:3px}
+.stage2 h1{font-size:20px;color:var(--hi);margin:0;font-weight:600}
+tr.tot td{color:var(--text);border-bottom:none}
+.ic.mic{width:26px;height:26px;font-size:12px;border-radius:50%}
+table.big td{vertical-align:middle}
+table.big td.nm{font-size:17px}
+table.big td.cn,.trow .cn{font-size:19px;font-weight:600;color:var(--hi)}
+table.big td.rt,.trow .rt{font-size:12px;color:var(--muted)}
+.pwsw{display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:6px}
+.tree{font-size:16px}
+.trow{position:relative;display:flex;align-items:center;gap:14px;height:42px;border-bottom:1px solid rgba(42,48,64,.5)}
+.trow .nm{width:230px;display:flex;align-items:center;color:var(--hi);font-size:17px}
+.trow .nm .ic{width:22px;height:22px;font-size:11px;margin-right:8px}
+.trow .cn{width:130px}.trow .rt{width:90px}
+.ll{position:absolute;margin-left:-18px;top:-6px;width:12px;height:27px;border-left:1.5px solid #4a6fa0;border-bottom:1.5px solid #4a6fa0}
+.wording{margin-top:14px;border:1px dashed var(--raw);border-radius:3px;padding:10px 12px;font-size:13px}
+.wq{color:var(--raw);margin-bottom:8px}.wo{padding:4px 0;color:var(--hi)}.wo b{color:var(--raw);margin-right:8px}
+</style></head>
+<body><div id="stage">
+<div id="top"><h1>生産計画</h1><div class="plan">鉄フレームライン <i>▼</i></div><div class="tabs"><span class="tab on">グラフ</span><span class="tab">合算一覧</span><span class="tab">ツリー</span><span class="tab">原料表</span></div><div class="close">閉じる <b>Esc</b></div></div>
+<div id="main">
+ <div id="graphwrap">
+  <div id="graph"><svg id="edges"></svg></div>
+  <div id="foot"><span><span class="k">必要電力</span><span class="v">400 W</span></span><span><span class="k">歯車動力</span><span class="v">なし</span></span><span class="zoom">− 100% ＋</span></div>
+ </div>
+ <div id="side">
+  <h2>目標（毎分）</h2>
+  <div class="goalrow"><span class="ic" style="background:#4a6a9a">枠</span><span class="nm">鉄のフレーム</span><span class="num">10</span><span class="u">/分</span><span class="x">×</span></div>
+  <div class="add">＋ 目標を追加</div>
+  <div class="belt"><span class="u">ベルト</span><span class="sel">ベルトコンベア（400/分） ▼</span></div>
+  <div id="proc">
+   <h2>選択中の工程</h2><div class="ph"><span class="ic" style="background:#a0603a">錠</span><div><div class="nm">鉄インゴット</div><div class="sub">48.3/分 ・ 4台（3.2）</div></div></div>
+   <h2>機械</h2><div class="cand on">電気炉 <span class="auto">自動</span><span class="r">4台</span></div>
+   <div class="cand">ふいご付き精錬炉<span class="r">5台</span></div>
+   <div class="cand">石窯<span class="r">17台</span></div>
+   <h2 style="margin-top:16px">モジュール</h2><div class="slots" style="margin-top:0"><span class="slot">＋</span><span class="slot">＋</span><span class="slot">＋</span><span class="slot">＋</span></div>
+   <div class="stop"><span class="sw"></span>ここで止める（別ラインから供給）</div>
+   <div class="wording"><div class="wq">この切り替えの文言、どれがよいですか（丸で囲んでください）</div><div class="wo"><b>A</b>この素材は作らず、運び込む</div><div class="wo"><b>B</b>手持ちを使う（ここから先は計算しない）</div><div class="wo"><b>C</b>搬入品にする</div><div class="wo"><b>D</b>この先の工程を省く</div></div>
+  </div>
+ </div>
+</div>
+</div>
+<script>
+const N={
+ ore:{x:20,y:330,c:'#6b5a4a',t:'鉱',n:1,f:'0.04',m:'電気採掘機',i:'鉄鉱石',k:'raw'},
+ dust:{x:206,y:330,c:'#8a6a4a',t:'粉',n:1,f:'0.8',m:'電気粉砕機',i:'鉄鉱石の粉'},
+ ingot:{x:392,y:330,c:'#a0603a',t:'錠',n:4,f:'3.2',m:'電気炉',i:'鉄インゴット'},
+ plate:{x:578,y:190,c:'#5a6a80',t:'板',n:2,f:'1.3',m:'電気汎用工作装置',i:'鉄板'},
+ rod:{x:578,y:470,c:'#5a6a80',t:'棒',n:2,f:'1.4',m:'電気汎用工作装置',i:'鉄のロッド'},
+ wire:{x:764,y:470,c:'#5a6a80',t:'線',n:1,f:'0.7',m:'電気汎用工作装置',i:'鉄のワイヤー'},
+ comp:{x:950,y:190,c:'#5a6a80',t:'複',n:2,f:'1.7',m:'電気汎用工作装置',i:'複合鉄板'},
+ frame:{x:1136,y:330,c:'#4a6a9a',t:'枠',n:3,f:'2.5',m:'電気汎用工作装置',i:'鉄のフレーム',k:'goal'}};
+const E=[['ore','dust','12.1',1],['dust','ingot','24.2',1],['ingot','plate','20',1],['ingot','rod','28.3',1],['plate','comp','40',1],['rod','wire','6.7',1],['wire','comp','200',1],['comp','frame','10',1],['rod','frame','50',1]];
+const g=document.getElementById('graph'),sv=document.getElementById('edges');
+const sel=location.hash==='#sel';if(sel)document.body.classList.add('show');
+for(const[id,o]of Object.entries(N)){const d=document.createElement('div');d.className='node'+(o.k?' '+o.k:'')+(sel&&id==='ingot'?' sel':'');d.style.left=o.x+'px';d.style.top=o.y+'px';
+ d.innerHTML=`<span class="ic" style="background:${o.c}">${o.t}</span><div class="nt"><div class="cnt">${o.n}台<small>(${o.f})</small></div><div class="mc">${o.m}</div><div class="it">${o.i}</div></div>`;g.appendChild(d);}
+let p='';for(const[a,b,r,n]of E){const A=N[a],B=N[b],x1=A.x+124,y1=A.y+35,x2=B.x,y2=B.y+35,mx=(x1+x2)/2;
+ p+=`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" fill="none" stroke="#4a6fa0" stroke-width="1.6"/>`;
+ const l=document.createElement('div');l.className='el';l.style.left=mx+'px';l.style.top=(y1+y2)/2+'px';l.innerHTML=`${r}/分<b>ベルト ${n}本</b>`;g.appendChild(l);}
+p+=`<path d="M1260,365 L1270,365" stroke="${'#7fd48a'}" stroke-width="1.6"/>`;
+sv.innerHTML=p;
+
+if(!sel){
+ const rate={ore:12.1,dust:24.2,ingot:48.3,plate:40,rod:56.7,wire:200,comp:10,frame:10};
+ const pw={ore:'50 W',dust:'50 W',ingot:'100 W',plate:'50 W',rod:'50 W',wire:'25 W',comp:'50 W',frame:'25 W'};
+ const MC={'電気汎用工作装置':['#3d6e5e','工'],'電気炉':['#9a4a3a','炉'],'電気粉砕機':['#6a5a8a','砕'],'電気採掘機':['#5a6a3a','採']};
+ const ic=o=>`<span class="ic" style="background:${o.c}">${o.t}</span>`;
+ const mic=m=>`<span class="ic mic" style="background:${MC[m][0]}">${MC[m][1]}</span>`;
+ const fmt=v=>v<0.1?v.toFixed(2):(Math.round(v*10)/10).toString();
+ const mk=(tab,body,cap)=>{const c=document.createElement('div');c.className='cap';c.textContent=cap;document.body.appendChild(c);
+  const st=document.createElement('div');st.className='stage2';
+  const top=document.getElementById('top').cloneNode(true);top.removeAttribute('id');
+  top.querySelectorAll('.tab').forEach((t,i)=>t.className='tab'+(i===tab?' on':''));
+  top.style.cssText='height:52px;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line)';
+  const side=document.getElementById('side').cloneNode(true);side.removeAttribute('id');side.style.cssText='flex:1;padding:18px 20px';
+  side.querySelector('#proc')?.remove();
+  const m=document.createElement('div');m.id='main';m.innerHTML=`<div class="tbl">${body}</div>`;m.appendChild(side);
+  st.appendChild(top);st.appendChild(m);document.body.appendChild(st);};
+ const pwSw='<div class="pwsw"><span class="sw"></span>電力も表示</div>';
+ const order=['frame','comp','rod','wire','plate','ingot','dust','ore'];
+ let rows=order.map(k=>{const o=N[k];return `<tr><td class="nm">${ic(o)}${o.i}</td><td class="cn">${o.n}台<small>(${o.f})</small></td><td class="mi">${mic(o.m)}</td><td class="rt">${fmt(rate[k])} /分</td></tr>`}).join('');
+ mk(1,`${pwSw}<table class="big"><tr><th>素材</th><th>台数</th><th>機械</th><th>毎分</th></tr>${rows}<tr class="tot"><td>合計</td><td class="cn">16台</td><td></td><td></td></tr></table>`,'「合算一覧」タブを押したとき（電力は右上の切り替えを入れたときだけ列が出る）');
+ // L字＋字下げの木
+ const T=['frame',10,[['comp',10,[['plate',40,[['ingot',20,[['dust',10,[['ore',5]]]]]]],['wire',200,[['rod',6.7,[['ingot',3.3,[['dust',1.7,[['ore',0.8]]]]]]]]]]],['rod',50,[['ingot',25,[['dust',12.5,[['ore',6.3]]]]]]]]];
+ let tr='';const walk=(n,d,last)=>{const[k,r,ch]=n,o=N[k],f=o.f*r/rate[k];
+  tr+=`<div class="trow" style="padding-left:${d*30}px">${d?'<span class="ll"></span>':''}<span class="nm">${ic(o)}${o.i}</span><span class="cn">${Math.ceil(f-1e-9)}台<small>(${fmt(f)})</small></span>${mic(o.m)}<span class="rt">${fmt(r)} /分</span></div>`;
+  (ch||[]).forEach((c,i)=>walk(c,d+1,i===ch.length-1));};
+ walk(T,0,true);
+ mk(2,`<div class="tree">${tr}</div>`,'「ツリー」タブを押したとき（同じ素材でも使い先ごとに分けて出す）');
+ mk(3,`<table class="big"><tr><th>原料</th><th>毎分</th><th>取り方</th></tr><tr><td class="nm">${ic(N.ore)}鉄鉱石</td><td class="rt">12.1 /分</td><td>${mic('電気採掘機')} <span class="cn">1台<small>(0.04)</small></span></td></tr></table>`,'「原料表」タブを押したとき');
+}
+</script>
+</body></html>
