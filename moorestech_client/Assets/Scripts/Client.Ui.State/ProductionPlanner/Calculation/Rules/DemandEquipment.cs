@@ -12,22 +12,37 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             => demand - Value(ownDemand, material) - (Value(credits, material) - Value(ownCredits, material));
 
         internal static Dictionary<MaterialKey, double> CountsForBalance(ProcessTable table, IReadOnlyDictionary<MaterialKey, double> rates,
-            IReadOnlyDictionary<MaterialKey, double> demand, IReadOnlyDictionary<MaterialKey, double> credits,
+            IReadOnlyDictionary<MaterialKey, double> independentCounts, IReadOnlyDictionary<MaterialKey, double> demand, IReadOnlyDictionary<MaterialKey, double> credits,
             IReadOnlyDictionary<MaterialKey, double> ownCredits, IReadOnlyDictionary<MaterialKey, double> ownDemand)
         {
-            var equipment = rates.ToDictionary(entry => entry.Key,
-                entry => ProcessMachineMath.MachineCount(table.Get(entry.Key), entry.Value, table.ModifiersOf(entry.Key)));
+            var equipment = new Dictionary<MaterialKey, double>();
             var owners = rates.Keys.Where(material => table.Get(material) is RecipeProcess)
                 .ToDictionary(material => ((RecipeProcess)table.Get(material)).Recipe);
+            var minimumRuns = new Dictionary<MaterialKey, double>();
             foreach (var (material, quantity) in demand)
             {
-                if (table.Get(material) is not RecipeProcess recipe || !owners.TryGetValue(recipe.Recipe, out var owner)) continue;
+                if (table.Get(material) is not RecipeProcess recipe || !owners.TryGetValue(recipe.Recipe, out var owner) || independentCounts.ContainsKey(owner)) continue;
                 var needed = NetDemand(material, quantity, credits, ownCredits, ownDemand);
                 if (needed <= 0d) continue;
-                // 同時解の稼働台数に加え、共有する各素材の正味需要も比較する
-                // Keep the solved run capacity and also check each shared material's net demand.
-                var count = ProcessMachineMath.CountForDemand(recipe, needed, table.ModifiersOf(owner));
-                equipment[owner] = Math.Max(equipment[owner], count);
+                var modifiers = table.ModifiersOf(owner);
+                equipment[owner] = Math.Max(Value(equipment, owner), ProcessMachineMath.CountForDemand(recipe, needed, modifiers));
+                minimumRuns[owner] = Math.Max(Value(minimumRuns, owner), ProcessMachineMath.RunRateFor(recipe, needed, modifiers));
+            }
+
+            foreach (var (material, runs) in rates)
+            {
+                if (independentCounts.TryGetValue(material, out var independent))
+                {
+                    equipment[material] = independent;
+                    continue;
+                }
+
+                var process = table.Get(material);
+                // 素材制約で決まった稼働を回数へ丸め直さない。相互群で他工程のための余分な稼働だけを数える
+                // Keep the material-based count when it determines the run; count extra work required by other recipes in the component.
+                if (process is RecipeProcess && !NonnegativeMaterialBalance.ExceedsBalanceTolerance(runs, Value(minimumRuns, material))) continue;
+                var actual = ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
+                equipment[material] = Math.Max(Value(equipment, material), actual);
             }
             return equipment;
         }

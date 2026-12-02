@@ -105,6 +105,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             #endregion
         }
 
+        internal static bool ExceedsBalanceTolerance(double required, double available)
+            => required - available > BalanceTolerance * Math.Max(Math.Abs(required), Math.Abs(available));
+
         private static bool MeetsDemand(double[][] netOutputs, double[] required, double[] runs)
         {
             if (runs.Any(rate => rate < 0d || double.IsNaN(rate) || double.IsInfinity(rate))) return false;
@@ -112,8 +115,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 var actual = 0d;
                 for (var column = 0; column < runs.Length; column++) actual += netOutputs[row][column] * runs[column];
-                var tolerance = BalanceTolerance * Math.Max(Math.Abs(actual), Math.Abs(required[row]));
-                if (double.IsNaN(actual) || double.IsInfinity(actual) || required[row] - actual > tolerance) return false;
+                if (!double.IsFinite(actual) || ExceedsBalanceTolerance(required[row], actual)) return false;
             }
             return true;
         }

@@ -12,9 +12,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal static class CyclicRecipeBalance
     {
-        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, double> rates)
+        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, double> rates, out Dictionary<MaterialKey, double> independentCounts)
         {
             rates = new Dictionary<MaterialKey, double>();
+            var componentCounts = new Dictionary<MaterialKey, double>();
+            independentCounts = componentCounts;
             var demands = targets.GroupBy(target => MaterialKey.Item(target.ItemGuid)).ToDictionary(group => group.Key, group => group.Sum(target => target.PerMinute));
             var materials = CollectDemands();
             var groups = materials.Where(material => table.Get(material) is RecipeProcess)
@@ -66,7 +68,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     // 単方向群は従来と同じ、必要加工回数の最大で決める
                     // For an acyclic group, retain the maximum required craft rate across its materials.
                     amounts[component[0]] = rows.Select((material, row) => ProcessMachineMath.DivideFlow(Math.Max(0d, required[row]), columns[0].NetOutput(material))).Max();
-                    return !double.IsInfinity(amounts[component[0]]);
+                    var owner = columns[0].Materials[0];
+                    var modifiers = table.ModifiersOf(owner);
+                    componentCounts[owner] = rows.Select((material, row) =>
+                        ProcessMachineMath.CountForDemand((RecipeProcess)table.Get(material), Math.Max(0d, required[row]), modifiers)).Max();
+                    return double.IsFinite(amounts[component[0]]);
                 }
 
                 var net = rows.Select(material => columns.Select(group => group.NetOutput(material)).ToArray()).ToArray();

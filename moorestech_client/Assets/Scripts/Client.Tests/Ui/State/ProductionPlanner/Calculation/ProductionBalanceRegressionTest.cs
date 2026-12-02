@@ -105,6 +105,60 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             }
         }
 
+        [TestCase(0.4d, 3, 400d, false, 1d)]
+        [TestCase(0.4d, 3, 400d, true, 2d)]
+        [TestCase(0.3d, 3, 3600d, false, 7d)]
+        [TestCase(0.3d, 3, 3600d, true, 8d)]
+        [TestCase(0.5d, 19, 22800d, false, 11d)]
+        [TestCase(0.5d, 19, 22800d, true, 12d)]
+        public void 複数台の能力は一台の丸めを使わず比較する(double seconds, int output, double capacity, bool above, double expected)
+        {
+            var demand = above ? NextPositiveDouble(capacity) : capacity;
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, seconds, new[] { Amount(Ore, 1) }, new[] { Amount(Ingot, output) });
+            var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, demand) }, Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var process));
+            Assert.AreEqual(expected, process.MachineCountCeiling);
+            Assert.AreEqual(expected * 30d, process.Power.ElectricWatts);
+        }
+
+        [TestCase(0.3d, 3600d / 7d, false, 1d)]
+        [TestCase(0.3d, 3600d / 7d, true, 2d)]
+        [TestCase(0.4d, 400d, false, 1d)]
+        [TestCase(0.4d, 400d, true, 2d)]
+        public void 同時収支で独立工程の定格を保ち余分な副産物稼働は数える(double seconds, double capacity, bool above, double expected)
+        {
+            // 鉱滓の需要を満たすため、粉は目標の1/分より多い10/分を生産する
+            // Dust runs at 10/min to supply slag, above its own target of 1/min.
+            var recipes = new[]
+            {
+                BuildRecipe(CrushRecipe, Crusher, 20d, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 1), Amount(Slag, 1) }),
+                BuildRecipe(SmeltRecipe, Furnace, 1d, new[] { Amount(Dust, 2) }, new[] { Amount(Slag, 1) }),
+                BuildRecipe(SplitRecipe, Furnace, seconds, new[] { Amount(Silicon, 1) }, new[] { Amount(Ingot, 3) }),
+                BuildRecipe(NewSmeltRecipe, Furnace, 1d, new[] { Amount(Ore, 1) }, new[] { Amount(Graphene, 1), Amount(Dust, 2) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Miner, Silicon, 60) });
+            var settings = new[]
+            {
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            };
+            var demand = above ? NextPositiveDouble(capacity) : capacity;
+            var plan = Plan(new[] { Target(Dust, 1), Target(Slag, 10), Target(Ingot, demand), Target(Graphene, 1) }, settings);
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(expected, ingot.MachineCountCeiling);
+            Assert.AreEqual(expected * 30d, ingot.Power.ElectricWatts);
+            Assert.IsTrue(result.TryGetProcess(Dust, out var dust));
+            Assert.AreEqual(10d, dust.ProducedPerMinute);
+            Assert.AreEqual(4d, dust.MachineCountCeiling);
+        }
+
+        private static double NextPositiveDouble(double value) => BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(value) + 1);
+
         [TestCase(false, 1d)]
         [TestCase(true, 2d)]
         public void 定格ちょうどと直上を加工採取ベルトで区別する(bool above, double requiredCount)

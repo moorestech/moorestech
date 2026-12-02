@@ -19,16 +19,22 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         internal static double MultiplyFlow(double amount, double multiplier) => amount > 0d && multiplier > 0d
             ? Math.Max(double.Epsilon, amount * multiplier) : amount * multiplier;
 
-        internal static double CapacityRatio(double amount, double capacity)
+        internal static double CapacityRatio(double amount, double capacity) => CapacityRatio(amount, capacity, 1d);
+
+        private static double CapacityRatio(double amount, double capacityNumerator, double capacityDivisor)
         {
             // 整数台分の能力を元の流量と比較し、割り算が整数境界を丸める場合だけ補正する
             // Compare with integer-unit capacity in flow units to correct division at the integer boundary
-            var ratio = DivideFlow(amount, capacity);
+            var ratio = DivideFlow(amount, capacityNumerator / capacityDivisor);
             var nearest = Math.Round(ratio);
             if (nearest < 1d || double.IsInfinity(nearest)) return ratio;
-            var atCapacity = nearest * capacity;
+            // 1台あたりの丸めを整数台分に持ち込まない
+            // Form the whole-unit capacity before dividing, without reusing the rounded single-unit capacity.
+            var totalNumerator = nearest * capacityNumerator;
+            var atCapacity = double.IsInfinity(totalNumerator) ? nearest / capacityDivisor * capacityNumerator : totalNumerator / capacityDivisor;
             if (amount == atCapacity) return nearest;
-            return amount > atCapacity && ratio == nearest
+            if (amount < atCapacity) return Math.Min(ratio, nearest);
+            return ratio <= nearest
                 ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(nearest) + 1)
                 : ratio;
         }
@@ -53,7 +59,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         }
 
         internal static double CountForDemand(RecipeProcess process, double perMinute, ProcessModifiers modifiers)
-            => CapacityRatio(perMinute, process.Recipe.CapacityPerMinute(NetPerCraft(process, modifiers), modifiers.TimeMultiplier));
+            => CountForCraftUnits(process, perMinute, NetPerCraft(process, modifiers), modifiers);
+
+        private static double CountForCraftUnits(RecipeProcess process, double amount, double unitsPerCraft, ProcessModifiers modifiers)
+        {
+            const double ticksPerMinute = 60d * Core.Update.GameUpdater.TicksPerSecond;
+            var numerator = unitsPerCraft * ticksPerMinute;
+            var divisor = process.Recipe.CycleTicks(modifiers.TimeMultiplier);
+            return double.IsInfinity(numerator) ? CapacityRatio(amount, unitsPerCraft / divisor * ticksPerMinute) : CapacityRatio(amount, numerator, divisor);
+        }
 
         private static double NetPerCraft(RecipeProcess process, ProcessModifiers modifiers)
             => process.Recipe.OutputPerCraft(process.Material) * modifiers.YieldOf(process.Material) - process.Recipe.InputPerCraft(process.Material);
@@ -64,7 +78,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             return process switch
             {
-                RecipeProcess r => CapacityRatio(runRate, r.Recipe.CapacityPerMinute(1d, modifiers.TimeMultiplier)),
+                RecipeProcess r => CountForCraftUnits(r, runRate, 1d, modifiers),
                 SourceProcess s => CapacityRatio(runRate, s.Source.PerMinutePerMachine),
                 _ => 0d,
             };

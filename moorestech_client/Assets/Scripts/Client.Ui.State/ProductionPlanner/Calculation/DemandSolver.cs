@@ -80,7 +80,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             bool TryBalance(out DemandSolution solution)
             {
                 solution = null;
-                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var balanced)) return false;
+                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var balanced, out var independentCounts)) return false;
                 var (demand, byproducts, ownCredit, ownDemand) = Accumulate(balanced);
                 if (!Finite(demand) || !Finite(byproducts)) return false;
 
@@ -104,7 +104,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var made = Value(produced, material);
                     if (remainder - made > Epsilon * Math.Max(amount, made)) return false;
                 }
-                var balancedCounts = DemandEquipment.CountsForBalance(table, balanced, demand, byproducts, ownCredit, ownDemand);
+                var balancedCounts = DemandEquipment.CountsForBalance(table, balanced, independentCounts, demand, byproducts, ownCredit, ownDemand);
                 if (!Finite(balanced) || !DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
                 rate = balanced;
                 solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts));
