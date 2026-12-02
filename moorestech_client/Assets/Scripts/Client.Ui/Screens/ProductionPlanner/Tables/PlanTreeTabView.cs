@@ -1,5 +1,6 @@
 using Client.Localization;
 using Client.Ui.Components.Controls;
+using Client.Ui.Foundation.Text.WrapSafe;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -76,7 +77,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
 
             VisualElement Guide(string glyph)
             {
-                var guide = new Label(glyph) { pickingMode = PickingMode.Ignore };
+                var guide = new WrapSafeLabel(glyph) { pickingMode = PickingMode.Ignore };
                 guide.AddToClassList("plan-tree__guide");
                 return guide;
             }

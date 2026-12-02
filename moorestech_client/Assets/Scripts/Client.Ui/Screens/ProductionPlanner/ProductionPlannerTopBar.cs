@@ -3,6 +3,7 @@ using Client.Ui.Components.Controls;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
+using Client.Ui.Foundation.Text.WrapSafe;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -40,7 +41,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             _planSelector = new FormButton("production-planner-plan-select", UiText.FromVerbatim(string.Empty), FormButtonVariant.Subtle);
             _planSelector.AddToClassList("production-planner__plan-selector");
             _planSelector.SetLabelEllipsis(true);
-            var arrow = new Label("▼") { pickingMode = PickingMode.Ignore };
+            var arrow = new WrapSafeLabel("▼") { pickingMode = PickingMode.Ignore };
             arrow.AddToClassList(UiTypographyClass.TextDimmed);
             _planSelector.Add(arrow);
             _planSelector.OnClicked.Subscribe(_ => SetListOpen(!_listOpen));
