@@ -8,8 +8,8 @@ namespace Client.Tests.Ui.State.Routing
 {
     public class UiStateTransitionRulesTest
     {
-        // 同じ状態どうし以外で許す 7 組。遷移の表を変えたらここも直す
-        // The seven allowed pairs besides same-state; update this when the transition table changes
+        // 同じ状態どうし以外で許す 9 組。遷移の表を変えたらここも直す
+        // The nine allowed pairs besides same-state; update this when the transition table changes
         private static readonly HashSet<(UIStateEnum current, UIStateEnum requested)> AllowedPairs = new()
         {
             (UIStateEnum.GameScreen, UIStateEnum.PlayerInventory),
@@ -41,8 +41,8 @@ namespace Client.Tests.Ui.State.Routing
         [Test]
         public void 遷移の許可表は全組でテストに書いた表と一致する()
         {
-            // 12 値の全組を回し、同じ状態どうしと 7 組だけが真
-            // Walk every pair of the 12 values; only same-state and the seven pairs are true
+            // 13 値の全組を回し、同じ状態どうしと 9 組だけが真
+            // Walk every pair of the 13 values; only same-state and the nine pairs are true
             foreach (UIStateEnum current in Enum.GetValues(typeof(UIStateEnum)))
             foreach (UIStateEnum requested in Enum.GetValues(typeof(UIStateEnum)))
             {

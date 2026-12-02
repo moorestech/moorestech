@@ -48,10 +48,13 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await PlaytestSetup.CreateFlatGroundAndWarp();
                 await PlaytestSkitOps.SkipOpeningSkitIfPlaying(5f);
 
-                // 目標にできる品目（解放済みで機械か採掘で作れる）を1つ選び、インベントリから入口のコマンドで開く。v8 では開始時に解放済みの風力掘削機が掘る石・原木が当たる
-                // Pick one target-able item (unlocked, machine- or miner-made) and open via the entry command; in v8 the initially unlocked wind miner's stone and logs qualify
-                var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>().GetCurrent();
-                var unlocked = resolver.Resolve<IGameUnlockStateData>().ItemUnlockStateInfos.First(pair => pair.Value.IsUnlocked && catalog.CanBeTarget(MasterHolder.ItemMaster.GetItemGuid(pair.Key))).Key;
+                // 解放済みキャンプファイアレシピの出力をサーバーで解放し、クライアントへの反映を待つ
+                // Unlock the campfire recipe output on the server and await its appearance in the client catalog
+                var guid = new System.Guid("00000000-0000-0000-e0de-000000000021");
+                var unlocked = MasterHolder.ItemMaster.GetItemId(guid);
+                await new UnlockTarget(unlocked).ExecuteAsync();
+                var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>();
+                await UniTask.WaitUntil(() => catalog.GetCurrent().CanBeTarget(guid)).Timeout(System.TimeSpan.FromSeconds(10));
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
                 resolver.Resolve<IProductionPlannerEntryCommands>().AddTargetAndOpen(unlocked);
                 await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.ProductionPlanner).Timeout(System.TimeSpan.FromSeconds(10));
@@ -88,6 +91,17 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
             }
 
             #endregion
+        }
+        private sealed class UnlockTarget : Client.Tests.EditModeInPlayingTest.Util.ServerTestAction
+        {
+            private readonly ItemId _item;
+
+            public UnlockTarget(ItemId item) => _item = item;
+
+            protected override void ExecuteOnServer()
+            {
+                global::Game.Context.ServerContext.GetService<IGameUnlockStateDataController>().UnlockItem(_item);
+            }
         }
     }
 }
