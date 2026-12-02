@@ -46,8 +46,25 @@ namespace Tests.UnitTest.Core.Block.SpaceElevator
             StringAssert.Contains("must not carry its own cable item", error.Message);
         }
 
-        // 4番目の積荷（大口・単位3・成果は報酬7）の1回の個数を変える。出口は1枠で報酬のスタックは100
-        // Edits the per-climb count of the 4th payload (bulk, unit 3, 7 rewards); one outlet slot with a reward stack of 100
+        [Test]
+        public void どの発射台も運ばないケーブルの拠点はマスタ読込で止まる()
+        {
+            // launchPayloadsからケーブル行を外す
+            // Drop the cable row from launchPayloads
+            var configs = ModJsonStringLoader.GetMasterString(CreateResource());
+            var fileName = new JsonFileName("blocks");
+            var json = JObject.Parse(configs[0].JsonContents[fileName]);
+            var pad = json["data"].Single(block => block["blockParam"]?["launchPayloads"] != null);
+            var launchPayloads = (JArray)pad["blockParam"]["launchPayloads"];
+            launchPayloads.Where(row => (string)row["payloadItemGuid"] == CableGuid).ToList().ForEach(row => row.Remove());
+            configs[0].JsonContents[fileName] = json.ToString();
+
+            var error = Assert.Throws<InvalidOperationException>(() => MasterHolder.Load(new MasterJsonFileContainer(configs)));
+            StringAssert.Contains("is not in any RocketLaunchPad launchPayloads", error.Message);
+        }
+
+        // 4番目の積荷（単位3・報酬7）の個数を変える。出口は1枠
+        // Edits the 4th payload (unit 3, reward 7) count; one outlet slot
         [TestCase(4, "count 4 must be a positive multiple of unitCount 3")]
         [TestCase(0, "count 0 must be a positive multiple of unitCount 3")]
         [TestCase(102, "count 102 exceeds level-1 stack 100")]

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mooresmaster.Model.BlocksModule;
-using Core.Master.Validator.Item;
 using Core.Master.Validator.OrbitalPayload;
 
 namespace Core.Master.Validator.Block
@@ -58,20 +57,22 @@ namespace Core.Master.Validator.Block
                     if (payloadGuids.Contains(material.ItemGuid)) result += $"[BlockMaster] {name} launch material {material.ItemGuid} is also an orbital payload\n";
                     if (material.Count < 1) result += $"[BlockMaster] {name} launch material count must be >= 1\n";
 
-                    var firstLevelStack = ItemStackLevelTableValidator.GetInitialStackLimit(MasterHolder.ItemMaster.Items, material.ItemGuid);
-                    if (firstLevelStack != null && firstLevelStack < material.Count) result += $"[BlockMaster] {name} launch material {material.ItemGuid} count {material.Count} exceeds level-1 stack {firstLevelStack}\n";
+                    var firstLevelStack = MasterHolder.ItemMaster.GetStackLevelTable(MasterHolder.ItemMaster.GetItemMaster(material.ItemGuid).StackLevelTableGuid).StackCounts[0];
+                    if (firstLevelStack < material.Count) result += $"[BlockMaster] {name} launch material {material.ItemGuid} count {material.Count} exceeds level-1 stack {firstLevelStack}\n";
                 }
                 return result;
             }
 
             string ValidatePayloads(string name, RocketLaunchPadBlockParam param)
             {
-                // 積荷は重複なし（積荷枠が1種1枠のため）、1便の個数はレート・枠・出口に収まる
-                // Payloads must be unique (one slot per kind) and each launch count must fit the rate, the slot and the outlets
+                // 積荷は重複なし、1便の個数はレート・枠・出口に収まる
+                // Payloads must be unique and each launch count must fit rate, slot and outlets
                 var result = "";
                 var seen = new HashSet<Guid>();
                 foreach (var payload in param.LaunchPayloads)
                 {
+                    // 積荷枠は1種1枠なので重複は積めない
+                    // One slot per kind, so a duplicate cannot be loaded
                     if (!seen.Add(payload.PayloadItemGuid)) result += $"[BlockMaster] {name} has duplicate launch payload:{payload.PayloadItemGuid}\n";
                     result += OrbitalTripPayloadValidator.Validate(name, payload.PayloadItemGuid, payload.CountPerLaunch, param.OutputSlotCount);
                 }

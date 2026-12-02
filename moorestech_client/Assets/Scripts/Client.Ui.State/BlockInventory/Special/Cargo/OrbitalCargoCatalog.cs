@@ -2,13 +2,14 @@ using System.Collections.Generic;
 using System.Linq;
 using Client.Ui.State.Items;
 using Core.Master;
+using Core.Master.OrbitalPayload;
 using Game.Block.Interface.Component;
 
 namespace Client.Ui.State.BlockInventory.Special.Cargo
 {
     /// <summary>
-    /// ブロックが運ぶ積荷と 1 回の個数から、積荷表のレートで成果を掛けて選択肢を組む
-    /// Builds the choices from the payloads and per-trip counts a block carries, scaling outcomes by the payload table's rate
+    /// 積荷と1回の個数から、レートで成果を掛けた選択肢を組む
+    /// Builds choices from payloads and per-trip counts, scaling outcomes by rate
     /// </summary>
     public static class OrbitalCargoCatalog
     {

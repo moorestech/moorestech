@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Core.Inventory;
 using Core.Item.Interface;
 using Core.Master;
+using Core.Master.OrbitalPayload;
 using Game.Block.Interface;
 using Game.Context;
 using UnityEngine;
@@ -31,8 +32,8 @@ namespace Game.Block.Blocks.SpaceElevator
             for (var i = 0; i < slotCount && i < items.Count; i++) inventory.SetItemWithoutEvent(i, items[i].ToItemStack());
         }
 
-        // ロード時に昇降中の積荷を1回の昇降ぶんへ正規化する。昇らせない分は入口・出口へ戻し、入らなければ消す
-        // Normalize a climbing payload to one climb on load; return the rest to the inlet or outlets and discard what does not fit
+        // ロード時の昇降中積荷を1昇降ぶんへ正規化、余りは戻す
+        // Normalize a climbing payload to one climb on load; return the rest or discard what does not fit
         internal static IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload, IReadOnlyDictionary<ItemId, int> countPerClimbByCarriedPayload, OpenableInventoryItemDataStoreService inventory, IReadOnlyList<int> outputSlots, BlockInstanceId instanceId)
         {
             var factory = ServerContext.ItemStackFactory;
@@ -46,8 +47,16 @@ namespace Game.Block.Blocks.SpaceElevator
                 return factory.CreatEmpty();
             }
 
-            // 1回の昇降に足りない積荷は頂上で例外になるので、昇降を取り消して全量を戻す
-            // A short payload would throw at the top, so cancel the climb and return all of it
+            // 1回ぶんに満たなくても単位の倍数なら成果が決まる。1回の個数を増やす前のセーブの便はそのまま昇らせる
+            // Short of one climb but whole units still has defined outputs; a climb saved before the per-climb count grew keeps climbing
+            if (savedPayload.Count < countPerClimb && OrbitalPayloadRate.IsWholeUnits(OrbitalPayloadRate.GetPayload(MasterHolder.ItemMaster.GetItemGuid(savedPayload.Id)), savedPayload.Count))
+            {
+                Debug.LogWarning($"[SpaceElevatorBase] 昇降中の積荷 {savedPayload.Id} が {savedPayload.Count} 個で1回の昇降の {countPerClimb} 個に満たないが、交換の単位の倍数なのでそのまま昇らせます BlockInstanceId:{instanceId}");
+                return savedPayload;
+            }
+
+            // 単位の倍数でない積荷は頂上で例外になるので、昇降を取り消して全量を戻す
+            // A payload that is not whole units would throw at the top, so cancel the climb and return all of it
             if (savedPayload.Count < countPerClimb)
             {
                 Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷 {savedPayload.Id} が {savedPayload.Count} 個で1回の昇降の {countPerClimb} 個に足りないため、昇降を取り消して入口へ戻します BlockInstanceId:{instanceId}");
@@ -55,8 +64,8 @@ namespace Game.Block.Blocks.SpaceElevator
                 return factory.CreatEmpty();
             }
 
-            // 1回の昇降より多いときは1回の昇降ぶんだけ昇らせ、余りを戻す
-            // With more than one climb, keep one climb climbing and return the rest
+            // 超過分は戻し、1昇降ぶんだけ昇らせる
+            // Return the excess; keep one climb climbing
             if (countPerClimb < savedPayload.Count)
             {
                 Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷が {savedPayload.Count} 個セーブにあるため、1回の昇降の {countPerClimb} 個だけ昇らせ残りを入口へ戻します BlockInstanceId:{instanceId}");

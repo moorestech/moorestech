@@ -25,8 +25,8 @@ namespace Core.Master.Validator.OrbitalPayload
 
             string ValidatePayloadItem(OrbitalPayloadMasterElement payload)
             {
-                // 積荷は実在し、表に1回だけ載り、交換の単位が正。1回に運ぶ個数とスロットへの収まりは打ち上げ口ごとの検証が見る
-                // A payload must exist, appear once and have a positive unit; per-trip counts and slot fit are checked per launch site
+                // 積荷は実在・表に1回・単位が正。個数の検証は打ち上げ口側
+                // Payload exists, listed once, positive unit; counts are checked per launch site
                 if (!itemByGuid.TryGetValue(payload.PayloadItemGuid, out var item)) return $"[ItemMaster.orbitalPayloads] unknown payloadItemGuid:{payload.PayloadItemGuid}\n";
                 if (!seenPayloads.Add(payload.PayloadItemGuid)) return $"[ItemMaster.orbitalPayloads] duplicate payload:{item.Name}\n";
                 return payload.UnitCount < 1 ? $"[ItemMaster.orbitalPayloads] {item.Name} unitCount must be >= 1 (was {payload.UnitCount})\n" : "";

@@ -42,8 +42,8 @@ namespace Game.Block.Blocks.SpaceElevator
         private readonly int _slotCount;
         private readonly IBlockInventoryInserter _blockInventoryInserter;
         private readonly OpenableInventoryItemDataStoreService _itemDataStoreService;
-        // 積荷と1回の昇降で運ぶ個数（拠点のブロックパラメータ）
-        // Payloads and per-climb counts from the base's block parameter
+        // 運ぶ積荷と1昇降の個数
+        // Carried payloads and per-climb counts
         private readonly Dictionary<ItemId, int> _countPerClimbByCarriedPayload;
         public SpaceElevatorBaseInventoryComponent(BlockInstanceId blockInstanceId, SpaceElevatorBaseBlockParam param, IBlockInventoryInserter blockInventoryInserter, IOrbitalArrivalService arrivalService, IOrbitalCargoSelectionReader cargoSelection)
         {
@@ -53,7 +53,7 @@ namespace Game.Block.Blocks.SpaceElevator
             _slotCount = FirstOutputSlot + param.OutputSlotCount;
             _outputSlots = Enumerable.Range(FirstOutputSlot, param.OutputSlotCount).ToArray();
             _itemDataStoreService = new OpenableInventoryItemDataStoreService(InvokeEvent, ServerContext.ItemStackFactory, _slotCount);
-            _countPerClimbByCarriedPayload = GetCarriedPayloads(param).ToDictionary(payload => payload.PayloadItemId, payload => payload.CountPerTrip);
+            _countPerClimbByCarriedPayload = SpaceElevatorCarriedPayloads.Get(param).ToDictionary(payload => payload.PayloadItemId, payload => payload.CountPerTrip);
             Inlet = new SpaceElevatorBaseInlet(_itemDataStoreService, _countPerClimbByCarriedPayload, cargoSelection, _inventoryChanged);
             #region Internal
             void InvokeEvent(int slot, IItemStack itemStack)
@@ -72,16 +72,11 @@ namespace Game.Block.Blocks.SpaceElevator
             var itemJsons = BlockComponentStateReader.Read<List<ItemStackSaveJsonObject>>(componentStates, SaveKey);
             SpaceElevatorInventoryRestorer.Restore(itemJsons, _itemDataStoreService, _slotCount, blockInstanceId);
         }
-        // 運ぶ積荷と1回の個数を表示側と共有する
-        // Share the carried payloads and per-climb counts with the display
-        public static IReadOnlyList<OrbitalPayloadTripCount> GetCarriedPayloads(SpaceElevatorBaseBlockParam param) => param.CarriedPayloads.Select(payload => new OrbitalPayloadTripCount(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload.CountPerClimb)).ToList();
         // 昇降機からの入口の読み取りは、ここを通して壊れた後の読み取りを止める（今のコードの PeekSatellite と同じ流儀）
         // The climber reads the inlet only through these, so reads after destruction are stopped (same style as the existing PeekSatellite)
         internal SatelliteInletState PeekSatellite(out ItemId satelliteId) { CheckDestroy(this); return Inlet.Peek(out satelliteId); }
         internal SpaceElevatorBaseStatus InletWaitStatus() { CheckDestroy(this); return Inlet.WaitStatus(); }
         internal ItemId? SelectedCargoItemId() { CheckDestroy(this); return Inlet.SelectedCargoItemId(); }
-        // ロード時に昇降中の積荷を1回の昇降ぶんへ正規化し、昇らせない分は入口・出口へ戻す（入らなければ消す）
-        // Normalize a climbing payload to one climb on load, returning the rest to the inlet or outlets (discarding what does not fit)
         internal IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload) { return SpaceElevatorInventoryRestorer.TakeLaunchableClimbingPayloadOnLoad(savedPayload, _countPerClimbByCarriedPayload, _itemDataStoreService, _outputSlots, BlockInstanceId); }
         // 収納確認から取り出しまでを在庫の所有者が完結する
         // The inventory owner checks capacity and takes the satellite together

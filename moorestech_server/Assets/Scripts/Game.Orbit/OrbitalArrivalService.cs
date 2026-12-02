@@ -2,14 +2,15 @@ using System;
 using System.Collections.Generic;
 using Core.Item.Interface;
 using Core.Master;
+using Core.Master.OrbitalPayload;
 using Game.Context;
 using Mooresmaster.Model.ItemsModule;
 using UniRx;
 
 namespace Game.Orbit
 {
-    // 積荷表のレートから打ち上げ成果を決め、軌道到着を流す。1回に運ぶ個数は打ち上げ口が決め、ここは単位の倍数かだけを見る
-    // Decides arrival outputs from the payload table's rate and publishes arrivals; launch sites decide per-trip counts and this only checks whole units
+    // 積荷表のレートで成果を決め到着を流す。個数は打ち上げ口が決める
+    // Decides outputs by the table rate and publishes arrivals; launch sites decide counts
     public class OrbitalArrivalService : IOrbitalArrivalService
     {
         public IObservable<OrbitalArrival> OnOrbitalArrival => _onOrbitalArrival;
@@ -52,8 +53,6 @@ namespace Game.Orbit
             {
                 if (!_payloadByItemId.TryGetValue(payloadItemId, out var found))
                     throw new InvalidOperationException($"積荷表に無いアイテムの打ち上げ成果を求められました ItemId:{payloadItemId}");
-                if (!OrbitalPayloadRate.IsWholeUnits(found, payloadCount))
-                    throw new ArgumentException($"積荷の個数が交換の単位の正の整数倍ではありません ItemId:{payloadItemId} Count:{payloadCount} UnitCount:{found.UnitCount}");
                 return found;
             }
 

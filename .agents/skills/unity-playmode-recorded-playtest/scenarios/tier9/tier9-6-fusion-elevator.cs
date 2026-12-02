@@ -44,7 +44,7 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     p.WarpPlayer(new Vector3(0f, 32.5f, -15f));
     var (deuteriumId, cableId) = (MasterHolder.FluidMaster.GetFluidId(Guid.Parse("01a167e9-21b2-7bb0-b6a3-0f17d349704e")), MasterHolder.ItemMaster.GetItemId(Guid.Parse("01a16290-f793-748b-a0b0-91d44be0d4ab")));
     var (payloadGuid, computeDataId) = (Guid.Parse("f6dd7835-0845-4877-87d0-b719d037ae7d"), PlaytestItemOps.ResolveItemId("計算データ")); // ICチップLv1
-    var baseParam = (SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.BlockParam is SpaceElevatorBaseBlockParam).BlockParam;
+    var baseParam = (SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "宇宙エレベーター拠点").BlockParam;
     var (payloadId, countPerClimb) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), baseParam.CarriedPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerClimb);
 
     // 軌道エレベーターの建設と核融合炉を前提ごと完了扱いにし、拠点が研究から解放されたことを確かめる

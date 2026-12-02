@@ -134,8 +134,8 @@ namespace Tests.UnitTest.Core.Master.OrbitalPayload
             StringAssert.Contains("launchPayloads must not be empty", errors);
         }
 
-        // 1番目の積荷（衛星・単位1）と7番目の積荷（大口・単位3）で、個数・重複・表に無い積荷を検査する
-        // Checks count, duplicate and unlisted payloads using the 1st (satellite, unit 1) and 7th (bulk, unit 3) payloads
+        // 1番目と7番目の積荷で個数・重複・表外を検査
+        // Checks count, duplicate and unlisted payloads with the 1st and 7th
         [TestCase("notMultiple", "count 4 must be a positive multiple of unitCount 3")]
         [TestCase("zero", "count 0 must be a positive multiple of unitCount 1")]
         [TestCase("overStack", "count 101 exceeds level-1 stack 100")]

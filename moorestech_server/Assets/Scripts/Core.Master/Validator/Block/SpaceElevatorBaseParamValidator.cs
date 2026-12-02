@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Core.Master.OrbitalPayload;
 using Core.Master.Validator.OrbitalPayload;
 using Mooresmaster.Model.BlocksModule;
 
@@ -14,13 +15,19 @@ namespace Core.Master.Validator.Block
         {
             var logs = "";
             var cableItemGuids = new HashSet<Guid>();
+            var launchPadPayloadGuids = blocks.Data
+                .Where(block => block.BlockParam is RocketLaunchPadBlockParam)
+                .SelectMany(block => ((RocketLaunchPadBlockParam)block.BlockParam).LaunchPayloads)
+                .Select(payload => payload.PayloadItemGuid)
+                .ToHashSet();
             foreach (var block in blocks.Data)
             {
                 if (block.BlockParam is not SpaceElevatorBaseBlockParam param) continue;
                 cableItemGuids.Add(param.CableItemGuid);
-                // ケーブルは昇降機に積まずロケットが運ぶので、表に載ることだけを確かめる
-                // Cables ride rockets, not the climber, so only their presence in the table is checked
-                if (OrbitalPayloadRate.FindPayloadOrNull(param.CableItemGuid) == null) logs += $"[BlockMaster] Name:{block.Name} item {param.CableItemGuid} is missing from orbitalPayloads\n";
+                // ケーブルは昇降機に積まずロケットが運ぶので、表に載り、どれかの発射台が運ぶことを確かめる（発射台が無いマスタは対象外）
+                // Cables ride rockets, not the climber, so they must be in the table and carried by some launch pad (masters without pads are exempt)
+                if (OrbitalPayloadRate.GetPayloadOrNull(param.CableItemGuid) == null) logs += $"[BlockMaster] Name:{block.Name} item {param.CableItemGuid} is missing from orbitalPayloads\n";
+                if (0 < launchPadPayloadGuids.Count && !launchPadPayloadGuids.Contains(param.CableItemGuid)) logs += $"[BlockMaster] Name:{block.Name} cableItemGuid {param.CableItemGuid} is not in any RocketLaunchPad launchPayloads\n";
                 logs += ValidateBase(block.Name, param);
             }
 

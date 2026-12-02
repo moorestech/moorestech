@@ -67,7 +67,7 @@ return PlaytestRunner.Run("tier9-4-rocket-launch", new PlaytestRunOptions { Reco
     // With one launch of materials and IC chip Lv1 (the pad's per-launch count) loaded, a pad before the first launch waits for the build command
     var payloadId = PlaytestItemOps.ResolveItemId("ICチップLv1");
     var payloadGuid = MasterHolder.ItemMaster.GetItemMaster(payloadId).ItemGuid;
-    var padParam = (RocketLaunchPadBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.BlockParam is RocketLaunchPadBlockParam).BlockParam;
+    var padParam = (RocketLaunchPadBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "ロケット発射台").BlockParam;
     var countPerLaunch = padParam.LaunchPayloads.Single(payload => payload.PayloadItemGuid == payloadGuid).CountPerLaunch;
     p.Assert(countPerLaunch == 250, $"ICチップLv1 の1便は250個（{countPerLaunch} 個）");
     var padObject = await p.WaitBlockGameObject(padPos);
