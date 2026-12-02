@@ -125,7 +125,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 var connectedState = await SpaceElevatorServerTestState.ReadAsync(target, decoy);
                 Assert.IsTrue(connectedState.TargetConnected);
                 Assert.IsFalse(connectedState.DecoyConnected, "request used the decoy coordinates");
-                Assert.AreEqual(supplied - param.CablesPerElevator, connectedState.PoolAmount);
+                Assert.AreEqual(supplied - param.FirstElevatorCableCount, connectedState.PoolAmount);
                 var alreadyReportCount = toaster.Reports.Count;
                 commands.ConnectSpaceElevator();
                 var already = await ReadCommandResult(toaster, alreadyReportCount, SpecialBlockCommands.ConnectSpaceElevatorCommandName);

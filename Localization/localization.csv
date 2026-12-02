@@ -494,7 +494,7 @@ ui.blockInventory.cleanRoomInfoLabel,Room,Room,部屋の状態,Raum,방 상태
 ui.blockInventory.cleanRoomYieldInfoLabel,Draw details,Draw details,抽選の中身,Ziehungsdetails,추첨 내용
 ui.blockInventory.machineInputStallInfoLabel,Inflow stall,Inflow stall,搬入停止の理由,Zufuhrstopp,반입 정지 이유
 ui.blockInventory.spaceElevatorConnect,Connect,Connect,接続する,Verbinden,연결
-ui.blockInventory.spaceElevatorPool,Cable pool: {pool} / {required},Cable pool: {pool} / {required},ケーブルのプール: {pool} / 必要 {required},Kabelvorrat: {pool} / {required},케이블 풀: {pool} / {required}
+ui.blockInventory.spaceElevatorPool,Cable pool: {pool} / next base needs {required},Cable pool: {pool} / next base needs {required},ケーブルのプール: {pool} / 次の1基に必要 {required},Kabelvorrat: {pool} / nächste Basis braucht {required},케이블 풀: {pool} / 다음 기지에 필요 {required}
 ui.blockInventory.spaceElevatorStatusInsufficientCable,Not enough cable. Launch graphene cables to fill the pool,Not enough cable. Launch graphene cables to fill the pool,ケーブルが足りません。グラフェンケーブルを打ち上げてプールを満たしてください,Nicht genug Kabel. Starte Graphenkabel,케이블이 부족합니다. 그래핀 케이블을 발사하세요
 ui.blockInventory.spaceElevatorStatusReadyToConnect,Not connected; ready to connect,Not connected; ready to connect,未接続（接続できます）,Nicht verbunden; bereit,연결 안 됨 (연결 가능)
 ui.blockInventory.spaceElevatorStatusWaitingSatellite,Waiting for a full launch of IC chips,Waiting for a full launch of IC chips,ICチップが1便ぶんそろうのを待っています,Warte auf eine volle Startladung IC-Chips,IC 칩이 한 번 운송분만큼 모이기를 기다리는 중

@@ -35,7 +35,8 @@ namespace Tests.UnitTest.Core.Block.SpaceElevator
         public void テストmodの拠点はそのまま読める()
         {
             var param = (Mooresmaster.Model.BlocksModule.SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.TestSpaceElevatorBase).BlockParam;
-            Assert.AreEqual(100, param.CablesPerElevator);
+            Assert.AreEqual(100, param.FirstElevatorCableCount);
+            Assert.AreEqual(2, param.CableCountMultiplierPerConnectedElevator);
         }
 
         [Test]
@@ -76,7 +77,8 @@ namespace Tests.UnitTest.Core.Block.SpaceElevator
             StringAssert.Contains(message, error.Message);
         }
 
-        [TestCase("cablesPerElevator", 0, "cablesPerElevator must be >= 1")]
+        [TestCase("firstElevatorCableCount", 0, "firstElevatorCableCount must be >= 1")]
+        [TestCase("cableCountMultiplierPerConnectedElevator", 0, "cableCountMultiplierPerConnectedElevator must be >= 1")]
         [TestCase("climbSeconds", 0, "climbSeconds must be finite and >= 1")]
         [TestCase("requiredPower", 0, "requiredPower must be finite and > 0")]
         [TestCase("outputSlotCount", 0, "outputSlotCount must be >= 1")]
@@ -85,6 +87,25 @@ namespace Tests.UnitTest.Core.Block.SpaceElevator
             var container = CreateWith(param => param[key] = value);
             var error = Assert.Throws<InvalidOperationException>(() => MasterHolder.Load(container));
             StringAssert.Contains(message, error.Message);
+        }
+
+        [Test]
+        public void 拠点ごとに1基目の本数か倍率が違うとマスタ読込で止まる()
+        {
+            // 拠点を複製し、複製だけ倍率を変える
+            // Duplicate the base and change only the copy's multiplier
+            var configs = ModJsonStringLoader.GetMasterString(CreateResource());
+            var fileName = new JsonFileName("blocks");
+            var json = JObject.Parse(configs[0].JsonContents[fileName]);
+            var copy = (JObject)json["data"].Single(block => (string)block["blockGuid"] == BaseGuid).DeepClone();
+            copy["blockGuid"] = "5e1ea7a0-0002-4000-8000-0000000000ff";
+            copy["name"] = "TestSpaceElevatorBaseCopy";
+            copy["blockParam"]["cableCountMultiplierPerConnectedElevator"] = 3;
+            ((JArray)json["data"]).Add(copy);
+            configs[0].JsonContents[fileName] = json.ToString();
+
+            var error = Assert.Throws<InvalidOperationException>(() => MasterHolder.Load(new MasterJsonFileContainer(configs)));
+            StringAssert.Contains("must share firstElevatorCableCount and cableCountMultiplierPerConnectedElevator", error.Message);
         }
 
         private static MasterJsonFileContainer CreateWith(Action<JObject> edit)

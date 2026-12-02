@@ -1211,9 +1211,14 @@ properties:
             schemaId: items
             foreignKeyIdPath: /data/[*]/itemGuid
             displayElementPath: /data/[*]/name
-        - key: cablesPerElevator
+        # 1基目の接続に要るケーブル。次の1基は接続済みの数だけ倍率を掛ける（ADR 0110）
+        # Cables for the first connection; each connected base multiplies the next by the multiplier (ADR 0110)
+        - key: firstElevatorCableCount
           type: integer
-          default: 1000
+          default: 10000
+        - key: cableCountMultiplierPerConnectedElevator
+          type: integer
+          default: 2
         - key: climbSeconds
           type: number
           default: 600
