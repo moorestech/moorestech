@@ -10249,6 +10249,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         private readonly CompositeDisposable _rowSubscriptions = new();
         private PlanContext _context;
         private string _query = string.Empty;
+        private bool _open;
 
         public TargetPickerPanel(IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
         {
@@ -10280,9 +10281,10 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         {
             // 開くたびに検索語を空にして全件から始める
             // Each open starts from the full list with an empty query
-            var open = resolvedStyle.display == DisplayStyle.None;
-            UiDisplay.SetShown(this, open);
-            if (!open) return;
+            _open = !_open;
+            UiDisplay.SetShown(this, _open);
+            // silent-ok: 閉じた / 一覧が消えたのが見えている
+            if (!_open) return;
             _query = string.Empty;
             _search.SetValueWithoutNotify(string.Empty);
             RebuildRows();
@@ -10293,7 +10295,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // 計画が変わったら（足した目標が消える等）開いている一覧を合わせる
             // When the plan changes (e.g. the added target leaves the list), sync the open list
             _context = context;
-            if (resolvedStyle.display != DisplayStyle.None) RebuildRows();
+            if (_open) RebuildRows();
         }
 
         private void RebuildRows()
@@ -10323,6 +10325,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _rowSubscriptions.Add(button.OnClicked.Subscribe(_ =>
             {
                 _commands.AddTarget(itemGuid);
+                _open = false;
                 UiDisplay.SetShown(this, false);
             }));
             return button;
