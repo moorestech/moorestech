@@ -52,14 +52,14 @@ namespace Client.Network.API
 
             T Deserialize<T>() where T : class
             {
+                // 外部通信でサーバーから受信したバイト列の復号境界。MessagePackは復号失敗を例外で通知する
+                // Decode boundary for bytes received over the network from the server; MessagePack reports decoding failures as exceptions
                 try
                 {
                     return MessagePackSerializer.Deserialize<T>(data);
                 }
                 catch (Exception e)
                 {
-                    // 外部入力（サーバーからのバイト列）の復号境界。MessagePackは失敗を例外でしか伝えない
-                    // External-input decode boundary for server bytes; MessagePack reports failure only via exceptions
                     Debug.LogError($"デシリアライズに失敗しました。Tag:{requestTag}\n{e.Message}\n{e.StackTrace}");
                     return null;
                 }
