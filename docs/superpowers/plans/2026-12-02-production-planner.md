@@ -6999,7 +6999,9 @@ namespace Client.Ui.Screens.ProductionPlanner
     margin-top: var(--mantine-spacing-xs);
     align-self: flex-start;
 }
-```R1 の「解放済みのとき出る」は、レシピビューアの品目一覧が解放済みのアイテムだけを並べるので、選べる品目は解放済みになる。未解放・機械で作れない（手作りだけの）品目・目標の上限は、画面の中の品目一覧と同じ `ProductionPlanEditGuard.TryAcceptTarget` でコマンドが理由つきのトーストで止める（判断記録 D12）。
+```
+
+R1 の「解放済みのとき出る」は、レシピビューアの品目一覧が解放済みのアイテムだけを並べるので、選べる品目は解放済みになる。未解放・機械で作れない（手作りだけの）品目・目標の上限は、画面の中の品目一覧と同じ `ProductionPlanEditGuard.TryAcceptTarget` でコマンドが理由つきのトーストで止める（判断記録 D12）。
 
 - [ ] **Step 9: 文言を足す**
 
@@ -10288,7 +10290,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 }
 ```
 
-`TargetPickerPanel.cs`（View。検索欄・一覧・該当なしの文。検索語は View の中だけで持ち、計画には入れない。前例は `BuildMenuGrouping.Search` の絞り込みと `GameTextField.OnValueChanged`）:
+`TargetPickerPanel.cs`（View。検索欄・一覧・該当なしの文。検索語は View の中だけで持ち、計画には入れない。前例は `GameTextField.OnValueChanged` の購読。建築メニュー〈`BuildMenuView`〉は検索語をセッションへ書いて開くたびに戻し、絞り込みも State 側〈`BuildMenuShownListComposer`〉で行うが、この一覧は開くたびに検索語を空にする仕様なので検索語を State に持たない）:
 
 ```csharp
 using Client.Ui.Components.Controls;
