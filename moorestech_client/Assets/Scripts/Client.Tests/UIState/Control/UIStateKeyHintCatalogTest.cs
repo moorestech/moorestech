@@ -81,7 +81,7 @@ namespace Client.Tests.UIState
             Assert.AreEqual(6, PlayerInventoryStateHints.Hints.Count);
             Assert.AreEqual(5, SubInventoryStateHints.Hints.Count);
             Assert.AreEqual(2, ResearchTreeStateHints.Hints.Count);
-            Assert.AreEqual(1, ProductionPlannerStateHints.Hints.Count);
+            Assert.AreEqual(0, ProductionPlannerStateHints.Hints.Count);
             Assert.AreEqual(2, BuildMenuStateHints.Hints.Count);
             Assert.AreEqual(3, TrainHudGameScreenSubStateHints.Hints.Count);
         }

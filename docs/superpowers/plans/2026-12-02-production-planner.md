@@ -5352,15 +5352,14 @@ namespace Client.Game.InGame.UI.UIState.State
 
     internal static class ProductionPlannerStateHints
     {
-        public static readonly IReadOnlyList<KeyHint> Hints = new[]
-        {
-            new KeyHint(LocalizationKeys.Ui.KeyHint.Key.RightClick, LocalizationKeys.Ui.KeyHint.Text.Close),
-        };
+        // 閉じる案内は上の帯に集約し、下の動力表示を空ける
+        // Keep close controls in the top bar and the power totals unobstructed
+        public static readonly IReadOnlyList<KeyHint> Hints = System.Array.Empty<KeyHint>();
     }
 }
 ```
 
-キー表示は「右クリックで閉じる」の 1 つだけ（Esc は ADR-0032 の裁定で出さない。`UIStateKeyHintCatalogTest` の許可リストが Esc を落とす）。右ボタンのドラッグでグラフをパンしないこと（`UiPressGesture` は左ボタンだけを受ける）は Task 9 の録画テストで確かめる。
+閉じる案内は上の帯に Esc と右短押しを表示し、生産計画ステートの左下のキー表示は空にする。右ボタンのドラッグでグラフをパンしないこと（`UiPressGesture` は左ボタンだけを受ける）は Task 9 の録画テストで確かめる。
 
 `UIStateDictionary.cs`: ctor の引数の最後（`BuildMenuState buildMenuState` の後）に `ProductionPlannerState productionPlannerState` を足し、`_stateDictionary.Add(UIStateEnum.BuildMenu, buildMenuState);` の直後に足す:
 
@@ -5391,7 +5390,7 @@ ctor を null で呼ぶテスト 6 か所の引数を 12 個から 13 個にす�
 |---|---|
 | `UIState/Control/UIStateMovementLockDeclarationTest.cs` | `{ typeof(ProductionPlannerState), false },` |
 | `UIState/Sprint/UIStateSprintToggleDeclarationTest.cs` | `{ typeof(ProductionPlannerState), false },` |
-| `UIState/Control/UIStateKeyHintCatalogTest.cs` | `EveryScreenHintCountMatchesAdr` に `Assert.AreEqual(1, ProductionPlannerStateHints.Hints.Count);`、`EachStateReturnsItsOwnHintTable` に `Assert.AreSame(ProductionPlannerStateHints.Hints, new ProductionPlannerState(null).GetKeyHints());` |
+| `UIState/Control/UIStateKeyHintCatalogTest.cs` | `EveryScreenHintCountMatchesAdr` に `Assert.AreEqual(0, ProductionPlannerStateHints.Hints.Count);`、`EachStateReturnsItsOwnHintTable` に `Assert.AreSame(ProductionPlannerStateHints.Hints, new ProductionPlannerState(null).GetKeyHints());` |
 | `Ui/State/Routing/UiStateTransitionRulesTest.cs` | `AllowedPairs` に `(UIStateEnum.PlayerInventory, UIStateEnum.ProductionPlanner),` と `(UIStateEnum.ProductionPlanner, UIStateEnum.PlayerInventory),`。直前のコメント `// 同じ状態どうし以外で許す 7 組。…` の「7 組」を「9 組」に、英語の `The seven allowed pairs` を `The nine allowed pairs` に。`遷移の許可表は全組でテストに書いた表と一致する` の中のコメント「12 値の全組を回し、同じ状態どうしと 7 組だけが真」も「13 値…9 組」（英語 `12 values`→`13 values`・`seven pairs`→`nine pairs`）に |
 | `Ui/Routing/UiScreenRoutingTest.cs` | 状態の表に `{ UIStateEnum.ProductionPlanner, UiScreen.ProductionPlanner },`、`ExpectedTraits` に `{ UiScreen.ProductionPlanner, new[] { false, false, true, true, false, false } },`、145 行目の条件を `screen != UiScreen.ResearchTree && screen != UiScreen.ProductionPlanner` に |
 | `Ui/Routing/UiScreenTraitsStageLeftPaddingTest.cs` | `[TestCase(UiScreen.ProductionPlanner, true)]` |
@@ -7029,7 +7028,7 @@ ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
 ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
 ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
 ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
-ui.productionPlanner.closeHint,Esc to close,Esc to close,Esc で閉じる,Esc zum Schließen,Esc로 닫기
+ui.productionPlanner.closeHint,Esc or right-click to close,Esc or right-click to close,Esc または右短押しで閉じる,Esc oder Rechtsklick zum Schließen,Esc 또는 짧은 우클릭으로 닫기
 ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
 ui.productionPlanner.rename,Rename,Rename,名前を変える,Umbenennen,이름 변경
 ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제

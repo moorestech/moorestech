@@ -551,7 +551,7 @@ ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
 ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
 ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
 ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
-ui.productionPlanner.closeHint,Esc to close,Esc to close,Esc で閉じる,Esc zum Schließen,Esc로 닫기
+ui.productionPlanner.closeHint,Esc or right-click to close,Esc or right-click to close,Esc または右短押しで閉じる,Esc oder Rechtsklick zum Schließen,Esc 또는 짧은 우클릭으로 닫기
 ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
 ui.productionPlanner.rename,Rename,Rename,名前を変える,Umbenennen,이름 변경
 ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제

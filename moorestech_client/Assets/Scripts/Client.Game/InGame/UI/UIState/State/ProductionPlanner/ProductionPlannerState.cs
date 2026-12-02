@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using Client.Game.InGame.Control;
 using Client.Game.InGame.UI.UIState.State.CancelInput;
 using Client.Input;
-using Mooresmaster.Localization.Generated;
 
 namespace Client.Game.InGame.UI.UIState.State
 {
@@ -50,9 +49,8 @@ namespace Client.Game.InGame.UI.UIState.State
 
     internal static class ProductionPlannerStateHints
     {
-        public static readonly IReadOnlyList<KeyHint> Hints = new[]
-        {
-            new KeyHint(LocalizationKeys.Ui.KeyHint.Key.RightClick, LocalizationKeys.Ui.KeyHint.Text.Close),
-        };
+        // 閉じる案内は上の帯に集約し、下の動力表示を空ける
+        // Keep close controls in the top bar and the power totals unobstructed
+        public static readonly IReadOnlyList<KeyHint> Hints = System.Array.Empty<KeyHint>();
     }
 }
