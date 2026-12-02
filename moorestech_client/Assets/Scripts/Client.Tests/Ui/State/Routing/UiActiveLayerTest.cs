@@ -11,6 +11,7 @@ namespace Client.Tests.Ui.State.Routing
         /// <web-test file="src/shared/uiState/activeLayer.test.ts">buildMenu 中は game レイヤーにならない</web-test>
         [TestCase(UiScreen.SubInventory)]
         [TestCase(UiScreen.ResearchTree)]
+        [TestCase(UiScreen.ProductionPlanner)]
         [TestCase(UiScreen.BuildMenu)]
         public void ゲームの層を覆う画面はtrue(UiScreen screen)
         {

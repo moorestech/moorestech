@@ -17,6 +17,8 @@ namespace Client.Tests.Ui.State.Routing
             (UIStateEnum.SubInventory, UIStateEnum.GameScreen),
             (UIStateEnum.BuildMenu, UIStateEnum.GameScreen),
             (UIStateEnum.ResearchTree, UIStateEnum.GameScreen),
+            (UIStateEnum.PlayerInventory, UIStateEnum.ProductionPlanner),
+            (UIStateEnum.ProductionPlanner, UIStateEnum.PlayerInventory),
             (UIStateEnum.ChallengeList, UIStateEnum.GameScreen),
             (UIStateEnum.PauseMenu, UIStateEnum.GameScreen),
         };

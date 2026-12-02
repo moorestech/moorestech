@@ -16,5 +16,6 @@ namespace Client.Ui.State.Routing
         TrainHud,
         TrainPause,
         SkitPause,
+        ProductionPlanner,
     }
 }

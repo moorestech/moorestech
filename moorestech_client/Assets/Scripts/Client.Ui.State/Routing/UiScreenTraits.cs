@@ -56,6 +56,7 @@ namespace Client.Ui.State.Routing
                 { UiScreen.PlayerInventory, new UiScreenTraits(true, false, true, true, true, false, false, false) },
                 { UiScreen.SubInventory, new UiScreenTraits(true, false, true, true, true, false, false, true) },
                 { UiScreen.ResearchTree, new UiScreenTraits(true, false, true, true, false, false, true, true) },
+                { UiScreen.ProductionPlanner, new UiScreenTraits(false, false, true, true, false, false, true, true) },
                 { UiScreen.BuildMenu, new UiScreenTraits(false, false, true, true, true, false, false, true) },
                 { UiScreen.ChallengeList, new UiScreenTraits(false, false, true, true, true, false, false, false) },
                 { UiScreen.PauseMenu, new UiScreenTraits(false, true, true, true, true, false, false, false) },

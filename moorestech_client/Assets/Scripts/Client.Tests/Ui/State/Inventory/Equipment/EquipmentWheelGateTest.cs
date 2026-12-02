@@ -26,6 +26,7 @@ namespace Client.Tests.Ui.State.Inventory.Equipment
 
         [TestCase(UiScreen.SubInventory)]
         [TestCase(UiScreen.ResearchTree)]
+        [TestCase(UiScreen.ProductionPlanner)]
         [TestCase(UiScreen.BuildMenu)]
         public void 前面の層がゲームでない画面は止める(UiScreen screen)
         {

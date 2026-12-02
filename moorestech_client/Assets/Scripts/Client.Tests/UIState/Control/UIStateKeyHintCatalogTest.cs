@@ -81,6 +81,7 @@ namespace Client.Tests.UIState
             Assert.AreEqual(6, PlayerInventoryStateHints.Hints.Count);
             Assert.AreEqual(5, SubInventoryStateHints.Hints.Count);
             Assert.AreEqual(2, ResearchTreeStateHints.Hints.Count);
+            Assert.AreEqual(1, ProductionPlannerStateHints.Hints.Count);
             Assert.AreEqual(2, BuildMenuStateHints.Hints.Count);
             Assert.AreEqual(3, TrainHudGameScreenSubStateHints.Hints.Count);
         }
@@ -136,6 +137,7 @@ namespace Client.Tests.UIState
         {
             Assert.AreSame(GameScreenStateHints.Hints, new GameScreenState(null, null, null, null, null).GetKeyHints());
             Assert.AreSame(ResearchTreeStateHints.Hints, new ResearchTreeState(null).GetKeyHints());
+            Assert.AreSame(ProductionPlannerStateHints.Hints, new ProductionPlannerState(null).GetKeyHints());
             Assert.AreSame(BuildMenuStateHints.Hints, new BuildMenuState(null, null, null).GetKeyHints());
             Assert.AreSame(ChallengeListStateHints.Hints, new ChallengeListState(null).GetKeyHints());
 

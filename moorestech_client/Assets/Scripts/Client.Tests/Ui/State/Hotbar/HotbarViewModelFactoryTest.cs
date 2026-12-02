@@ -49,6 +49,7 @@ namespace Client.Tests.Ui.State.Hotbar
             Assert.IsTrue(Create(UiScreen.PlayerInventory, false).Visible);
             Assert.IsTrue(Create(UiScreen.BuildMenu, false).Visible);
             Assert.IsFalse(Create(UiScreen.ResearchTree, false).Visible);
+            Assert.IsFalse(Create(UiScreen.ProductionPlanner, false).Visible);
             Assert.IsFalse(Create(UiScreen.None, true).Visible);
 
             #region Internal

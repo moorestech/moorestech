@@ -13,6 +13,7 @@ namespace Client.Tests.Ui.Routing
         [TestCase(UiScreen.PlayerInventory, false)]
         [TestCase(UiScreen.SubInventory, false)]
         [TestCase(UiScreen.ResearchTree, true)]
+        [TestCase(UiScreen.ProductionPlanner, true)]
         [TestCase(UiScreen.BuildMenu, false)]
         [TestCase(UiScreen.ChallengeList, false)]
         [TestCase(UiScreen.PauseMenu, false)]

@@ -71,7 +71,7 @@ namespace Client.Tests.UIState.NestedPause
 
         private static UIStateDictionary CreateDictionary(IUIState gameScreen, IUIState buildMenu)
         {
-            var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null);
+            var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null);
             var field = typeof(UIStateDictionary).GetField("_stateDictionary", BindingFlags.Instance | BindingFlags.NonPublic);
             var states = (Dictionary<UIStateEnum, IUIState>)field.GetValue(result);
             states[UIStateEnum.GameScreen] = gameScreen;
