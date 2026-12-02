@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
@@ -20,6 +21,43 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     : ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
             }
             return equipment;
+        }
+
+        internal static (Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>) BalanceFlows(
+            IReadOnlyList<PlanTarget> targets, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
+        {
+            // 群をまたぐ変換比を保持したまま総需要と副産物を集計
+            // Preserve conversion ratios across components while summing gross demand and by-products.
+            var demands = new Dictionary<MaterialKey, MaterialRunRatio>();
+            var credits = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var target in targets) Add(demands, MaterialKey.Item(target.ItemGuid), MaterialRunRatio.FromDouble(target.PerMinute));
+            foreach (var (material, rate) in exactRates)
+            {
+                var recipe = (RecipeProcess)table.Get(material);
+                var modifiers = table.ModifiersOf(material);
+                foreach (var input in recipe.Recipe.Inputs) Add(demands, input.Material, rate * MaterialRunRatio.FromDouble(input.Amount));
+                foreach (var output in recipe.Recipe.Outputs)
+                {
+                    if (output.Material.Equals(material)) continue;
+                    Add(credits, output.Material, rate * MaterialRunRatio.FromDouble(output.Amount) * MaterialRunRatio.FromDouble(modifiers.YieldOf(output.Material)));
+                }
+            }
+
+            var rates = exactRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+            foreach (var (material, demand) in demands)
+            {
+                if (table.Get(material) is RecipeProcess) continue;
+                var remainder = demand - (credits.TryGetValue(material, out var credit) ? credit : default);
+                if (remainder.Sign > 0) rates.Add(material, remainder.Runs);
+            }
+            return (rates, demands.ToDictionary(pair => pair.Key, pair => pair.Value.Runs), credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs));
+
+            #region Internal
+
+            static void Add(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio addition)
+                => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
+
+            #endregion
         }
 
         internal static bool CanDisplay(ProcessTable table, IReadOnlyDictionary<MaterialKey, double> rates,

@@ -34,7 +34,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var runRate = Value(solution.RunRate, material);
                 var demand = Value(solution.GrossDemand, material);
                 var modifiers = table.ModifiersOf(material);
-                var produced = process is RecipeProcess r ? ProcessMachineMath.MultiplyFlow(runRate, r.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material)) : runRate;
+                var produced = process is RecipeProcess r ? Flow(material, runRate, r.Recipe.OutputPerCraft(material), modifiers.YieldOf(material)) : runRate;
                 var surplus = Math.Max(0d, produced + Value(solution.ByproductCredit, material) - demand);
                 var count = Value(solution.MachineCounts, material);
                 var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
@@ -50,14 +50,20 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var runRate = Value(solution.RunRate, material);
                     if (runRate <= 0d) continue;
                     var modifiers = table.ModifiersOf(material);
-                    foreach (var input in recipe.Recipe.Inputs) flows.Add((input.Material, material, ProcessMachineMath.MultiplyFlow(runRate, input.Amount), PlanEdgeKind.Input));
+                    foreach (var input in recipe.Recipe.Inputs) flows.Add((input.Material, material, Flow(material, runRate, input.Amount, 1d), PlanEdgeKind.Input));
                     foreach (var output in recipe.Recipe.Outputs)
                     {
-                        if (!output.Material.Equals(material)) flows.Add((material, output.Material, ProcessMachineMath.OutputPerMinute(output, modifiers, runRate), PlanEdgeKind.Byproduct));
+                        if (!output.Material.Equals(material)) flows.Add((material, output.Material, Flow(material, runRate, output.Amount, modifiers.YieldOf(output.Material)), PlanEdgeKind.Byproduct));
                     }
                 }
                 return flows.GroupBy(flow => (flow.from, flow.to, flow.kind))
                     .Select(group => Edge(group.Key.from, group.Key.to, group.Sum(flow => flow.amount), group.Key.kind)).ToList();
+            }
+
+            double Flow(MaterialKey owner, double runs, double units, double yieldMultiplier)
+            {
+                if (!solution.ExactRecipeRates.TryGetValue(owner, out var exact)) return ProcessMachineMath.MultiplyFlow(runs, units * yieldMultiplier);
+                return (exact * MaterialRunRatio.FromDouble(units) * MaterialRunRatio.FromDouble(yieldMultiplier)).Runs;
             }
 
             PlanEdge Edge(MaterialKey from, MaterialKey to, double perMinute, PlanEdgeKind kind)

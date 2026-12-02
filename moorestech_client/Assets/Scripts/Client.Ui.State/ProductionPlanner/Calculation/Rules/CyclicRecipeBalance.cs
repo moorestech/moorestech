@@ -12,29 +12,29 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal static class CyclicRecipeBalance
     {
-        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, double> rates, out Dictionary<MaterialKey, double> recipeCounts)
+        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)
         {
-            rates = new Dictionary<MaterialKey, double>();
+            rates = new Dictionary<MaterialKey, MaterialRunRatio>();
             var componentCounts = new Dictionary<MaterialKey, double>();
             recipeCounts = componentCounts;
-            var demands = targets.GroupBy(target => MaterialKey.Item(target.ItemGuid)).ToDictionary(group => group.Key, group => group.Sum(target => target.PerMinute));
+            var demands = targets.GroupBy(target => MaterialKey.Item(target.ItemGuid)).ToDictionary(group => group.Key, group => group.Aggregate(default(MaterialRunRatio), (sum, target) => sum + MaterialRunRatio.FromDouble(target.PerMinute)));
             var materials = CollectDemands();
             var groups = materials.Where(material => table.Get(material) is RecipeProcess)
                 .GroupBy(material => ((RecipeProcess)table.Get(material)).Recipe)
                 .Select(group => new RecipeDemand(group.Key, group.ToArray(), table.ModifiersOf(group.First()))).ToArray();
-            var influences = groups.Select(group => groups.Select(other => group != other && other.Materials.Any(material => group.NetOutput(material) != 0d)).ToArray()).ToArray();
+            var influences = groups.Select(group => groups.Select(other => group != other && other.Materials.Any(material => group.NetOutput(material).Sign != 0)).ToArray()).ToArray();
             var components = RecipeDependencyGroups.Order(influences);
 
             // 反復上限より長い非循環ラインも、下流から全成分を解く
             // Solve every component downstream-first, including chains longer than the iteration limit.
-            var runs = new double[groups.Length];
+            var runs = new MaterialRunRatio[groups.Length];
             foreach (var component in components)
             {
                 if (!SolveComponent(component, runs)) return false;
             }
             for (var index = 0; index < groups.Length; index++)
             {
-                if (runs[index] > 0d) rates.Add(groups[index].Materials[0], runs[index]);
+                if (runs[index].Sign > 0) rates.Add(groups[index].Materials[0], runs[index]);
             }
             return true;
 
@@ -57,7 +57,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 return order.Where(found.Contains).Concat(pending).Distinct();
             }
 
-            bool SolveComponent(int[] component, double[] amounts)
+            bool SolveComponent(int[] component, MaterialRunRatio[] amounts)
             {
                 var rows = component.SelectMany(index => groups[index].Materials).ToArray();
                 var columns = component.Select(index => groups[index]).ToArray();
@@ -66,12 +66,23 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 {
                     // 単方向群は従来と同じ、必要加工回数の最大で決める
                     // For an acyclic group, retain the maximum required craft rate across its materials.
-                    amounts[component[0]] = rows.Select((material, row) => ProcessMachineMath.DivideFlow(Math.Max(0d, required[row]), columns[0].NetOutput(material))).Max();
                     var owner = columns[0].Materials[0];
                     var modifiers = table.ModifiersOf(owner);
-                    componentCounts[owner] = rows.Select((material, row) =>
-                        ProcessMachineMath.CountForDemand((RecipeProcess)table.Get(material), Math.Max(0d, required[row]), modifiers)).Max();
-                    return double.IsFinite(amounts[component[0]]);
+                    var ticks = ((RecipeProcess)table.Get(owner)).Recipe.CycleTicks(modifiers.TimeMultiplier);
+                    var maximum = default(MaterialRunRatio);
+                    var count = 0d;
+                    for (var row = 0; row < rows.Length; row++)
+                    {
+                        if (required[row].Sign <= 0) continue;
+                        var unitsPerCraft = columns[0].NetOutput(rows[row]);
+                        if (unitsPerCraft.Sign <= 0) return false;
+                        var rate = required[row] / unitsPerCraft;
+                        if (rate.CompareTo(maximum) > 0) maximum = rate;
+                        count = Math.Max(count, rate.MachineCount(ticks, required[row], unitsPerCraft));
+                    }
+                    amounts[component[0]] = maximum;
+                    componentCounts[owner] = count;
+                    return double.IsFinite(maximum.Runs);
                 }
 
                 var net = rows.Select(material => columns.Select(group => group.NetOutput(material)).ToArray()).ToArray();
@@ -80,18 +91,20 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 {
                     var owner = columns[column].Materials[0];
                     var ticks = ((RecipeProcess)table.Get(owner)).Recipe.CycleTicks(table.ModifiersOf(owner).TimeMultiplier);
-                    amounts[component[column]] = local[column].Runs;
+                    amounts[component[column]] = local[column];
                     componentCounts[owner] = local[column].MachineCount(ticks);
                 }
                 return true;
             }
 
-            double Missing(MaterialKey material, double[] amounts)
+            MaterialRunRatio Missing(MaterialKey material, MaterialRunRatio[] amounts)
             {
-                var need = demands.TryGetValue(material, out var perMinute) ? perMinute : 0d;
+                var need = demands.TryGetValue(material, out var perMinute) ? perMinute : default;
                 for (var index = 0; index < groups.Length; index++)
                 {
-                    need -= amounts[index] * groups[index].NetOutput(material);
+                    if (amounts[index].Sign == 0) continue;
+                    var output = groups[index].NetOutput(material);
+                    if (output.Sign != 0) need -= amounts[index] * output;
                 }
                 return need;
             }
@@ -101,18 +114,18 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         private sealed class RecipeDemand
         {
-            private readonly ProductionRecipe _recipe;
-            private readonly ProcessModifiers _modifiers;
+            private readonly Dictionary<MaterialKey, MaterialRunRatio> _net = new();
             public MaterialKey[] Materials { get; }
 
             public RecipeDemand(ProductionRecipe recipe, MaterialKey[] materials, ProcessModifiers modifiers)
             {
-                _recipe = recipe;
                 Materials = materials;
-                _modifiers = modifiers;
+                foreach (var input in recipe.Inputs) _net[input.Material] = NetOutput(input.Material) - MaterialRunRatio.FromDouble(input.Amount);
+                foreach (var output in recipe.Outputs) _net[output.Material] = NetOutput(output.Material)
+                    + MaterialRunRatio.FromDouble(output.Amount) * MaterialRunRatio.FromDouble(modifiers.YieldOf(output.Material));
             }
 
-            public double NetOutput(MaterialKey material) => _recipe.OutputPerCraft(material) * _modifiers.YieldOf(material) - _recipe.InputPerCraft(material);
+            public MaterialRunRatio NetOutput(MaterialKey material) => _net.TryGetValue(material, out var value) ? value : default;
         }
     }
 }

@@ -1,117 +1,76 @@
 using System;
-using System.Linq;
 using System.Numerics;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
-    internal static class MaterialBalanceBasis
-    {
-        internal static bool TryResolve(double[][] outputs, double[] demand, int[] basis, out MaterialRunRatio[] rates)
-        {
-            var rows = demand.Length;
-            var recipes = outputs[0].Length;
-            rates = Enumerable.Repeat(new MaterialRunRatio(0, 1), recipes).ToArray();
-            var equations = new BigInteger[rows, rows + 1];
-            for (var row = 0; row < rows; row++)
-            {
-                // 選ばれた基底を丸める前の制約から復元する。余剰は負、不足は正の係数
-                // Rebuild the chosen basis from the original constraints, subtracting surplus and adding shortage.
-                for (var col = 0; col < rows; col++)
-                {
-                    var variable = basis[col];
-                    var coefficient = variable < recipes ? outputs[row][variable]
-                        : variable == recipes + row ? -1d : variable == recipes + rows + row ? 1d : 0d;
-                    equations[row, col] = ScaledInteger(coefficient);
-                }
-                equations[row, rows] = ScaledInteger(demand[row]);
-                ReduceRow(row);
-            }
-
-            // 整数の行基本変形で相殺し、真の不足と演算誤差を区別する
-            // Eliminate with integers so an actual shortage cannot be hidden by cancellation roundoff.
-            for (var pivot = 0; pivot < rows; pivot++)
-            {
-                var source = pivot;
-                while (source < rows && equations[source, pivot].IsZero) source++;
-                if (source == rows) return false;
-                if (source != pivot)
-                {
-                    for (var col = 0; col <= rows; col++)
-                        (equations[pivot, col], equations[source, col]) = (equations[source, col], equations[pivot, col]);
-                }
-                for (var row = 0; row < rows; row++)
-                {
-                    var factor = equations[row, pivot];
-                    if (row == pivot || factor.IsZero) continue;
-                    for (var col = 0; col <= rows; col++)
-                        equations[row, col] = equations[row, col] * equations[pivot, pivot] - equations[pivot, col] * factor;
-                    ReduceRow(row);
-                }
-            }
-
-            for (var row = 0; row < rows; row++)
-            {
-                var denominator = equations[row, row];
-                var numerator = equations[row, rows] * denominator.Sign;
-                if (numerator.Sign < 0 || (recipes + rows <= basis[row] && !numerator.IsZero)) return false;
-                if (basis[row] < recipes) rates[basis[row]] = new MaterialRunRatio(numerator, BigInteger.Abs(denominator));
-            }
-            return true;
-
-            #region Internal
-
-            void ReduceRow(int row)
-            {
-                var common = BigInteger.Zero;
-                for (var col = 0; col <= rows; col++) common = BigInteger.GreatestCommonDivisor(common, equations[row, col]);
-                if (common.IsZero || common.IsOne) return;
-                for (var col = 0; col <= rows; col++) equations[row, col] /= common;
-            }
-
-            #endregion
-        }
-
-        // 最小の正のdoubleを共通単位にし、有限の入力を誤差なく整数に写す
-        // Use the smallest positive double as a common unit for all finite coefficients.
-        private static BigInteger ScaledInteger(double value)
-        {
-            var bits = BitConverter.DoubleToInt64Bits(value);
-            var exponent = (int)((bits >> 52) & 0x7ff);
-            var fraction = bits & 0x000fffffffffffffL;
-            var magnitude = exponent == 0 ? fraction : new BigInteger(fraction | (1L << 52)) << (exponent - 1);
-            return bits < 0 ? -magnitude : magnitude;
-        }
-    }
-
     internal readonly struct MaterialRunRatio
     {
         private readonly BigInteger _numerator;
         private readonly BigInteger _denominator;
+        private BigInteger Denominator => _denominator.IsZero ? BigInteger.One : _denominator;
 
-        internal MaterialRunRatio(BigInteger numerator, BigInteger denominator)
+        private MaterialRunRatio(BigInteger numerator, BigInteger denominator)
         {
-            _numerator = numerator;
-            _denominator = denominator;
+            var common = BigInteger.GreatestCommonDivisor(numerator, denominator) * denominator.Sign;
+            _numerator = numerator / common;
+            _denominator = denominator / common;
         }
 
-        internal double Runs => Rounded(_numerator, _denominator);
+        internal static MaterialRunRatio FromDouble(double value)
+        {
+            // doubleを二進分数へそのまま写し、計画の目標と係数の値を保持する
+            // Preserve the exact binary inputs for targets and coefficients.
+            var bits = BitConverter.DoubleToInt64Bits(value);
+            var exponent = (int)((bits >> 52) & 0x7ff);
+            var fraction = bits & 0x000fffffffffffffL;
+            var magnitude = new BigInteger(exponent == 0 ? fraction : fraction | (1L << 52));
+            var shift = exponent == 0 ? -1074 : exponent - 1075;
+            return new MaterialRunRatio((bits < 0 ? -magnitude : magnitude) << Math.Max(0, shift), BigInteger.One << Math.Max(0, -shift));
+        }
+
+        internal int Sign => _numerator.Sign;
+        internal double Runs => Sign * Rounded(BigInteger.Abs(_numerator), Denominator);
+
+        internal int CompareTo(MaterialRunRatio other) => (_numerator * other.Denominator).CompareTo(other._numerator * Denominator);
+
+        public static MaterialRunRatio operator +(MaterialRunRatio a, MaterialRunRatio b)
+            => new(a._numerator * b.Denominator + b._numerator * a.Denominator, a.Denominator * b.Denominator);
+
+        public static MaterialRunRatio operator -(MaterialRunRatio a, MaterialRunRatio b)
+            => new(a._numerator * b.Denominator - b._numerator * a.Denominator, a.Denominator * b.Denominator);
+
+        public static MaterialRunRatio operator *(MaterialRunRatio a, MaterialRunRatio b)
+            => new(a._numerator * b._numerator, a.Denominator * b.Denominator);
+
+        public static MaterialRunRatio operator /(MaterialRunRatio a, MaterialRunRatio b)
+            => new(a._numerator * b.Denominator, a.Denominator * b._numerator);
 
         internal double MachineCount(double cycleTicks)
+            => (this * FromDouble(cycleTicks) / FromDouble(60d * Core.Update.GameUpdater.TicksPerSecond)).EquipmentCount();
+
+        internal double EquipmentCount()
         {
-            // 整数台の候補が元の制約から求めた稼働量を賄えるか、丸める前に比較する
-            // Check the candidate whole-machine capacity against the original exact run requirement.
-            var numerator = _numerator * new BigInteger(cycleTicks);
-            var denominator = _denominator * (60 * Core.Update.GameUpdater.TicksPerSecond);
-            var count = Rounded(numerator, denominator);
-            if (!double.IsFinite(count) || count != Math.Floor(count) || numerator <= new BigInteger(count) * denominator) return count;
+            var count = Runs;
+            if (!double.IsFinite(count) || count != Math.Floor(count) || _numerator <= new BigInteger(count) * Denominator) return count;
             return BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(count) + 1);
+        }
+
+        internal double MachineCount(double cycleTicks, MaterialRunRatio amount, MaterialRunRatio unitsPerCraft)
+        {
+            var count = MachineCount(cycleTicks);
+            var integer = Math.Round(count);
+            if (integer < 1d || !double.IsFinite(integer)) return count;
+            // ピッタリの能力を手入力する際の表現可能な最近接値も定格として扱う
+            // The nearest representable material amount is also a valid input for exact equipment capacity.
+            var nominal = (FromDouble(integer) * unitsPerCraft * FromDouble(60d * Core.Update.GameUpdater.TicksPerSecond) / FromDouble(cycleTicks)).Runs;
+            return double.IsFinite(nominal) && amount.CompareTo(FromDouble(nominal)) == 0 ? integer : count;
         }
 
         private static double Rounded(BigInteger numerator, BigInteger denominator)
         {
             if (numerator.IsZero) return 0d;
-            // 分子・分母を個別にdouble化せず、商の有効53bitで最近接偶数へ丸める
-            // Round the quotient to nearest-even at 53 bits without converting either operand to double first.
+            // 商を最近接偶数へ丸め、正のアンダーフローでは最小値を保持する
+            // Round the quotient to nearest-even and preserve positive underflow.
             var exponent = 8 * (numerator.ToByteArray().Length - denominator.ToByteArray().Length) + 8;
             while (numerator << Math.Max(0, -exponent) < denominator << Math.Max(0, exponent)) exponent--;
             var shift = Math.Max(-1074, exponent - 52);

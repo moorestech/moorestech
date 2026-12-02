@@ -5,10 +5,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     internal static class NonnegativeMaterialBalance
     {
-        private const double CoefficientTolerance = 1e-12;
         private const int MaxPivots = 10000;
 
         internal static bool TrySolve(double[][] netOutputs, double[] required, out MaterialRunRatio[] runs)
+            => TrySolve(netOutputs.Select(row => row.Select(MaterialRunRatio.FromDouble).ToArray()).ToArray(),
+                required.Select(MaterialRunRatio.FromDouble).ToArray(), out runs);
+
+        internal static bool TrySolve(MaterialRunRatio[][] netOutputs, MaterialRunRatio[] required, out MaterialRunRatio[] runs)
         {
             // phase I: 素材ごとの不足を人工変数に置き、非負／不足ゼロの実行可能解を探す
             // Phase I: introduce shortage variables and find a nonnegative solution with no shortages.
@@ -16,28 +19,25 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var recipes = netOutputs[0].Length;
             var variables = recipes + rows * 2;
             var basis = new int[rows];
-            var tableau = new double[rows, variables + 1];
-            var costs = new double[variables];
+            var tableau = new MaterialRunRatio[rows, variables + 1];
+            var costs = new MaterialRunRatio[variables];
+            var one = MaterialRunRatio.FromDouble(1d);
             runs = Array.Empty<MaterialRunRatio>();
             for (var row = 0; row < rows; row++)
             {
-                if (double.IsNaN(required[row]) || double.IsInfinity(required[row])) return false;
-                var sign = required[row] >= 0d ? 1d : -1d;
-                var scale = netOutputs[row].Select(Math.Abs).Max();
-                if (scale == 0d || double.IsNaN(scale) || double.IsInfinity(scale)) return false;
-                for (var recipe = 0; recipe < recipes; recipe++) tableau[row, recipe] = sign * netOutputs[row][recipe] / scale;
-                tableau[row, variables] = Math.Abs(required[row]) / scale;
-                if (double.IsInfinity(tableau[row, variables])) return false;
-
-                tableau[row, recipes + row] = -sign;
-                if (sign < 0d)
+                var negative = required[row].Sign < 0;
+                var sign = negative ? MaterialRunRatio.FromDouble(-1d) : one;
+                for (var recipe = 0; recipe < recipes; recipe++) tableau[row, recipe] = sign * netOutputs[row][recipe];
+                tableau[row, variables] = sign * required[row];
+                tableau[row, recipes + row] = default(MaterialRunRatio) - sign;
+                if (negative)
                 {
                     basis[row] = recipes + row;
                     continue;
                 }
                 var shortage = recipes + rows + row;
-                tableau[row, shortage] = 1d;
-                costs[shortage] = -1d;
+                tableau[row, shortage] = one;
+                costs[shortage] = default(MaterialRunRatio) - one;
                 basis[row] = shortage;
             }
 
@@ -46,7 +46,16 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var entering = FindEntering();
                 if (entering < 0)
                 {
-                    return MaterialBalanceBasis.TryResolve(netOutputs, required, basis, out runs);
+                    // 元の二進分数で不足がゼロのときだけ採用する
+                    // Accept the basis only with zero remaining shortage in the original binary units.
+                    runs = new MaterialRunRatio[recipes];
+                    for (var row = 0; row < rows; row++)
+                    {
+                        var value = tableau[row, variables];
+                        if (value.Sign < 0 || (basis[row] >= recipes + rows && value.Sign != 0)) return false;
+                        if (basis[row] < recipes) runs[basis[row]] = value;
+                    }
+                    return true;
                 }
 
                 var leaving = FindLeaving(entering);
@@ -57,6 +66,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 {
                     if (row == leaving) continue;
                     var factor = tableau[row, entering];
+                    if (factor.Sign == 0) continue;
                     for (var column = 0; column <= variables; column++) tableau[row, column] -= factor * tableau[leaving, column];
                 }
                 basis[leaving] = entering;
@@ -74,7 +84,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (basis.Contains(column)) continue;
                     var gain = costs[column];
                     for (var row = 0; row < rows; row++) gain -= costs[basis[row]] * tableau[row, column];
-                    if (gain > CoefficientTolerance) return column;
+                    if (gain.Sign > 0) return column;
                 }
                 return -1;
             }
@@ -82,13 +92,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             int FindLeaving(int entering)
             {
                 var best = -1;
-                var minimum = double.PositiveInfinity;
+                var minimum = default(MaterialRunRatio);
                 for (var row = 0; row < rows; row++)
                 {
                     var coefficient = tableau[row, entering];
-                    if (coefficient <= CoefficientTolerance) continue;
+                    if (coefficient.Sign <= 0) continue;
                     var limit = tableau[row, variables] / coefficient;
-                    if (limit < minimum || (limit == minimum && best >= 0 && basis[row] < basis[best]))
+                    var comparison = limit.CompareTo(minimum);
+                    if (best < 0 || comparison < 0 || (comparison == 0 && basis[row] < basis[best]))
                     {
                         minimum = limit;
                         best = row;

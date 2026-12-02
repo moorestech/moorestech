@@ -18,15 +18,23 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public DemandSolveStatus Status { get; }
         public IReadOnlyDictionary<MaterialKey, double> RunRate { get; }
         internal IReadOnlyDictionary<MaterialKey, double> MachineCounts { get; }
+        internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactRecipeRates { get; }
         public IReadOnlyDictionary<MaterialKey, double> GrossDemand { get; }
         public IReadOnlyDictionary<MaterialKey, double> ByproductCredit { get; }
         public IReadOnlyList<MaterialKey> Materials { get; }
 
         internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials)
+            : this(status, runRate, machineCounts, grossDemand, byproductCredit, materials, new Dictionary<MaterialKey, MaterialRunRatio>())
+        {
+        }
+
+        internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials,
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRecipeRates)
         {
             Status = status;
             RunRate = runRate;
             MachineCounts = machineCounts;
+            ExactRecipeRates = exactRecipeRates;
             GrossDemand = grossDemand;
             ByproductCredit = byproductCredit;
             Materials = materials;

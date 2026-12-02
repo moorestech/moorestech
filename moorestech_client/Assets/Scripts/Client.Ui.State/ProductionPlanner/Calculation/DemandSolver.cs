@@ -39,7 +39,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 rate = next;
                 counts = nextCounts;
                 (gross, credit, ownRecipeCredit, ownRecipeDemand) = totals;
-                if (converged) return new DemandSolution(DemandSolveStatus.Converged, rate, counts, gross, credit, Present(gross, credit));
+                if (!converged) continue;
+                if (TryBalance(out var verified)) return verified;
+                Debug.LogWarning("[DemandSolver] the unchanged iteration does not satisfy the original material balance");
+                return new DemandSolution(DemandSolveStatus.NotConverged, rate, counts, gross, credit, Present(gross, credit));
             }
 
             if (TryBalance(out var simultaneous)) return simultaneous;
@@ -83,34 +86,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             bool TryBalance(out DemandSolution solution)
             {
                 solution = null;
-                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var balanced, out var recipeCounts)) return false;
-                var (demand, byproducts, _, _) = Accumulate(balanced);
-                if (!Finite(demand) || !Finite(byproducts)) return false;
-
-                // 群の外にある採取・供給は実際の副産物を差し引き、加工の不足は許容誤差内で再確認する
-                // Assign non-recipe supply from the actual outputs and verify every recipe material balance.
-                var produced = new Dictionary<MaterialKey, double>();
-                foreach (var (material, runs) in balanced)
-                {
-                    var recipe = (RecipeProcess)table.Get(material);
-                    var yieldMultiplier = table.ModifiersOf(material).YieldOf(material);
-                    produced.Add(material, ProcessMachineMath.MultiplyFlow(runs, recipe.Recipe.OutputPerCraft(material) * yieldMultiplier));
-                }
-                foreach (var (material, amount) in demand)
-                {
-                    var remainder = amount - Value(byproducts, material);
-                    if (table.Get(material) is not RecipeProcess)
-                    {
-                        if (remainder > 0d) balanced.Add(material, remainder);
-                        continue;
-                    }
-                    var made = Value(produced, material);
-                    if (remainder - made > Epsilon * Math.Max(amount, made)) return false;
-                }
+                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var exactRates, out var recipeCounts)) return false;
+                var (balanced, demand, byproducts) = DemandEquipment.BalanceFlows(targets, table, exactRates);
+                if (!Finite(demand) || !Finite(byproducts) || !Finite(balanced)) return false;
                 var balancedCounts = DemandEquipment.CountsForBalance(table, balanced, recipeCounts);
-                if (!Finite(balanced) || !DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
+                if (!DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
                 rate = balanced;
-                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts));
+                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), exactRates);
                 return true;
             }
 
