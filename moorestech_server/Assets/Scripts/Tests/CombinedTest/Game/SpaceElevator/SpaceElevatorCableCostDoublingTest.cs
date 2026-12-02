@@ -6,6 +6,7 @@ using Game.SaveLoad.Interface;
 using Game.SaveLoad.Json;
 using Game.SpaceElevator;
 using Game.SpaceElevator.Save;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Tests.Module.TestMod;
 using UnityEngine;
