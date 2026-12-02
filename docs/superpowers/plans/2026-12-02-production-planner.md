@@ -128,7 +128,7 @@
   - `readonly struct MaterialAmount(MaterialKey material, double amount)`、`sealed class ProductionRecipe(Guid recipeGuid, ProductionMachine machine, double seconds, IReadOnlyList<MaterialAmount> inputs, IReadOnlyList<MaterialAmount> outputs)`（`double OutputPerCraft(MaterialKey)`・`double PerMinutePerMachine(MaterialKey)`〈モジュール無し〉）
   - `sealed class ProductionSource(ProductionMachine machine, MaterialKey material, double perMinutePerMachine)`
   - `sealed class ProductionBelt(Guid blockGuid, BlockId blockId, int sortPriority, double itemsPerMinute)`
-  - `sealed class ProductionModule(Guid itemGuid, ItemId itemId, ModuleMasterElement master)`
+  - `sealed class ProductionModule(Guid itemGuid, ItemId itemId, ModuleMasterElement master)`（`bool WorksOn(bool machineAllowsQualityModule)`〈品質を受けない機械では品質モジュールが効かない、の 1 か所。`FitModules`・`ProcessModifiers.From`・`ModuleSlotCycle.Next` が全部ここを通る〉）
   - `sealed class ProductionCatalog`（`IReadOnlyList<ProductionRecipe> RecipesProducing(MaterialKey)`・`IReadOnlyList<ProductionSource> SourcesFor(MaterialKey)`・`bool TryGetRecipe(Guid, out ProductionRecipe)`・`bool TryGetSource(Guid blockGuid, MaterialKey, out ProductionSource)`・`IReadOnlyList<ProductionBelt> Belts`・`bool TryGetBelt(Guid, out ProductionBelt)`・`bool TryGetDefaultBelt(out ProductionBelt)`・`IReadOnlyList<ProductionModule> Modules`・`bool TryGetModule(Guid, out ProductionModule)`・`int ModuleStackLimit`・`bool IsItemUnlocked(Guid)`・`bool CanBeTarget(Guid itemGuid)`〈解放済みで、機械のレシピか採掘・ポンプで作れる＝目標にできる〉・`static ProductionCatalog Empty`）
   - `static class ProductionCatalogFromMaster`（`static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)`）
   - `interface IProductionCatalogLookup { ProductionCatalog GetCurrent(); }`（コマンドが今のカタログを引く口。テストは偽で差し替える）・`sealed class ProductionCatalogSource : IInitializable, IProductionCatalogLookup`（`IReadOnlyReactiveProperty<ProductionCatalog> Current`）
@@ -668,6 +668,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             ItemId = itemId;
             Master = master;
         }
+
+        // 品質を受けない機械では品質モジュールは効かない（ゲームの VanillaMachineModuleInventory.IsModuleEffective と同じ規則）
+        // A quality module has no effect on a machine that refuses quality (same rule as the game's VanillaMachineModuleInventory.IsModuleEffective)
+        public bool WorksOn(bool machineAllowsQualityModule) => machineAllowsQualityModule || Master.EffectAxis != ModuleMasterElement.EffectAxisConst.Quality;
     }
 }
 ```
@@ -2159,7 +2163,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             for (var i = 0; i < count; i++)
             {
                 var guid = moduleItemGuids[i];
-                if (!machine.AllowQualityModule && catalog.TryGetModule(guid, out var module) && module.Master.EffectAxis == ModuleMasterElement.EffectAxisConst.Quality) guid = Guid.Empty;
+                if (catalog.TryGetModule(guid, out var module) && !module.WorksOn(machine.AllowQualityModule)) guid = Guid.Empty;
                 fitted[i] = guid;
                 hasModule |= guid != Guid.Empty;
             }
@@ -2222,9 +2226,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     Debug.LogWarning($"[ProcessModifiers] module {moduleItemGuids[i]} is not unlocked; ignored in the calculation");
                     continue;
                 }
-                // 品質を受けない機械の品質モジュールはゲームでも効かない（VanillaMachineModuleInventory.IsModuleEffective）
-                // A quality module on a machine that refuses it has no effect in the game either (VanillaMachineModuleInventory.IsModuleEffective)
-                if (!machine.AllowQualityModule && module.Master.EffectAxis == ModuleMasterElement.EffectAxisConst.Quality)
+                // 品質を受けない機械の品質モジュールはゲームでも効かない（規則は ProductionModule.WorksOn の 1 か所）
+                // A quality module on a machine that refuses it has no effect in the game either (rule lives in ProductionModule.WorksOn)
+                if (!module.WorksOn(machine.AllowQualityModule))
                 {
                     Debug.LogWarning($"[ProcessModifiers] quality module {module.ItemGuid} is not accepted by machine {machine.BlockGuid}; ignored in the calculation");
                     continue;
@@ -10062,7 +10066,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             var insertable = new List<ProductionModule>();
             foreach (var module in modules)
             {
-                if (allowQualityModule || module.Master.EffectAxis != ModuleMasterElement.EffectAxisConst.Quality) insertable.Add(module);
+                if (module.WorksOn(allowQualityModule)) insertable.Add(module);
             }
 
             var index = insertable.FindIndex(m => m.ItemGuid == slots[slotIndex]);
@@ -11064,6 +11068,8 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 ## 本PR外のリファクタ提案
 
 この PR のタスクにはしない（Phase 2.6 の第3バケツ）。
+
+- `ProductionModule.WorksOn`（品質を受けない機械では品質モジュールが効かない）とサーバーの `moorestech_server/Assets/Scripts/Game.Block/Blocks/Machine/Inventory/VanillaMachineModuleInventory.cs:80` `IsModuleEffective` が同じ規則を 2 か所で持つ。サーバー側を共有の純粋関数にしてクライアントから呼べば 1 本になる（再検査 W3）。
 
 - `ProductionCatalogFromMaster.Build` と既存 `moorestech_client/Assets/Scripts/Client.Ui.State/Recipe/Source/UnlockedMachineRecipeListBuilder.cs`（と サーバーの `MachineRecipeRefundUtil.cs:31`・`VanillaMachineInputInventory.cs:168` の isRemain を除く式）が、解放済み機械レシピの列挙と入出力の写しを 2 本で持つ。片方を正本にしてもう片方を委譲にすると、機械の解放の扱いと isRemain の扱いが 1 か所になる。
 - `ProductionCatalog.IsItemUnlocked`・`RecipesProducing` と既存 `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/Inventory/RecipeViewer/ItemRecipeViewerDataContainer.cs`（`IsItemUnlocked`・出力アイテム→機械レシピ辞書）が同じ判定を 2 か所で持つ。「レシピビューアに出る」と「目標に足せる」の判定を揃えるなら 1 本にする。
