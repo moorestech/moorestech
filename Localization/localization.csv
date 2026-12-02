@@ -546,3 +546,31 @@ ui.commandRejected.screenCloseRefused,Could not close this screen right now,Coul
 ui.commandRejected.hotbarSelectNotAccepted,The hotbar cannot be selected on this screen,The hotbar cannot be selected on this screen,この画面ではホットバーを選べません,Die Schnellleiste kann auf diesem Bildschirm nicht ausgewählt werden,이 화면에서는 단축바를 선택할 수 없습니다
 ui.commandRejected.modalResponseStale,This dialog is already closed,This dialog is already closed,このダイアログはすでに閉じています,Dieser Dialog ist bereits geschlossen,이 대화 상자는 이미 닫혔습니다
 ui.commandRejected.skitIntentRejected,The conversation did not accept that operation,The conversation did not accept that operation,会話がその操作を受け付けませんでした,Das Gespräch hat diese Aktion nicht angenommen,대화가 그 조작을 받아들이지 않았습니다
+ui.productionPlanner.title,Production plan,Production plan,生産計画,Produktionsplan,생산 계획
+ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
+ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
+ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
+ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
+ui.productionPlanner.closeHint,Esc to close,Esc to close,Esc で閉じる,Esc zum Schließen,Esc로 닫기
+ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
+ui.productionPlanner.rename,Rename,Rename,名前を変える,Umbenennen,이름 변경
+ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제
+ui.productionPlanner.newPlanTitle,Name the new plan,Name the new plan,新しい計画の名前,Name des neuen Plans,새 계획 이름
+ui.productionPlanner.renamePlanTitle,Rename the plan,Rename the plan,計画の名前を変える,Plan umbenennen,계획 이름 변경
+ui.productionPlanner.nameConfirm,OK,OK,決定,OK,확인
+ui.productionPlanner.deletePlanTitle,Delete this plan?,Delete this plan?,この計画を削除しますか？,Diesen Plan löschen?,이 계획을 삭제할까요?
+ui.productionPlanner.deletePlanConfirm,Delete,Delete,削除する,Löschen,삭제
+ui.productionPlanner.defaultPlanName,Plan {number},Plan {number},計画 {number},Plan {number},계획 {number}
+ui.productionPlanner.noPlan,Press 'New plan' or 'Add to production plan' in the inventory's recipe viewer,Press 'New plan' or 'Add to production plan' in the inventory's recipe viewer,「新しい計画」を押すか、インベントリのレシピビューアで「生産計画に追加」を押すと計画ができます,Drücke „Neuer Plan“ oder „Zum Produktionsplan hinzufügen“ in der Rezeptansicht des Inventars,'새 계획'을 누르거나 인벤토리의 레시피 뷰어에서 '생산 계획에 추가'를 누르세요
+ui.productionPlanner.addToPlan,Add to production plan,Add to production plan,生産計画に追加,Zum Produktionsplan hinzufügen,생산 계획에 추가
+ui.productionPlanner.perMinute,{value}/min,{value}/min,{value}/分,{value}/min,{value}/분
+ui.productionPlanner.machineCount,{count} machines ({exact}),{count} machines ({exact}),{count}台（{exact}）,{count} Maschinen ({exact}),{count}대 ({exact})
+ui.productionPlanner.unresolvedMaterial,Unknown material {id},Unknown material {id},解決できない素材 {id},Unbekanntes Material {id},알 수 없는 재료 {id}
+ui.commandRejected.productionPlanInvalid,The plan could not be saved,The plan could not be saved,計画を保存できませんでした,Der Plan konnte nicht gespeichert werden,계획을 저장할 수 없습니다
+ui.commandRejected.productionPlanNotFound,The plan was already deleted,The plan was already deleted,計画はすでに削除されています,Der Plan wurde bereits gelöscht,계획이 이미 삭제되었습니다
+ui.commandRejected.productionPlanTooMany,This world has too many plans,This world has too many plans,このワールドの計画が多すぎます,Diese Welt hat zu viele Pläne,이 월드에 계획이 너무 많습니다
+ui.commandRejected.productionPlanRequestFailed,Could not reach the server to save the plan,Could not reach the server to save the plan,計画をサーバーへ送れませんでした,Der Plan konnte nicht an den Server gesendet werden,계획을 서버에 보낼 수 없습니다
+ui.commandRejected.productionPlanTargetLocked,This item is not unlocked yet,This item is not unlocked yet,このアイテムはまだ解放されていません,Dieser Gegenstand ist noch nicht freigeschaltet,이 아이템은 아직 해금되지 않았습니다
+ui.commandRejected.productionPlanTargetNotProducible,No unlocked machine can make this item,No unlocked machine can make this item,このアイテムを作れる解放済みの機械がありません,Kein freigeschalteter Apparat kann diesen Gegenstand herstellen,이 아이템을 만들 수 있는 해금된 기계가 없습니다
+ui.commandRejected.productionPlanTargetsFull,This plan already has the most targets it can hold (32),This plan already has the most targets it can hold (32),この計画の目標は上限（32）に達しています,Dieser Plan hat bereits die maximale Anzahl an Zielen (32),이 계획의 목표가 상한(32)에 도달했습니다
+ui.commandRejected.productionPlanNameTooLong,The plan name is too long (up to 40 characters),The plan name is too long (up to 40 characters),計画の名前が長すぎます（40 字まで）,Der Planname ist zu lang (höchstens 40 Zeichen),계획 이름이 너무 깁니다(40자까지)
