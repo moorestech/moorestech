@@ -46,6 +46,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await UniTask.DelayFrame(5);
                 var resolver = ClientDIContext.DIContainer.DIContainerResolver;
                 var uiStateControl = resolver.Resolve<UIStateControl>();
+                var store = resolver.Resolve<ClientProductionPlanStore>();
+                Assert.IsTrue(store.HasCompleteList, "ゲーム起動時に計画一覧を取得する");
                 var root = GameUiRoot.Instance.GetRootElement();
                 await PlaytestSetup.CreateFlatGroundAndWarp();
                 await PlaytestSkitOps.SkipOpeningSkitIfPlaying(5f);
@@ -66,7 +68,6 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
 
                 // 計画がサーバーから戻り、画面に出ている
                 // The plan came back from the server and the screen shows it
-                var store = resolver.Resolve<ClientProductionPlanStore>();
                 await UniTask.WaitUntil(() => store.Plans.Value.Count == 1).Timeout(System.TimeSpan.FromSeconds(10));
                 Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(unlocked), store.Plans.Value[0].Targets.Single().ItemGuid);
                 Assert.IsFalse(IsShown(root, "inventory-panel"), "持ち物は出ない");

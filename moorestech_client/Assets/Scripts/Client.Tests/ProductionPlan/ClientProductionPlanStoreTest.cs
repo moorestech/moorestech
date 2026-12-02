@@ -5,11 +5,24 @@ using Client.Game.InGame.ProductionPlan.Model;
 using NUnit.Framework;
 using Server.Event.EventReceive.ProductionPlan;
 using UniRx;
+using VContainer;
 
 namespace Client.Tests.ProductionPlan
 {
     public class ClientProductionPlanStoreTest
     {
+        [Test]
+        public void 本番と同じ型登録で計画ストアを解決できる()
+        {
+            var builder = new ContainerBuilder();
+            builder.Register<ClientProductionPlanStore>(Lifetime.Singleton);
+            using var container = builder.Build();
+
+            var store = container.Resolve<ClientProductionPlanStore>();
+            Assert.AreSame(store, container.Resolve<ClientProductionPlanStore>());
+            Assert.IsFalse(store.HasCompleteList);
+        }
+
         [Test]
         public void 届いた一覧で丸ごと差し替え通知する()
         {

@@ -7,6 +7,7 @@ using Cysharp.Threading.Tasks;
 using Server.Event.EventReceive.ProductionPlan;
 using UniRx;
 using UnityEngine;
+using VContainer;
 
 namespace Client.Game.InGame.ProductionPlan
 {
@@ -54,6 +55,9 @@ namespace Client.Game.InGame.ProductionPlan
         private readonly IProductionPlanListSource _source;
         private readonly TimeSpan _confirmationTimeout;
 
+        // DI はネットワーク用の生成経路を使う
+        // DI uses the constructor wired to the live network.
+        [Inject]
         public ClientProductionPlanStore() : this(new VanillaProductionPlanListSource(), Client.Network.API.PacketExchangeManager.ResponseTimeout)
         {
         }
