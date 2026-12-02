@@ -2,7 +2,6 @@
   "name": "Client.Network",
   "rootNamespace": "",
   "references": [
-        "Game.ProductionPlan",
     "moorestechServer",
     "ClassLibrary",
     "Core.ConfigJson",

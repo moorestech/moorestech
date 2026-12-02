@@ -98,7 +98,7 @@ namespace Game.SaveLoad.Json
             _productionPlanDatastore = productionPlanDatastore;
         }
 
-        public void Restore(WorldSaveAllInfo load)
+        public IReadOnlyList<string> Restore(WorldSaveAllInfo load)
         {
             // 旧版の欠損は移行連鎖が補う。現在版の破損は復元前に止める
             // The migration chain fills legacy gaps; stop current-version corruption before restoration
@@ -151,7 +151,8 @@ namespace Game.SaveLoad.Json
             _trainDockingStateRestorer.RestoreDockingState();
             _playerRidingDatastore.LoadSaveData(load.PlayerRidingStates);
             _blueprintDatastore.LoadBlueprints(load.Blueprints);
-            _productionPlanDatastore.LoadPlans(load.ProductionPlans);
+            var decodingErrors = (load.ProductionPlans as DecodedProductionPlans)?.Errors ?? new Dictionary<int, string>();
+            var skippedPlans = _productionPlanDatastore.LoadPlans(load.ProductionPlans, decodingErrors);
 
             // 割当検証がBP一覧を参照するため、BPロード後にホットバーを復元する
             // Hotbar restore must follow blueprint load since assignment validation reads the BP list
@@ -173,6 +174,7 @@ namespace Game.SaveLoad.Json
             // 復元は乱数を引かない（ID類はセーブから引き継ぐ）。引いていたら巻き戻して隠さず、ずれた事実を出す
             // Restoration draws no randomness because ids come from the save; a drift is reported instead of being hidden by another rewind
             WarnIfRandomStreamAdvanced(load.RandomState);
+            return skippedPlans;
 
             #region Internal
 

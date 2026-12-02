@@ -55,6 +55,22 @@ namespace Tests.UnitTest.Game.ProductionPlan
             Assert.AreEqual(0, datastore.Plans.Count);
         }
 
+        [TestCase(40, 32, true)]
+        [TestCase(41, 32, false)]
+        [TestCase(40, 33, false)]
+        public void 作成と更新は名前と目標の上限を検証する(int nameLength, int targetCount, bool accepted)
+        {
+            var store = new ProductionPlanDatastore();
+            var plan = Plan(PlanA, new string('a', nameLength), 30);
+            while (plan.Targets.Count < targetCount) plan.Targets.Add(new ProductionPlanTargetJsonObject(Guid.NewGuid(), 1));
+            var expected = accepted ? ProductionPlanEditResult.Success : ProductionPlanEditResult.Invalid;
+            if (!accepted) LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            Assert.AreEqual(expected, store.Create(plan));
+            if (!accepted) Assert.AreEqual(ProductionPlanEditResult.Success, store.Create(Plan(PlanA, "元", 1)));
+            if (!accepted) LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            Assert.AreEqual(expected, store.Update(plan));
+        }
+
         [Test]
         public void 上限を超える新しい計画は拒否する()
         {
@@ -82,7 +98,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
         {
             var datastore = new ProductionPlanDatastore();
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
-            datastore.LoadPlans(new List<ProductionPlanJsonObject> { Plan(PlanA, "鉄", 30), Plan(Guid.NewGuid(), "", 30) });
+            datastore.LoadPlans(new List<ProductionPlanJsonObject> { Plan(PlanA, "鉄", 30), Plan(Guid.NewGuid(), "", 30) }, new Dictionary<int, string>());
             Assert.AreEqual(1, datastore.Plans.Count);
         }
 
@@ -116,7 +132,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
             var plans = Enumerable.Range(0, 65).Select(i => Plan(Guid.NewGuid(), $"計画{i}", 30)).ToList();
 
             LogAssert.Expect(LogType.Warning, new Regex("saved plan .* already has 64 plans"));
-            datastore.LoadPlans(plans);
+            datastore.LoadPlans(plans, new Dictionary<int, string>());
 
             CollectionAssert.AreEqual(plans.Take(64).Select(plan => plan.PlanGuid), datastore.Plans.Select(plan => plan.PlanGuid));
         }

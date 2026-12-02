@@ -86,7 +86,7 @@ namespace Client.Starter.Initialization
 
             // 生産計画の初期一覧に続けて、バッファされた放送を適用する
             // Apply buffered broadcasts after loading the initial production plan list
-            await resolver.Resolve<ClientProductionPlanStore>().Refresh(exitToken);
+            await resolver.Resolve<ClientProductionPlanStore>().EnsureComplete(exitToken);
 
             // イベント適用開始を地形構築より前へ戻し、未生成個体宛イベントが捨てられる窓を地形構築時間分広げない（ADR#15）
             // Start event application before terrain build so the drop window for not-yet-spawned targets never widens by build time (ADR#15)

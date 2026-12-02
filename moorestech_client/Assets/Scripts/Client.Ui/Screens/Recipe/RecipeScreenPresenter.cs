@@ -28,8 +28,8 @@ namespace Client.Ui.Screens.Recipe
             _columns = columns;
             _routing = routing;
             _model = model;
-            var context = new RecipeEntryPartsContext(content, commands, selection, entryCommands);
-            _viewer = new RecipeViewerView(context);
+            var context = new RecipeEntryPartsContext(content, commands, selection);
+            _viewer = new RecipeViewerView(context, entryCommands);
             _itemList = new ItemListView(content, selection);
         }
 

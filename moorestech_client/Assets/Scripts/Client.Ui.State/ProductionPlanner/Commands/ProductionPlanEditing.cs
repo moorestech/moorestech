@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using UnityEngine;
+using Client.Ui.State.Commands;
+using Client.Ui.State.ProductionPlanner.Catalog;
 
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
@@ -15,6 +17,14 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public static ProductionPlanSnapshot CreateEmpty(Guid planGuid, string name)
         {
             return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+        }
+
+        public static bool TryAddTarget(ProductionCatalog catalog, ProductionPlanSnapshot plan, Guid itemGuid, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
+        {
+            edited = plan;
+            if (!ProductionPlanEditGuard.TryAcceptTarget(catalog, plan, itemGuid, out reason)) return false;
+            edited = AddTarget(plan, itemGuid, 10d);
+            return true;
         }
 
         public static ProductionPlanSnapshot AddTarget(ProductionPlanSnapshot plan, Guid itemGuid, double perMinute)
@@ -44,7 +54,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.NodePositions);
         }
 
-        public static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
+        internal static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
         {
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.Processes, plan.NodePositions);
         }
@@ -55,7 +65,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
         }
 
-        public static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
+        internal static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
         {
             return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.Processes, plan.NodePositions);
         }

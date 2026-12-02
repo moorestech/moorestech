@@ -21,6 +21,18 @@ namespace Game.ProductionPlan
         // Read only on validated plans (validation checks the Guid shape)
         [JsonIgnore] public Guid PlanGuid => Guid.Parse(PlanGuidStr);
 
+        internal ProductionPlanJsonObject Copy()
+        {
+            // 保存形の文字列表記も含めて保持し、可変の各行だけを複製する
+            // Preserve the exact saved strings and detach every mutable row
+            var copy = (ProductionPlanJsonObject)MemberwiseClone();
+            copy.Targets = Targets.ConvertAll(target => target.Copy());
+            copy.Belt = Belt.Copy();
+            copy.Processes = Processes.ConvertAll(process => process.Copy());
+            copy.NodePositions = NodePositions.ConvertAll(node => node.Copy());
+            return copy;
+        }
+
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanJsonObject()
         {

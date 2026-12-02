@@ -9,6 +9,8 @@ namespace Game.ProductionPlan
         [JsonProperty("itemGuid", Required = Required.Always)] public string ItemGuidStr;
         [JsonProperty("perMinute", Required = Required.Always)] public double PerMinute;
 
+        internal ProductionPlanTargetJsonObject Copy() => (ProductionPlanTargetJsonObject)MemberwiseClone();
+
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanTargetJsonObject()
         {
@@ -27,6 +29,8 @@ namespace Game.ProductionPlan
         // 自動のときは null
         // Null when the mode is auto
         [JsonProperty("blockGuid")] public string BlockGuidStr;
+
+        internal ProductionPlanBeltJsonObject Copy() => (ProductionPlanBeltJsonObject)MemberwiseClone();
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanBeltJsonObject()
@@ -54,6 +58,13 @@ namespace Game.ProductionPlan
         [JsonProperty("moduleItemGuids", Required = Required.Always)] public List<string> ModuleItemGuidStrs;
         [JsonProperty("endpoint", Required = Required.Always)] public PlanEndpointJson Endpoint;
 
+        internal ProductionPlanProcessJsonObject Copy()
+        {
+            var copy = (ProductionPlanProcessJsonObject)MemberwiseClone();
+            copy.ModuleItemGuidStrs = new List<string>(ModuleItemGuidStrs);
+            return copy;
+        }
+
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanProcessJsonObject()
         {
@@ -76,6 +87,8 @@ namespace Game.ProductionPlan
         [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
         [JsonProperty("x", Required = Required.Always)] public float X;
         [JsonProperty("y", Required = Required.Always)] public float Y;
+
+        internal ProductionPlanNodePositionJsonObject Copy() => (ProductionPlanNodePositionJsonObject)MemberwiseClone();
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanNodePositionJsonObject()

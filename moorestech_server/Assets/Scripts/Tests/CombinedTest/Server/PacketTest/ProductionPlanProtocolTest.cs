@@ -20,9 +20,18 @@ namespace Tests.CombinedTest.Server.PacketTest
         private static readonly Guid PlanA = Guid.Parse("10000000-0000-4000-8000-000000000001");
 
         [Test]
+        public void 結果欄のない短い応答は成功を表さない()
+        {
+            var reply = MessagePackSerializer.Deserialize<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(new byte[] { 0x92, 0xa0, 0x01 });
+            Assert.IsNull(reply.Result);
+        }
+
+        [Test]
         public void 追加すると応答は成功で全員へ一覧の放送が届く()
         {
             var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var other = ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "歯車", 77);
+            serviceProvider.GetRequiredService<IProductionPlanMutation>().Create(other);
             var editorSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Editor);
             var viewerSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Viewer);
 
@@ -35,7 +44,8 @@ namespace Tests.CombinedTest.Server.PacketTest
                 var events = sink.TakeAll().Where(e => e.Tag == ProductionPlanEventPacket.EventTag).ToList();
                 Assert.AreEqual(1, events.Count);
                 var list = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(events[0].Payload);
-                Assert.AreEqual("鉄", list.Plans.Single().Name);
+                CollectionAssert.AreEqual(new[] { other.PlanGuid, PlanA }, list.Plans.Select(p => p.ToJson().PlanGuid));
+                CollectionAssert.AreEqual(new[] { 77d, 30d }, list.Plans.Select(p => p.Targets.Single().PerMinute));
             }
         }
 
@@ -57,8 +67,11 @@ namespace Tests.CombinedTest.Server.PacketTest
             var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             serviceProvider.GetService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
 
+            var other = ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "歯車", 77);
+            serviceProvider.GetRequiredService<IProductionPlanMutation>().Create(other);
             var response = Send<ProductionPlanListProtocol.ProductionPlanListResponseMessagePack>(packet, new ProductionPlanListProtocol.ProductionPlanListRequestMessagePack(), Viewer);
-            Assert.AreEqual(PlanA, response.Plans.Single().ToJson().PlanGuid);
+            CollectionAssert.AreEqual(new[] { PlanA, other.PlanGuid }, response.Plans.Select(p => p.ToJson().PlanGuid));
+            CollectionAssert.AreEqual(new[] { 30d, 77d }, response.Plans.Select(p => p.Targets.Single().PerMinute));
         }
 
         [TestCase(false)]

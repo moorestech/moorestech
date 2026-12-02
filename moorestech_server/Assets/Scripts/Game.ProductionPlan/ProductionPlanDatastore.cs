@@ -14,7 +14,7 @@ namespace Game.ProductionPlan
         private readonly List<ProductionPlanJsonObject> _plans = new();
         private readonly Subject<Unit> _onPlansChanged = new();
 
-        public IReadOnlyList<ProductionPlanJsonObject> Plans => _plans;
+        public IReadOnlyList<ProductionPlanJsonObject> Plans => _plans.ConvertAll(plan => plan.Copy());
         public IObservable<Unit> OnPlansChanged => _onPlansChanged;
 
         public ProductionPlanEditResult Create(ProductionPlanJsonObject plan)
@@ -23,7 +23,7 @@ namespace Game.ProductionPlan
             if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return Reject(ProductionPlanEditResult.Invalid, $"plan {plan.PlanGuid} already exists");
             if (ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
 
-            _plans.Add(plan);
+            _plans.Add(plan.Copy());
             _onPlansChanged.OnNext(Unit.Default);
             return ProductionPlanEditResult.Success;
         }
@@ -36,7 +36,7 @@ namespace Game.ProductionPlan
             var index = _plans.FindIndex(p => p.PlanGuid == plan.PlanGuid);
             if (index < 0) return Reject(ProductionPlanEditResult.NotFound, $"plan {plan.PlanGuid} does not exist");
 
-            _plans[index] = plan;
+            _plans[index] = plan.Copy();
             _onPlansChanged.OnNext(Unit.Default);
             return ProductionPlanEditResult.Success;
         }
@@ -50,37 +50,38 @@ namespace Game.ProductionPlan
             return ProductionPlanEditResult.Success;
         }
 
-        public List<ProductionPlanJsonObject> GetSaveJsonObject()
+        public IReadOnlyList<string> LoadPlans(List<ProductionPlanJsonObject> plans, IReadOnlyDictionary<int, string> decodingErrors)
         {
-            // 計画は編集のたびに丸ごと差し替わるので、リストの写しで保存像になる
-            // Plans are replaced wholesale on edit, so a list copy is a stable save image
-            return new List<ProductionPlanJsonObject>(_plans);
-        }
-
-        public void LoadPlans(List<ProductionPlanJsonObject> plans)
-        {
-            // 手編集で壊れた計画だけを捨て、残りは読む
-            // Drop only plans broken by hand edits and keep the rest
+            // 入力順のまま採用し、除外理由をセーブの元の位置に結びつける
+            // Accept plans in input order and retain the original save path for every rejection
             _plans.Clear();
-            foreach (var plan in plans)
+            var skipped = new List<string>();
+            for (var index = 0; index < plans.Count; index++)
             {
-                if (!ProductionPlanValidator.TryValidate(plan, out var reason))
+                var plan = plans[index];
+                if (!decodingErrors.TryGetValue(index, out var reason)) reason = Rejection(plan);
+                if (reason == null)
                 {
-                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan skipped: {reason}");
+                    _plans.Add(plan.Copy());
                     continue;
                 }
-                if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid))
-                {
-                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan skipped: duplicated planGuid {plan.PlanGuidStr}");
-                    continue;
-                }
-                if (ProductionPlanValidator.MaxPlans <= _plans.Count)
-                {
-                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan {plan.PlanGuid} skipped: the world already has {_plans.Count} plans");
-                    continue;
-                }
-                _plans.Add(plan);
+                var issue = $"saved plan productionPlans[{index}] skipped: {reason}";
+                skipped.Add(issue);
+                Debug.LogWarning($"[ProductionPlanDatastore] {issue}");
             }
+            return skipped;
+
+            #region Internal
+
+            string Rejection(ProductionPlanJsonObject plan)
+            {
+                if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return reason;
+                if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return $"duplicated planGuid {plan.PlanGuidStr}";
+                if (ProductionPlanValidator.MaxPlans <= _plans.Count) return $"the world already has {_plans.Count} plans";
+                return null;
+            }
+
+            #endregion
         }
 
         private static ProductionPlanEditResult Reject(ProductionPlanEditResult result, string reason)

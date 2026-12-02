@@ -1,4 +1,3 @@
-using Client.Ui.State.ProductionPlanner.Commands;
 using System;
 using Client.Game.InGame.Tutorial.UIHighlight;
 using Client.Ui.Components.Controls;
@@ -128,14 +127,12 @@ namespace Client.Ui.Screens.Recipe.Parts
         public IRecipeCommands Commands { get; }
         public RecipeItemSelection Selection { get; }
 
-        public IProductionPlannerEntryCommands EntryCommands { get; }
 
-        public RecipeEntryPartsContext(GameContentPresentation content, IRecipeCommands commands, RecipeItemSelection selection, IProductionPlannerEntryCommands entryCommands)
+        public RecipeEntryPartsContext(GameContentPresentation content, IRecipeCommands commands, RecipeItemSelection selection)
         {
             Content = content;
             Commands = commands;
             Selection = selection;
-            EntryCommands = entryCommands;
         }
     }
 }

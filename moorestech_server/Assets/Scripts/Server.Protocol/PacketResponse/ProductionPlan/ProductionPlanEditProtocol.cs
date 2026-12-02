@@ -36,16 +36,27 @@ namespace Server.Protocol.PacketResponse
             {
                 ProductionPlanEditOperation.Create => _mutation.Create(request.Plan.ToJson()),
                 ProductionPlanEditOperation.Update => _mutation.Update(request.Plan.ToJson()),
-                ProductionPlanEditOperation.Delete => _mutation.Delete(Guid.TryParse(request.PlanGuidStr, out var guid) ? guid : Guid.Empty),
-                _ => RejectUnknownOperation(request, requesterPlayerId),
+                ProductionPlanEditOperation.Delete => Delete(),
+                _ => RejectUnknownOperation(),
             };
             return new ProductionPlanEditResponseMessagePack(request.SequenceId, result);
-        }
 
-        private static ProductionPlanEditResult RejectUnknownOperation(ProductionPlanEditRequestMessagePack request, int playerId)
-        {
-            Debug.LogWarning($"[{ProtocolTag}] unknown edit operation {request.Operation} from player {playerId}; rejected");
-            return ProductionPlanEditResult.Invalid;
+            #region Internal
+
+            ProductionPlanEditResult Delete()
+            {
+                if (Guid.TryParse(request.PlanGuidStr, out var guid) && guid != Guid.Empty) return _mutation.Delete(guid);
+                Debug.LogWarning($"[{ProtocolTag}] invalid delete id '{request.PlanGuidStr}' from player {requesterPlayerId}; rejected");
+                return ProductionPlanEditResult.Invalid;
+            }
+
+            ProductionPlanEditResult RejectUnknownOperation()
+            {
+                Debug.LogWarning($"[{ProtocolTag}] unknown edit operation {request.Operation} from player {requesterPlayerId}; rejected");
+                return ProductionPlanEditResult.Invalid;
+            }
+
+            #endregion
         }
 
         public enum ProductionPlanEditOperation
@@ -83,7 +94,7 @@ namespace Server.Protocol.PacketResponse
         [MessagePackObject]
         public class ProductionPlanEditResponseMessagePack : ProtocolMessagePackBase
         {
-            [Key(2)] public ProductionPlanEditResult Result { get; set; }
+            [Key(2)] public ProductionPlanEditResult? Result { get; set; }
 
             [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
             public ProductionPlanEditResponseMessagePack() { Tag = ProtocolTag; }

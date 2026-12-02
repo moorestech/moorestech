@@ -15,22 +15,26 @@ namespace Tests.CombinedTest.Game
 {
     public class ProductionPlanSaveLoadTest
     {
-        [Test]
-        public void JSONで名前を失った計画だけを取り除き正常な計画を復元する()
+        [TestCase(null)]
+        [TestCase(23)]
+        [TestCase(true)]
+        public void JSONの名前が不正な計画だけを取り除き正常な計画を復元する(object invalidName)
         {
             var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             source.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
             var save = JObject.Parse(source.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
             var plans = (JArray)save["productionPlans"];
             var broken = (JObject)plans[0].DeepClone();
-            broken.Remove("name");
+            if (invalidName == null) broken.Remove("name");
+            else broken["name"] = JToken.FromObject(invalidName);
             plans.Insert(0, broken);
             save["currentTick"] = 103;
 
             var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var loader = (WorldLoaderFromJson)loaded.GetRequiredService<IWorldSaveDataLoader>();
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("saved plan .* Required property 'name'"));
-            loader.Load(save.ToString());
+            var skipped = loader.Load(save.ToString());
+            StringAssert.Contains("productionPlans[0]", skipped.Single());
 
             Assert.AreEqual("鉄", loaded.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
             Assert.AreEqual(103UL, GameUpdater.CurrentTick);
@@ -57,7 +61,8 @@ namespace Tests.CombinedTest.Game
             var planGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
             var (_, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var plan = ProductionPlanDatastoreTest.Plan(planGuid, "鉄", 30);
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Auto, null, new System.Collections.Generic.List<string>(), PlanEndpointJson.Supply));
+            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Recipe, Guid.NewGuid().ToString(), new System.Collections.Generic.List<string> { Guid.NewGuid().ToString(), Guid.Empty.ToString() }, PlanEndpointJson.Supply));
+            plan.Belt = ProductionPlanBeltJsonObject.Fixed(Guid.NewGuid());
             plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
             serviceProvider.GetService<IProductionPlanMutation>().Create(plan);
             var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
@@ -68,9 +73,7 @@ namespace Tests.CombinedTest.Game
 
             var restored = loaded.GetService<IProductionPlanLookup>().Plans;
             Assert.AreEqual(1, restored.Count);
-            Assert.AreEqual("鉄", restored[0].Name);
-            Assert.AreEqual(PlanEndpointJson.Supply, restored[0].Processes[0].Endpoint);
-            Assert.AreEqual(12.5f, restored[0].NodePositions[0].X);
+            Assert.IsTrue(JToken.DeepEquals(JToken.FromObject(plan), JToken.FromObject(restored.Single())));
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using Core.Update;
 using Game.Challenge;
 using Game.Map.Interface.Json;
@@ -62,8 +63,9 @@ namespace Game.SaveLoad.Json
                 {
                     // 整えた木をそのまま渡す。文字列へ戻すと再シリアライズと再パースが丸ごと無駄になる
                     // Hand over the prepared tree as is; turning it back into text would waste a full serialize and re-parse
-                    Load(prepared.Save);
-                    Debug.Log("セーブデータのロードが完了しました。");
+                    var skipped = Load(prepared.Save);
+                    if (0 < skipped.Count) Debug.LogWarning($"セーブデータを部分復元しました。{string.Join("\n", skipped)}");
+                    else Debug.Log("セーブデータのロードが完了しました。");
                     return;
                 }
                 catch (Exception e)
@@ -80,14 +82,14 @@ namespace Game.SaveLoad.Json
             WorldInitialize();
         }
 
-        public void Load(string jsonText)
+        public IReadOnlyList<string> Load(string jsonText)
         {
-            Load(SaveJsonObjectReader.Read(jsonText));
+            return Load(SaveJsonObjectReader.Read(jsonText));
         }
 
-        public void Load(JObject save)
+        public IReadOnlyList<string> Load(JObject save)
         {
-            _worldSaveDataRestorer.Restore(save.ToObject<WorldSaveAllInfo>());
+            return _worldSaveDataRestorer.Restore(save.ToObject<WorldSaveAllInfo>());
         }
 
         public void WorldInitialize()
