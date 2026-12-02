@@ -99,9 +99,7 @@ namespace Server.Protocol
             {
                 // 本体の検証より先に応答先を確定する
                 // Capture the response sequence ID before validating the payload body
-                var reader = new MessagePackReader(new ReadOnlyMemory<byte>(payload));
-                if (!reader.TryReadArrayHeader(out var fieldCount) || fieldCount < 2)
-                    throw new MessagePackSerializationException("Request header is missing Tag or SequenceId.");
+                var fieldCount = ProtocolMessagePackBase.ReadFieldCount(payload, out var reader);
                 var hasStringTag = reader.NextMessagePackType == MessagePackType.String;
                 var tag = hasStringTag ? reader.ReadString() : null;
 
@@ -116,10 +114,11 @@ namespace Server.Protocol
 
                 // Tagの型が不正でも、次のIDを読めれば失敗を返す
                 // Preserve the sequence ID when the tag has the wrong type
-                if (!hasStringTag) reader.Skip();
+                if (!hasStringTag) SkipValues(ref reader, 1);
                 sequenceId = reader.ReadInt32();
                 if (!hasStringTag) throw new MessagePackSerializationException("Request Tag must be a string.");
-                for (var i = 2; i < fieldCount; i++) reader.Skip();
+                if (int.MaxValue < fieldCount) throw new MessagePackSerializationException("Request field count exceeds Int32.MaxValue.");
+                SkipValues(ref reader, fieldCount - 2);
 
                 var response = isHandshake
                     ? _initialHandshake.GetResponse(payload, context)
@@ -144,6 +143,28 @@ namespace Server.Protocol
                 if (!sequenceId.HasValue) return new List<byte[]>();
                 var failure = new RequestFailureResponseMessagePack(RequestFailureClassifier.Classify(e), sequenceId.Value);
                 return new List<byte[]> { MessagePackSerializer.Serialize(failure) };
+            }
+        }
+
+        private static void SkipValues(ref MessagePackReader reader, long remaining)
+        {
+            // 子要素を残数に足し、入れ子を反復でたどる
+            // Count pending children to traverse nested values without recursion
+            while (0 < remaining)
+            {
+                remaining--;
+                switch (reader.NextMessagePackType)
+                {
+                    case MessagePackType.Array:
+                        remaining += reader.ReadArrayHeader();
+                        break;
+                    case MessagePackType.Map:
+                        remaining += 2L * reader.ReadMapHeader();
+                        break;
+                    default:
+                        reader.Skip();
+                        break;
+                }
             }
         }
     }
