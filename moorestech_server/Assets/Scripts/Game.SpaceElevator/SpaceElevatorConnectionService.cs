@@ -18,6 +18,9 @@ namespace Game.SpaceElevator
     {
         private readonly SpaceElevatorCablePool _pool;
         private readonly Dictionary<BlockInstanceId, TrackedSpaceElevatorBase> _bases = new();
+        // 接続・撤去の途中は、残量だけ新しく接続数が古い状態を配らない（ADR 0110 8）
+        // While connecting or removing, do not push a state whose amount is new but connected count is stale (ADR 0110 8)
+        private bool _isApplyingConnectionChange;
 
         public SpaceElevatorConnectionService(SpaceElevatorCablePool pool)
         {
@@ -30,7 +33,12 @@ namespace Game.SpaceElevator
             // Subscribe before the world loads so bases placed by the load are tracked too
             ServerContext.WorldBlockUpdateEvent.OnBlockPlaceEvent.Subscribe(properties => OnBlockPlaced(properties.BlockData.Block));
             ServerContext.WorldBlockUpdateEvent.OnBlockRemoveEvent.Subscribe(properties => OnBlockRemoved(properties.BlockData.Block));
-            _pool.OnAmountChanged.Subscribe(_ => PushAvailabilityToAll());
+            _pool.OnAmountChanged.Subscribe(_ =>
+            {
+                // silent-ok: 接続・撤去の途中の通知は操作の最後に1回配る / 同じ操作の末尾の PushAvailabilityToAll が届ける
+                if (_isApplyingConnectionChange) return;
+                PushAvailabilityToAll();
+            });
             #region Internal
             void OnBlockPlaced(IBlock block)
             {
@@ -49,10 +57,14 @@ namespace Game.SpaceElevator
 
                 // 接続済みの拠点だけが最後の1基分をプールへ戻す。撤去イベントはDestroyより前に来るので状態を読める
                 // Only a connected base returns the last base's cost; the remove event fires before Destroy, so its state is still readable
-                if (tracked.Base.IsConnected) _pool.Add(RefundOf(tracked));
-                // 返却の失敗は撤去を止めるため、再試行に必要な追跡は成功後に外す
-                // A failed refund aborts removal, so retain tracking for a retry until the refund succeeds
+                var refund = tracked.Base.IsConnected ? RefundOf(tracked) : 0;
+                // 溢れる返却は配信を止める前にエラーログと例外で撤去を止め、追跡も配信の停止も残さない
+                // An overflowing refund aborts removal with an error before pushes are paused, leaving tracking intact and pushes enabled
+                _pool.EnsureCanAdd(refund);
+                _isApplyingConnectionChange = true;
+                if (0 < refund) _pool.Add(refund);
                 _bases.Remove(block.BlockInstanceId);
+                _isApplyingConnectionChange = false;
                 PushAvailabilityToAll();
             }
             #endregion
@@ -64,7 +76,7 @@ namespace Game.SpaceElevator
         {
             if (!_bases.TryGetValue(block.BlockInstanceId, out var tracked) || !tracked.Base.IsConnected) return true;
             var refund = RefundOf(tracked);
-            if (refund <= int.MaxValue - _pool.Amount) return true;
+            if (_pool.CanAdd(refund)) return true;
             Debug.LogWarning($"[SpaceElevator] removal denied: cable pool overflow instance={block.BlockInstanceId} amount={_pool.Amount} refund={refund}");
             return false;
         }
@@ -80,8 +92,11 @@ namespace Game.SpaceElevator
             // 引いて接続し、新しい本数を全拠点へ配る
             // Take, connect, then push the new cost to all bases
             var required = RequiredForNext(tracked);
-            if (!_pool.TryTake(required)) return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
+            if (!_pool.HasEnough(required)) return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
+            _isApplyingConnectionChange = true;
+            _pool.TryTake(required);
             tracked.Base.MarkConnected();
+            _isApplyingConnectionChange = false;
             PushAvailabilityToAll();
             return SpaceElevatorConnectResult.Connected;
 

@@ -56,15 +56,23 @@ namespace Game.SpaceElevator
 
         internal void Add(long count)
         {
-            // 到着と撤去返却の確定前に検査し、失敗時は残量も通知も変えない
-            // Validate before committing an arrival or removal refund, leaving amount and notifications unchanged on failure
-            if (count < 0 || int.MaxValue - Amount < count)
-            {
-                var reason = $"ケーブルプールの加算が整数範囲を超えます amount:{Amount} count:{count} max:{int.MaxValue}";
-                Debug.LogError(reason);
-                throw new InvalidOperationException(reason);
-            }
+            EnsureCanAdd(count);
             SetAmount((int)(Amount + count));
+        }
+
+        internal bool CanAdd(long count)
+        {
+            return 0 <= count && count <= int.MaxValue - Amount;
+        }
+
+        // 到着と撤去返却の確定前に検査し、失敗時は残量も通知も変えない
+        // Validate before committing an arrival or removal refund, leaving amount and notifications unchanged on failure
+        internal void EnsureCanAdd(long count)
+        {
+            if (CanAdd(count)) return;
+            var reason = $"ケーブルプールの加算が整数範囲を超えます amount:{Amount} count:{count} max:{int.MaxValue}";
+            Debug.LogError(reason);
+            throw new InvalidOperationException(reason);
         }
 
         public bool CanAcceptArrival(ItemId itemId, int count)
