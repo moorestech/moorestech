@@ -9,6 +9,6 @@ namespace Client.Network.API.Requests.Removal
     // Send boundary for car removal; the wait always ends within the shared response window
     public interface ITrainCarRemovalSender
     {
-        UniTask<(RemoveTrainCarProtocol.RemoveTrainCarResponseMessagePack response, PacketWaitCompletionReason reason)> RemoveTrain(TrainCarInstanceId id, CancellationToken ct);
+        UniTask<PacketExchangeResult<RemoveTrainCarProtocol.RemoveTrainCarResponseMessagePack>> RemoveTrain(TrainCarInstanceId id, CancellationToken ct);
     }
 }

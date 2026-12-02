@@ -69,10 +69,10 @@ namespace Client.Tests.UIState.DragDelete.Completion
             // Exercise all four production request APIs without a test-only response API
             switch (kind)
             {
-                case 0: return (await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(Vector3Int.zero, new BlockInstanceId(1), CancellationToken.None)).Success;
-                case 1: return (await api.Response.Removal.DisconnectRail(0, Guid.NewGuid(), 1, Guid.NewGuid(), CancellationToken.None)).Success;
-                case 2: return (await api.Response.Removal.DisconnectElectricWire(Vector3Int.zero, Vector3Int.one, CancellationToken.None)).IsSuccess;
-                case 3: return (await api.Response.Removal.DisconnectGearChain(Vector3Int.zero, Vector3Int.one, CancellationToken.None)).IsSuccess;
+                case 0: return (await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(Vector3Int.zero, new BlockInstanceId(1), CancellationToken.None)).Response.Success;
+                case 1: return (await api.Response.Removal.DisconnectRail(0, Guid.NewGuid(), 1, Guid.NewGuid(), CancellationToken.None)).Response.Success;
+                case 2: return (await api.Response.Removal.DisconnectElectricWire(Vector3Int.zero, Vector3Int.one, CancellationToken.None)).Response.IsSuccess;
+                case 3: return (await api.Response.Removal.DisconnectGearChain(Vector3Int.zero, Vector3Int.one, CancellationToken.None)).Response.IsSuccess;
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
