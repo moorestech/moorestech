@@ -39,13 +39,9 @@ namespace Client.Network.API.Requests
             // Carry transport failures to the screen instead of keeping stale inventory
             if (reason != PacketWaitCompletionReason.Received)
             {
-                var result = reason switch
-                {
-                    PacketWaitCompletionReason.Timeout => InventoryRequestResult.Timeout,
-                    PacketWaitCompletionReason.DeserializeFailed => InventoryRequestResult.DeserializeFailed,
-                    PacketWaitCompletionReason.RequestFailed => InventoryRequestResult.RequestFailed,
-                    _ => throw new System.ArgumentOutOfRangeException(nameof(reason), reason, "Unexpected inventory completion reason"),
-                };
+                // サブ在庫では期限切れ以外の非受信を従来の復号失敗にまとめる
+                // Sub-inventory callers use the existing decode failure result for non-timeout failures
+                var result = reason == PacketWaitCompletionReason.Timeout ? InventoryRequestResult.Timeout : InventoryRequestResult.DeserializeFailed;
                 UnityEngine.Debug.LogWarning($"Inventory request failed: {result}");
                 return new InventoryResponse(identifier, new List<IItemStack>(), new List<FluidMessagePack>(), result);
             }

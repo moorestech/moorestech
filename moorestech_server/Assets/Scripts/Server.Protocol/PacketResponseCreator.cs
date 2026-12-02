@@ -114,11 +114,11 @@ namespace Server.Protocol
 
                 // Tagの型が不正でも、次のIDを読めれば失敗を返す
                 // Preserve the sequence ID when the tag has the wrong type
-                if (!hasStringTag) SkipValues(ref reader, 1);
+                if (!hasStringTag) SkipValues(ref reader, 1, false);
                 sequenceId = reader.ReadInt32();
                 if (!hasStringTag) throw new MessagePackSerializationException("Request Tag must be a string.");
                 if (int.MaxValue < fieldCount) throw new MessagePackSerializationException("Request field count exceeds Int32.MaxValue.");
-                SkipValues(ref reader, fieldCount - 2);
+                SkipValues(ref reader, fieldCount - 2, true);
 
                 var response = isHandshake
                     ? _initialHandshake.GetResponse(payload, context)
@@ -146,25 +146,48 @@ namespace Server.Protocol
             }
         }
 
-        private static void SkipValues(ref MessagePackReader reader, long remaining)
+        private static void SkipValues(ref MessagePackReader reader, long remaining, bool validatePayloadDepth)
         {
-            // 子要素を残数に足し、入れ子を反復でたどる
-            // Count pending children to traverse nested values without recursion
-            while (0 < remaining)
+            // 本文は要求の配列を深さ1とし、復号前にMessagePackの安全上限を適用する
+            // Count the request array as depth one and apply MessagePack's safe depth limit before decoding the body
+            Span<long> parentCounts = validatePayloadDepth
+                ? stackalloc long[MessagePackSecurity.UntrustedData.MaximumObjectGraphDepth - 1]
+                : Span<long>.Empty;
+            var depth = 0;
+            while (0 < remaining || 0 < depth)
             {
+                if (remaining == 0)
+                {
+                    remaining = parentCounts[--depth];
+                    continue;
+                }
+
                 remaining--;
+                long childCount;
                 switch (reader.NextMessagePackType)
                 {
                     case MessagePackType.Array:
-                        remaining += reader.ReadArrayHeader();
+                        childCount = reader.ReadArrayHeader();
                         break;
                     case MessagePackType.Map:
-                        remaining += 2L * reader.ReadMapHeader();
+                        childCount = 2L * reader.ReadMapHeader();
                         break;
                     default:
                         reader.Skip();
-                        break;
+                        continue;
                 }
+
+                // 不正なTagは復号せず、反復走査で直後のSequenceIdまで進める
+                // Traverse an invalid tag without decoding it to reach the following sequence ID
+                if (!validatePayloadDepth)
+                {
+                    remaining += childCount;
+                    continue;
+                }
+
+                if (depth == parentCounts.Length) throw new MessagePackSerializationException("Request nesting exceeds the MessagePack depth limit.");
+                parentCounts[depth++] = remaining;
+                remaining = childCount;
             }
         }
     }

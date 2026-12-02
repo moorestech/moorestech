@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Core.Item.Interface;
@@ -85,6 +86,66 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
             var response = ReadSingleFailure(packet.GetPacketResponse(request, context));
             Assert.AreEqual(42, response.SequenceId);
             Assert.AreEqual(RequestFailureKind.Unknown, response.Kind);
+        }
+
+        [TestCase(0)]
+        [TestCase(1)]
+        public void 要求の入れ子上限までは登録済み処理に渡す(int levelsBeyondLimit)
+        {
+            const int sequenceId = 43;
+            var packet = CreatePacket();
+            var additionalDepth = MessagePackSecurity.UntrustedData.MaximumObjectGraphDepth - 1 + levelsBeyondLimit;
+            var request = CreateRemoveRequestWithNestedExtraField(sequenceId, additionalDepth);
+            var context = BoundPacketContext.Bind(1);
+
+            // 上限の直後に限り、撤去用フォーマッターより先に本文検証で拒否する
+            // Only the request just beyond the limit is rejected before the removal formatter runs
+            if (levelsBeyondLimit > 0)
+            {
+                LogAssert.Expect(LogType.Error, new Regex("Request nesting exceeds the MessagePack depth limit"));
+                var failure = ReadSingleFailure(packet.GetPacketResponse(request, context));
+                Assert.AreEqual(sequenceId, failure.SequenceId);
+                Assert.AreEqual(RequestFailureKind.Unknown, failure.Kind);
+                return;
+            }
+
+            var responses = packet.GetPacketResponse(request, context);
+            Assert.AreEqual(1, responses.Count);
+            var response = MessagePackSerializer.Deserialize<RemoveBlockProtocol.RemoveBlockResponseMessagePack>(responses[0]);
+            Assert.AreEqual(RemoveBlockProtocol.ProtocolTag, response.Tag);
+            Assert.AreEqual(sequenceId, response.SequenceId);
+            Assert.IsFalse(response.Success);
+        }
+
+        private static byte[] CreateRemoveRequestWithNestedExtraField(int sequenceId, int additionalDepth)
+        {
+            // 空の座標を指定し、実ハンドラーを通してもワールドの状態を変更しない
+            // Address an empty position so the real handler leaves the world state untouched
+            var request = MessagePackSerializer.Serialize(new RemoveBlockProtocol.RemoveBlockProtocolMessagePack(new Vector3Int(1000000, 0, 1000000)) { SequenceId = sequenceId });
+            var reader = new MessagePackReader(request);
+            var fieldCount = reader.ReadArrayHeader();
+            var buffer = new ArrayBufferWriter<byte>();
+            var writer = new MessagePackWriter(buffer);
+            writer.WriteArrayHeader(fieldCount + 1);
+            writer.WriteRaw(request.AsSpan((int)reader.Consumed));
+
+            // 配列とマップを入れ子にして両方の深さを検査する
+            // Nest both arrays and maps to exercise depth counting for both
+            for (var level = 0; level < additionalDepth; level++)
+            {
+                if (level % 2 == 0)
+                {
+                    writer.WriteArrayHeader(1);
+                }
+                else
+                {
+                    writer.WriteMapHeader(1);
+                    writer.Write(0);
+                }
+            }
+            writer.WriteNil();
+            writer.Flush();
+            return buffer.WrittenSpan.ToArray();
         }
 
         [Test]

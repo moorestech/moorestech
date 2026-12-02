@@ -23,6 +23,8 @@ namespace Client.Network.API.Identity
             var request = new InitialHandshakeProtocol.RequestInitialHandshakeMessagePack(playerIdentity);
             var (initialHandShake, reason) = await packetExchangeManager.GetPacketResponseWithReason<InitialHandshakeProtocol.ResponseInitialHandshakeMessagePack>(request, ct);
 
+            // 失敗時の応答はnullなので、拒否内容を読む前に起動元へ失敗理由を返す
+            // Return the wait failure before reading rejection details from a missing response
             if (reason != PacketWaitCompletionReason.Received)
             {
                 return Refuse($"ハンドシェイクに失敗しました（{reason}）");
@@ -67,6 +69,9 @@ namespace Client.Network.API.Identity
             if (unlockState == null) return Refuse("GetUnlockState の取得に失敗しました");
             if (playedSkitIds == null) return Refuse("GetPlayedSkitIds の取得に失敗しました");
             if (researchNodeStates == null) return Refuse("GetResearchNodeStates の取得に失敗しました");
+
+            // 地形取得がレイアウトを参照するため、地図応答が欠けたら起動を拒否する
+            // Refuse startup without a map response because terrain fetching requires its layout
             if (mapLayout.response == null) return Refuse($"地図レイアウト取得に失敗しました（{mapLayout.reason}）");
 
             return InitialHandshakeAttempt.Succeeded(new InitialHandshakeResponse(initialHandShake,
