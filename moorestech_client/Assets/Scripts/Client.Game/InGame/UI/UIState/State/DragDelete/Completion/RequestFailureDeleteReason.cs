@@ -5,9 +5,9 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 {
     // サーバーの失敗の種類を削除ツールの拒否理由へ写す。種類を足したら翻訳キーも足す
     // Map the server failure kind to the delete tool's denial reason; add a key whenever a kind is added
-    public static class RequestFailureDeleteReason
+    internal static class RequestFailureDeleteReason
     {
-        public static LocalizationKey ToLocalizationKey(RequestFailureKind kind)
+        internal static LocalizationKey ToLocalizationKey(RequestFailureKind kind)
         {
             return kind switch
             {
