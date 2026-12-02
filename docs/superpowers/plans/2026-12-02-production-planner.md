@@ -7138,7 +7138,7 @@ git commit -m "生産計画画面の骨組み（UI状態・経路・計画の新
 - Produces（共有部品）: `sealed class NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)`、`NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)`（`IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels`）、`readonly struct NodeGraphNodeMove(string key, Vector2 treePosition)`、`NodeGraphView.EnableNodeDrag()`・`IObservable<NodeGraphNodeMove> NodeGraphView.OnNodeMoved`
 - Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)`（`string Key`）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `NodeGraphViewNodeDragTest.cs`（前例 `NodeGraphViewGestureTest` の押し方。ズーム 1 倍でキャンバスとパネルの px が等しい）:
 
@@ -7431,12 +7431,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
 `simulate` は `ScreenTestHost` から使える。`RecordingProductionPlannerCommands` は `SelectProcess` を `selectProcess:<ノードのキー>` で記録する。
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `NodeGraphEdgeLabel`・`EnableNodeDrag`・`PlanGraphBuilder` が無いコンパイルエラー
 
-- [ ] **Step 3: 共有部品に矢印ラベルを足す**
+- [x] **Step 3: 共有部品に矢印ラベルを足す**
 
 `NodeGraphEdgeLabel.cs`:
 
@@ -7700,7 +7700,7 @@ namespace Client.Ui.Components.NodeGraph
 }
 ```
 
-- [ ] **Step 4: 共有部品に箱のドラッグを足す**
+- [x] **Step 4: 共有部品に箱のドラッグを足す**
 
 `NodeGraphNodeMove.cs`:
 
@@ -7989,7 +7989,7 @@ namespace Client.Ui.Components.NodeGraph
         internal float ViewportScale => _viewport.Scale;
 ```
 
-- [ ] **Step 5: グラフの VM と自動配置を書く**
+- [x] **Step 5: グラフの VM と自動配置を書く**
 
 `PlanGraphViewModel.cs`:
 
@@ -8151,7 +8151,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 
 同じ 2 つの箱の間に入力と副産物の矢印が両方ある場合、線は 1 本で、ラベルは 2 つ重なる。v8 マスタにその形は無い（判断記録 D14）。
 
-- [ ] **Step 6: 箱・グラフタブ・下の帯を描く**
+- [x] **Step 6: 箱・グラフタブ・下の帯を描く**
 
 `PlanNodeCard.cs`（機械はアイコンだけ、台数と素材名を大きく、毎分は小さく）:
 
@@ -8487,12 +8487,12 @@ ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} 
 
 `_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-6` に。`component-catalog.md` のノードグラフの行に「`EnableNodeDrag()`（opt-in。箱の押下からのドラッグを箱の移動にし、離すと `IObservable<NodeGraphNodeMove> OnNodeMoved` にツリー座標で流す。境界の広がりは視点で打ち消す）／`NodeGraphContent(nodes, edgeLabels, focus)`（`NodeGraphEdgeLabel(fromKey, toKey, VisualElement)` を線の中点に置く。押下は拾わない）」を足し、使う画面に「production-planner」を足す。
 
-- [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:NodeGraph|Research|Challenge|PlanGraph|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS（研究・チャレンジの既存 L1 が変わらず通ること）
 
-- [ ] **Step 8: コミットする**
+- [x] **Step 8: コミットする**
 
 ```bash
 git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uitk-design/references/component-catalog.md
