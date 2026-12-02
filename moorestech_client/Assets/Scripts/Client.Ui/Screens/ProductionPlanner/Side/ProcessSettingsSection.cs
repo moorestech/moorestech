@@ -71,6 +71,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             var auto = new FormButton("production-planner-candidate-auto", new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoChoice), settings.IsAuto && !supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
             auto.Add(Label(ProductionNumberText.MachineCount(settings.AutoMachineCount, Client.Ui.State.ProductionPlanner.Calculation.ProcessMachineMath.Ceiling(settings.AutoMachineCount)), "plan-side__candidate-count"));
             auto.AddToClassList("plan-side__candidate");
+            auto.AddToClassList("plan-side__candidate-detail");
             _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseAuto(material)));
             candidates.Add(auto);
             for (var i = 0; i < settings.Candidates.Count; i++)

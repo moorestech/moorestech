@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Numerics;
 using Client.Localization;
 using Client.Ui.State.Text;
 using Mooresmaster.Localization.Generated;
@@ -27,9 +28,12 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             // 台数表示例「3台（2.4）」
             // Example machine count: 3 machines (2.4).
             var culture = CultureInfo.InvariantCulture;
-            var count = ceiling.ToString("G17", culture);
+            // BigInteger は double が保持する整数の全桁を十進表記にする
+            // BigInteger preserves every represented integer digit in decimal notation
+            var count = double.IsFinite(ceiling) ? new BigInteger(ceiling).ToString(culture) : ceiling.ToString(culture);
             var detail = exact.ToString(1e15 <= exact ? "G17" : "0.0", culture);
-            if (Math.Ceiling(double.Parse(detail, culture)) != double.Parse(count, culture))
+            if (exact >= 1e15 && exact == ceiling) detail = count;
+            else if (Math.Ceiling(double.Parse(detail, culture)) != ceiling)
                 detail = exact.ToString("R", culture);
             var parameters = new[] { new LocalizationTextParam("count", count), new LocalizationTextParam("exact", detail) };
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
