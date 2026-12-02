@@ -172,6 +172,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 候補の自動印と16個のモジュール枠が右列の内側に収まる()
         {
             Render(Kit.FullSideColumn());
+            Kit.AssertCandidateCountsFit(_view);
             var side = _view.SideColumn.worldBound;
             var badge = _view.Q(className: "plan-side__auto-badge");
             var button = _view.Q("production-planner-candidate-0");

@@ -8,6 +8,8 @@ using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Ui.State.ProductionPlanner.ViewModel;
 using Core.Master;
+using NUnit.Framework;
+using UnityEngine.UIElements;
 using UnityEngine;
 using Fixture = Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 
