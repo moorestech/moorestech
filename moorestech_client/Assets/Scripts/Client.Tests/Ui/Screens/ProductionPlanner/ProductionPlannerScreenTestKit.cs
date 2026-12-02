@@ -37,6 +37,30 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
         public static ProductionPlannerViewModel FullSideColumn() => Build(ProductionPlannerTab.Graph, false, true, 30d, 32, 16);
 
+        public static void AssertCandidateCountsFit(VisualElement view)
+        {
+            var buttons = view.Query<Button>(className: "plan-side__candidate").ToList();
+            Assert.IsTrue(buttons.Any(button => button.name == "production-planner-candidate-auto"));
+            Assert.IsTrue(buttons.Any(button => button.name == "production-planner-candidate-0"));
+
+            // 実際に描画した台数ラベルの四辺を、そのラベルを持つボタンと照合する
+            // Compare all four edges of each rendered count label with its own button
+            foreach (var button in buttons)
+            {
+                var label = button.Q<Label>(className: "plan-side__candidate-count");
+                Assert.IsNotNull(label, button.name);
+                var count = label.worldBound;
+                var bounds = button.worldBound;
+                var message = $"{button.name}: label {count}, button {bounds}";
+                Assert.Greater(count.width, 0f, message);
+                Assert.Greater(count.height, 0f, message);
+                Assert.GreaterOrEqual(count.xMin, bounds.xMin, message);
+                Assert.GreaterOrEqual(count.yMin, bounds.yMin, message);
+                Assert.LessOrEqual(count.xMax, bounds.xMax, message);
+                Assert.LessOrEqual(count.yMax, bounds.yMax, message);
+            }
+        }
+
         private static ProductionPlannerViewModel Build(ProductionPlannerTab tab, bool showPower, bool selectTarget, double perMinute, int targetCount, int slots)
         {
             // 先頭3品目と3機械で鉱石系列を作る
