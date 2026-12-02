@@ -45,6 +45,9 @@ namespace Client.Ui.State.Commands
         ProductionPlanTargetLocked,
         ProductionPlanTargetNotProducible,
         ProductionPlanTargetsFull,
+        ProductionPlanProcessesFull,
+        ProductionPlanNodePositionsFull,
+        ProductionPlanAlreadyExists,
         ProductionPlanNameTooLong,
     }
 }

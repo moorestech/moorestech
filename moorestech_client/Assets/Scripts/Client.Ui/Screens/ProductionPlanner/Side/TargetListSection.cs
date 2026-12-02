@@ -39,6 +39,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             public readonly CompositeDisposable Subscriptions = new();
             public GameTextField Field;
             public bool Editing;
+            public bool Pending;
             public int Version;
         }
 
@@ -82,7 +83,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                     _rows.Insert(i, row.Element);
                 }
                 else if (_rows.IndexOf(row.Element) != i) row.Element.PlaceBehind(_rows[i]);
-                if (!row.Editing) row.Field.SetValueWithoutNotify(EditableRate(target.PerMinute));
+                if (!row.Editing && !row.Pending) row.Field.SetValueWithoutNotify(EditableRate(target.PerMinute));
             }
 
             #region Internal
@@ -130,22 +131,20 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             async UniTaskVoid CommitEdit(Guid owner, Guid itemGuid, TargetRow state)
             {
                 if (!IsActive(owner, itemGuid, state)) return; // silent-ok: 消えた行の編集は破棄 / 最新の一覧が画面に出る
-                var edited = state.Editing;
+                if (!state.Editing) return; // silent-ok: 確定済みの欄の再離脱 / 先の確定操作が表示を更新する
                 state.Editing = false;
+                state.Pending = true;
                 var version = state.Version;
-                if (edited)
-                {
-                    if (double.TryParse(state.Field.Field.value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    {
-                        if (await _commands.TrySetTargetPerMinute(owner, itemGuid, value)) return;
-                    }
-                    else Debug.LogWarning($"[productionPlanner.edit] invalid target rate '{state.Field.Field.value}' for {itemGuid}");
-                }
-                if (IsActive(owner, itemGuid, state) && version == state.Version)
-                {
-                    var saved = _latestPlan.Targets.First(entry => entry.ItemGuid == itemGuid);
-                    state.Field.SetValueWithoutNotify(EditableRate(saved.PerMinute));
-                }
+                var accepted = false;
+                if (double.TryParse(state.Field.Field.value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                    accepted = await _commands.TrySetTargetPerMinute(owner, itemGuid, value);
+                else Debug.LogWarning($"[productionPlanner.edit] invalid target rate '{state.Field.Field.value}' for {itemGuid}");
+
+                if (!IsActive(owner, itemGuid, state) || version != state.Version) return; // silent-ok: 新しい入力を優先 / 入力欄に表示済み
+                state.Pending = false;
+                if (accepted) return;
+                var saved = _latestPlan.Targets.First(entry => entry.ItemGuid == itemGuid);
+                state.Field.SetValueWithoutNotify(EditableRate(saved.PerMinute));
             }
 
             bool IsActive(Guid owner, Guid itemGuid, TargetRow state) => _latestPlan.PlanGuid == owner && _active.TryGetValue(itemGuid, out var active) && active == state;

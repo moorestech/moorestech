@@ -39,11 +39,42 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // 共有設備の受け持ち素材は変更後の計算で決まる。装着列は設備の持ち主へ置く
             // The recalculation identifies the equipment owner after the change. Store the module slots on that owner.
             var resolution = ProductionPlanCalculator.Calculate(catalog, edited);
-            if (!resolution.TryGetProcess(material, out var chosen) || chosen.EquipmentOwner.Equals(material)) return edited;
+            if (!resolution.TryGetProcess(material, out var chosen) || chosen.EquipmentOwner.Equals(material))
+                return TransferRecipeModules(catalog, plan, edited, resolution);
             var newOwner = chosen.EquipmentOwner;
             var ownerModules = newOwner.Equals(originalOwner) ? originalModules : edited.GetProcessSetting(newOwner).ModuleItemGuids;
             edited = FitOwner(edited, newOwner, chosen.Process, ownerModules, catalog);
-            return ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(material, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce));
+            edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(material, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce));
+            return TransferRecipeModules(catalog, plan, edited, resolution);
+        }
+
+        internal static ProductionPlanSnapshot TransferRecipeModules(ProductionCatalog catalog, ProductionPlanSnapshot before, ProductionPlanSnapshot edited)
+        {
+            if (ReferenceEquals(before, edited) || !before.Processes.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
+            return TransferRecipeModules(catalog, before, edited, ProductionPlanCalculator.Calculate(catalog, edited));
+        }
+
+        private static ProductionPlanSnapshot TransferRecipeModules(ProductionCatalog catalog, ProductionPlanSnapshot before, ProductionPlanSnapshot edited, ProductionPlanResult resolution)
+        {
+            // 同じレシピを担当する素材が替わっても、装着は稼働している設備に引き継ぐ
+            // Carry modules with active recipe equipment when its representative material changes.
+            if (!before.Processes.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
+            var previous = ProductionPlanCalculator.Calculate(catalog, before);
+            var owners = previous.Processes.Where(row => row.Process is RecipeProcess && 0d < row.MachineCount)
+                .ToDictionary(row => ((RecipeProcess)row.Process).Recipe, row => row.EquipmentOwner);
+            foreach (var row in resolution.Processes)
+            {
+                if (row.Process is not RecipeProcess recipe || row.MachineCount <= 0d ||
+                    !owners.TryGetValue(recipe.Recipe, out var owner) || owner.Equals(row.EquipmentOwner)) continue;
+                edited = FitOwner(edited, row.EquipmentOwner, recipe, before.GetProcessSetting(owner).ModuleItemGuids, catalog);
+                // 選び直した素材が別の機械を動かす場合は、その機械向けの装着を残す
+                // Retain modules fitted to a different machine chosen for the previous material.
+                if (resolution.TryGetProcess(owner, out var other) && other.EquipmentOwner.Equals(owner) &&
+                    ProcessMachineMath.TryGetMachine(other.Process, out _)) continue;
+                var setting = edited.GetProcessSetting(owner);
+                edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(owner, setting.Machine, Array.Empty<Guid>(), setting.Endpoint));
+            }
+            return edited;
         }
 
         private static ProductionPlanSnapshot FitOwner(ProductionPlanSnapshot plan, MaterialKey material, ResolvedProcess process, IReadOnlyList<Guid> modules, ProductionCatalog catalog)

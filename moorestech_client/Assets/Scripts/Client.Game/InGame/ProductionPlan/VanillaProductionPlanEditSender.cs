@@ -40,6 +40,9 @@ namespace Client.Game.InGame.ProductionPlan
                 ProductionPlanEditResult.Success => ProductionPlanEditOutcome.Success,
                 ProductionPlanEditResult.NotFound => ProductionPlanEditOutcome.NotFound,
                 ProductionPlanEditResult.TooManyPlans => ProductionPlanEditOutcome.TooManyPlans,
+                ProductionPlanEditResult.ProcessesFull => ProductionPlanEditOutcome.ProcessesFull,
+                ProductionPlanEditResult.NodePositionsFull => ProductionPlanEditOutcome.NodePositionsFull,
+                ProductionPlanEditResult.AlreadyExists => ProductionPlanEditOutcome.AlreadyExists,
                 _ => ProductionPlanEditOutcome.Invalid,
             };
         }

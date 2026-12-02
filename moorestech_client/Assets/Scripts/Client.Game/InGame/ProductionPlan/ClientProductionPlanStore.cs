@@ -92,15 +92,12 @@ namespace Client.Game.InGame.ProductionPlan
         {
             // 送信後は元画面を閉じても反映を確認する。次の操作が古い計画を使わないようにする
             // Finish confirmation even after the originating screen closes so the next edit cannot use stale state
-            if (outcome is ProductionPlanEditOutcome.RequestFailed or ProductionPlanEditOutcome.NotFound)
-            {
-                _state = ListState.Incomplete;
-            }
-            if (outcome != ProductionPlanEditOutcome.Success) return outcome;
+            if (outcome == ProductionPlanEditOutcome.NotFound) _state = ListState.Incomplete;
+            if (outcome != ProductionPlanEditOutcome.Success && outcome != ProductionPlanEditOutcome.RequestFailed) return outcome;
 
-            await observation.Wait(_confirmationTimeout);
+            if (outcome == ProductionPlanEditOutcome.Success) await observation.Wait(_confirmationTimeout);
             if (observation.WasRemoved) return ProductionPlanEditOutcome.NotFound;
-            if (observation.WasApplied && HasCompleteList) return ProductionPlanEditOutcome.Success;
+            if (observation.WasApplied && HasCompleteList && (outcome == ProductionPlanEditOutcome.Success || observation.MatchesCurrent)) return ProductionPlanEditOutcome.Success;
 
             // 期限後は取得で確かめる。失敗時は古い一覧を編集に使わせない
             // Reconcile after the deadline. A failed fetch keeps the old list unavailable for edits.

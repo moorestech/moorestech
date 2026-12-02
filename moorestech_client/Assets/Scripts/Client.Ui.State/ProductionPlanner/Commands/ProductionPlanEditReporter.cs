@@ -23,6 +23,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 ProductionPlanEditOutcome.NotFound => UiCommandRejectReason.ProductionPlanNotFound,
                 ProductionPlanEditOutcome.TooManyPlans => UiCommandRejectReason.ProductionPlanTooMany,
                 ProductionPlanEditOutcome.RequestFailed => UiCommandRejectReason.ProductionPlanRequestFailed,
+                ProductionPlanEditOutcome.ProcessesFull => UiCommandRejectReason.ProductionPlanProcessesFull,
+                ProductionPlanEditOutcome.NodePositionsFull => UiCommandRejectReason.ProductionPlanNodePositionsFull,
+                ProductionPlanEditOutcome.AlreadyExists => UiCommandRejectReason.ProductionPlanAlreadyExists,
                 _ => UiCommandRejectReason.ProductionPlanInvalid,
             };
             Debug.LogWarning($"[{commandName}] rejected: {outcome}");

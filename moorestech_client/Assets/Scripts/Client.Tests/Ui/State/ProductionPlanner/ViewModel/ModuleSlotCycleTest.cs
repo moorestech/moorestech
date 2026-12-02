@@ -48,6 +48,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         }
 
         [Test]
+        public void 別の枠を操作しても候補から外れた既存モジュールを保つ()
+        {
+            var missing = Guid.NewGuid();
+            var slots = ModuleSlotCycle.Next(new[] { missing }, 1, 2, false, new[] { _speed });
+            CollectionAssert.AreEqual(new[] { missing, _speed.ItemGuid }, slots);
+        }
+
+        [Test]
         public void 品質を受けない機械では品質モジュールを飛ばす()
         {
             var slots = ModuleSlotCycle.Next(new[] { _speed.ItemGuid }, 0, 1, false, new[] { _speed, _quality });

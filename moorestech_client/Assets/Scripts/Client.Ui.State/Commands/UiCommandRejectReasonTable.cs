@@ -94,6 +94,9 @@ namespace Client.Ui.State.Commands
                 { UiCommandRejectReason.ProductionPlanTargetLocked, new UiCommandRejectReasonRow(false, "production_plan_target_locked", LocalizationKeys.Ui.CommandRejected.ProductionPlanTargetLocked) },
                 { UiCommandRejectReason.ProductionPlanTargetNotProducible, new UiCommandRejectReasonRow(false, "production_plan_target_not_producible", LocalizationKeys.Ui.CommandRejected.ProductionPlanTargetNotProducible) },
                 { UiCommandRejectReason.ProductionPlanTargetsFull, new UiCommandRejectReasonRow(false, "production_plan_targets_full", LocalizationKeys.Ui.CommandRejected.ProductionPlanTargetsFull) },
+                { UiCommandRejectReason.ProductionPlanProcessesFull, new UiCommandRejectReasonRow(false, "production_plan_processes_full", LocalizationKeys.Ui.CommandRejected.ProductionPlanProcessesFull) },
+                { UiCommandRejectReason.ProductionPlanNodePositionsFull, new UiCommandRejectReasonRow(false, "production_plan_node_positions_full", LocalizationKeys.Ui.CommandRejected.ProductionPlanNodePositionsFull) },
+                { UiCommandRejectReason.ProductionPlanAlreadyExists, new UiCommandRejectReasonRow(false, "production_plan_already_exists", LocalizationKeys.Ui.CommandRejected.ProductionPlanAlreadyExists) },
                 { UiCommandRejectReason.ProductionPlanNameTooLong, new UiCommandRejectReasonRow(false, "production_plan_name_too_long", LocalizationKeys.Ui.CommandRejected.ProductionPlanNameTooLong) },
             };
 

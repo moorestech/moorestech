@@ -12,6 +12,9 @@ namespace Client.Game.InGame.ProductionPlan
         NotFound,
         TooManyPlans,
         RequestFailed,
+        ProcessesFull,
+        NodePositionsFull,
+        AlreadyExists,
     }
 
     /// <summary>

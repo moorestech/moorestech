@@ -19,8 +19,9 @@ namespace Game.ProductionPlan
 
         public ProductionPlanEditResult Create(ProductionPlanJsonObject plan)
         {
-            if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return Reject(ProductionPlanEditResult.Invalid, reason);
-            if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return Reject(ProductionPlanEditResult.Invalid, $"plan {plan.PlanGuid} already exists");
+            var result = ProductionPlanValidator.Validate(plan, out var reason);
+            if (result != ProductionPlanEditResult.Success) return Reject(result, reason);
+            if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return Reject(ProductionPlanEditResult.AlreadyExists, $"plan {plan.PlanGuid} already exists");
             if (ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
 
             _plans.Add(CopyWithActiveChoices(plan));
@@ -32,7 +33,8 @@ namespace Game.ProductionPlan
         {
             // 他のプレイヤーが削除した計画を、遅れて届いた編集で復活させない
             // A late edit must not recreate a plan deleted by another player
-            if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return Reject(ProductionPlanEditResult.Invalid, reason);
+            var result = ProductionPlanValidator.Validate(plan, out var reason);
+            if (result != ProductionPlanEditResult.Success) return Reject(result, reason);
             var index = _plans.FindIndex(p => p.PlanGuid == plan.PlanGuid);
             if (index < 0) return Reject(ProductionPlanEditResult.NotFound, $"plan {plan.PlanGuid} does not exist");
 

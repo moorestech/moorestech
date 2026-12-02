@@ -8,6 +8,9 @@ namespace Game.ProductionPlan
         Invalid = 1,
         NotFound = 2,
         TooManyPlans = 3,
+        ProcessesFull = 4,
+        NodePositionsFull = 5,
+        AlreadyExists = 6,
     }
 
     /// <summary>

@@ -34,8 +34,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
         {
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
-            return HasTarget(plan, _itemGuid) ? ProductionPlanEditing.SetTargetPerMinute(plan, _itemGuid, _perMinute) : null;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
+            if (!HasTarget(plan, _itemGuid)) return null;
+            return ProductionPlanMachineEdit.TransferRecipeModules(catalog.GetCurrent(), plan, ProductionPlanEditing.SetTargetPerMinute(plan, _itemGuid, _perMinute));
         }
     }
 
@@ -50,8 +51,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
         {
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
-            return HasTarget(plan, _itemGuid) ? ProductionPlanEditing.RemoveTarget(plan, _itemGuid) : null;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
+            if (!HasTarget(plan, _itemGuid)) return null;
+            return ProductionPlanMachineEdit.TransferRecipeModules(catalog.GetCurrent(), plan, ProductionPlanEditing.RemoveTarget(plan, _itemGuid));
         }
     }
 
@@ -84,12 +86,11 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalogLookup, out UiCommandRejectReason reason)
         {
             var catalog = catalogLookup.GetCurrent();
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
             if (!TryGetProcess(plan, catalog, _material, out var current)) return null;
 
             // 毎回現在の候補から引き、別素材・供給・未解放を手動にしない
             // Resolve against the latest candidates and reject different materials, supply, and locked choices.
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
             if (_isAuto)
                 return ProductionPlanMachineEdit.Apply(catalog, plan, _material, current, ProcessResolver.ResolveAuto(catalog, _material), AutoMachineChoice.Instance);
             if (_candidate is not (RecipeProcess or SourceProcess) || !_candidate.Material.Equals(_material)) return null;
@@ -112,10 +113,12 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
         {
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
-            if (!TryGetProcess(plan, catalog.GetCurrent(), _material, out _)) return null;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
+            var currentCatalog = catalog.GetCurrent();
+            if (!TryGetProcess(plan, currentCatalog, _material, out _)) return null;
             var current = plan.GetProcessSetting(_material);
-            return ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
+            var edited = ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
+            return ProductionPlanMachineEdit.TransferRecipeModules(currentCatalog, plan, edited);
         }
     }
 
@@ -133,14 +136,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalogLookup, out UiCommandRejectReason reason)
         {
             var catalog = catalogLookup.GetCurrent();
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
             if (!TryGetProcess(plan, catalog, _material, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
             var slots = ProductionPlanMachineEdit.CappedSlots(machine);
             if (_index < 0 || slots <= _index) return null;
             var owner = process.EquipmentOwner;
             var current = plan.GetProcessSetting(owner);
-            var fitted = ProcessMachineMath.FitModules(current.ModuleItemGuids, slots, machine.AllowQualityModule, catalog);
-            var modules = ModuleSlotCycle.Next(fitted, _index, slots, machine.AllowQualityModule, catalog.Modules);
+            var modules = ModuleSlotCycle.Next(current.ModuleItemGuids, _index, slots, machine.AllowQualityModule, catalog.Modules);
             return ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(owner, current.Machine, modules, current.Endpoint));
         }
     }
@@ -174,8 +176,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
         {
-            reason = UiCommandRejectReason.ProductionPlanNotFound;
-            return TryGetProcess(plan, catalog.GetCurrent(), _material, out _) ? ProductionPlanEditing.SetNodePosition(plan, _material, _position) : null;
+            reason = UiCommandRejectReason.ProductionPlanInvalid;
+            var graph = ProductionPlanCalculator.Calculate(catalog.GetCurrent(), plan);
+            if (!graph.TryGetProcess(_material, out _)) return null;
+            var edited = ProductionPlanEditing.SetNodePosition(plan, _material, _position);
+            if (edited.NodePositions.Count <= global::Game.ProductionPlan.ProductionPlanValidator.MaxProcesses) return edited;
+            reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
+            return ProductionPlanEditing.RemoveUnusedPosition(edited, graph);
         }
     }
 }

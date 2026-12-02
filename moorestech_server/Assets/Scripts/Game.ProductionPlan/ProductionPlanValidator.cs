@@ -12,7 +12,7 @@ namespace Game.ProductionPlan
         public const int MaxPlans = 64;
         public const int MaxNameLength = 40;
         public const int MaxTargets = 32;
-        private const int MaxProcesses = 512;
+        public const int MaxProcesses = 512;
         public const int MaxModulesPerProcess = 16;
         private const double MaxPerMinute = 1_000_000d;
 
@@ -20,8 +20,23 @@ namespace Game.ProductionPlan
 
         public static bool TryValidate(ProductionPlanJsonObject plan, out string reason)
         {
+            return Validate(plan, out reason) == ProductionPlanEditResult.Success;
+        }
+
+        internal static ProductionPlanEditResult Validate(ProductionPlanJsonObject plan, out string reason)
+        {
+            if (plan?.Processes != null && MaxProcesses < plan.Processes.Count)
+            {
+                reason = $"processes must be 0..{MaxProcesses}";
+                return ProductionPlanEditResult.ProcessesFull;
+            }
+            if (plan?.NodePositions != null && MaxProcesses < plan.NodePositions.Count)
+            {
+                reason = $"nodePositions must be 0..{MaxProcesses}";
+                return ProductionPlanEditResult.NodePositionsFull;
+            }
             reason = Check();
-            return reason == null;
+            return reason == null ? ProductionPlanEditResult.Success : ProductionPlanEditResult.Invalid;
 
             #region Internal
 
@@ -32,8 +47,8 @@ namespace Game.ProductionPlan
                 if (string.IsNullOrWhiteSpace(plan.Name) || MaxNameLength < plan.Name.Length) return $"name must be 1..{MaxNameLength} characters";
                 if (plan.Targets == null || MaxTargets < plan.Targets.Count) return $"targets must be 0..{MaxTargets}";
                 if (plan.Belt == null) return "belt is null";
-                if (plan.Processes == null || MaxProcesses < plan.Processes.Count) return $"processes must be 0..{MaxProcesses}";
-                if (plan.NodePositions == null || MaxProcesses < plan.NodePositions.Count) return $"nodePositions must be 0..{MaxProcesses}";
+                if (plan.Processes == null) return $"processes must be 0..{MaxProcesses}";
+                if (plan.NodePositions == null) return $"nodePositions must be 0..{MaxProcesses}";
                 return CheckTargets() ?? CheckBelt() ?? CheckProcesses() ?? CheckNodes();
             }
 

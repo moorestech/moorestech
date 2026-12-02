@@ -54,10 +54,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         public void 計画が無ければ作って目標を足し画面を開く()
         {
             _unlock.SetItem(_item, true);
+            _sender.HoldResponse();
             _commands.AddTargetAndOpen(_item, CancellationToken.None);
-
             var sent = _sender.Creates.Single();
             _store.Apply(new[] { ProductionPlanWireWriter.ToWire(sent) });
+            _sender.Complete(ProductionPlanEditOutcome.RequestFailed);
             Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(_item), sent.Targets.Single().ItemGuid);
             Assert.AreEqual(10d, sent.Targets.Single().PerMinute);
             Assert.IsTrue(_session.TryGetSelectedPlanGuid(out var selected));
@@ -163,9 +164,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             Assert.AreEqual(1, ShownToasts.Count);
             Assert.AreEqual(0, _requester.Requested.Count);
         }
-
         // 呼ばれた時点の解放状態からカタログを組む偽（本番の ProductionCatalogSource と同じ組み立て）
-        // Fake that builds the catalog from the unlock state at call time (the same build as the real ProductionCatalogSource)
+        // Fake catalog built from current unlocks.
         private sealed class CatalogFromUnlock : Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup
         {
             private readonly FakeGameUnlockStateData _unlock;

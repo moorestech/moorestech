@@ -1,4 +1,5 @@
 using System;
+using Client.Ui.State.Text;
 using System.Threading;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
@@ -51,7 +52,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 return;
             }
             if (!TryReadName(CreateCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.NewPlanTitle), string.Empty), out var name)) return;
-            if (!await EnsureList(CreateCommandName, lifetime)) return;
+            if (!await EnsureList(CreateCommandName, CancellationToken.None)) return;
             if (!ProductionPlanEditGuard.TryAcceptNewPlan(_store.Plans.Value.Count, out countReason))
             {
                 Reject(CreateCommandName, countReason);
@@ -60,31 +61,30 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
             using var turn = await _store.EnterEdit(plan.PlanGuid);
             var outcome = await _store.Create(_sender, plan);
+            if (!ProductionPlanEditReporter.Report(_toaster, CreateCommandName, outcome)) return;
             if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 操作元の選択を離れた / 利用者の選択を保つ
-            if (ProductionPlanEditReporter.Report(_toaster, CreateCommandName, outcome)) _session.SelectPlan(plan.PlanGuid);
+            _session.SelectPlan(plan.PlanGuid);
         }
 
         internal async UniTaskVoid Rename()
         {
-            var lifetime = _session.ScreenLifetime;
             if (!TrySelected(out var plan)) return;
-            if (!TryReadName(RenameCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.RenamePlanTitle), plan.Name), out var name)) return;
+            if (!TryReadName(RenameCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.RenamePlanTitle), UiText.EscapeLiteral(plan.Name)), out var name)) return;
             using var turn = await _store.EnterEdit(plan.PlanGuid);
-            plan = await Latest(RenameCommandName, plan.PlanGuid, lifetime);
+            plan = await Latest(RenameCommandName, plan.PlanGuid);
             if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
             ProductionPlanEditReporter.Report(_toaster, RenameCommandName, await _store.Update(_sender, ProductionPlanEditing.Rename(plan, name)));
         }
 
         internal async UniTaskVoid Delete()
         {
-            var lifetime = _session.ScreenLifetime;
             if (!TrySelected(out var plan)) return;
-            using var request = _modal.RequestModal(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanTitle), plan.Name, Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanConfirm), ModalVariant.Confirm, _session.ScreenLifetime);
+            using var request = _modal.RequestModal(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanTitle), UiText.EscapeLiteral(plan.Name), Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanConfirm), ModalVariant.Confirm, _session.ScreenLifetime);
             var (result, _) = await request.Response;
             // silent-ok: 確認で取り消した / 利用者自身の操作なので知らせる相手はいない
             if (result != ModalResult.Confirm) return;
             using var turn = await _store.EnterEdit(plan.PlanGuid);
-            plan = await Latest(DeleteCommandName, plan.PlanGuid, lifetime);
+            plan = await Latest(DeleteCommandName, plan.PlanGuid);
             if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
             ProductionPlanEditReporter.Report(_toaster, DeleteCommandName, await _store.Delete(_sender, plan.PlanGuid));
         }
@@ -98,11 +98,11 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return complete;
         }
 
-        internal async UniTask<ProductionPlanSnapshot> Latest(string command, Guid planGuid, CancellationToken lifetime)
+        internal async UniTask<ProductionPlanSnapshot> Latest(string command, Guid planGuid)
         {
             // 再取得で対象が消えたときに別の計画へ操作を移さない
             // Preserve the operation's identity if a refresh removes the target plan
-            if (!await EnsureList(command, lifetime)) return null; // silent-ok: 一覧取得の失敗は通知済み / 画面で理由が見える
+            if (!await EnsureList(command, CancellationToken.None)) return null; // silent-ok: 一覧取得の失敗は通知済み / 画面で理由が見える
             var plan = _store.Plans.Value.FirstOrDefault(value => value.PlanGuid == planGuid);
             if (plan == null) Reject(command, UiCommandRejectReason.ProductionPlanNotFound);
             return plan;

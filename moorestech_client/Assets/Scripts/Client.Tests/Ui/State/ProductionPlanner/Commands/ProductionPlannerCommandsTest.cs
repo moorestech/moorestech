@@ -128,7 +128,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _commands.SetEndpoint(Dust, ProcessEndpoint.Supply);
             _commands.MoveNode(Dust, Vector2.one);
             Apply(_sender.Updates[0]);
-            for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanNotFound"));
+            for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
             Apply(_sender.Updates[1]);
 
             Assert.IsFalse(missingRate.GetAwaiter().GetResult());

@@ -78,9 +78,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private async UniTask<bool> Edit(PlanEdit edit)
         {
             if (!TryGetSelected(out var selected)) return false; // silent-ok: 選択が無い理由は TryGetSelected で記録 / 開発者ログ
-            var lifetime = _session.ScreenLifetime;
             using var turn = await _store.EnterEdit(selected.PlanGuid);
-            var plan = await _planList.Latest(EditCommandName, selected.PlanGuid, lifetime);
+            var plan = await _planList.Latest(EditCommandName, selected.PlanGuid);
             if (plan == null) return false; // silent-ok: Latest が失敗を通知済み / トーストを表示
             var edited = edit.Apply(plan, _catalog, out var reason);
             if (edited == null)

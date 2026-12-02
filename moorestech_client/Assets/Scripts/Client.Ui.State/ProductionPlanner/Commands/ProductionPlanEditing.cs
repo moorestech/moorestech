@@ -23,7 +23,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         {
             edited = plan;
             if (!ProductionPlanEditGuard.TryAcceptTarget(catalog, plan, itemGuid, out reason)) return false;
-            edited = AddTarget(plan, itemGuid, 10d);
+            edited = ProductionPlanMachineEdit.TransferRecipeModules(catalog, plan, AddTarget(plan, itemGuid, 10d));
             return true;
         }
 
@@ -62,6 +62,17 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public static ProductionPlanSnapshot SetNodePosition(ProductionPlanSnapshot plan, MaterialKey material, Vector2 position)
         {
             var nodes = plan.NodePositions.Where(n => !n.Material.Equals(material)).Append(new PlanNodePosition(material, position)).ToList();
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
+        }
+
+        internal static ProductionPlanSnapshot RemoveUnusedPosition(ProductionPlanSnapshot plan, Calculation.ProductionPlanResult graph)
+        {
+            // 新しい箱の位置を保存する分だけ、表示中の工程から消えた位置を除く
+            // Free just the position needed by the new node, choosing an item absent from the graph.
+            var nodes = plan.NodePositions.ToList();
+            var stale = nodes.FindIndex(node => !graph.TryGetProcess(node.Material, out _));
+            if (stale < 0) return null; // silent-ok: 全位置が使用中 / 呼出元が件数超過を通知
+            nodes.RemoveAt(stale);
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
         }
 

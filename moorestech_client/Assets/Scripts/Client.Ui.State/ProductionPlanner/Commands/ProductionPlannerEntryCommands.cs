@@ -88,8 +88,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     }
 
                     plan = exists ? plan : EmptyPlan(planGuid);
-                    var outcome = await AddTarget(plan, itemGuid, exists);
-                    if (!StillAtOrigin() || !outcome) return; // silent-ok: 失敗は通知済み・入口を離れた / トーストか現在の画面
+                    var canOpen = await TryAddTargetOrOpenFullPlan(plan, itemGuid, exists);
+                    if (!StillAtOrigin() || !canOpen) return; // silent-ok: 失敗は通知済み・入口を離れた / トーストか現在の画面
                     if (operation == _lastOperation) Open(planGuid);
                 }
                 finally
@@ -122,13 +122,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return complete || ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
         }
 
-        private async UniTask<bool> AddTarget(ProductionPlanSnapshot plan, Guid itemGuid, bool exists)
+        private async UniTask<bool> TryAddTargetOrOpenFullPlan(ProductionPlanSnapshot plan, Guid itemGuid, bool exists)
         {
             if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
             {
                 Debug.LogWarning($"[{CommandName}] item {itemGuid} refused: {reason}; not added");
                 _toaster.Report(CommandName, UiCommandRejected.Of(reason));
-                return false;
+                return exists && reason == UiCommandRejectReason.ProductionPlanTargetsFull;
             }
             if (exists && plan.PlanGuid == _unconfirmedCreateGuid) _unconfirmedCreateGuid = Guid.Empty;
             if (edited == plan) return true;

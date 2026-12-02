@@ -23,10 +23,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 if (module.WorksOn(allowQualityModule)) insertable.Add(module);
             }
 
-            var allowed = new HashSet<Guid>();
-            foreach (var module in insertable) allowed.Add(module.ItemGuid);
             for (var i = 0; i < Math.Min(current.Count, slotCount); i++)
-                if (allowed.Contains(current[i])) slots[i] = current[i];
+                slots[i] = current[i];
             var index = insertable.FindIndex(m => m.ItemGuid == slots[slotIndex]);
             slots[slotIndex] = index + 1 < insertable.Count ? insertable[index + 1].ItemGuid : Guid.Empty;
 
