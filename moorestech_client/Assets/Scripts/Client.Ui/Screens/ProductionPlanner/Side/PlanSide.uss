@@ -39,8 +39,23 @@
 }
 
 .plan-side__belts {
-    flex-direction: row;
-    flex-wrap: wrap;
+    align-items: stretch;
+}
+
+.plan-side__belt.form-button {
+    height: auto;
+    min-height: var(--button-height-sm);
+    flex-shrink: 0;
+}
+
+.plan-side__belt .plan-side__icon {
+    flex-shrink: 0;
+}
+
+.plan-side__belt .form-button__label {
+    min-width: 0;
+    white-space: normal;
+    flex-shrink: 1;
 }
 
 .plan-side__process {

@@ -64,6 +64,31 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         }
 
         [Test]
+        public void 長い自動ベルト名がスクロールバーの手前で折り返しクリックできる()
+        {
+            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            _view.AddSection(new Client.Ui.Screens.ProductionPlanner.Side.BeltChoiceSection(_view.SideColumn, _commands, materials));
+            _view.Render(Kit.FullSideColumn());
+            var button = _view.Q<FormButton>("production-planner-belt-auto");
+            var scroll = (GameScrollView)_view.SideColumn;
+            scroll.Add(new VisualElement { style = { height = 1000, flexShrink = 0 } });
+            simulate.FrameUpdate();
+            button.SetLabel(Client.Ui.State.Text.UiText.FromVerbatim("Auto"));
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+            var singleLine = button.worldBound.height;
+            button.SetLabel(Client.Ui.State.Text.UiText.FromVerbatim("Auto (High capacity conveyor belt with reinforced long distance transport rollers)"));
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+            var text = button.Q<Label>();
+            Assert.Greater(button.worldBound.height, singleLine);
+            Assert.LessOrEqual(text.worldBound.xMax, scroll.verticalScroller.worldBound.xMin);
+            Assert.LessOrEqual(text.worldBound.yMax, button.worldBound.yMax);
+            simulate.Click(button.worldBound.center);
+            CollectionAssert.Contains(_commands.Issued.ToList(), "belt:AutoBeltChoice");
+        }
+
+        [Test]
         public void タブを押すとコマンドへ渡る()
         {
             ClickTab("production-planner-tab-tree");
