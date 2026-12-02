@@ -59,6 +59,24 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(7.5d, dust.DemandPerMinute, 1e-6);
         }
 
+        [TestCase(false, 1d)]
+        [TestCase(true, 2d)]
+        public void 速度モジュール装着時も複数個生産の定格直上で台数と電力が増える(bool above, double requiredCount)
+        {
+            // 12tickの加工を速度モジュールで8tickに短縮し、開始tick込みで400個/分
+            // The speed module cuts 12 processing ticks to eight, giving 400/min with the start tick.
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, 0.6d, new[] { Amount(Ore, 1) }, new[] { Amount(Ingot, 3) });
+            var sources = new[] { new ProductionSource(Miner, Ore, 60) };
+            var catalog = new ProductionCatalog(new[] { recipe }, sources, Array.Empty<ProductionBelt>(), new[] { _speed }, 1, Array.Empty<Guid>());
+            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
+            var demand = above ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(400d) + 1) : 400d;
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, demand) }, new[] { setting }));
+
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(requiredCount, ingot.MachineCountCeiling);
+            Assert.AreEqual(requiredCount * 45d, ingot.Power.ElectricWatts, 1e-9);
+        }
+
         [Test]
         public void 空の枠はログを出さず効果も無い()
         {

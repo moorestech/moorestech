@@ -36,7 +36,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var modifiers = table.ModifiersOf(material);
                 var produced = process is RecipeProcess r ? ProcessMachineMath.MultiplyFlow(runRate, r.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material)) : runRate;
                 var surplus = Math.Max(0d, produced + Value(solution.ByproductCredit, material) - demand);
-                var count = ProcessMachineMath.MachineCount(process, runRate, modifiers);
+                var count = Value(solution.MachineCounts, material);
                 var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
                 return new ProcessResult(process, owner, produced, demand, surplus, count, Power(process, count, modifiers), targets.Contains(material));
             }

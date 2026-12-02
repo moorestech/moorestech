@@ -84,12 +84,16 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
         // 加工時間は実機と同じ順で丸め、待機から加工を開始する1 tickを加える
         // Round processing ticks as on the machine and include its idle-to-processing tick
-        internal double CraftsPerMinute(double timeMultiplier)
+        internal double CapacityPerMinute(double unitsPerCraft, double timeMultiplier)
         {
             var cycleTicks = 1d + global::Game.Block.Blocks.Machine.Module.MachineModuleEffect.ProcessingTicks(Seconds, (float)timeMultiplier);
-            return 60d * Core.Update.GameUpdater.TicksPerSecond / cycleTicks;
+            // 素材量を加工回数へ先に丸めると定格直上が消えるため、1台の能力を素材単位で計算
+            // Keep material units through capacity calculation to preserve demand just above a boundary.
+            const double ticksPerMinute = 60d * Core.Update.GameUpdater.TicksPerSecond;
+            var unitsPerMinute = unitsPerCraft * ticksPerMinute;
+            return double.IsInfinity(unitsPerMinute) ? unitsPerCraft / cycleTicks * ticksPerMinute : unitsPerMinute / cycleTicks;
         }
 
-        internal double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * CraftsPerMinute(1d);
+        internal double PerMinutePerMachine(MaterialKey material) => CapacityPerMinute(OutputPerCraft(material), 1d);
     }
 }

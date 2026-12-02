@@ -49,9 +49,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         internal static double RunRateFor(ResolvedProcess process, double perMinute, ProcessModifiers modifiers)
         {
             if (process is not RecipeProcess r) return perMinute;
-            var netPerCraft = r.Recipe.OutputPerCraft(process.Material) * modifiers.YieldOf(process.Material) - r.Recipe.InputPerCraft(process.Material);
-            return DivideFlow(perMinute, netPerCraft);
+            return DivideFlow(perMinute, NetPerCraft(r, modifiers));
         }
+
+        internal static double CountForDemand(RecipeProcess process, double perMinute, ProcessModifiers modifiers)
+            => CapacityRatio(perMinute, process.Recipe.CapacityPerMinute(NetPerCraft(process, modifiers), modifiers.TimeMultiplier));
+
+        private static double NetPerCraft(RecipeProcess process, ProcessModifiers modifiers)
+            => process.Recipe.OutputPerCraft(process.Material) * modifiers.YieldOf(process.Material) - process.Recipe.InputPerCraft(process.Material);
 
         // レシピは 毎分の回数×秒×時間倍率÷60、取り方は 毎分量÷1 台の毎分量。供給・未解放は機械を数えない
         // Recipes: crafts/min × seconds × time multiplier ÷ 60; sources: amount ÷ per-machine rate; supply and locked count none
@@ -59,7 +64,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             return process switch
             {
-                RecipeProcess r => CapacityRatio(runRate, r.Recipe.CraftsPerMinute(modifiers.TimeMultiplier)),
+                RecipeProcess r => CapacityRatio(runRate, r.Recipe.CapacityPerMinute(1d, modifiers.TimeMultiplier)),
                 SourceProcess s => CapacityRatio(runRate, s.Source.PerMinutePerMachine),
                 _ => 0d,
             };

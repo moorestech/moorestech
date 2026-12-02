@@ -73,6 +73,38 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             }
         }
 
+        [TestCase(false, false, 1d)]
+        [TestCase(false, true, 2d)]
+        [TestCase(true, false, 1d)]
+        [TestCase(true, true, 2d)]
+        public void 一回複数個を作る定格直上を設備と動力に反映する(bool shared, bool above, double requiredCount)
+        {
+            // 3個/回、加工8＋開始1tickで毎分400個。共有時は副産物が定格を決める
+            // Three units per craft over nine ticks yields 400/min; the by-product sets the shared capacity.
+            var capacity = 400d;
+            var demand = above ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(capacity) + 1) : capacity;
+            var outputs = shared ? new[] { Amount(Ingot, 1), Amount(Slag, 3) } : new[] { Amount(Ingot, 3) };
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, 0.4d, new[] { Amount(Ore, 1) }, outputs);
+            var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, 60) });
+            var targets = shared ? new[] { Target(Ingot, 1), Target(Slag, demand) } : new[] { Target(Ingot, demand) };
+            var plan = Plan(targets, Array.Empty<PlanProcessSetting>());
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.AreEqual(400d / 3d, solution.RunRate[Ingot]);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var owner));
+            Assert.AreEqual(requiredCount, owner.MachineCountCeiling);
+            Assert.AreEqual(requiredCount * 30d, owner.Power.ElectricWatts);
+            if (shared)
+            {
+                Assert.IsTrue(result.TryGetProcess(Slag, out var byproduct));
+                Assert.AreEqual(Ingot, byproduct.EquipmentOwner);
+                Assert.AreEqual(0d, byproduct.MachineCountCeiling);
+                Assert.AreEqual(400d, solution.ByproductCredit[Slag]);
+            }
+        }
+
         [TestCase(false, 1d)]
         [TestCase(true, 2d)]
         public void 定格ちょうどと直上を加工採取ベルトで区別する(bool above, double requiredCount)
