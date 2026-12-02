@@ -9399,7 +9399,7 @@ git commit -m "生産計画の合算一覧・ツリー・原料表タブと「�
   - `sealed class ProcessCandidateRow(ResolvedProcess candidate, bool isSelected, bool isAutoPick, double machineCount, IReadOnlyList<Guid> fittedModules)`（`IsSelected` は手動でこの候補に固定しているとき。自動のときはどの候補も false で、「自動」の行が選ばれる。`IsAutoPick` は `ProcessResolver.ResolveAuto` と同じ選択の印〈循環する候補は先頭でも付かない〉。`MachineCount` はグラフの箱と同じ `ProcessMachineMath` の式で、その候補の機械に収めたモジュールを掛けた台数。`FittedModules` はその候補を選んだときに送るモジュールの列）
   - `sealed class ProcessSettingsViewModel(MaterialKey material, ProcessResult current, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, bool allowQualityModule, IReadOnlyList<Guid> moduleItemGuids, IReadOnlyList<Guid> autoFittedModules)`（`ModuleSlotCount` はサーバーの上限 `ProductionPlanValidator.MaxModulesPerProcess` で頭打ち。`AutoFittedModules` は「自動」を押したときに送る列）
   - `static class ProcessSettingsBuilder { static bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings) }`（工程を押していない・計画から消えた工程なら false）
-  - `sealed class BeltChoiceRow(BeltChoiceKind kind, ProductionBelt belt, Guid blockGuid, bool isSelected)`・`enum BeltChoiceKind { Auto, Unlocked, LockedFixed }`・`static class BeltChoiceRowsBuilder { static IReadOnlyList<BeltChoiceRow> Build(PlanContext context) }`（先頭が「自動」、続いて解放済みのベルト。計画に固定したベルトが未解放に戻っていれば、その行を `LockedFixed` で選ばれた印つきに出す＝表示と計画が一致する）
+  - `sealed class BeltChoiceRow(BeltChoiceKind kind, Guid blockGuid, bool isSelected)`・`enum BeltChoiceKind { Auto, AutoNoBelt, Unlocked, LockedFixed }`（「自動でベルトあり／無し」は種別で分け、null で表さない。`AutoNoBelt` の行は `BlockGuid` を読まない）・`static class BeltChoiceRowsBuilder { static IReadOnlyList<BeltChoiceRow> Build(PlanContext context) }`（先頭が「自動」、続いて解放済みのベルト。計画に固定したベルトが未解放に戻っていれば、その行を `LockedFixed` で選ばれた印つきに出す＝表示と計画が一致する）
   - `static class ModuleSlotCycle { static IReadOnlyList<Guid> Next(IReadOnlyList<Guid> current, int slotIndex, int slotCount, bool allowQualityModule, IReadOnlyList<ProductionModule> modules) }`（その枠を「空→モジュール 1→…→空」と 1 つ送る。品質を受けない機械では品質モジュールを飛ばす。全部空なら空の列＝既定）
   - `sealed class TargetPickerRow(Guid itemGuid, ItemId itemId)`・`static class TargetPickerRowsBuilder { static IReadOnlyList<TargetPickerRow> Build(PlanContext context, string query) }`（マスタの並び順で、`ProductionCatalog.CanBeTarget` を満たし、まだ目標でなく、名前に検索語を含む〈大文字小文字を区別しない〉品目）
 
@@ -9984,6 +9984,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     public enum BeltChoiceKind
     {
         Auto,
+        AutoNoBelt,
         Unlocked,
         LockedFixed,
     }
@@ -9991,14 +9992,12 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     public sealed class BeltChoiceRow
     {
         public BeltChoiceKind Kind { get; }
-        public ProductionBelt Belt { get; }
         public Guid BlockGuid { get; }
         public bool IsSelected { get; }
 
-        public BeltChoiceRow(BeltChoiceKind kind, ProductionBelt belt, Guid blockGuid, bool isSelected)
+        public BeltChoiceRow(BeltChoiceKind kind, Guid blockGuid, bool isSelected)
         {
             Kind = kind;
-            Belt = belt;
             BlockGuid = blockGuid;
             IsSelected = isSelected;
         }
@@ -10012,23 +10011,24 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     {
         public static IReadOnlyList<BeltChoiceRow> Build(PlanContext context)
         {
-            // 自動の行には計算が今使っているベルトを載せ、名前と画像を出せるようにする
-            // The auto row carries the belt the calculation uses now, so its name and icon can be shown
+            // 自動の行には計算が今使っているベルトを載せ、名前を出せるようにする。ベルトが 1 種も無ければ種別で分ける
+            // The auto row carries the belt the calculation uses now so its name can be shown; with no belt at all it is a separate kind
             var summary = context.Result.Belt;
             var fixedGuid = context.Plan.Belt is FixedBeltChoice fixedBelt ? fixedBelt.BlockGuid : Guid.Empty;
-            var autoBelt = summary.HasBelt ? summary.Belt : null;
-            var rows = new List<BeltChoiceRow> { new(BeltChoiceKind.Auto, autoBelt, autoBelt?.BlockGuid ?? Guid.Empty, context.Plan.Belt is AutoBeltChoice) };
+            var isAuto = context.Plan.Belt is AutoBeltChoice;
+            var autoRow = summary.HasBelt ? new BeltChoiceRow(BeltChoiceKind.Auto, summary.Belt.BlockGuid, isAuto) : new BeltChoiceRow(BeltChoiceKind.AutoNoBelt, Guid.Empty, isAuto);
+            var rows = new List<BeltChoiceRow> { autoRow };
             var fixedIsUnlocked = false;
             foreach (var belt in context.Catalog.Belts)
             {
                 var isFixed = belt.BlockGuid == fixedGuid;
                 fixedIsUnlocked |= isFixed;
-                rows.Add(new BeltChoiceRow(BeltChoiceKind.Unlocked, belt, belt.BlockGuid, isFixed));
+                rows.Add(new BeltChoiceRow(BeltChoiceKind.Unlocked, belt.BlockGuid, isFixed));
             }
 
             // 計画に固定が残っているのに解放から外れた: 記録を見せ、計算は自動へ落ちていることを行の文で示す
             // Fixed in the plan but no longer unlocked: show the record, and the row text says the calculation fell back to auto
-            if (fixedGuid != Guid.Empty && !fixedIsUnlocked) rows.Add(new BeltChoiceRow(BeltChoiceKind.LockedFixed, null, fixedGuid, true));
+            if (fixedGuid != Guid.Empty && !fixedIsUnlocked) rows.Add(new BeltChoiceRow(BeltChoiceKind.LockedFixed, fixedGuid, true));
             return rows;
         }
     }
@@ -10436,9 +10436,10 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             {
                 // 自動は「自動（いま使っているベルト名）」、解放済みはベルト名、未解放に戻った固定は「名前（未解放・自動で計算中）」
                 // Auto shows "Auto (belt in use)", unlocked shows the name, a fixed belt that became locked shows "name (locked; calculating with auto)"
-                var testid = row.Kind == BeltChoiceKind.Auto ? "production-planner-belt-auto" : $"production-planner-belt-{row.BlockGuid}";
+                var isAutoRow = row.Kind is BeltChoiceKind.Auto or BeltChoiceKind.AutoNoBelt;
+                var testid = isAutoRow ? "production-planner-belt-auto" : $"production-planner-belt-{row.BlockGuid}";
                 var button = new FormButton(testid, Label(row), row.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
-                PlanBeltChoice choice = row.Kind == BeltChoiceKind.Auto ? AutoBeltChoice.Instance : new FixedBeltChoice(row.BlockGuid);
+                PlanBeltChoice choice = isAutoRow ? AutoBeltChoice.Instance : new FixedBeltChoice(row.BlockGuid);
                 // 未解放の固定を押し直しても同じ記録なので、押下は受けない（押せない見た目にする）
                 // Re-pressing the locked fixed belt changes nothing, so it takes no press (shown as disabled)
                 if (row.Kind == BeltChoiceKind.LockedFixed) button.SetEnabled(false);
@@ -10450,14 +10451,20 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
             UiText Label(BeltChoiceRow row)
             {
-                var name = new[] { new Client.Localization.LocalizationTextParam("name", _materials.BlockName(row.BlockGuid).Resolve()) };
+                // ベルト名は名前を出す種別でだけ引く（ベルト無しの行は Guid を持たない）
+                // Look up the belt name only for kinds that show it (the no-belt row has no Guid)
                 return row.Kind switch
                 {
-                    BeltChoiceKind.Auto when row.Belt == null => new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt),
-                    BeltChoiceKind.Auto => new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltAuto, name),
-                    BeltChoiceKind.LockedFixed => new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltLockedFixed, name),
+                    BeltChoiceKind.AutoNoBelt => new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt),
+                    BeltChoiceKind.Auto => new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltAuto, NameParam(row)),
+                    BeltChoiceKind.LockedFixed => new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltLockedFixed, NameParam(row)),
                     _ => _materials.BlockName(row.BlockGuid),
                 };
+            }
+
+            Client.Localization.LocalizationTextParam[] NameParam(BeltChoiceRow row)
+            {
+                return new[] { new Client.Localization.LocalizationTextParam("name", _materials.BlockName(row.BlockGuid).Resolve()) };
             }
 
             #endregion
@@ -11041,6 +11048,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D45 弱6（`GetSaveJsonObject` が `List` を返す）は据え置く。** 前例 `Game.Blueprint/BlueprintDatastore.cs:34`・`IBlueprintDatastore.cs:19` と同じ署名で、呼び手はセーブの組み立て 1 か所。帰結: 呼び手が書き換えられる型のままだが、呼び手は読むだけ。
 - **D46 弱10(f)（データストアの `FindIndex` 3 か所）は据え置く。** 同じクラスの中の 1 行の検索で、private メソッドにしても行数も読みやすさも変わらない。帰結: 検索の条件を変えるときは 3 か所を一緒に直す。
 - **D47 弱1（`Guid.Empty` と D5 の文）・弱2（固定ベルトの表示）は D17・D7・D5 の書き換えと D25 で直した。**
+- **D48 ベルトの選択肢の「自動でベルト無し」は種別 `BeltChoiceKind.AutoNoBelt` で表す（agent前提。再検査 W2・検査5-A）。** `BeltChoiceRow` は判別子 `Kind` と null の `Belt` を併用していた。`Belt` を読むのは null の判定だけだったので欄ごと消し、行は `Kind`・`BlockGuid`・`IsSelected` だけを持つ。名前は名前を出す種別でだけ引く。プレイヤーに見える差は無い。却下: 種別ごとの型に分ける（前例 `RailConnectionEditRequest`・`BlueprintRequest`。行は 4 種で欄が 2 つしかなく、判別子だけで閉じる）。
 
 改修判断（ledger-gate。moores-* レビュアーの対象パスに当たるファイル）:
 - **L1 `ProductionPlanDatastore.cs`（`moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanDatastore.cs`）を新設する。** ワールドで共有する計画の一覧を保持してセーブへ書き、編集を検証して変更を `OnPlansChanged` で知らせる。サーバー可変状態の保持は Game 層のデータストアに置き、読む口（`IProductionPlanLookup`）と書く口（`IProductionPlanMutation`）を分けるため。前例: `moorestech_server/Assets/Scripts/Game.Blueprint/BlueprintDatastore.cs`（名前付きの一覧・`GetSaveJsonObject`）、`moorestech_server/Assets/Scripts/Game.Hotbar/HotbarAssignmentDatastore.cs`（読み書きの口の分離）。
