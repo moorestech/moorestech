@@ -52,6 +52,27 @@ namespace Client.Tests.Ui.Components.NodeGraph
             CollectionAssert.IsEmpty(_taps);
         }
 
+        [TestCase(0f)]
+        [TestCase(1f)]
+        public void 最後の移動と異なる解放位置を倍率に換算して一度だけ保存する(float wheelNotches)
+        {
+            _view.EnableNodeDrag();
+            WheelNotches(_view, _card.worldBound.center - ContentOrigin(_view), wheelNotches);
+            var start = _card.worldBound.center;
+            var scale = ReadViewport(_view).Scale;
+            simulate.MouseDown(start, MouseButton.LeftMouse);
+            simulate.MouseMove(start + new Vector2(20f, 10f));
+            simulate.MouseUp(start + new Vector2(30f, 16f), MouseButton.LeftMouse);
+            simulate.FrameUpdate();
+
+            Assert.AreEqual(1, _moves.Count);
+            Assert.AreEqual(30f / scale, _moves[0].TreePosition.x, Tolerance);
+            Assert.AreEqual(-16f / scale, _moves[0].TreePosition.y, Tolerance);
+            Assert.AreEqual(start.x + 30f, _card.worldBound.center.x, Tolerance);
+            Assert.AreEqual(start.y + 16f, _card.worldBound.center.y, Tolerance);
+            CollectionAssert.IsEmpty(_taps);
+        }
+
         [Test]
         public void 箱の外の押下は有効でもパンになる()
         {
