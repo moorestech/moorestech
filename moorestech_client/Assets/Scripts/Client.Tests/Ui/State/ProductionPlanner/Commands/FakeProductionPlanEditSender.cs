@@ -43,6 +43,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         public UniTask<ProductionPlanEditOutcome> Update(ProductionPlanSnapshot plan, CancellationToken ct)
         {
             Updates.Add(plan);
+            if (_pending != null) return _pending.Task;
             return UniTask.FromResult(NextOutcome);
         }
 

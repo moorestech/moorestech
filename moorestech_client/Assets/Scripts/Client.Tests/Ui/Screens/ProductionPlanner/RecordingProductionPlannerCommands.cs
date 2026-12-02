@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Tests.Ui.TestDoubles;
 using Client.Ui.State.ProductionPlanner;
@@ -26,8 +25,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         }
         public void RemoveTarget(Guid itemGuid) => Record($"removeTarget:{itemGuid}");
         public void AddTarget(Guid itemGuid) => Record($"addTarget:{itemGuid}");
-        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
-        public void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules) => Record($"chooseAuto:{material.ToNodeKey()}");
+        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
+        public void ChooseAuto(MaterialKey material) => Record($"chooseAuto:{material.ToNodeKey()}");
         public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
         public void CycleModule(MaterialKey material, int index) => Record($"modules:{material.ToNodeKey()}:{index}");
         public void SetBelt(PlanBeltChoice belt) => Record($"belt:{belt.GetType().Name}");

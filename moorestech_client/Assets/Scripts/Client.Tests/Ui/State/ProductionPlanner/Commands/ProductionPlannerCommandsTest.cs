@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Tests.Ui.Screens;
@@ -43,8 +44,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             _commands.RenameSelectedPlan();
             _modal.Respond(_modal.Pending.Id, choice, "新しい名前");
+            if (choice == ModalResult.Confirm) Apply(_sender.Updates.Single());
             _commands.DeleteSelectedPlan();
             _modal.Respond(_modal.Pending.Id, choice, null);
+            if (choice == ModalResult.Confirm) _store.Apply(Array.Empty<Server.Event.EventReceive.ProductionPlan.ProductionPlanMessagePack>());
             _commands.CreatePlan();
             _modal.Respond(_modal.Pending.Id, choice, "別の計画");
             if (choice == ModalResult.Cancel)
@@ -72,27 +75,64 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             var catalog = ProductionCatalogFixture.OreChainWithNewFurnace();
             var oldFurnace = ProcessResolver.ListCandidates(catalog, ProductionCatalogFixture.Ingot).Last();
-            _commands.ChooseCandidate(ProductionCatalogFixture.Ingot, oldFurnace, Array.Empty<Guid>());
+            _commands.ChooseCandidate(ProductionCatalogFixture.Ingot, oldFurnace);
             var choice = (ManualRecipeChoice)_sender.Updates.Last().GetProcessSetting(ProductionCatalogFixture.Ingot).Machine;
             Assert.AreEqual(ProductionCatalogFixture.SmeltRecipe, choice.RecipeGuid);
 
-            _commands.ChooseAuto(ProductionCatalogFixture.Ingot, Array.Empty<Guid>());
+            Apply(_sender.Updates.Last());
+            _commands.ChooseAuto(ProductionCatalogFixture.Ingot);
             Assert.AreEqual(0, _sender.Updates.Last().Processes.Count);
         }
 
         [Test]
-        public void 機械を替えると渡された収めた後のモジュールの列を送る()
+        public void 数量の応答だけでは削除を送らず対応放送の最新値を保つ()
         {
-            // 列の切り詰めは右の列の VM（FitModules）が済ませ、コマンドはそのまま送る
-            // The side-column VM (FitModules) has already trimmed the list; the command sends it as given
-            var oldFurnace = ProcessResolver.ListCandidates(ProductionCatalogFixture.OreChainWithNewFurnace(), ProductionCatalogFixture.Ingot).Last();
-            var fitted = new[] { Guid.Parse("00000000-0000-0000-0000-0000000f0001") };
-            _commands.ChooseCandidate(ProductionCatalogFixture.Ingot, oldFurnace, fitted);
-            CollectionAssert.AreEqual(fitted, _sender.Updates.Last().GetProcessSetting(ProductionCatalogFixture.Ingot).ModuleItemGuids);
-            _commands.ChooseAuto(ProductionCatalogFixture.Ingot, fitted);
-            var automatic = _sender.Updates.Last().GetProcessSetting(ProductionCatalogFixture.Ingot);
-            Assert.IsInstanceOf<AutoMachineChoice>(automatic.Machine);
-            CollectionAssert.AreEqual(fitted, automatic.ModuleItemGuids);
+            var initial = ProductionPlanEditing.AddTarget(_plan, Dust.Guid, 10);
+            Apply(initial);
+            _sender.HoldResponse();
+            var rate = _commands.TrySetTargetPerMinute(_plan.PlanGuid, Ingot.Guid, 45);
+            _commands.RemoveTarget(Dust.Guid);
+
+            // 応答も無関係の全量放送も、数量の反映を証明しない
+            // Neither the response nor an unrelated list broadcast confirms the new rate.
+            _sender.Complete(ProductionPlanEditOutcome.Success);
+            Apply(initial);
+            Assert.AreEqual(1, _sender.Updates.Count);
+
+            Apply(_sender.Updates[0]);
+            Assert.IsTrue(rate.GetAwaiter().GetResult());
+            var removed = _sender.Updates[1];
+            Assert.AreEqual(45d, removed.Targets.Single().PerMinute);
+            Assert.AreEqual(Ingot.Guid, removed.Targets.Single().ItemGuid);
+            Apply(removed);
+        }
+
+        [Test]
+        public void 別素材の手動候補は自動として送らず拒否する()
+        {
+            var dustRecipe = ProcessResolver.ListCandidates(OreChain(), Dust).Single();
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
+            _commands.ChooseCandidate(Ingot, dustRecipe);
+            Assert.IsEmpty(_sender.Updates);
+        }
+
+        [Test]
+        public void 先行放送で消えた素材の数量と設定と座標は送らない()
+        {
+            var initial = ProductionPlanEditing.AddTarget(_plan, Dust.Guid, 10);
+            Apply(initial);
+            _commands.RemoveTarget(Ingot.Guid);
+            _commands.RemoveTarget(Dust.Guid);
+
+            var missingRate = _commands.TrySetTargetPerMinute(_plan.PlanGuid, Dust.Guid, 42);
+            _commands.SetEndpoint(Dust, ProcessEndpoint.Supply);
+            _commands.MoveNode(Dust, Vector2.one);
+            Apply(_sender.Updates[0]);
+            for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanNotFound"));
+            Apply(_sender.Updates[1]);
+
+            Assert.IsFalse(missingRate.GetAwaiter().GetResult());
+            Assert.AreEqual(2, _sender.Updates.Count);
         }
 
         [Test]
@@ -129,6 +169,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _commands.RemoveTarget(ProductionCatalogFixture.Ingot.Guid);
             Assert.AreEqual(1, ShownToasts.Count);
         }
+
+        private void Apply(ProductionPlanSnapshot plan) => _store.Apply(new[] { ProductionPlanWireWriter.ToWire(plan) });
 
         private sealed class FixedCatalogLookup : Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup
         {
