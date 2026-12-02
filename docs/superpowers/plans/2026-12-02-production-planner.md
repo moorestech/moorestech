@@ -46,7 +46,7 @@
 - 文言は `Localization/localization.csv`（列 `key,Source,english,japanese,german,korean`）へ足し、同じコミットで `moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs` の `dummyText` を新しい値（例 `PP-2026-12-02-<タスク番号>`）に書き換える（SchemaWatcher の再 compile 印）。キーは `LocalizationKeys.Ui.ProductionPlanner.*` として生成される。
 - セーブ形式の変更は `moorestech-save-migration` スキルどおり（版上げ・ステップ・テストを同じ PR）。ステップの中で `MasterHolder` を引かない。
 - サーバー可変状態のクライアント同期は「イベントパケット＋初期データ＋購読」。放送は `EventProtocolProvider.AddBroadcastEvent`。
-- サーバーのパケットテストは実コードの署名に従う: `packet.GetPacketResponse(payload, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(playerId))`（`creating-server-tests` の `packet-test.md` の書き方は古い）。イベントの DI 登録は `Server.Boot/Composition/SaveAndEventServiceRegistration.cs`、データストアは `Server.Boot/Composition/GameplayServiceRegistration.cs`（`creating-server-protocol` の記述は古い）。
+- サーバーのパケットテストは実コードの署名に従う: `packet.GetPacketResponse(payload, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(playerId))`（`creating-server-tests` の `packet-test.md` の書き方は古い）。イベントの DI 登録は `Server.Boot/Composition/SaveAndEventServiceRegistration.cs`、データストアは `Server.Boot/Composition/GameplayServiceRegistration.cs`（`creating-server-protocol` の記述は古い）。ただし `GameplayServiceRegistration.cs`（202 行）と `MainGameInteractionRegistration.cs`（215 行）は既に 200 行を超えているので、この plan は登録を足さず、責務別の登録ファイル（`ProductionPlanServiceRegistration.cs`・`ProductionPlannerGameUiRegistration.cs`）に置く。
 - fail-closed で拒否・無視する経路は理由を `Debug.LogWarning`／`LogError` に出す。黙って続ける行には `silent-ok: <理由> / <誰がどこで気づくか>`。
 - スキルの正本は `.agents/skills/`（`.claude/skills` は symlink）。録画シナリオは `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/` に置く。
 
@@ -2847,7 +2847,9 @@ git commit -m "生産計画の計算エンジン（自動選定・需要の解�
 - Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldSaveDataRestorer.cs`（`ProductionPlanDatastore.LoadPlans`。現在 192 行なので足すのは 5 行まで）
 - Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldSaveRequiredFieldGuard.cs`（`productionPlans` の欠損で止める）
 - Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Pruning/MissingMasterPruner.cs`（`SectionsWithoutMasterPruning` に `productionPlans`）
-- Modify: `moorestech_server/Assets/Scripts/Server.Boot/Composition/GameplayServiceRegistration.cs`・`SaveAndEventServiceRegistration.cs`・`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Boot/Composition/ProductionPlanServiceRegistration.cs`（データストアの登録。`GameplayServiceRegistration.cs` は今 202 行で 200 行を超えているので足さない。前例 `OrbitServiceRegistration.cs`）
+- Modify: `moorestech_server/Assets/Scripts/Server.Boot/MoorestechServerDIContainerGenerator.cs`（`OrbitServiceRegistration.Register(services);` の直後に 1 行。今 97 行）
+- Modify: `moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs`・`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs`
 - Modify（移行連鎖の配列に `new SaveMigrationStepV12ToV13()` を足す 5 か所）: `Server.Boot/Composition/SaveAndEventServiceRegistration.cs:127`・`Tests/CombinedTest/Game/SaveLoadPreparerTestFixture.cs:47`・`Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV7ToV8Test.cs:133`・`Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV8ToV9Test.cs:172`・`Tests/UnitTest/Game/SaveLoad/SaveMigrationChainTest.cs:147`
 - Test: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/ProductionPlan/ProductionPlanDatastoreTest.cs`
 - Test: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/V12ToV13/SaveMigrationStepV12ToV13Test.cs`
@@ -2935,6 +2937,19 @@ namespace Tests.UnitTest.Game.ProductionPlan
             for (var i = 0; i < ProductionPlanValidator.MaxPlans; i++) datastore.Upsert(Plan(Guid.NewGuid(), $"p{i}", 1));
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
             Assert.AreEqual(ProductionPlanEditResult.TooManyPlans, datastore.Upsert(Plan(Guid.NewGuid(), "over", 1)));
+        }
+
+        [Test]
+        public void モジュールの空の枠を含む工程は通る()
+        {
+            // 4 枠の機械で枠 0 だけにモジュールを入れた形（残りは Guid.Empty）。クライアントの受信も同じ検証を通る
+            // A 4-slot machine with only slot 0 filled (the rest Guid.Empty); the client's receive path runs the same validation
+            var datastore = new ProductionPlanDatastore();
+            var plan = Plan(PlanA, "鉄", 30);
+            var empty = Guid.Empty.ToString();
+            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, ItemA, PlanMachineModeJson.Auto, null, new List<string> { ItemA.ToString(), empty, empty, empty }, PlanEndpointJson.Produce));
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(plan));
+            Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
         }
 
         [Test]
@@ -3424,7 +3439,9 @@ namespace Game.ProductionPlan
                     if (!Enum.IsDefined(typeof(PlanMachineModeJson), process.MachineMode) || !Enum.IsDefined(typeof(PlanEndpointJson), process.Endpoint)) return "process mode is unknown";
                     if (process.MachineMode != PlanMachineModeJson.Auto && !IsGuid(process.ChoiceGuidStr)) return "manual process has no choice Guid";
                     if (process.ModuleItemGuidStrs == null || MaxModulesPerProcess < process.ModuleItemGuidStrs.Count) return $"modules must be 0..{MaxModulesPerProcess}";
-                    foreach (var module in process.ModuleItemGuidStrs) if (!IsGuid(module)) return "module item Guid is malformed";
+                    // 空の枠は Guid.Empty で保存する（判断記録 D17）ので、モジュールだけは Empty も通す
+                    // Empty slots are saved as Guid.Empty (decision D17), so modules alone accept Empty
+                    foreach (var module in process.ModuleItemGuidStrs) if (!IsGuidOrEmptySlot(module)) return "module item Guid is malformed";
                 }
                 return null;
             }
@@ -3443,6 +3460,8 @@ namespace Game.ProductionPlan
         }
 
         private static bool IsGuid(string value) => Guid.TryParse(value, out var guid) && guid != Guid.Empty;
+
+        private static bool IsGuidOrEmptySlot(string value) => Guid.TryParse(value, out _);
     }
 }
 ```
@@ -3990,13 +4009,29 @@ namespace Game.SaveLoad.Migration.Steps.V12ToV13
 
 - [ ] **Step 7: DI とプロトコルを登録する**
 
-`GameplayServiceRegistration.cs`（Hotbar の 3 行の直後。前例どおり具象を 1 つ作り 2 つの口へ流す）:
+`ProductionPlanServiceRegistration.cs`（前例 `OrbitServiceRegistration.cs`。`GameplayServiceRegistration.cs` は今 202 行なので足さない。具象を 1 つ作り 2 つの口へ流すのは Hotbar の登録と同じ）:
 
 ```csharp
+using Game.ProductionPlan;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Server.Boot.Composition
+{
+    // 生産計画のデータストアをワールドに 1 つ置き、読む口と書く口へ流す
+    // Registers one production-plan datastore per world and exposes its read and write ports
+    internal static class ProductionPlanServiceRegistration
+    {
+        internal static void Register(ServiceCollection services)
+        {
             services.AddSingleton<ProductionPlanDatastore>();
             services.AddSingleton<IProductionPlanLookup>(provider => provider.GetRequiredService<ProductionPlanDatastore>());
             services.AddSingleton<IProductionPlanMutation>(provider => provider.GetRequiredService<ProductionPlanDatastore>());
+        }
+    }
+}
 ```
+
+`MoorestechServerDIContainerGenerator.cs`: `OrbitServiceRegistration.Register(services);` の直後に `ProductionPlanServiceRegistration.Register(services);`（`SaveAndEventServiceRegistration.Register` より前なので、セーブ・イベントの登録から引ける）。
 
 `SaveAndEventServiceRegistration.cs`（`services.AddSingleton<HotbarUpdateEventPacket>();` の直後）: `services.AddSingleton<ProductionPlanEventPacket>();`（`IBootInitializable` への転送登録は同ファイル 183 行付近の既存処理が拾う）。
 
@@ -4011,6 +4046,14 @@ namespace Game.SaveLoad.Migration.Steps.V12ToV13
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlan|SaveMigration|SaveLoad|MissingMaster|WorldSaveRequiredField|Hotbar"`
 Expected: ErrorCount 0 / 全 PASS。`MissingMasterSectionCoverageTest` は新しい節の記帳漏れを落とすので、落ちたら `SectionsWithoutMasterPruning` を見直す。`Tier9` の黄金セーブ（版 7）と `SpaceElevatorUpstreamMigrationSaveLoadTest`（版 6/7 で書く）は連鎖が `productionPlans` を足すので変更不要の見込み。落ちたら版 13 の節を期待値に足す（期待値の数を緩めない）。
+
+続けて `moorestech-save-migration` スキルの「実ロード検証（必須）」を行う。版 12 の実セーブ（`master` で作ったワールド。無ければこのブランチに入る前の `master` のビルドで 1 つ作る）を `ServerDirectory.GetDirectory()` の既定の `save_1.json` に置き、`.agents/skills/moorestech-save-migration/references/load_test.cs` をそのまま流す:
+
+```bash
+uloop execute-dynamic-code --project-path ./moorestech_client --code "$(cat .agents/skills/moorestech-save-migration/references/load_test.cs)"
+```
+
+Expected: `LOAD OK | blocks=N`（`LoadOrInitialize` → `SaveLoadPreparer.Prepare` が版 12→13 を通し、`productionPlans: []` が入ったワールドを読める）。`LOAD FAILED` なら例外の文が次の未対応を教えるので、そこを直してから進む。検証後は Editor にワールドが載ったままなので Unity を再起動し、置いたセーブは作業の終わりに `list-work-saves.sh` で探して消す。
 
 - [ ] **Step 9: コミットする**
 
