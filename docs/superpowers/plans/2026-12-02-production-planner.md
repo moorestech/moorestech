@@ -8536,7 +8536,7 @@ git commit -m "生産計画のグラフタブを足し、NodeGraphViewに箱の�
   - `sealed class RawMaterialRow(MaterialKey material, ProcessResult process, double perMinute)`・`static class RawMaterialRowsBuilder { static IReadOnlyList<RawMaterialRow> Build(ProductionPlanResult result) }`
   - `static class ProductionPowerText { static UiText Of(ProcessPower power) }`（電気は「N W」、歯車は「トルク N @ R rpm」、無しは空）
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `MergedListRowsBuilderTest.cs`:
 
@@ -8762,12 +8762,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
 `FormButton` の押し方は `FormButtonTest` と同じ（`simulate.Click(button.worldBound.center)`）。
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `MergedListRowsBuilder` などが無いコンパイルエラー
 
-- [ ] **Step 3: 行の組み立てを書く**
+- [x] **Step 3: 行の組み立てを書く**
 
 `MergedListRow.cs`:
 
@@ -9007,7 +9007,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 4: タブを描く**
+- [x] **Step 4: タブを描く**
 
 `ProcessMachineCell.cs`（機械のアイコンと台数。供給・未解放は文言。3 つのタブで共用）:
 
@@ -9392,12 +9392,12 @@ ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rp
 
 `_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-7` に。
 
-- [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 5: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:MergedListRowsBuilder|PlanTreeBuilder|RawMaterialRows|ProductionPlannerTables|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 6: コミットする**
+- [x] **Step 6: コミットする**
 
 ```bash
 git add moorestech_client "Localization/localization.csv"
