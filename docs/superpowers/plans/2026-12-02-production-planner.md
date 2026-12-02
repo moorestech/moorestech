@@ -70,7 +70,7 @@
 | 計算エンジン | `Client.Ui.State/ProductionPlanner/Calculation/` | `Client.Ui.State/Research/Logic/`（State 層の純粋ロジック） |
 | 画面の状態・コマンド | `Client.Ui.State/ProductionPlanner/` | `Client.Ui.State/Research/`・`Client.Ui.State/Challenge/`（Model・ViewModel・Commands・ScreenVisibility） |
 | 画面の描画 | `Client.Ui/Screens/ProductionPlanner/` | `Client.Ui/Screens/Research/`（`ResearchTreePresenter`・`ResearchTreeView`・`OverlayPanel` 層） |
-| UI 状態 | `Client.Game/InGame/UI/UIState/State/ProductionPlannerState.cs` | `ResearchTreeState.cs`（閉じ先だけ ADR に合わせて `PlayerInventory`） |
+| UI 状態 | `Client.Game/InGame/UI/UIState/State/ProductionPlanner/ProductionPlannerState.cs` | `ResearchTreeState.cs`（閉じ先だけ ADR に合わせて `PlayerInventory`） |
 | グラフ | 共有部品 `Client.Ui/Components/NodeGraph/NodeGraphView/` に opt-in の口を足す | 研究・チャレンジが使う同部品（下の判断記録 D4） |
 | DI | `Client.Starter/Registration/GameUi/Screens/ProductionPlanner/ProductionPlannerGameUiRegistration.cs`（`Screens/` は 10 ファイルで満杯のためサブディレクトリ） | `GameUi/Screens/Challenge/ChallengeGameUiRegistration.cs` |
 
@@ -4671,7 +4671,7 @@ Task 3〜4 の確定契約: 下の送信例の Upsert は、新規作成とレ�
 
 **Files:**
 - Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/UIStateEnum.cs`（末尾に `ProductionPlanner`）
-- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/State/ProductionPlannerState.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/State/ProductionPlanner/ProductionPlannerState.cs`
 - Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/UIStateDictionary.cs`（`ProductionPlannerState` の登録は `MainGameInteractionRegistration.cs` が 215 行で 200 行を超えているので足さず、Step 10 の `ProductionPlannerGameUiRegistration` に置く）
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/Routing/UiScreen.cs`・`UiScreenRouting.cs`・`UiScreenTraits.cs`・`UiStateTransitionRules.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerTab.cs`
