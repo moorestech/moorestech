@@ -1,0 +1,68 @@
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    public enum PlanEdgeKind
+    {
+        Input,
+        Byproduct,
+    }
+
+    /// <summary>
+    /// 矢印1本に載せるベルトの負荷
+    /// Belt load shown on one arrow
+    /// </summary>
+    public abstract class EdgeBeltLoad
+    {
+    }
+
+    public sealed class ItemBeltLoad : EdgeBeltLoad
+    {
+        public int Belts { get; }
+
+        public ItemBeltLoad(int belts)
+        {
+            Belts = belts;
+        }
+    }
+
+    public sealed class NoBeltLoad : EdgeBeltLoad
+    {
+        public static readonly NoBeltLoad Instance = new();
+
+        private NoBeltLoad()
+        {
+        }
+    }
+
+    public sealed class FluidLoad : EdgeBeltLoad
+    {
+        public static readonly FluidLoad Instance = new();
+
+        private FluidLoad()
+        {
+        }
+    }
+
+    /// <summary>
+    /// 素材の箱から箱への流れ（入力は 供給側→使う側、副産物は 作る側→副産物）
+    /// Flow between material boxes (inputs supplier→consumer, by-products producer→by-product)
+    /// </summary>
+    public sealed class PlanEdge
+    {
+        public MaterialKey From { get; }
+        public MaterialKey To { get; }
+        public double PerMinute { get; }
+        public PlanEdgeKind Kind { get; }
+        public EdgeBeltLoad Belt { get; }
+
+        public PlanEdge(MaterialKey from, MaterialKey to, double perMinute, PlanEdgeKind kind, EdgeBeltLoad belt)
+        {
+            From = from;
+            To = to;
+            PerMinute = perMinute;
+            Kind = kind;
+            Belt = belt;
+        }
+    }
+}

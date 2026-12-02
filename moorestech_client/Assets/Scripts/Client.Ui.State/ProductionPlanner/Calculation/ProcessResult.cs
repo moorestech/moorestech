@@ -1,0 +1,54 @@
+using System;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 工程1つの動力（電気は W、歯車はトルクと回転数）
+    /// One process's drive (electric W, gear torque and rpm)
+    /// </summary>
+    public sealed class ProcessPower
+    {
+        public static readonly ProcessPower None = new(0d, 0d, 0d);
+
+        public double ElectricWatts { get; }
+        public double GearTorque { get; }
+        public double GearRpm { get; }
+
+        public ProcessPower(double electricWatts, double gearTorque, double gearRpm)
+        {
+            ElectricWatts = electricWatts;
+            GearTorque = gearTorque;
+            GearRpm = gearRpm;
+        }
+    }
+
+    /// <summary>
+    /// 工程1つの計算結果（毎分量・台数・動力・余剰）
+    /// One process's result (per-minute amounts, machine count, drive, surplus)
+    /// </summary>
+    public sealed class ProcessResult
+    {
+        public ResolvedProcess Process { get; }
+        public double ProducedPerMinute { get; }
+        public double DemandPerMinute { get; }
+        public double SurplusPerMinute { get; }
+        public double MachineCount { get; }
+        public ProcessPower Power { get; }
+        public bool IsTarget { get; }
+
+        public ProcessResult(ResolvedProcess process, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)
+        {
+            Process = process;
+            ProducedPerMinute = producedPerMinute;
+            DemandPerMinute = demandPerMinute;
+            SurplusPerMinute = surplusPerMinute;
+            MachineCount = machineCount;
+            Power = power;
+            IsTarget = isTarget;
+        }
+
+        // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）
+        // Rounding up goes through ProcessMachineMath (the same rule as tables, the side column and power)
+        public int MachineCountCeiling => ProcessMachineMath.Ceiling(MachineCount);
+    }
+}

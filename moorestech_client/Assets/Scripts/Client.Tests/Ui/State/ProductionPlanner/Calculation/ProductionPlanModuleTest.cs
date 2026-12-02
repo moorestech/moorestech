@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
+{
+    public class ProductionPlanModuleTest
+    {
+        private ProductionModule _speed;
+        private ProductionModule _productivity;
+
+        [SetUp]
+        public void SetUp()
+        {
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            _speed = ModuleNamed("TestSpeedModule");
+            _productivity = ModuleNamed("TestProductivityModule");
+        }
+
+        [Test]
+        public void 速度モジュールは処理時間を縮め電力を増やす()
+        {
+            // 処理時間 1/1.5・電力 1.5 倍 → 炉 2.0 台が 1.333 台（2 台）、電力 2 × 30 × 1.5
+            // Time ×1/1.5 and power ×1.5 → furnace 2.0 becomes 1.333 (2 machines), power 2 × 30 × 1.5
+            var result = Calculate(_speed);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(4d / 3d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(90d, ingot.Power.ElectricWatts, 1e-6);
+        }
+
+        [Test]
+        public void 生産性モジュールはアイテムの出力を期待値で増やす()
+        {
+            // 追加出力の確率 1 で 1 回 4 個 → 7.5 回/分、処理時間 1.5 倍 → 1.5 台。粉の需要は半分の 7.5
+            // Extra-output chance 1 gives 4 per craft → 7.5 crafts/min, time ×1.5 → 1.5 machines; dust demand halves to 7.5
+            var result = Calculate(_productivity);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(1.5d, ingot.MachineCount, 1e-6);
+            Assert.IsTrue(result.TryGetProcess(Dust, out var dust));
+            Assert.AreEqual(7.5d, dust.DemandPerMinute, 1e-6);
+        }
+
+        [Test]
+        public void 空の枠はログを出さず効果も無い()
+        {
+            // 枠 0 が空・枠 1 が速度モジュールなら、速度モジュール 1 つと同じ台数
+            // Slot 0 empty and slot 1 a speed module gives the same count as one speed module
+            var result = Calculate(_speed, new[] { Guid.Empty, _speed.ItemGuid });
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(4d / 3d, ingot.MachineCount, 1e-6);
+            UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void 枠より多いモジュールは枠の数に切り詰め全部空なら既定の空の列にする()
+        {
+            // 炉は 2 枠。3 つ渡すと 2 つに切り、空の枠だけなら空の列（PlanProcessSetting.IsDefault になる）
+            // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanProcessSetting.IsDefault)
+            var catalog = CatalogWith(_speed);
+            Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog).Count);
+            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
+            Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
+        }
+
+        private ProductionPlanResult Calculate(ProductionModule module) => Calculate(module, new[] { module.ItemGuid });
+
+        private ProductionPlanResult Calculate(ProductionModule module, Guid[] slots)
+        {
+            var catalog = CatalogWith(module);
+            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, slots, ProcessEndpoint.Produce);
+            return ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, 30) }, new[] { setting }));
+        }
+
+        private static ProductionCatalog CatalogWith(ProductionModule module)
+        {
+            var source = OreChain();
+            return new ProductionCatalog(source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList(), source.SourcesFor(Ore), source.Belts, new[] { module }, 1, new System.Collections.Generic.HashSet<Guid>());
+        }
+
+        private static ProductionModule ModuleNamed(string name)
+        {
+            var master = MasterHolder.ItemMaster.Items.Modules.Single(m => m.Name == name);
+            return new ProductionModule(master.ItemGuid, MasterHolder.ItemMaster.GetItemId(master.ItemGuid), master);
+        }
+    }
+}
