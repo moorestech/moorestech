@@ -9445,7 +9445,7 @@ L1・L3 では実入力（Tab・クリック・左ドラッグ・右短押し・
 - Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs`
 
 **Interfaces:**
-- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`HoverUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`RightShortClick`・`RightDrag`・`Note`・`Assert`）、`SemanticInput.MouseButtonDown/MouseGlideTo/MouseButtonUp/CurrentMousePosition`、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、Task 4 の `ClientProductionPlanStore`、Task 5〜8 の testid
+- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`HoverUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`RightShortClick`・`RightDrag`・`Note`・`Assert`・`UnlockBlock`・`RunOnServer`）、`SemanticInput.MouseButtonDown/MouseGlideTo/MouseButtonUp/CurrentMousePosition`、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、Task 4 の `ClientProductionPlanStore`、Task 5〜8 の testid
 - Produces: 録画・スクショ 7 枚・`result.json`
 
 - [ ] **Step 1: シナリオを書く**
@@ -9464,13 +9464,17 @@ using Client.Playtest;
 using Client.Playtest.Input;
 using Client.Playtest.Operations;
 using Client.Playtest.Operations.Ui;
+using Game.Context;
+using Game.UnlockState;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using VContainer;
 
-// 計画の目標にする品目（機械のレシピで作れ、開始時に解放済みのもの）
-// Target item (made by a machine recipe and unlocked at the start)
+// 計画の目標にする品目（開始時に解放済み）と、それを作る機械・レシピ（ピン 09e983db のマスタでは開始時に未解放なのでサーバーで解放する）
+// Target item (unlocked at start) and the machine and recipe that make it (locked at start in the 09e983db master, so unlock them server-side)
 const string TargetItemName = "砕いた石材";
+const string CrusherBlockName = "原始的な粉砕機";
+var crushRecipeGuid = System.Guid.Parse("38a31836-436b-4b09-9c36-912eff32d861");
 
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("uitk-production-planner", options, async p =>
@@ -9488,6 +9492,13 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
     var store = ClientDIContext.DIContainer.DIContainerResolver.Resolve<ClientProductionPlanStore>();
+
+    // 粉砕機と、石→砕いた石材のレシピを解放する（解放はクライアントへイベントで届く）
+    // Unlock the crusher and the stone -> crushed stone recipe (the unlock reaches the client as an event)
+    await p.UnlockBlock(CrusherBlockName);
+    await p.RunOnServer("粉砕のレシピを解放する", () => ServerContext.GetService<IGameUnlockStateDataController>().UnlockMachineRecipe(crushRecipeGuid));
+    var clientUnlock = ClientDIContext.DIContainer.DIContainerResolver.Resolve<IGameUnlockStateData>();
+    await p.Until(() => clientUnlock.MachineRecipeUnlockStateInfos.TryGetValue(crushRecipeGuid, out var info) && info.IsUnlocked, 10f, "粉砕のレシピの解放がクライアントへ届く");
 
     // 1. インベントリ→レシピビューアで品目を選び「生産計画に追加」
     // 1. Inventory -> pick the item in the recipe viewer -> "Add to production plan"
@@ -9576,7 +9587,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 });
 ```
 
-`RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。`砕いた石材` がピン先マスタで開始時に未解放、または機械のレシピで作れない場合は、`PlaytestEnvironmentConfig` の既定で解放済みの、機械で作る品目へ替える（`p.Assert(1 < …)` が落ちてそれを知らせる）。
+`RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。品目と機械はピン 09e983db の `moorestechAlphaMod_8` で確かめた（`砕いた石材` は `initialUnlocked: true`、作るレシピ 2 つは開始時に未解放で、`原始的な粉砕機` のレシピ `38a31836-…` を解放する）。
 
 - [ ] **Step 2: マスタのピン worktree を用意して流す**
 
@@ -9622,7 +9633,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - 画面案への赤入れ: 「タブでいろんなビューで見れるようにして」「これいらない」「機械にもアイコンを出して、機械の方はアイコンのみ」「電力は表示するときだけ表示」「毎分は小さく」「台数とアイテム名が大事だからそこを大きくして」「L + インデントビューも欲しい」「ここで止める　以外の文言を考えたい / 意味分からん」
 - 画面案 第3版に: 「いったんそれでok」
 
-- **D1 「ここで止める」の文言は未決のまま仮の文言で出す（ユーザーに聞く分岐）。** 原文「ここで止める　以外の文言を考えたい / 意味分からん」に対し最終の文言は決まっていない。仮に「ここで止める（別ラインから供給）」で実装し、`Localization/localization.csv` の `ui.productionPlanner.stopHere` の 1 行（日英独韓）だけで差し替えられるようにした。工程の箱に出る「供給 N/分」（`ui.productionPlanner.supplied`）と合算一覧の「供給」（`suppliedShort`）も同じ言い方に揃える必要があるため、差し替えのときはこの 3 行を一緒に見る。PR 本文の「決めてほしいこと」に載せる。
+- **D1 「ここで止める」の文言は未決のまま仮の文言で出す（未決事項。ユーザーが文言を決める。実装の分岐ではないので分岐の数には数えない）。** 原文「ここで止める　以外の文言を考えたい / 意味分からん」に対し最終の文言は決まっていない。仮に「ここで止める（別ラインから供給）」で実装し、`Localization/localization.csv` の `ui.productionPlanner.stopHere` の 1 行（日英独韓）だけで差し替えられるようにした。工程の箱に出る「供給 N/分」（`ui.productionPlanner.supplied`）と合算一覧の「供給」（`suppliedShort`）も同じ言い方に揃える必要があるため、差し替えのときはこの 3 行を一緒に見る。PR 本文の「決めてほしいこと」に載せる。
 - **D2 目標の追加はレシピビューアからだけにする（ユーザーに聞く分岐）。** 画面の中に品目の選択（検索つきの一覧）を作ると部品が 1 つ増える。既存のレシピビューアに「生産計画に追加」を足し、画面の「＋目標を追加」はインベントリへ戻るだけにした。却下: 画面内の品目ピッカー（レシピビューアの複製になり、未解放の絞り込みを 2 か所で持つ）。ユーザーが画面内での追加を望むなら Task 8 の `AddTargetFromInventory` を差し替える。
 - **D3 持ち物を出さず舞台いっぱいにする（ユーザーに聞く分岐。visual-vocabulary §1 の例外）。** 画面案 第3版（「いったんそれでok」）は舞台いっぱいの 1 枚で、グラフと右の列を同時に見るために持ち物の列を置かない。全画面の UI は研究だけという §1 の規則に対する例外として `visual-vocabulary.md` に 1 行記帳する。却下: 研究と同じく持ち物を出す（グラフの幅が半分になる）。
 - **D4 グラフは共有部品 `NodeGraphView` に opt-in で足す。** 箱のドラッグ（`EnableNodeDrag()`・`OnNodeMoved`）と矢印の中点のラベル（`NodeGraphEdgeLabel`）は、呼んだ View だけが使う。研究・チャレンジは呼ばないので振る舞いは変わらず、既存の L1 が通ることで確かめる。却下: 生産計画専用のグラフ部品（パン・ズーム・慣性を複製することになる）。矢じりは描かない（既存の線の描き方を変えず、向きは「左が材料・右が使う側」の配置で読む）。
@@ -9632,7 +9643,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D8 編集の応答は成否だけ、一覧は放送で届ける。** 拒否（名前が長い・計画が多すぎる・消された計画）をトーストに出すため、編集プロトコルは結果コードを返す。変更後の一覧は送り手を含む全員へ放送し、クライアントの写しはエコーだけが書く（楽観更新しない）。
 - **D9 サーバーはマスタの Guid を検証しない。** 計画に入る Guid がマスタから消えても計画は残し、クライアントが「解決できない素材」と出してログに残す。ステップ・検証で `MasterHolder` を引かない（セーブ移行の規約と同じ理由）。
 - **D10 同時編集は後勝ち。** 2 人が同じ計画を同時に編集したら、後に届いた計画全体で上書きする。版の番号による衝突検知はしない（計画は数件・編集は手で行う頻度のため）。
-- **D11 編集の 1 本道に private delegate を使う。** `ProductionPlannerCommands` の「今の計画→編集した計画→送る」に、クラスの中に閉じた private delegate（`PlanEdit`・`ProcessSettingEdit`）を使う。`Func<>` 禁止の規則は外へ述語を渡す設計を戒めるもので、ここは外へ出ない。レビューで差し戻されたら、各メソッドで `ProductionPlanEditing` を呼んでから送る形に展開する。
+- **D11 編集は各メソッドが直に書き、編集関数を委譲で渡さない。** `ProductionPlannerCommands` の各操作は「選択中の計画を取る→`ProductionPlanEditing` で編集した計画を作る→`Send`」を自分で書く。AGENTS.md の `Func<>` 禁止は `Action` やカスタム delegate への置き換えも逃げとして禁じているため、共通化は `TryGetSelected` と `Send` の 2 つの private メソッドに留めた。上の帯のボタンも `Action` を受ける組み立て関数を作らず、ボタンごとに購読する。
 - **D12 入口のボタンはアイテムを選んでいれば常に出し、未解放はコマンドがトーストで止める。** レシピビューアの品目一覧は解放済みだけを並べるので、実際には未解放は選べない。View で解放を判定して出し分けると、解放状態の購読を View に持ち込むことになるため、判定はコマンドの 1 か所に置いた。
 - **D13 グラフの VM（State）は素材をマスタで引かない。** `PlanGraphBuilder` は `MaterialKey` だけを持ち、画像と名前の引き当て（`MaterialRefResolver`）は View で行う。L0 のテストをマスタから切り離すため。
 - **D14 同じ 2 つの箱の間に入力と副産物の矢印が両方あるとき、線は 1 本でラベルは重なる。** v8 マスタにその形は無い。出てきたらラベルをずらす。
@@ -9641,3 +9652,4 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D17 モジュールは枠を押すたびに「空→解放済みモジュール→…→空」と送る。** 1 枠に積める数はスタック上限いっぱいとして計算する（Task 2）。保存は枠の数だけの Guid の列で、空の枠は `Guid.Empty`。却下: 枠ごとのドロップダウン（共有部品に無く、v8 のモジュールは数種のため送りで足りる）。
 - **D18 ツリーの台数は使い先の取り分。** 同じ素材を 2 か所で使えば行を分け、行の台数は「その使い先へ流れる毎分 ÷ その工程の総生産 × 工程の台数」。循環はたどりかけた素材で止めて「（循環）」と出し、400 行で打ち切ってログを出す。
 - **D19 閉じ方は研究と同じ形、閉じ先はインベントリ。** Esc と右短押し（画面全体が UI なので UI の上でも閉じる）。右ドラッグ・左ドラッグはグラフのパン・箱の移動に使い、閉じない（Task 9 で確かめる）。
+- **D20 「自動」は候補とは別の行にする。** R7「「自動」の候補を選ぶと自動へ戻る」に合わせ、候補の一覧の先頭に「自動（解放済みで最新）」の行を置き、その下の候補はどれを押しても（自動が選ぶものと同じ先頭の候補でも）手動で固定する。自動が今選んでいる候補には「自動で選ばれる」の印を付ける。却下: 先頭の候補を押すと自動へ戻る形（今の最新を手動で固定できない）。
