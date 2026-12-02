@@ -4,7 +4,7 @@
 
 **Goal:** ダイシングで LvK のチップの伸びを「LvK 以上の品質モジュールの効き」の逓減カーブで決め、上位 Lv を1個入れただけで表がまるごと切り替わる跳ねをなくす。
 
-**Architecture:** `MachineModuleEffect` が Lv 別の品質効果合計を持ち、「LvK 以上の合計」を返す。`CleanRoomRoleRates.Dicing` が Lv ごとの近づき度 w_K を出し、`ChipYieldFormula.TierMixedFullModuleRates` が各 Lv の表を (w_K − w_{K+1}) ÷ w_1 で混ぜて「十分入れた状態の表」を作り、既存の `ChipYieldFormula.DicingRates`（モジュール無しとの混ぜ方・損失）へ w_1 と一緒に渡す。抽選と機械UIは CleanRoomRoleRates を共有するので両方に効く。
+**Architecture:** `MachineModuleEffect` は品質効果を装着順に保持し、LvK 以上の合計を返す。`CleanRoomRoleRates.Dicing` は表とその Lv 以上の効果合計を束ね、`ChipYieldFormula.DicingRates` へ渡す。式は w_K を算出し、各 Lv の表を (w_K − w_{K+1}) ÷ w_1 で混ぜて「十分入れた状態の表」を作り、w_1 でモジュール無しの表と混ぜる。抽選と機械UIは CleanRoomRoleRates を共有する。
 
 **Tech Stack:** Unity C# / NUnit / uloop
 
@@ -40,21 +40,19 @@
 
 **Interfaces:**
 - Produces:
-  - `public float MachineModuleEffect.QualityShiftAtOrAboveTier(int tier)` — tier 以上の品質モジュールの EffectValue×個数の合計（下限0）。
-  - `public static double[] ChipYieldFormula.TierMixedFullModuleRates(IReadOnlyList<double> approachWeightAtOrAboveTier, IReadOnlyList<IReadOnlyList<float>> tierLevelRates, IReadOnlyList<float> tierFailedRates, out double mixedFailedRate)` — 添字0が Lv1。w_1 が0なら最下位 Lv の表をそのまま返す（重み0で使われない）。
+  - `internal float MachineModuleEffect.QualityShiftAtOrAboveTier(int tier)` — tier 以上の品質モジュールの EffectValue×個数の合計（下限0）。
+  - `internal static double[] ChipYieldFormula.TierMixedFullModuleRates(IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, double approachWeight)> weightedTiers, out double mixedFailedRate)` — 添字0が Lv1。w_1 が0なら最下位 Lv の表をそのまま返す（重み0で使われない）。
   - `ChipYieldFormula.DicingRates` の十分入れた側の表の型を `IReadOnlyList<double> fullModuleLevelRates, double fullModuleFailedRate` に変える（他の引数は同じ）。
 
-- [ ] **Step 1: MachineModuleEffect に Lv 別合計を持たせる**
+- [ ] **Step 1: MachineModuleEffect に装着順の品質効果を持たせる**
 
-Aggregate の Quality 分岐で `qualityByTier[module.Tier] += module.EffectValue * count`（`Dictionary<int, float>`）を集め、コンストラクタで `_qualityShiftByTier` に保持する。
+Aggregate の Quality 分岐で初めてリストを確保し、`(tier, effectValue * count)` を装着順に格納する。品質無しは共有の空配列を使う。`QualityShift` は全 Lv を対象に同じ集計を呼び出す。
 
 ```csharp
-// tier以上の品質効果合計
-// Summed quality effect of modules at or above the tier
-public float QualityShiftAtOrAboveTier(int tier)
+internal float QualityShiftAtOrAboveTier(int tier)
 {
     var sum = 0f;
-    foreach (var (moduleTier, effect) in _qualityShiftByTier) if (tier <= moduleTier) sum += effect;
+    foreach (var (moduleTier, effect) in _qualityShifts) if (tier <= moduleTier) sum += effect;
     return Math.Max(sum, 0f);
 }
 ```
@@ -62,49 +60,21 @@ public float QualityShiftAtOrAboveTier(int tier)
 - [ ] **Step 2: ChipYieldFormula に表の混ぜ合わせを足し、DicingRates の十分入れた側を double にする**
 
 ```csharp
-public static double[] TierMixedFullModuleRates(IReadOnlyList<double> approachWeightAtOrAboveTier, IReadOnlyList<IReadOnlyList<float>> tierLevelRates, IReadOnlyList<float> tierFailedRates, out double mixedFailedRate)
-{
-    var tierCount = tierLevelRates.Count;
-    var levelCount = tierLevelRates[0].Count;
-    var mixed = new double[levelCount];
-    mixedFailedRate = 0d;
-    var lowestWeight = approachWeightAtOrAboveTier[0];
-    for (var tierIndex = 0; tierIndex < tierCount; tierIndex++)
-    {
-        var upperWeight = tierIndex + 1 < tierCount ? approachWeightAtOrAboveTier[tierIndex + 1] : 0d;
-        // silent-ok: 品質モジュール無しは十分入れた側の重みが0で表は使われない / 機械UIにはモジュール無しの表がそのまま出る
-        var share = lowestWeight <= 0d ? (tierIndex == 0 ? 1d : 0d) : (approachWeightAtOrAboveTier[tierIndex] - upperWeight) / lowestWeight;
-        for (var level = 0; level < levelCount; level++) mixed[level] += tierLevelRates[tierIndex][level] * share;
-        mixedFailedRate += tierFailedRates[tierIndex] * share;
-    }
-    return mixed;
-}
+internal static double[] TierMixedFullModuleRates(
+    IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, double approachWeight)> weightedTiers,
+    out double mixedFailedRate)
 ```
+
+内部の `DicingRates` は各表に束ねた品質効果から近づき度を求め、上記の関数で表を混ぜてから既存の損失と振り分けを計算する。
 
 - [ ] **Step 3: CleanRoomRoleRates.Dicing を差し替える**
 
-```csharp
-var dieTables = role.Dicing.QualityTierDieTables;
-var topTier = role.DieLevelCount;
-var weights = new double[topTier];
-var tierLevelRates = new IReadOnlyList<float>[topTier];
-var tierFailedRates = new float[topTier];
-for (var tier = 1; tier <= topTier; tier++)
-{
-    weights[tier - 1] = ChipYieldFormula.ApproachWeight(moduleEffect.QualityShiftAtOrAboveTier(tier), classYield.QualityMultiplier, role.Dicing.QualityApproachScale);
-    tierLevelRates[tier - 1] = dieTables[tier].LevelRates;
-    tierFailedRates[tier - 1] = dieTables[tier].FailedRate;
-}
-var fullModuleRates = ChipYieldFormula.TierMixedFullModuleRates(weights, tierLevelRates, tierFailedRates, out var fullModuleFailedRate);
-var levelRates = ChipYieldFormula.DicingRates(noModuleTable.LevelRates, noModuleTable.FailedRate, fullModuleRates, fullModuleFailedRate, classYield.DieLossRate, role.Dicing.MaxLossReduction, weights[0], out var lossRate, out var failedRate);
-```
-
-`qualityTier = Math.Min(HighestQualityModuleTier, DieLevelCount)` は抽選記録用にそのまま残す。
+役割から各 Lv の表を取得し、その Lv 以上の品質効果の合計と束ねて `ChipYieldFormula.DicingRates` へ渡す。`qualityTier = Math.Min(HighestQualityModuleTier, DieLevelCount)` は抽選記録に使う。
 
 - [ ] **Step 4: テスト**
 
 - ChipYieldFormulaTest: Tier1Levels/Tier1Failed/tier2Levels を double にして既存の期待値のまま通す。`TierMixedFullModuleRates` の検査を足す（重み[1,0,...]で Lv1 表そのもの、[0.8,0.4,0..]で Lv1:Lv2 表が 1:1、全0で Lv1 表）。
-- ChipYieldSaturationCurveTest: 補助関数を Lv 別個数（`(int tier, int count)[]`）から本番と同じ順（ApproachWeight→TierMixedFullModuleRates→DicingRates）で計算する形にし、既存テストを通す。新テスト `ReplacingLv1WithLv2RaisesLv2WithShrinkingGainsTest`: クラスC・Lv1×(9−k)+Lv2×k で Lv2 チップ（ウェハー1枚あたり）が k=0..9 で厳密に増え、増分が非増加、k=1 で 0.2130±5e-4、k=9 で 0.6556±5e-4。Lv3 でも同じ（Lv2×9 から Lv3 へ）。
+- ChipYieldSaturationCurveTest: 補助関数で Lv 別個数（`(int tier, int count)[]`）から装着スロットを組み、`MachineModuleEffect.Aggregate` と `CleanRoomRoleRates.Dicing` に通す。新テスト `ReplacingLv1WithLv2RaisesLv2WithShrinkingGainsTest`: クラスC・Lv1×(9−k)+Lv2×k で Lv2 チップ（ウェハー1枚あたり）が k=0..9 で厳密に増え、増分が非増加、k=1 で 0.2130±5e-4、k=9 で 0.6556±5e-4。Lv3 でも同じ（Lv2×9 から Lv3 へ）。
 - CleanRoomRoleRatesTest: 新テスト `MixedTierModulesMixTablesByWeightGapTest`: クラスA(倍率1・損失0)・TestQualityModule(Lv1, 1.0)×1 + TestQualityFractionalModule(Lv2, 0.4)×1 → [0.378894, 0.273148, 0.032968, 0.314990]、qualityTier 2。
 
 - [ ] **Step 5: コンパイルとテスト**

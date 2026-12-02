@@ -19,30 +19,30 @@ namespace Game.Block.Blocks.Machine.Module
         public readonly float ExtraOutputChance;
         public readonly float QualityShift;
 
-        // 効いている品質モジュールの最高tier。品質モジュールが無ければ0（クリーンルームのダイシングがダイ表の選択に使う）
-        // Highest tier among effective quality modules; 0 without any (clean-room dicing uses it to pick the die table)
+        // 最高装着Lv。0は品質モジュール無し。ダイシングの抽選記録で表の上限を適用する
+        // Highest equipped quality tier, or 0. Dicing caps it at the top table for draw records.
         public readonly int HighestQualityModuleTier;
 
-        // tierごとの品質効果合計（効果値×個数）
-        // Quality effect sum (effect value x count) per module tier
-        private readonly Dictionary<int, float> _qualityShiftByTier;
+        // 装着順の品質効果（効果値×個数）
+        // Quality contributions in slot order (effect value x count)
+        private readonly IReadOnlyList<(int tier, float effect)> _qualityShifts;
 
-        private MachineModuleEffect(float processingTimeMultiplier, float powerMultiplier, float extraOutputChance, float qualityShift, int highestQualityModuleTier, Dictionary<int, float> qualityShiftByTier)
+        private MachineModuleEffect(float processingTimeMultiplier, float powerMultiplier, float extraOutputChance, int highestQualityModuleTier, IReadOnlyList<(int tier, float effect)> qualityShifts)
         {
             ProcessingTimeMultiplier = processingTimeMultiplier;
             PowerMultiplier = powerMultiplier;
             ExtraOutputChance = extraOutputChance;
-            QualityShift = qualityShift;
             HighestQualityModuleTier = highestQualityModuleTier;
-            _qualityShiftByTier = qualityShiftByTier;
+            _qualityShifts = qualityShifts;
+            QualityShift = QualityShiftAtOrAboveTier(int.MinValue);
         }
 
         // tier以上の品質モジュールの効果合計（下限0）
         // Summed quality effect of modules at or above the tier, floored at zero
-        public float QualityShiftAtOrAboveTier(int tier)
+        internal float QualityShiftAtOrAboveTier(int tier)
         {
             var sum = 0f;
-            foreach (var (moduleTier, effect) in _qualityShiftByTier)
+            foreach (var (moduleTier, effect) in _qualityShifts)
             {
                 if (tier <= moduleTier) sum += effect;
             }
@@ -58,10 +58,9 @@ namespace Game.Block.Blocks.Machine.Module
             var productivitySum = 0f;
             var productivityTradeoff = 0f;
             var efficiencySum = 0f;
-            var qualitySum = 0f;
             var qualityTradeoff = 0f;
             var highestQualityTier = 0;
-            var qualityShiftByTier = new Dictionary<int, float>();
+            List<(int tier, float effect)> qualityShifts = null;
             foreach (var equipped in modules)
             {
                 var module = equipped.Module;
@@ -80,10 +79,12 @@ namespace Game.Block.Blocks.Machine.Module
                         efficiencySum += module.EffectValue * count;
                         break;
                     case ModuleMasterElement.EffectAxisConst.Quality:
-                        qualitySum += module.EffectValue * count;
+                        // 装着順を保ち、品質ありのときだけ領域を確保
+                        // Preserve slot order and allocate only for quality modules
+                        qualityShifts ??= new List<(int tier, float effect)>();
+                        qualityShifts.Add((module.Tier, module.EffectValue * count));
                         qualityTradeoff += module.TradeoffValue * count;
                         if (0 < count) highestQualityTier = Math.Max(highestQualityTier, module.Tier);
-                        qualityShiftByTier[module.Tier] = qualityShiftByTier.GetValueOrDefault(module.Tier) + module.EffectValue * count;
                         break;
                     default:
                         break;
@@ -101,11 +102,12 @@ namespace Game.Block.Blocks.Machine.Module
             var powerMultiplier = Math.Max((1f + speedTradeoff) / efficiencyDenominator, MinPowerMultiplier);
             var extraOutputChance = Math.Clamp(productivitySum, 0f, 1f);
 
-            // 上限は産出側でクランプするため下限のみ
-            // Only floor here; the output side clamps the max
-            var qualityShift = Math.Max(qualitySum, 0f);
-
-            return new MachineModuleEffect(processingTimeMultiplier, powerMultiplier, extraOutputChance, qualityShift, highestQualityTier, qualityShiftByTier);
+            // 品質無しは共有の空配列を渡す
+            // Share the empty array when no quality modules are present
+            IReadOnlyList<(int tier, float effect)> qualityContributions = qualityShifts is null
+                ? Array.Empty<(int tier, float effect)>()
+                : qualityShifts;
+            return new MachineModuleEffect(processingTimeMultiplier, powerMultiplier, extraOutputChance, highestQualityTier, qualityContributions);
         }
 
         /// <summary>

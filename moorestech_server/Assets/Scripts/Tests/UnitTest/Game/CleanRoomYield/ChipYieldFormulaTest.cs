@@ -102,19 +102,26 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             // With w1=0.8 and w2=0.4 the tier-1 and tier-2 tables split half and half
             AssertRates(TierMix(0.8, 0.4), 0.4, 0.4, 0.05, 0.15);
             AssertRates(TierMix(0.5, 0.5), 0.1, 0.7, 0.1, 0.1);
+
+            #region Internal
+
+            // Lv1表とLv2表を混ぜ、最後に失敗率を並べる
+            // Mix tier-1 and tier-2 tables and append the failure rate
+            static double[] TierMix(double tier1Weight, double tier2Weight)
+            {
+                var tiers = new (IReadOnlyList<float>, float, double)[]
+                {
+                    (new[] { 0.7f, 0.1f, 0f }, 0.2f, tier1Weight),
+                    (new[] { 0.1f, 0.7f, 0.1f }, 0.1f, tier2Weight),
+                };
+                var rates = ChipYieldFormula.TierMixedFullModuleRates(tiers, out var failedRate);
+                return rates.Append(failedRate).ToArray();
+            }
+
+            #endregion
         }
 
         #region TestHelper
-
-        // Lv1表[0.7,0.1,0]失敗0.2とLv2表[0.1,0.7,0.1]失敗0.1を混ぜ、[Lv1..Lv3,失敗]に並べる
-        // Mix the tier-1 and tier-2 test tables by the given weights, laid out as [Lv1..Lv3, failed]
-        private static double[] TierMix(double tier1Weight, double tier2Weight)
-        {
-            var levels = new IReadOnlyList<float>[] { new[] { 0.7f, 0.1f, 0f }, new[] { 0.1f, 0.7f, 0.1f } };
-            var rates = ChipYieldFormula.TierMixedFullModuleRates(new[] { tier1Weight, tier2Weight }, levels, new[] { 0.2f, 0.1f }, out var failedRate);
-            return rates.Append(failedRate).ToArray();
-        }
-
 
         // 混合結果を[Lv1..Lv5,失敗]に並べる
         // Lay the lossless tier-1 blend out as [Lv1..Lv5, failed die]

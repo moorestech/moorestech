@@ -17,13 +17,33 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             return 1d - Math.Exp(-effectiveQuality / qualityApproachScale);
         }
 
+        // 各Lvの品質効果から表を混ぜ、損失と生存ダイの内訳を求める
+        // Use each tier's quality effect to blend the tables and derive loss and survivor rates
+        internal static double[] DicingRates((IReadOnlyList<float> levelRates, float failedRate) noModuleTable,
+            IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, float qualityEffectSum)> tiers,
+            double classQualityMultiplier, double qualityApproachScale, double classDieLossRate, double maxLossReduction,
+            out double dieLossRate, out double failedRate)
+        {
+            var weightedTiers = new (IReadOnlyList<float> levelRates, float failedRate, double approachWeight)[tiers.Count];
+            for (var index = 0; index < tiers.Count; index++)
+            {
+                var (levels, failed, qualityEffectSum) = tiers[index];
+                weightedTiers[index] = (levels, failed, ApproachWeight(qualityEffectSum, classQualityMultiplier, qualityApproachScale));
+            }
+
+            var fullModuleRates = TierMixedFullModuleRates(weightedTiers, out var fullModuleFailedRate);
+            return DicingRates(noModuleTable.levelRates, noModuleTable.failedRate, fullModuleRates, fullModuleFailedRate,
+                classDieLossRate, maxLossReduction, weightedTiers[0].approachWeight, out dieLossRate, out failedRate);
+        }
+
         // Lvごとの近づき度の差で各Lvの表を混ぜ、十分入れた状態の表を算出
         // Mix the per-tier tables by the gaps between at-or-above approach weights into the full-module table (index 0 is tier 1)
-        public static double[] TierMixedFullModuleRates(IReadOnlyList<double> approachWeightAtOrAboveTier, IReadOnlyList<IReadOnlyList<float>> tierLevelRates, IReadOnlyList<float> tierFailedRates, out double mixedFailedRate)
+        internal static double[] TierMixedFullModuleRates(
+            IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, double approachWeight)> weightedTiers, out double mixedFailedRate)
         {
-            var tierCount = tierLevelRates.Count;
-            var levelCount = tierLevelRates[0].Count;
-            var lowestTierWeight = approachWeightAtOrAboveTier[0];
+            var tierCount = weightedTiers.Count;
+            var levelCount = weightedTiers[0].levelRates.Count;
+            var lowestTierWeight = weightedTiers[0].approachWeight;
             var mixed = new double[levelCount];
             mixedFailedRate = 0d;
 
@@ -32,8 +52,9 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             for (var tierIndex = 0; tierIndex < tierCount; tierIndex++)
             {
                 var share = TierShare(tierIndex);
-                for (var level = 0; level < levelCount; level++) mixed[level] += tierLevelRates[tierIndex][level] * share;
-                mixedFailedRate += tierFailedRates[tierIndex] * share;
+                var (levelRates, failedRate, _) = weightedTiers[tierIndex];
+                for (var level = 0; level < levelCount; level++) mixed[level] += levelRates[level] * share;
+                mixedFailedRate += failedRate * share;
             }
             return mixed;
 
@@ -43,8 +64,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             {
                 // silent-ok: 品質モジュール無しでは十分入れた側の重みが0でこの表は使われない / 機械UIにはモジュール無しの表がそのまま出る
                 if (lowestTierWeight <= 0d) return tierIndex == 0 ? 1d : 0d;
-                var upperWeight = tierIndex + 1 < tierCount ? approachWeightAtOrAboveTier[tierIndex + 1] : 0d;
-                return (approachWeightAtOrAboveTier[tierIndex] - upperWeight) / lowestTierWeight;
+                var upperWeight = tierIndex + 1 < tierCount ? weightedTiers[tierIndex + 1].approachWeight : 0d;
+                return (weightedTiers[tierIndex].approachWeight - upperWeight) / lowestTierWeight;
             }
 
             #endregion
@@ -70,8 +91,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
 
             #region Internal
 
-            // 二つの表を重みで混ぜ、レベル別割合を算出
-            // Linearly mix the no-module and highest-tier tables by the table weight into level rates and the failed-die rate
+            // モジュール無しと十分入れた側の表を混ぜ、生存ダイの内訳を算出
+            // Blend the no-module and full-module tables into survivor rates.
             double[] BlendedDieRates(out double blendedFailedRate)
             {
                 var levelCount = tierLevelRates.Count;

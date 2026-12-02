@@ -50,11 +50,46 @@ namespace Tests.UnitTest.Game.CleanRoomYield
 
             Assert.AreEqual(2, dicing.QualityTier);
             AssertRates(dicing.LevelRates.Append(dicing.FailedRate).ToArray(), 0.378894, 0.273148, 0.032968, 0.314990);
+
+            #region Internal
+
+            static ModuleMasterElement ModuleOf(Guid itemGuid)
+            {
+                return MasterHolder.ItemMaster.GetModuleByItemIdOrNull(MasterHolder.ItemMaster.GetItemId(itemGuid));
+            }
+
+            #endregion
         }
 
-        private static ModuleMasterElement ModuleOf(Guid itemGuid)
+        [Test]
+        public void ModuleAboveTopTierContributesToTopTableTest()
         {
-            return MasterHolder.ItemMaster.GetModuleByItemIdOrNull(MasterHolder.ItemMaster.GetItemId(itemGuid));
+            var (_, _) = new MoorestechServerDIContainerGenerator()
+                .Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            Assert.IsTrue(MasterHolder.CleanRoomMaster.TryGetRecipeRole(ForUnitTestMachineRecipeId.CleanRoomDicingRecipe, out var role));
+            var dicingRole = (DicingRecipeRole)role;
+            Assert.AreEqual(3, dicingRole.DieLevelCount);
+
+            // 表の上限を超えたLv4も、同じ効果のLv3と同じ率を返す
+            // A tier-4 module yields the same rates as an equal tier-3 module
+            var classYield = new CleanRoomClassYield(0, 1f, 0f, 0f);
+            var atTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(3));
+            var aboveTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(4));
+            Assert.AreEqual(3, atTop.QualityTier);
+            Assert.AreEqual(3, aboveTop.QualityTier);
+            Assert.AreEqual(atTop.LevelRates, aboveTop.LevelRates);
+            Assert.AreEqual(atTop.FailedRate, aboveTop.FailedRate);
+
+            #region Internal
+
+            static MachineModuleEffect EquipQualityModule(int tier)
+            {
+                var module = new ModuleMasterElement(0, Guid.Empty, "Quality", Guid.Empty,
+                    ModuleMasterElement.EffectAxisConst.Quality, tier, 0.4f, 0f);
+                return MachineModuleEffect.Aggregate(new[] { new MachineModuleEffect.EquippedModule(module, 1) });
+            }
+
+            #endregion
         }
 
         private static double[] DicingRatesOf(CleanRoomClassYield classYield, Guid moduleItemGuid, int moduleCount, out int qualityTier)

@@ -117,21 +117,24 @@ namespace Tests.UnitTest.Core.Other
             Assert.AreEqual(0.8f, effect.QualityShift, Delta);
         }
 
-        // 品質モジュール2枚の効果値がQualityShiftへ加算で集計されることを検証
-        // Verify two quality modules accumulate their effect values into QualityShift additively
         [Test]
-        public void QualityShiftAccumulateTest()
+        public void MixedQualityTiersPreserveSlotOrderTest()
         {
+            // Lv2をLv1の間に挟み、両方の集計で装着順の丸めを保つ
+            // Put Lv2 between Lv1 slots to check rounding in slot order
+            const string Quality = ModuleMasterElement.EffectAxisConst.Quality;
+            var tier2 = new ModuleMasterElement(0, Guid.Empty, "Quality", Guid.Empty, Quality, 2, 0.06f, 0f);
             var modules = new[]
             {
-                CreateModule(ModuleMasterElement.EffectAxisConst.Quality, 0.7f, 0f),
-                CreateModule(ModuleMasterElement.EffectAxisConst.Quality, 0.7f, 0f),
+                CreateModule(Quality, 0.04f, 0f),
+                new MachineModuleEffect.EquippedModule(tier2, 1),
+                CreateStackedModule(Quality, 0.04f, 0f, 7),
             };
             var effect = MachineModuleEffect.Aggregate(modules);
 
-            // 0.7 + 0.7 = 1.4 → 整数部1段は確定、小数部0.4の確率でもう1段
-            // 0.7 + 0.7 = 1.4 → one guaranteed level-up plus a 0.4 chance of one more
-            Assert.AreEqual(1.4f, effect.QualityShift, Delta);
+            Assert.AreEqual((0.04f + 0.06f) + 0.04f * 7, effect.QualityShift);
+            Assert.AreEqual(effect.QualityShift, effect.QualityShiftAtOrAboveTier(1));
+            Assert.AreEqual(0.06f, effect.QualityShiftAtOrAboveTier(2));
         }
 
         // 品質効果なしではQualityShiftが0（中立）であることを検証
@@ -179,8 +182,6 @@ namespace Tests.UnitTest.Core.Other
             Assert.AreEqual(spread.PowerMultiplier, stacked.PowerMultiplier, Delta);
         }
 
-        // テスト用のモジュール定義（スタック数1）を直接生成する
-        // Construct a module definition (stack count 1) directly for tests
         private static MachineModuleEffect.EquippedModule CreateModule(string effectAxis, float effectValue, float tradeoffValue)
         {
             return CreateStackedModule(effectAxis, effectValue, tradeoffValue, 1);

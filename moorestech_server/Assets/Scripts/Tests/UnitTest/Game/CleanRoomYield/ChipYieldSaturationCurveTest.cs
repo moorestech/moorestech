@@ -1,6 +1,10 @@
-using System.Collections.Generic;
+using System;
 using System.Linq;
-using Game.Block.Blocks.CleanRoom.Machine.Yield;
+using Game.Block.Blocks.CleanRoom.Machine.OutputRewrite;
+using Game.Block.Blocks.Machine.Module;
+using Game.Block.Interface.Component;
+using Mooresmaster.Model.CleanRoomModule;
+using Mooresmaster.Model.ItemsModule;
 using NUnit.Framework;
 
 namespace Tests.UnitTest.Game.CleanRoomYield
@@ -9,12 +13,12 @@ namespace Tests.UnitTest.Game.CleanRoomYield
     {
         // v8 のクラスA→D（品質倍率・ダイ損失率）
         // v8 classes A to D (quality multiplier, die loss rate)
-        private static readonly (double qualityMultiplier, double dieLossRate)[] ClassRows =
+        private static readonly (float qualityMultiplier, float dieLossRate)[] ClassRows =
         {
-            (1.0, 0.15),
-            (0.75, 0.3),
-            (0.5, 0.45),
-            (0.25, 0.6),
+            (1.0f, 0.15f),
+            (0.75f, 0.3f),
+            (0.5f, 0.45f),
+            (0.25f, 0.6f),
         };
 
         // v8の品質Tier別ダイ表
@@ -31,11 +35,11 @@ namespace Tests.UnitTest.Game.CleanRoomYield
 
         // v8の品質効果値（添字=Tier）
         // v8 quality module effect values for Lv1-5 (index = tier)
-        private static readonly double[] EffectValueByTier = { 0, 0.04, 0.06, 0.08, 0.10, 0.12 };
+        private static readonly float[] EffectValueByTier = { 0f, 0.04f, 0.06f, 0.08f, 0.10f, 0.12f };
 
-        private const double QualityApproachScale = 0.1335;
-        private const double MaxLossReduction = 0.8;
         private const int MaxModuleCount = 24;
+        private static readonly DicingsElement DicingData = new(0, Guid.Empty, Guid.Empty, Guid.Empty, 1, 0.8f, 0.1335f,
+            TierTables.Select((table, index) => new QualityTierDieTablesElement(index, table.levels, table.failed)).ToArray());
 
         [Test]
         public void V8ClassCNineLv1ModulesMatchesTodayTest()
@@ -150,30 +154,25 @@ namespace Tests.UnitTest.Game.CleanRoomYield
 
         // 1種類のTierだけを入れたときの良品割合
         // Good-die share per level with modules of a single tier only
-        private static double[] GoodDieShares((double qualityMultiplier, double dieLossRate) classRow, int tier, int moduleCount)
+        private static double[] GoodDieShares((float qualityMultiplier, float dieLossRate) classRow, int tier, int moduleCount)
         {
             return GoodDieSharesForSlots(classRow, (tier, moduleCount));
         }
 
-        // 本番と同じ順（Lv別の近づき度→表の混ぜ合わせ→損失と振り分け）でウェハー1枚あたりの良品割合を出す
-        // Run the production order (per-tier approach weights, table mix, then loss and split) for the good-die share per diced wafer
-        private static double[] GoodDieSharesForSlots((double qualityMultiplier, double dieLossRate) classRow, params (int tier, int count)[] slots)
+        // 固定マスタ値と装着スロットを本番の歩留まり計算に通す
+        // Feed fixed master values and equipped slots through production yield
+        private static double[] GoodDieSharesForSlots((float qualityMultiplier, float dieLossRate) classRow, params (int tier, int count)[] slots)
         {
-            var topTier = TierTables.Length - 1;
-            var approachWeights = new double[topTier];
-            var tierLevelRates = new IReadOnlyList<float>[topTier];
-            var tierFailedRates = new float[topTier];
-            for (var tier = 1; tier <= topTier; tier++)
+            var equipped = slots.Where(slot => 0 < slot.count).Select(slot =>
             {
-                var atOrAboveSum = slots.Where(slot => tier <= slot.tier).Sum(slot => EffectValueByTier[slot.tier] * slot.count);
-                approachWeights[tier - 1] = ChipYieldFormula.ApproachWeight(atOrAboveSum, classRow.qualityMultiplier, QualityApproachScale);
-                tierLevelRates[tier - 1] = TierTables[tier].levels;
-                tierFailedRates[tier - 1] = TierTables[tier].failed;
-            }
+                var module = new ModuleMasterElement(0, Guid.Empty, "Quality", Guid.Empty,
+                    ModuleMasterElement.EffectAxisConst.Quality, slot.tier, EffectValueByTier[slot.tier], 0f);
+                return new MachineModuleEffect.EquippedModule(module, slot.count);
+            }).ToArray();
 
-            var fullModuleRates = ChipYieldFormula.TierMixedFullModuleRates(approachWeights, tierLevelRates, tierFailedRates, out var fullModuleFailedRate);
-            var rates = ChipYieldFormula.DicingRates(TierTables[0].levels, TierTables[0].failed, fullModuleRates, fullModuleFailedRate, classRow.dieLossRate, MaxLossReduction, approachWeights[0], out var dieLossRate, out _);
-            return rates.Select(rate => rate * (1d - dieLossRate)).ToArray();
+            var classYield = new CleanRoomClassYield(0, classRow.qualityMultiplier, 0f, classRow.dieLossRate);
+            var dicing = CleanRoomRoleRates.Dicing(DicingData, TierTables.Length - 1, classYield, MachineModuleEffect.Aggregate(equipped));
+            return dicing.LevelRates.Select(rate => rate * (1d - dicing.DieLossRate)).ToArray();
         }
     }
 }
