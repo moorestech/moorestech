@@ -1232,7 +1232,7 @@ git commit -m "生産計画の計画モデルと、マスタと解放状態か�
   - `sealed class ProductionPlanResult(DemandSolveStatus status, IReadOnlyList<ProcessResult> processes, IReadOnlyList<PlanEdge> edges, PowerTotals power, EdgeBeltSummary belt)`（`bool TryGetProcess(MaterialKey, out ProcessResult)`・`static ProductionPlanResult Empty`）。`EdgeBeltSummary` は `ProductionPlanResult.cs` 内の `sealed class EdgeBeltSummary(bool hasBelt, ProductionBelt belt, bool isAuto)`
   - `static class ProductionPlanCalculator`（`static ProductionPlanResult Calculate(ProductionCatalog catalog, ProductionPlanSnapshot plan)`）
 
-- [ ] **Step 1: 失敗するテストを書く（手で組んだカタログ）**
+- [x] **Step 1: 失敗するテストを書く（手で組んだカタログ）**
 
 `ProductionCatalogFixture.cs`（鉱石→粉→インゴットの 3 段と、循環・発散・副産物・液体の小さなカタログを組む。数はこの fixture の中だけで決める）:
 
@@ -1857,12 +1857,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
 `TestSpeedModule`・`TestProductivityModule` は forUnitTest の `items.json` の `modules` 節の `name`（アイテムの `itemGuid` は `00000000-0000-0000-1234-00000000000{1,2}`）。
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `ProcessResolver`・`DemandSolver`・`ProductionPlanCalculator` が無いコンパイルエラー
 
-- [ ] **Step 3: 工程の決定を書く**
+- [x] **Step 3: 工程の決定を書く**
 
 `ResolvedProcess.cs`:
 
@@ -2185,7 +2185,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-- [ ] **Step 4: モジュールの倍率と工程表を書く**
+- [x] **Step 4: モジュールの倍率と工程表を書く**
 
 `ProcessModifiers.cs`:
 
@@ -2321,7 +2321,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
 （Interfaces の `ProductionBelt Belt` はこの `TryGetBelt(out ProductionBelt, out bool isAuto)` を正とする。）
 
-- [ ] **Step 5: 需要の解を書く**
+- [x] **Step 5: 需要の解を書く**
 
 `DemandSolution.cs`:
 
@@ -2498,7 +2498,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
 `DemandSolverTest` の「鉱石チェーン」で `Materials` が `Ingot, Dust, Ore` になるのは、反復 1 回目で Ingot、2 回目で Dust、3 回目で Ore が `order` に入るため。
 
-- [ ] **Step 6: 結果の型と計算の本体を書く**
+- [x] **Step 6: 結果の型と計算の本体を書く**
 
 `ProcessResult.cs`:
 
@@ -2886,7 +2886,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
 }
 ```
 
-- [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8)Client\.Tests\.Ui\.State\.ProductionPlanner\."`
 Expected: ErrorCount 0 / 全 PASS。期待値が合わないときは期待値を書き換えず、式（上のコメントの式）とテストのどちらが ADR と食い違うかを確かめてから直す。
@@ -2900,7 +2900,7 @@ uloop run-tests --project-path ./moorestech_client --filter-type class --filter-
 
 Expected: 実行数 1 / PASS（未収束 0）。実行数 0 で通ったときは確かめたことにならない（class フィルタがフィクスチャに当たらなかった）ので、`--filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.ProductionPlanner\.Calculation\.V8\."` で流し直して実行数 1 を確かめる。落ちたら失敗文の品目名を見て、`RecyclingRecipeFilter` が見逃した循環か、ゲームとして作れない連鎖（外から得られない素材）かを切り分ける。判定を緩めて通さない。
 
-- [ ] **Step 8: コミットする**
+- [x] **Step 8: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation
@@ -11050,6 +11050,8 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 
 - **D21 同じレシピに解決された素材どうしは稼働量を共有する（反証 C2）。** 1 回で 2 つ出すレシピ（v8 の精密切断機・シリコンダイ Lv1/Lv2 の組）の両方の出力が需要に乗ると、素材ごとに稼働量を持つ形では互いの副産物を充当し合い、必ず未収束になる。`DemandSolver` は、同じレシピ Guid に解決された素材を「先に需要が見つかった素材（持ち主）」の稼働量 1 本にまとめ、各素材の必要回数の最大を採る。自分と同じレシピからの副産物（`ownRecipeCredit`）は需要から引かない。箱は素材ごとに 1 つのまま（R15）で、機械と電力は持ち主の箱だけが数え、もう一方の箱は副産物の矢印で賄われる（二重に数えない）。却下: 素材ごとの稼働量のまま副産物の充当を後回しにする（循環の一種として未収束が残る）。Python への逐語移植で v8 の 2 組が収束することを確かめた。
 - **D22 自動選定は採ると循環する再生レシピを飛ばす（ユーザー裁定。反証 J1）。** 出所: ユーザー 2026-12-02 自由記述「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」（`.decisions/2026-12-02-生産計画の自動選定は採ると循環するレシピを除いて次の候補を選ぶ.md`）。`RecyclingRecipeFilter.FeedsWithoutConsuming` が、候補の入力から遡れる素材のうち「その素材を食わずに得られるもの」を不動点で求め、入力が全部そこに入らない候補は `ProcessResolver.ResolveAuto` が飛ばす。判定は生産カタログだけで決まり（計画に依らない）、マスタに印は足さない。手動では選べる。全候補が循環する素材は先頭を採って `LogWarning` を出し、需要が回り続ければ既存の「レシピが循環して計算が収まりません」の帯で見える（黙らない）。v8 全解放の試算で、判定なしは 69 品目中 13 品目が未収束、判定ありは 0（ピン 09e983db と 4e5f167f の両方）。自動の選択が変わるのは銅板・空気タンク・ゼオライトの 3 品目。実機での確認は `ProductionPlanV8ConvergenceTest`。部分解放でもすり抜けないよう、作り方の無い素材は得られると数えず、入力からその素材へ戻る道が無い候補は判定にかけず順位どおり採る（agent前提。再検査 W1: 作り方の無い素材を得られると数えると、判定は「その素材を経る経路で賄える」とした一方で自動が別の経路を選び、v8 全解放から 電気炉の「砂＋石炭→金属シリコン」と EUV の「1層→2層パターンウェハ」を外すと金属シリコンが判定を通ったまま未収束になった。手で組んだ `PartialRegen` のテストで閉じる）。帰結: 部分解放で、上位の候補がその素材へ戻る道を持ち、それ以外の入力の道が未解放で止まるときは、下位の候補を採ることがある（ランダムな部分解放 300 通りの試算で 1 種〈失敗したパターンウェハ〉。新しい判定で選んだ側を目標にした計算は収束した）。素材へ戻る道の無い候補を順位どおり採る点は `ProcessResolverTest.素材へ戻る道の無い候補は入力に作り方が無くても順位どおり採る` で閉じる（作り方の無い素材を得られないと数えるだけだと、未解放の入力を持つ上位の候補が飛ばされ、試算で未収束が 448→1008 目標に増えた）。反証の報告が勧めた「空タンク＋酸素を目標にすると収束する」テストは書かない（空タンクは満タンを食う工程からしか作れず、外から得る道が無いので正しく未収束になる。試算で確かめた）。
+  実装時の確認: 素材 A と B の両方に採取手段があっても、候補を個別に判定するだけでは互いを使う上位レシピを両方採って未収束になった。素材 Guid・種別の安定順で候補を確定し、確定済みの素材は実際に選んだ経路から循環を検査する。需要計算の前に行い、候補表示と計算は同じ選定結果を使う。Unity の回帰テストで修正前は未収束、修正後は採取と変換に分かれ収束。
+
 - **D23 選んでいる計画の導出は `ProductionPlannerSelection.TryResolve` の 1 か所（ユーザー裁定。Phase 2.6 強7）。** 出所: ユーザー 2026-12-02 選択「先頭を選ぶ形に直す」。選択が無い・消えた（他者の削除）ときは先頭の計画を選んだことにする。画面の VM・`ProductionPlannerCommands.TryGetSelected`・`ProductionPlannerPlanListCommands.TrySelected`・`ProductionPlannerEntryCommands.SelectedOrNew` が全部ここを通るので、見えている計画と編集される計画が食い違わない。弱3・弱5・弱10(d) も同じ修正で閉じる。却下: 選択が消えたら空の画面に戻す（ユーザーが却下）。
 - **D24 上限と目標の可否は送る前に `ProductionPlanEditGuard` で弾く（ユーザー裁定。Phase 2.6 弱7・反証 W5）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の②。名前の長さ・計画の数・目標の数・目標にできるか（未解放／機械で作れない）を、作る側（`ProductionPlannerPlanListCommands`・`ProductionPlannerCommands.AddTarget`・`ProductionPlannerEntryCommands`）で理由つきのトーストとログにする。数はサーバーの `ProductionPlanValidator` の定数を読み、写さない（サーバーの検証は最後の砦として残す）。拒否理由を 3 つ足す（`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`）。モジュールの数はサーバーの上限 16 で枠の数を頭打ちにする（`ProcessSettingsBuilder.CappedSlots`。超える機械はログ）。表示する枠の数と、候補・自動へ送る列を収める枠の数（`FitModules` の `slotCount`）は同じ頭打ちの数を使う（再検査 W4: 表示だけ頭打ちにすると、17 枠以上の機械で送った列がサーバーで拒否される。v8 の最大は 4 枠なので今は起きない）。
 - **D25 機械を替えるとモジュールを枠に収める（ユーザー裁定。Phase 2.6 弱8・反証 W1）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の③。`ProcessMachineMath.FitModules` が、替えた先の機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを空の枠にし、全部空なら空の列（既定）にする。右の列の VM が候補ごとに収めた列を持ち、`ChooseCandidate(material, candidate, fittedModules)`／`ChooseAuto(material, fittedModules)` がそれを送る。自動の機械が解放で替わったときに枠を超えた分は、計算（`ProcessModifiers.From`）が数えず、空でないモジュールを捨てたときだけログを出す（空の枠だけが余った列で計算のたびにログが出ないように。再検査 W5。次に工程を触ったときに収めた列で上書きされる）。
