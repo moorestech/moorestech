@@ -11025,8 +11025,8 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 
 ### Task 11: PR 作成
 
-- [ ] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。全実装タスク完了＝完了ではない。PR未作成のまま終わるのはplan未完了である。
-- [ ] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 9 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
+- [x] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。全実装タスク完了＝完了ではない。PR未作成のまま終わるのはplan未完了である。
+- [x] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 9 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
 
 ---
 
