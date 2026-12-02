@@ -37,7 +37,8 @@ namespace Client.Game.InGame.UI.UIState.State
 
         public void OnExit()
         {
-            InputManager.MouseCursorVisible(false);
+            // インベントリへカーソル位置を引き継ぐ
+            // Keep the pointer at its current position when returning to inventory.
         }
 
         public bool AllowsSprintToggle() => false;

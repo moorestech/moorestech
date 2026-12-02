@@ -11,16 +11,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public ProcessResult Result { get; }
         public double ReceivedByproductPerMinute { get; }
         public Vector2 TreePosition { get; }
-        public Vector2 AutomaticTreePosition { get; }
         public IReadOnlyList<string> PreviousKeys { get; }
         public bool IsSelected { get; }
         public string Key => Material.ToNodeKey();
 
-        internal PlanGraphNodeViewModel(ProcessResult result, Vector2 treePosition, Vector2 automaticTreePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)
+        internal PlanGraphNodeViewModel(ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)
         {
             Result = result;
             TreePosition = treePosition;
-            AutomaticTreePosition = automaticTreePosition;
             PreviousKeys = previousKeys;
             IsSelected = isSelected;
             ReceivedByproductPerMinute = receivedByproductPerMinute;

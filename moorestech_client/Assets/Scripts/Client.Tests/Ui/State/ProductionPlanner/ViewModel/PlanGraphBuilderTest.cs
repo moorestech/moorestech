@@ -27,6 +27,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         }
 
         [Test]
+        public void 保存位置にある別の箱を自動配置で避ける()
+        {
+            var graph = PlanGraphBuilder.Build(Context(new[] { new PlanNodePosition(Dust, Vector2.zero) }));
+            Assert.AreEqual(Vector2.zero, graph.Nodes.Single(n => n.Material.Equals(Dust)).TreePosition);
+            Assert.AreNotEqual(Vector2.zero, graph.Nodes.Single(n => n.Material.Equals(Ingot)).TreePosition);
+        }
+
+        [Test]
         public void 手で動かした箱は保存した位置に置く()
         {
             var graph = PlanGraphBuilder.Build(Context(new[] { new PlanNodePosition(Dust, new Vector2(50f, 60f)) }));

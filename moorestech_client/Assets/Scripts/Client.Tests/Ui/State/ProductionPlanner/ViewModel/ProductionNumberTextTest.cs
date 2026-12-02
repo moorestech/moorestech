@@ -7,6 +7,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 {
     public class ProductionNumberTextTest : ScreenTestHost
     {
+        [TestCase(0.01d, 1, "1 machines (0.01)")]
+        [TestCase(2.0125d, 3, "3 machines (2.0125)")]
         [TestCase(2.4d, 3, "3 machines (2.4)")]
         [TestCase(2d, 2, "2 machines (2.0)")]
         [TestCase(0.125d, 1, "1 machines (0.1)")]

@@ -96,7 +96,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             UiDisplay.SetShown(_planSelector, 0 < _plans.Count);
             if (_plans.Count == 0) SetListOpen(false);
             foreach (var plan in _plans)
-                if (plan.IsSelected) _planSelector.SetLabel(UiText.FromVerbatim(plan.Name));
+                if (plan.IsSelected) _planSelector.SetLabel(UiText.FromVerbatim(UiText.EscapeLiteral(plan.Name)));
             if (_listOpen) RebuildList();
             UiDisplay.SetShown(_planActions, vm.Plan is PlanContext);
             _tabs.SetSelected(vm.Tab);
@@ -108,7 +108,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             PlanList.Clear();
             foreach (var plan in _plans)
             {
-                var button = new FormButton($"production-planner-plan-{plan.PlanGuid}", UiText.FromVerbatim(plan.Name), plan.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+                var button = new FormButton($"production-planner-plan-{plan.PlanGuid}", UiText.FromVerbatim(UiText.EscapeLiteral(plan.Name)), plan.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
                 var planGuid = plan.PlanGuid;
                 _planSubscriptions.Add(button.OnClicked.Subscribe(_ =>
                 {

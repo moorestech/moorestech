@@ -16,7 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public const float ColumnWidth = 280f;
         private const float RowHeight = 150f;
 
-        internal static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets)
+        internal static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanNodePosition> saved)
         {
             // 依存グラフの強連結成分を同じ列に畳み、循環を跨ぐ辺だけで深さを求める
             // Collapse strongly connected components to a single column before applying inter-component constraints.
@@ -58,11 +58,19 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 
             // 列ごとに見つかった順で上から置く（Y 上向きなので下へ行くほど負）
             // Place top-down within each column in discovery order (Y up, so lower rows are negative)
-            var positions = new Dictionary<MaterialKey, Vector2>();
+            var positions = saved.Where(node => component.ContainsKey(node.Material)).ToDictionary(node => node.Material, node => node.Position);
+            var reserved = positions.Values.ToArray();
             foreach (var column in materials.GroupBy(m => depth[component[m]]))
             {
                 var row = 0;
-                foreach (var material in column) positions[material] = new Vector2(-column.Key * ColumnWidth, -row++ * RowHeight);
+                foreach (var material in column)
+                {
+                    if (positions.ContainsKey(material)) continue;
+                    Vector2 candidate;
+                    do candidate = new Vector2(-column.Key * ColumnWidth, -row++ * RowHeight);
+                    while (reserved.Any(point => Mathf.Abs(point.x - candidate.x) < ColumnWidth && Mathf.Abs(point.y - candidate.y) < RowHeight));
+                    positions.Add(material, candidate);
+                }
             }
             return positions;
 

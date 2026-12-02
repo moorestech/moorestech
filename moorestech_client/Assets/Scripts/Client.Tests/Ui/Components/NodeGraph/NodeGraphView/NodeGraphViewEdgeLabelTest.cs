@@ -71,6 +71,20 @@ namespace Client.Tests.Ui.Components.NodeGraph
         }
 
         [Test]
+        public void 中点の設備が搬送ラベルを覆わない()
+        {
+            var view = MountView(MountHost(700f, 400f));
+            var center = Card("center");
+            var label = new Label("12/min");
+            view.SetGraph(new NodeGraphContent(
+                new[] { Node("a", 0f, 0f, Card("a")), Node("center", 200f, 0f, center), Node("b", 400f, 0f, Card("b"), "a") },
+                new[] { new NodeGraphEdgeLabel("a", "b", label, true) }, NodeGraphFocus.None));
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+            Assert.IsFalse(center.worldBound.Overlaps(label.worldBound));
+        }
+
+        [Test]
         public void 自己辺と複数の搬送は矢じり無しで各流量を表示する()
         {
             var view = MountView(MountHost(700f, 400f));

@@ -24,7 +24,7 @@ namespace Client.Ui.Components.NodeGraph
         public NodeGraphScene(VisualElement canvas)
         {
             _canvas = canvas;
-            _routes = new NodeGraphEdgeRoutes(_edgeLayer, _pointByKey);
+            _routes = new NodeGraphEdgeRoutes(_edgeLayer, _pointByKey, _wrapperByKey);
             _canvas.Add(_edgeLayer);
             _labelLayer.AddToClassList("node-graph__label-layer");
             _canvas.Add(_labelLayer);
@@ -53,7 +53,11 @@ namespace Client.Ui.Components.NodeGraph
         {
             // 旧表示を除き、一意な箱で境界を計算
             // Clear old visuals and size the canvas from unique nodes.
-            foreach (var wrapper in _keyByWrapper.Keys) wrapper.RemoveFromHierarchy();
+            foreach (var wrapper in _keyByWrapper.Keys)
+            {
+                wrapper[0].UnregisterCallback<GeometryChangedEvent>(OnCardGeometryChanged);
+                wrapper.RemoveFromHierarchy();
+            }
             _keyByWrapper.Clear();
             _wrapperByKey.Clear();
             _pointByKey.Clear();
@@ -78,6 +82,7 @@ namespace Client.Ui.Components.NodeGraph
 
             foreach (var node in placed) _pointByKey[node.Key] = ToCanvasPoint(node.TreePosition);
             foreach (var node in placed) AddLines(node);
+            var avoidCards = labels.Any(label => label.AvoidOverlap);
             foreach (var node in placed) AddWrapper(node);
             foreach (var label in labels) AddLabel(label);
             _routes.Publish();
@@ -102,6 +107,7 @@ namespace Client.Ui.Components.NodeGraph
                 var wrapper = new VisualElement { pickingMode = PickingMode.Ignore };
                 wrapper.AddToClassList("node-graph__node");
                 wrapper.Add(node.Card);
+                if (avoidCards) node.Card.RegisterCallback<GeometryChangedEvent>(OnCardGeometryChanged);
                 _canvas.Add(wrapper);
                 _keyByWrapper.Add(wrapper, node.Key);
                 _wrapperByKey.Add(node.Key, wrapper);
@@ -130,6 +136,11 @@ namespace Client.Ui.Components.NodeGraph
             }
 
             #endregion
+        }
+
+        private void OnCardGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (evt.oldRect.size != evt.newRect.size) _routes.PlaceLabels();
         }
 
         public bool TryMoveNode(string key, Vector2 treePosition)

@@ -38,10 +38,13 @@ namespace Client.Ui.Components.NodeGraph
         private readonly NodeGraphEdgeLayer _layer;
         private readonly IReadOnlyDictionary<string, Vector2> _points;
 
-        public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer, IReadOnlyDictionary<string, Vector2> points)
+        private readonly IReadOnlyDictionary<string, VisualElement> _wrappers;
+
+        public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer, IReadOnlyDictionary<string, Vector2> points, IReadOnlyDictionary<string, VisualElement> wrappers)
         {
             _layer = layer;
             _points = points;
+            _wrappers = wrappers;
         }
 
         public void Clear()
@@ -84,18 +87,23 @@ namespace Client.Ui.Components.NodeGraph
 
         public void Move(string node)
         {
-            // silent-ok: 独立した箱には引き直す辺がない / 箱の位置は呼び出し元が反映する
-            if (!_routesByNode.TryGetValue(node, out var routes)) return;
-            foreach (var route in routes) route.Draw(_points, _lines, route.Anchor(_points));
+            if (_routesByNode.TryGetValue(node, out var routes))
+                foreach (var route in routes) route.Draw(_points, _lines, route.Anchor(_points));
             PlaceLabels();
             _layer.MarkDirtyRepaint();
         }
 
-        private void PlaceLabels()
+        internal void PlaceLabels()
         {
             // 文字を測った矩形を順に置き、重なる間だけ下へ送る
             // Place measured rectangles in route order, shifting downward until they clear
+            if (_avoidingOverlap.Count == 0) return; // silent-ok: 回避対象がない / 通常の辺は Move が描く
             _occupied.Clear();
+            foreach (var pair in _wrappers)
+            {
+                var size = pair.Value[0].layout.size;
+                if (0f < size.x && 0f < size.y) _occupied.Add(new Rect(_points[pair.Key] - size * 0.5f, size));
+            }
             foreach (var route in _avoidingOverlap)
             {
                 var center = route.Anchor(_points);
@@ -103,16 +111,18 @@ namespace Client.Ui.Components.NodeGraph
                 if (0f < size.x && 0f < size.y)
                 {
                     var bounds = new Rect(center - size * 0.5f, size);
+                    // 退避方向の順に調べると、丸め誤差で同じ障害物に戻ることがない
+                    // Sweep each obstacle once in the direction in which this label moves.
+                    _occupied.Sort((a, b) => route.IsLoop ? b.yMax.CompareTo(a.yMax) : a.yMin.CompareTo(b.yMin));
                     for (var i = 0; i < _occupied.Count; i++)
                     {
                         var previous = _occupied[i];
-                        if (bounds.xMin >= previous.xMax || previous.xMin >= bounds.xMax ||
-                            bounds.yMin >= previous.yMax + LabelGap || previous.yMin >= bounds.yMax + LabelGap) continue;
+                        if (previous.xMax <= bounds.xMin || bounds.xMax <= previous.xMin ||
+                            previous.yMax + LabelGap <= bounds.yMin || bounds.yMax + LabelGap <= previous.yMin) continue;
 
                         // 自己辺は上へ逃がして箱を一周する形を保つ
                         // Shift self-loop labels upward to keep their route around the card
                         bounds.y = route.IsLoop ? previous.yMin - size.y - LabelGap : previous.yMax + LabelGap;
-                        i = -1;
                     }
                     _occupied.Add(bounds);
                     center = bounds.center;

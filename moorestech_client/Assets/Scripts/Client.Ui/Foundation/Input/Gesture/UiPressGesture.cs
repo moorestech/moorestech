@@ -105,15 +105,25 @@ namespace Client.Ui.Foundation.Input.Gesture
         {
             // 解放の終わり方は PointerUp と chorded PointerMove で共通（ドラッグならドロップ、でなければタップ）
             // Shared release ending for PointerUp and the chorded PointerMove (drop if dragged, else tap)
-            var live = EndPress(pointerId);
-            if (live == null) return;
+            var live = _press;
+            if (live == null || live.PointerId != pointerId) return;
             if (live.Dragged || ExceedsOnScreen(position - live.Start, live.StageScale))
             {
+                live.Dragged = true;
                 var delta = position - live.Last;
+                live.Last = position;
                 if (delta != Vector2.zero) _handler.OnDragMoved(new UiPressMove(position - live.Start, delta));
+                // 最後の移動で外れた要素には完了を通知しない
+                // Detaching in the final move has already aborted this press.
+                if (_press != live) return; // silent-ok: 中断を通知済み / 受け手は OnAborted で片付ける
+                EndPress(pointerId);
                 _handler.OnDragEnded(position);
             }
-            else _handler.OnTapped(live.Target);
+            else
+            {
+                EndPress(pointerId);
+                _handler.OnTapped(live.Target);
+            }
         }
 
         private void Abort(int pointerId)

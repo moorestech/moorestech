@@ -14,12 +14,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public static MaterialKey? SelectedMaterial(PlanContext context) =>
             context.TryGetSelectedProcess(out var material) ? material : null;
 
+        public static IReadOnlyDictionary<MaterialKey, UnityEngine.Vector2> Positions(PlanContext context) =>
+            PlanGraphAutoLayout.Layout(context.Result, context.Plan.Targets, context.Plan.NodePositions);
+
         public static PlanGraphViewModel Build(PlanContext context)
         {
             var result = context.Result;
-            var auto = PlanGraphAutoLayout.Layout(result, context.Plan.Targets);
+            var positions = Positions(context);
             var selected = SelectedMaterial(context);
-            var savedPositions = context.Plan.NodePositions.ToDictionary(node => node.Material, node => node.Position);
 
             // 前段キーは流入辺の始点
             // Use incoming edge sources as predecessor keys.
@@ -29,9 +31,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
             foreach (var process in result.Processes)
             {
                 var material = process.Process.Material;
-                var position = savedPositions.TryGetValue(material, out var saved) ? saved : auto[material];
+                var position = positions[material];
                 var previous = incoming[material].Distinct().ToList();
-                nodes.Add(new PlanGraphNodeViewModel(process, position, auto[material], previous, selected.HasValue && selected.Value.Equals(material), byproducts.ReceivedPerMinute(process)));
+                nodes.Add(new PlanGraphNodeViewModel(process, position, previous, selected.HasValue && selected.Value.Equals(material), byproducts.ReceivedPerMinute(process)));
             }
             var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.From.ToNodeKey(), e.To.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
             return new PlanGraphViewModel(nodes, edges, result.Status);

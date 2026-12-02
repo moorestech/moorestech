@@ -134,7 +134,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
         private void UpdateRetainedNodes(PlanContext context)
         {
             var selected = PlanGraphBuilder.SelectedMaterial(context);
-            var savedPositions = context.Plan.NodePositions.ToDictionary(node => node.Material, node => node.Position);
+            var positions = PlanGraphBuilder.Positions(context);
             NodeGraphNode[] moved = null;
             for (var i = 0; i < _shownContent.Nodes.Count; i++)
             {
@@ -144,7 +144,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
                 // 位置確定では自動配置と経路を共有し、変わった箱だけを新しい座標へ置く
                 // Reuse auto layout and routes on position confirmations and replace only moved nodes
-                var position = savedPositions.TryGetValue(model.Material, out var saved) ? saved : model.AutomaticTreePosition;
+                var position = positions[model.Material];
                 if (node.TreePosition == position) continue;
                 moved ??= _shownContent.Nodes.ToArray();
                 moved[i] = new NodeGraphNode(node.Key, position, node.PreviousKeys, node.Card);

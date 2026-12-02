@@ -19,14 +19,14 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
     {
         private readonly IProductionPlannerCommands _commands;
         private readonly ProductionMaterialPresenter _materials;
-        private readonly GameScrollView _rows;
+        private readonly ScrollView _rows;
         private bool _wasTruncated;
 
         public PlanTreeTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
         {
             _commands = commands;
             _materials = materials;
-            _rows = new GameScrollView("production-planner-tree-rows", GameScrollAxis.Vertical);
+            _rows = new ScrollView(ScrollViewMode.VerticalAndHorizontal) { name = "production-planner-tree-rows" };
             _rows.AddToClassList("plan-table__rows");
             host.Add(_rows);
         }

@@ -26,7 +26,11 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
         {
             // 台数表示例「3台（2.4）」
             // Example machine count: 3 machines (2.4).
-            var parameters = new[] { new LocalizationTextParam("count", ceiling.ToString(CultureInfo.InvariantCulture)), new LocalizationTextParam("exact", exact.ToString(1e15 <= exact ? "G6" : "0.0", CultureInfo.InvariantCulture)) };
+            var culture = CultureInfo.InvariantCulture;
+            var detail = exact.ToString(1e15 <= exact ? "G17" : "0.0", culture);
+            if (Math.Ceiling(double.Parse(detail, culture)) != ceiling)
+                detail = exact.ToString("R", culture);
+            var parameters = new[] { new LocalizationTextParam("count", ceiling.ToString(culture)), new LocalizationTextParam("exact", detail) };
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
         }
 
