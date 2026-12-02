@@ -170,3 +170,5 @@ public long ForConnectedCount(int connectedCount)
 - agent前提: 1基目・倍率は拠点ごとの param から作るが、マスタ検証で全拠点同値を保証するので結果は1つ（構造検査の注目点。どちらでも動くため変えない）。
 - 反証検査: Critical 2（compile 単位の分割不能→Task 1〜3 を1単位に／録画前の master push とピン更新→Task 4 前提に追加）、Warning 4（シナリオの assert 追加・Source 列も更新済み・返却の桁あふれ・Files 外の int リテラル呼び出しはコンパイル可）を反映。
 - agent前提: 拠点の2フィールドを `SpaceElevatorCableAvailability` へ束ねる（200行制約と、プールが判定した値の組を1回で渡すため）。
+- agent前提: `VanillaSchema/blocks.yml` は `cablesPerElevator` を消して `firstElevatorCableCount`・`cableCountMultiplierPerConnectedElevator` を必須キーとして足し、optional・ローダー補完を使わず全 JSON（forUnitTest・v8）を一括更新する（設計原則「変更の波及を恐れない」）。
+- agent前提: `SpaceElevatorBaseParamValidator.cs` に2値の下限（>= 1）と全拠点での揃いの検証を足す（既存の cableItemGuid 揃い検証と同型。ワールド共通の接続数で本数が決まるため）。
