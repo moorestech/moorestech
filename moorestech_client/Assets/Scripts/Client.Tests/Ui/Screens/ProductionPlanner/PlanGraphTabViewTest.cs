@@ -70,6 +70,31 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         }
 
         [Test]
+        public void 矢印の毎分量とベルト本数は重ならず一行ずつ読める()
+        {
+            var viewport = _view.Q("production-planner-viewport");
+            var canvas = viewport.Q("production-planner-canvas");
+            Assert.AreEqual(Vector3.one, canvas.style.scale.value.value);
+
+            var badges = viewport.Query(className: "plan-graph__edge-label").ToList();
+            Assert.IsNotEmpty(badges);
+            foreach (var badge in badges)
+            {
+                var lines = badge.Query<Label>(className: "plan-graph__edge-label-text").ToList();
+                Assert.AreEqual(2, lines.Count);
+                foreach (var line in lines)
+                {
+                    var natural = line.MeasureTextSize(line.text, 0f, VisualElement.MeasureMode.Undefined, 0f, VisualElement.MeasureMode.Undefined);
+                    Assert.Greater(natural.x, 0f);
+                    Assert.GreaterOrEqual(line.contentRect.width + 1f, natural.x, line.text);
+                    Assert.AreEqual(natural.y, line.layout.height, 1f, line.text);
+                }
+
+                Assert.LessOrEqual(lines[0].worldBound.yMax, lines[1].worldBound.yMin + 0.01f);
+            }
+        }
+
+        [Test]
         public void 箱を押すとその工程を選ぶ()
         {
             var target = PlanGraphBuilder.Build(_context).Nodes.Single(n => n.Result.IsTarget);
