@@ -57,5 +57,27 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             Assert.AreEqual(PlanTreeBuilder.MaxRows, capped.Count);
             Assert.IsTrue(cappedTruncated);
         }
+
+        [Test]
+        public void 副産物だけで賄う目標から供給元と鉱石までたどる()
+        {
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(Splitter(), plan), plan.Targets);
+            var branch = rows.SkipWhile(row => row.Depth != 0 || !row.Material.Equals(Slag)).ToArray();
+            CollectionAssert.AreEqual(new[] { Slag, Dust, Ore }, branch.Select(row => row.Material));
+            Assert.AreEqual(0d, branch[0].MachineCount);
+            Assert.AreEqual(20d, branch[2].PerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 副産物と直接生産を併用するとき直属の原料は直接生産分だけを数える()
+        {
+            var plan = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), plan), plan.Targets);
+            var branch = rows.SkipWhile(row => row.Depth != 0 || !row.Material.Equals(Slag)).ToArray();
+            var children = branch.Where(row => row.Depth == 1).ToArray();
+            Assert.AreEqual(5d, children.Single(row => row.Material.Equals(Ore)).PerMinute, 1e-9);
+            Assert.AreEqual(30d, children.Single(row => row.Material.Equals(Ingot)).PerMinute, 1e-9);
+        }
     }
 }

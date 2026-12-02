@@ -114,6 +114,27 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             StringAssert.EndsWith($"Only the first {PlanTreeBuilder.MaxRows} rows are shown", _view.Q<Label>(className: "plan-table__notice").text);
         }
 
+        [Test]
+        public void 合算一覧は副産物だけで満たす目標の受取量を表示する()
+        {
+            var vm = Kit.OreChainPlan(ProductionPlannerTab.MergedList, false);
+            var baseContext = ((PlanReadyState)vm.Plan).Context;
+            var baseResult = baseContext.Result;
+            var target = baseResult.Processes.Single(process => process.IsTarget);
+            var producer = baseResult.Processes.First(process => !process.IsTarget);
+            var coproduct = new ProcessResult(target.Process, 0d, 30d, 10d, 0d, ProcessPower.None, true);
+            var byproductEdge = new PlanEdge(producer.Process.Material, target.Process.Material, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
+            var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
+            var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power, baseResult.Belt);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, new PlanReadyState(context), vm.Tab));
+            simulate.FrameUpdate();
+
+            var row = _view.Query(className: "plan-table__row").First();
+            Assert.IsTrue(row.Query<Label>().ToList().Any(label => label.text.EndsWith("30/min")));
+        }
+
         private void Render(ProductionPlannerTab tab, bool showPower)
         {
             _view.Render(Kit.OreChainPlan(tab, showPower));
