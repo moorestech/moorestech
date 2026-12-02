@@ -11,6 +11,25 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
     public class PlanTreeBuilderTest
     {
         [Test]
+        public void 自己投入を除いた目標の稼働に必要な原料をすべてたどる()
+        {
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, 1d, new[] { Amount(Ingot, 1), Amount(Ore, 1) }, new[] { Amount(Ingot, 2) });
+            var catalog = BuildCatalog(new[] { recipe }, new[] { new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(Miner, Ore, 60d) });
+            var plan = Plan(new[] { Target(Ingot, 10d) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(catalog, plan), plan.Targets, out _);
+            Assert.AreEqual(10d, rows.Single(row => row.Material.Equals(Ore)).PerMinute);
+            Assert.AreEqual(10d, rows.Single(row => row.IsCycle).PerMinute);
+        }
+
+        [Test]
+        public void 枝の採掘量が定格なら一台と表示する()
+        {
+            var plan = Plan(new[] { Target(Ore, 60d), Target(Dust, 4d) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets, out _);
+            Assert.AreEqual(1d, rows.Single(row => row.Depth == 0 && row.Material.Equals(Ore)).MachineCount);
+        }
+
+        [Test]
         public void 目標から原料まで字下げでたどる()
         {
             var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());

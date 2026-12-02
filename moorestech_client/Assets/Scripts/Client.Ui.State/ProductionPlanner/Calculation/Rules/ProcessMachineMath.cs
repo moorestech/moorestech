@@ -79,7 +79,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return process switch
             {
                 RecipeProcess r => CountForCraftUnits(r, runRate, 1d, modifiers),
-                SourceProcess s => CapacityRatio(runRate, s.Source.PerMinutePerMachine),
+                SourceProcess s => CapacityRatio(runRate, s.Source.CapacityNumerator, s.Source.CapacityDivisor),
                 _ => 0d,
             };
         }

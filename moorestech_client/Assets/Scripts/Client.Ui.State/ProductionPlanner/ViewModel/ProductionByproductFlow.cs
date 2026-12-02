@@ -24,12 +24,6 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             return Math.Min(process.DemandPerMinute, AvailablePerMinute(process));
         }
 
-        public double UsedOutputShare(ProcessResult process)
-        {
-            var available = AvailablePerMinute(process);
-            return 0d < available ? Math.Min(1d, process.DemandPerMinute / available) : 0d;
-        }
-
         private double AvailablePerMinute(ProcessResult process) => EdgesTo(process.Process.Material).Sum(edge => edge.PerMinute);
     }
 }

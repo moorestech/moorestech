@@ -13,7 +13,7 @@ namespace Game.Block.Blocks.Machine.Module
         public static uint ProcessingTicks(double seconds, float multiplier)
         {
             var baseTicks = Core.Update.GameUpdater.SecondsToTicks(seconds);
-            return (uint)System.Math.Max(1, (long)System.Math.Round(baseTicks * multiplier));
+            return (uint)Math.Clamp(Math.Round(baseTicks * (double)multiplier), 1d, uint.MaxValue);
         }
 
         // 電力倍率の下限（ゼロ消費の防止）

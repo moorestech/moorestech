@@ -25,9 +25,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var influences = groups.Select(group => groups.Select(other => group != other && other.Materials.Any(material => group.NetOutput(material) != 0d)).ToArray()).ToArray();
             var components = RecipeDependencyGroups.Order(influences);
 
-            // 循環のない計画は従来の計算結果を使う
-            // Keep the existing iteration result when there is no cyclic group.
-            if (components.All(component => component.Length == 1)) return false;
+            // 反復上限より長い非循環ラインも、下流から全成分を解く
+            // Solve every component downstream-first, including chains longer than the iteration limit.
             var runs = new double[groups.Length];
             foreach (var component in components)
             {

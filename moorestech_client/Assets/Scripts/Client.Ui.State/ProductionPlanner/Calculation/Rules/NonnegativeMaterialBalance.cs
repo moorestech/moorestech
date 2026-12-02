@@ -105,17 +105,24 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             #endregion
         }
 
-        private static bool ExceedsBalanceTolerance(double required, double available)
-            => required - available > BalanceTolerance * Math.Max(Math.Abs(required), Math.Abs(available));
-
         private static bool MeetsDemand(double[][] netOutputs, double[] required, double[] runs)
         {
             if (runs.Any(rate => rate < 0d || double.IsNaN(rate) || double.IsInfinity(rate))) return false;
             for (var row = 0; row < required.Length; row++)
             {
                 var actual = 0d;
-                for (var column = 0; column < runs.Length; column++) actual += netOutputs[row][column] * runs[column];
-                if (!double.IsFinite(actual) || ExceedsBalanceTolerance(required[row], actual)) return false;
+                // 相殺前の流量を基準に、浮動小数点の加算誤差を許容する
+                // Measure cancellation roundoff against the contributing flows.
+                var scale = 0d;
+                for (var column = 0; column < runs.Length; column++)
+                {
+                    var flow = netOutputs[row][column] * runs[column];
+                    scale = Math.Max(scale, Math.Abs(flow));
+                    actual += flow;
+                }
+                const double unitRoundoff = 1.1102230246251565e-16;
+                var tolerance = Math.Max(BalanceTolerance * Math.Max(Math.Abs(required[row]), Math.Abs(actual)), scale * (runs.Length * 2d * unitRoundoff));
+                if (!double.IsFinite(actual) || tolerance < required[row] - actual) return false;
             }
             return true;
         }

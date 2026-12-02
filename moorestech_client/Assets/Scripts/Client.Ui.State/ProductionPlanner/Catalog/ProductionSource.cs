@@ -10,13 +10,21 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     {
         public ProductionMachine Machine { get; }
         public MaterialKey Material { get; }
-        public double PerMinutePerMachine { get; }
+        public double PerMinutePerMachine => CapacityNumerator / CapacityDivisor;
+        internal double CapacityNumerator { get; }
+        internal double CapacityDivisor { get; }
 
         public ProductionSource(ProductionMachine machine, MaterialKey material, double perMinutePerMachine)
+            : this(machine, material, perMinutePerMachine, 1d)
+        {
+        }
+
+        internal ProductionSource(ProductionMachine machine, MaterialKey material, double numerator, double divisor)
         {
             Machine = machine;
             Material = material;
-            PerMinutePerMachine = perMinutePerMachine;
+            CapacityNumerator = numerator;
+            CapacityDivisor = divisor;
         }
     }
 }

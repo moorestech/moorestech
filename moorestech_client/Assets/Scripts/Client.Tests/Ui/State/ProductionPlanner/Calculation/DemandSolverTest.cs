@@ -9,6 +9,41 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 {
     public class DemandSolverTest
     {
+        [TestCase(true, 180d, 1d)]
+        [TestCase(false, 57.14285715d, 2d)]
+        public void 近似収束の両側で台数と電力を確定する(bool coproducts, double demand, double expectedMachines)
+        {
+            var firstInputs = coproducts ? Array.Empty<MaterialAmount>() : new[] { Amount(Slag, 1) };
+            var secondInputs = coproducts ? Array.Empty<MaterialAmount>() : new[] { Amount(Dust, 1) };
+            var firstOutputs = coproducts ? new[] { Amount(Dust, 2), Amount(Slag, 1) } : new[] { Amount(Dust, 2) };
+            var secondOutputs = coproducts ? new[] { Amount(Slag, 2), Amount(Dust, 1) } : new[] { Amount(Slag, 1) };
+            var seconds = coproducts ? 0.95d : 1d;
+            var catalog = BuildCatalog(new[]
+            {
+                BuildRecipe(CrushRecipe, Crusher, seconds, firstInputs, firstOutputs),
+                BuildRecipe(SmeltRecipe, Furnace, seconds, secondInputs, secondOutputs),
+            }, Array.Empty<ProductionSource>());
+            var plan = Plan(coproducts ? new[] { Target(Dust, demand), Target(Slag, demand) } : new[] { Target(Dust, demand) }, new[]
+            {
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            });
+
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            foreach (var process in result.Processes) Assert.AreEqual(expectedMachines, process.MachineCountCeiling);
+            Assert.AreEqual(expectedMachines * 70d, result.Power.ElectricWatts);
+        }
+
+        [Test]
+        public void 相殺前の流量で検算して成立する循環を解く()
+        {
+            Assert.IsTrue(NonnegativeMaterialBalance.TrySolve(new[] { new[] { 2d, -1d }, new[] { -29d, 15d } },
+                new[] { 10d, 0d }, out var rates));
+            Assert.AreEqual(150d, rates[0], 1e-8);
+            Assert.AreEqual(290d, rates[1], 1e-8);
+        }
+
         [TestCase(0.1d, 400d, 400d, 1d)]
         [TestCase(0.1d, 400d, 400.0000001d, 2d)]
         [TestCase(0.95d, 60d, 60d, 1d)]

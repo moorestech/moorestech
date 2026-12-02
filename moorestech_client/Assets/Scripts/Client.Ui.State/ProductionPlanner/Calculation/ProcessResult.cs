@@ -37,11 +37,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public double DemandPerMinute { get; }
         public double SurplusPerMinute { get; }
         public double MachineCount { get; }
+        internal ProcessModifiers Modifiers { get; }
         public ProcessPower Power { get; }
         public bool IsTarget { get; }
         public bool IsAutoCycleFallback => Process is RecipeProcess { IsAutoCycleFallback: true };
 
-        public ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)
+        public ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
         {
             Process = process;
             EquipmentOwner = equipmentOwner;
@@ -49,6 +50,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             DemandPerMinute = demandPerMinute;
             SurplusPerMinute = surplusPerMinute;
             MachineCount = machineCount;
+            Modifiers = modifiers;
             Power = power;
             IsTarget = isTarget;
         }

@@ -125,7 +125,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var baseResult = baseContext.Result;
             var target = baseResult.Processes.Single(process => process.IsTarget);
             var producer = baseResult.Processes.First(process => !process.IsTarget);
-            var coproduct = new ProcessResult(target.Process, target.Process.Material, 0d, 30d, 10d, 0d, ProcessPower.None, true);
+            var coproduct = new ProcessResult(target.Process, target.Process.Material, 0d, 30d, 10d, 0d, target.Modifiers, ProcessPower.None, true);
             var byproductEdge = new PlanEdge(producer.Process.Material, target.Process.Material, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
             var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power);

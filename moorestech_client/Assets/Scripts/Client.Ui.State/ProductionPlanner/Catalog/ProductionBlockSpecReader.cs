@@ -46,20 +46,20 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                     break;
                 case ElectricPumpBlockParam p:
                     var electricPump = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
-                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(electricPump, fluid.FluidGuid, fluid.Amount, fluid.GenerateTime));
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(electricPump, fluid.FluidGuid, fluid.Amount / fluid.GenerateTime));
                     break;
                 case GearPumpBlockParam p:
                     var gearPump = Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0, false);
-                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(gearPump, fluid.FluidGuid, fluid.Amount, fluid.GenerateTime));
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(gearPump, fluid.FluidGuid, fluid.Amount / fluid.GenerateTime));
                     break;
             }
             return sources;
 
             #region Internal
 
-            ProductionSource Mining(ProductionMachine machine, System.Guid itemGuid, double seconds) => new(machine, MaterialKey.Item(itemGuid), 60d / GameUpdater.TicksToSeconds(System.Math.Max(1u, GameUpdater.SecondsToTicks(seconds))));
+            ProductionSource Mining(ProductionMachine machine, System.Guid itemGuid, double seconds) => new(machine, MaterialKey.Item(itemGuid), 60d * GameUpdater.TicksPerSecond, System.Math.Max(1u, GameUpdater.SecondsToTicks(seconds)));
 
-            ProductionSource Pumping(ProductionMachine machine, System.Guid fluidGuid, double amount, double generateSeconds) => new(machine, MaterialKey.Fluid(fluidGuid), amount / generateSeconds * 60d);
+            ProductionSource Pumping(ProductionMachine machine, System.Guid fluidGuid, double perSecond) => new(machine, MaterialKey.Fluid(fluidGuid), perSecond * 60d);
 
             #endregion
         }

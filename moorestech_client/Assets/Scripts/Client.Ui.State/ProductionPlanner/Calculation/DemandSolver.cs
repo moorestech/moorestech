@@ -32,7 +32,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     Debug.LogWarning("[DemandSolver] demand exceeded finite precision; showing the last finite iteration");
                     return new DemandSolution(DemandSolveStatus.NotConverged, rate, counts, gross, credit, Present(gross, credit));
                 }
-                var converged = IsSame(rate, next);
+                // 台数の整数境界では近似停止せず、収支式から実際の稼働量を決める
+                // Resolve a changing near-fixed point from material balance before rounding equipment.
+                var converged = rate.Count == next.Count && next.All(pair => rate.TryGetValue(pair.Key, out var old) && old == pair.Value);
+                if (!converged && IsSame(rate, next) && TryBalance(out var precise)) return precise;
                 rate = next;
                 counts = nextCounts;
                 (gross, credit, ownRecipeCredit, ownRecipeDemand) = totals;

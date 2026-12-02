@@ -38,7 +38,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var surplus = Math.Max(0d, produced + Value(solution.ByproductCredit, material) - demand);
                 var count = Value(solution.MachineCounts, material);
                 var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
-                return new ProcessResult(process, owner, produced, demand, surplus, count, Power(process, count, modifiers), targets.Contains(material));
+                return new ProcessResult(process, owner, produced, demand, surplus, count, modifiers, Power(process, count, modifiers), targets.Contains(material));
             }
 
             List<PlanEdge> BuildEdges()

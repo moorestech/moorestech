@@ -44,17 +44,29 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 // 需要の枝には副産物を優先配分し、残りだけを直接生産とする
                 // Demand branches consume by-products first, then use direct production for the balance
                 var process = processes[material];
-                var demandShare = 0d < process.DemandPerMinute ? Math.Min(1d, perMinute / process.DemandPerMinute) : 0d;
-                var direct = Math.Min(process.ProducedPerMinute, process.DemandPerMinute - byproducts.ReceivedPerMinute(process));
-                var directShare = supplierShare ?? (0d < process.ProducedPerMinute ? demandShare * direct / process.ProducedPerMinute : 0d);
-                var byproductShare = supplierShare.HasValue ? 0d : demandShare * byproducts.UsedOutputShare(process);
+                var recycled = inputsByConsumer[material].Where(edge => edge.From.Equals(material)).Sum(edge => edge.PerMinute);
+                var externalDemand = Math.Max(0d, process.DemandPerMinute - recycled);
+                var netOutput = Math.Max(0d, process.ProducedPerMinute - recycled);
+                var available = byproducts.EdgesTo(material).Sum(edge => edge.PerMinute);
+                var direct = Math.Min(netOutput, Math.Max(0d, externalDemand - available));
+                var branchDemand = Math.Min(perMinute, externalDemand);
+                var branchDirect = supplierShare.HasValue ? netOutput * supplierShare.Value
+                    : direct == externalDemand ? branchDemand : 0d < externalDemand ? branchDemand * (direct / externalDemand) : 0d;
+                var directShare = supplierShare ?? (0d < netOutput ? branchDirect / netOutput : 0d);
+                var byproductShare = supplierShare.HasValue || available <= 0d || externalDemand <= 0d ? 0d
+                    : Math.Min(1d, externalDemand / available) * (branchDemand / externalDemand);
                 var suppliers = 0d < byproductShare ? byproducts.EdgesTo(material).Select(edge => edge.From).Distinct().ToArray() : Array.Empty<MaterialKey>();
 
                 // 祖先の副産物だけで賄う葉は、供給元を繰り返さずここで循環を示す
                 // A leaf supplied entirely by ancestors marks the loop without repeating those ancestors
                 var hasDirectShare = 0d < directShare;
                 var isCycle = path.Contains(material) || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(path.Contains));
-                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, perMinute, process.MachineCount * directShare, isCycle, supplierShare.HasValue));
+                // 枝に割り当てた正味量と装着後の定格で整数境界を判定する
+                // Compare branch demand directly with the installed capacity at whole-machine boundaries.
+                var count = !hasDirectShare ? 0d : branchDirect == netOutput ? process.MachineCount
+                    : process.Process is RecipeProcess recipe ? ProcessMachineMath.CountForDemand(recipe, branchDirect, process.Modifiers)
+                    : ProcessMachineMath.MachineCount(process.Process, branchDirect, process.Modifiers);
+                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, perMinute, count, isCycle, supplierShare.HasValue));
                 // silent-ok: 循環を見つけた枝はここで終える / プレイヤーに該当行の循環表示が出る
                 if (isCycle) return;
 
