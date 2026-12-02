@@ -11,6 +11,21 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 {
     public sealed class PlanTreeEquipmentBoundaryTest
     {
+        [TestCase(133.33333333333334d, 1)]
+        [TestCase(133.33333333333337d, 2)]
+        public void 採掘機の表現可能な定格と直上を合算とツリーで同じ台数にする(double target, int machines)
+        {
+            // 9 tick に1個の採掘機は、定格1200/9を同じ方法で比較する
+            // For a miner yielding one item per nine ticks, compare capacity 1200/9 the same way in both views.
+            var source = new ProductionSource(Miner, Ore, 1200d, 9d);
+            var plan = Plan(new[] { Target(Ore, target) }, Array.Empty<PlanProcessSetting>());
+            var result = ProductionPlanCalculator.Calculate(BuildCatalog(Array.Empty<ProductionRecipe>(), new[] { source }), plan);
+            var process = MergedListRowsBuilder.Build(result).Single().Process;
+            var branch = PlanTreeBuilder.Build(result, plan.Targets, out _).Single();
+            Assert.AreEqual(machines, process.MachineCountCeiling, "合算");
+            Assert.AreEqual(machines, ProcessMachineMath.Ceiling(branch.MachineCount), "ツリー");
+        }
+
         [TestCase(false, 25.71428571428571d, 1)]
         [TestCase(false, 25.714285714285715d, 2)]
         [TestCase(true, 25.71428571428571d, 1)]

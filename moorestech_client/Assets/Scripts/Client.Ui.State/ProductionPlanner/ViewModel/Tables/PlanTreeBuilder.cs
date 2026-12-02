@@ -139,7 +139,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             return process.Process switch
             {
                 RecipeProcess recipe => runs.MachineCount(recipe.Recipe.CycleTicks(process.Modifiers.TimeMultiplier), amount, units),
-                SourceProcess source => (runs * Ratio.FromDouble(source.Source.CapacityDivisor) / Ratio.FromDouble(source.Source.CapacityNumerator)).EquipmentCount(),
+                SourceProcess source => runs.EquipmentCountForCapacity(source.Source.CapacityNumerator, source.Source.CapacityDivisor),
                 _ => 0d,
             };
         }
