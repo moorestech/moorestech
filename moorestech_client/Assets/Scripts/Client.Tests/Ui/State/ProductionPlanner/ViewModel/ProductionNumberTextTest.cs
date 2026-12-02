@@ -10,9 +10,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [TestCase(0.01d, 1, "1 machines (0.01)")]
         [TestCase(2.0125d, 3, "3 machines (2.0125)")]
         [TestCase(2.4d, 3, "3 machines (2.4)")]
+        [TestCase(2357945333052309d, 2357945333052309d, "2357945333052309 machines (2357945333052309)")]
         [TestCase(2d, 2, "2 machines (2.0)")]
         [TestCase(0.125d, 1, "1 machines (0.1)")]
-        public void 台数は切り上げと小数1桁を併記する(double exact, int ceiling, string expected)
+        public void 台数は切り上げと小数1桁を併記する(double exact, double ceiling, string expected)
         {
             Assert.AreEqual(expected, ProductionNumberText.MachineCount(exact, ceiling).Resolve());
         }
