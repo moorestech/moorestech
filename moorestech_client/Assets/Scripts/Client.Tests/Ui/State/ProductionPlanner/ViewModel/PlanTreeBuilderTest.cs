@@ -12,6 +12,44 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
     public class PlanTreeBuilderTest
     {
         [Test]
+        public void 加工比が二段で打ち消し合う枝の鉱石六十個は採掘機一台になる()
+        {
+            var first = BuildRecipe(CrushRecipe, Crusher, 1, new[] { Amount(Ore, 29) }, new[] { Amount(Dust, 1) });
+            var second = BuildRecipe(SmeltRecipe, Furnace, 1, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 29) });
+            var catalog = BuildCatalog(new[] { first, second }, new[] { new ProductionSource(Miner, Ore, 60) });
+            var plan = Plan(new[] { Target(Ingot, 60), Target(Dust, 1) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(catalog, plan), plan.Targets, out _);
+            var ore = rows.Single(row => row.Depth == 2 && row.Material.Equals(Ore));
+            Assert.AreEqual(60d, ore.PerMinute);
+            Assert.AreEqual(1d, ProcessMachineMath.Ceiling(ore.MachineCount));
+        }
+
+        [Test]
+        public void 自工程の副産物で賄う再投入には外部の採掘機を割り当てない()
+        {
+            var recipe = BuildRecipe(SplitRecipe, Crusher, 1, new[] { Amount(Ore, 1), Amount(Slag, 1) }, new[] { Amount(Dust, 1), Amount(Slag, 2) });
+            var sources = new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Miner, Slag, 1) };
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(BuildCatalog(new[] { recipe }, sources), plan), plan.Targets, out _);
+            var slag = rows.Where(row => row.Material.Equals(Slag)).ToArray();
+            Assert.AreEqual(10d, slag.Single(row => row.Depth == 0).MachineCount);
+            Assert.AreEqual(2, slag.Count(row => row.Depth > 0));
+            Assert.IsTrue(slag.Where(row => row.Depth > 0).All(row => row.IsCycle && row.PerMinute == 10d && row.MachineCount == 0d));
+        }
+
+        [Test]
+        public void 最小正量でも液体の原料とポンプ一台を表示する()
+        {
+            var recipe = BuildRecipe(SmeltRecipe, Furnace, 1, new[] { Amount(Water, 0.25d) }, new[] { Amount(Ingot, 1) });
+            var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Pump, Water, 1) });
+            var plan = Plan(new[] { Target(Ingot, double.Epsilon) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(catalog, plan), plan.Targets, out _);
+            var water = rows.Single(row => row.Material.Equals(Water));
+            Assert.AreEqual(double.Epsilon, water.PerMinute);
+            Assert.AreEqual(1d, ProcessMachineMath.Ceiling(water.MachineCount));
+        }
+
+        [Test]
         public void 毎分七十九個を二枝に分けても六十個の子行は採掘機一台になる()
         {
             var first = BuildRecipe(CrushRecipe, Crusher, 1, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 1) });
