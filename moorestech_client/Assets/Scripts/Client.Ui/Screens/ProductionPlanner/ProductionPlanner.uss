@@ -80,7 +80,8 @@
     border-top-color: var(--mantine-color-default-border);
 }
 
-.production-planner__side {
+.production-planner__side.game-scroll-view {
+    flex-grow: 0;
     width: 300px;
     flex-shrink: 0;
     margin-left: var(--stage-column-gap);

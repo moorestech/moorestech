@@ -19,16 +19,24 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         {
             var content = new VisualElement { pickingMode = PickingMode.Ignore };
             content.AddToClassList("plan-side__candidate-content");
+            var machineRow = new VisualElement { pickingMode = PickingMode.Ignore };
+            machineRow.AddToClassList("plan-side__candidate-line");
+            content.Add(machineRow);
             if (ProcessMachineMath.TryGetMachine(row.Candidate, out var machine))
             {
                 var icon = new GameIcon { pickingMode = PickingMode.Ignore };
                 icon.AddToClassList("plan-side__candidate-icon");
                 icon.SetIcon(materials.MachineIcon(machine), GameIconFallback.IdText);
-                content.Add(icon);
-                content.Add(Text(materials.MachineName(machine), "plan-side__candidate-name"));
+                machineRow.Add(icon);
+                machineRow.Add(Text(materials.MachineName(machine), "plan-side__candidate-name"));
             }
-            content.Add(Text(ProductionNumberText.MachineCount(row.MachineCount, ProcessMachineMath.Ceiling(row.MachineCount)), "plan-side__candidate-count"));
-            if (row.IsAutoPick) content.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoBadge), "plan-side__auto-badge"));
+            var details = new VisualElement { pickingMode = PickingMode.Ignore };
+            details.AddToClassList("plan-side__candidate-line");
+            content.Add(details);
+            var count = Text(ProductionNumberText.MachineCount(row.MachineCount, ProcessMachineMath.Ceiling(row.MachineCount)), "plan-side__candidate-count");
+            count.AddToClassList(UiTypographyClass.TextBold);
+            details.Add(count);
+            if (row.IsAutoPick) details.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoBadge), "plan-side__auto-badge"));
             return content;
         }
 

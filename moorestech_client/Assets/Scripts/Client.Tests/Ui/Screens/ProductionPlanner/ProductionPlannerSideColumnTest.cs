@@ -136,18 +136,32 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Render(Kit.FullSideColumn());
             var removes = _view.Query(className: "plan-side__target-remove").ToList();
             Assert.AreEqual(32, removes.Count);
-            var side = _view.SideColumn;
             var last = removes.Last();
-            if (!side.worldBound.Contains(last.worldBound.center))
-                simulate.ScrollWheel(new Vector2(0f, 64 * WheelEvent.scrollDeltaPerTick), side.worldBound.center);
-            simulate.FrameUpdate();
-            Assert.IsTrue(side.worldBound.Contains(last.worldBound.center), $"last {last.worldBound} / side {side.worldBound}");
-            Submit(last.name);
+            ScrollToAndClick(last.name);
             Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("removeTarget:")));
-            Submit("production-planner-stop-here");
+            ScrollToAndClick("production-planner-stop-here");
             Assert.IsTrue(_commands.Issued.Any(c => c.EndsWith(":Supply")));
-            Submit("production-planner-target-add");
+            ScrollToAndClick("production-planner-target-add");
             Assert.AreEqual(DisplayStyle.Flex, _view.Q("production-planner-target-picker").resolvedStyle.display);
+            #region Internal
+
+            void ScrollToAndClick(string id)
+            {
+                var bounds = _view.SideColumn.worldBound;
+                var control = _view.Q(id);
+                for (var i = 0; i < 80 && !bounds.Contains(control.worldBound.center); i++)
+                {
+                    var direction = Mathf.Sign(control.worldBound.center.y - bounds.center.y);
+                    simulate.ScrollWheel(new Vector2(0f, direction * WheelEvent.scrollDeltaPerTick), bounds.center);
+                    simulate.FrameUpdate();
+                }
+                Assert.IsTrue(bounds.Contains(control.worldBound.center), $"{id}: {control.worldBound} / {bounds}");
+                var picked = control.panel.Pick(control.worldBound.center);
+                Assert.IsTrue(picked == control || control.Contains(picked), $"{id}: {control.worldBound}; hit {picked?.name} {picked?.GetType().Name}");
+                Submit(id);
+            }
+
+            #endregion
         }
 
         [Test]

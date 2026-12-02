@@ -1,5 +1,9 @@
 /* 右の列: 見出し・目標の行・ベルト・工程の設定 */
 /* Side column: headings, target rows, belts, process settings */
+.plan-side__scroll-content {
+    padding-right: var(--mantine-spacing-md);
+}
+
 .plan-side__heading {
     margin-top: var(--mantine-spacing-sm);
     margin-bottom: var(--mantine-spacing-xs);
@@ -7,7 +11,7 @@
 
 .plan-side__target-row,
 .plan-side__belt,
-.plan-side__candidate-content,
+.plan-side__candidate-line,
 .plan-side__module-slots {
     flex-direction: row;
     align-items: center;
@@ -46,7 +50,6 @@
 
 .plan-side__process-title {
     font-size: var(--mantine-font-size-lg);
-    -unity-font-style: bold;
 }
 
 .plan-side__candidate {
@@ -57,12 +60,21 @@
     opacity: 0.5;
 }
 
-.plan-side__candidate-name {
-    flex-grow: 1;
+.plan-side__candidate.plan-side__candidate-detail {
+    height: auto;
+    padding: var(--mantine-spacing-xs);
+    align-items: stretch;
 }
 
-.plan-side__candidate-count {
-    -unity-font-style: bold;
+.plan-side__candidate-line,
+.plan-side__module-slots {
+    flex-wrap: wrap;
+}
+
+.plan-side__candidate-name {
+    flex-grow: 1;
+    min-width: 0;
+    white-space: normal;
 }
 
 .plan-side__auto-badge {

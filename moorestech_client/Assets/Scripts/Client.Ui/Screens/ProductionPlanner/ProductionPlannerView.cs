@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Client.Ui.Components.Panels;
+using Client.Ui.Components.Controls;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
@@ -63,8 +64,9 @@ namespace Client.Ui.Screens.ProductionPlanner
             GraphFooter = new VisualElement { name = "production-planner-graph-footer" };
             GraphFooter.AddToClassList("production-planner__graph-footer");
             _tabContents[ProductionPlannerTab.Graph].Add(GraphFooter);
-            SideColumn = new VisualElement { name = "production-planner-side" };
+            SideColumn = new GameScrollView("production-planner-side", GameScrollAxis.Vertical);
             SideColumn.AddToClassList("production-planner__side");
+            SideColumn.contentContainer.AddToClassList("plan-side__scroll-content");
             _body.Add(main);
             _body.Add(SideColumn);
             panel.Add(_body);

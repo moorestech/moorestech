@@ -36,7 +36,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _osCursor = osCursor;
             _root = new VisualElement { name = "production-planner-process" };
             _root.AddToClassList("plan-side__process");
-            _body = new GameScrollView("production-planner-process-scroll", GameScrollAxis.Vertical);
+            _body = new VisualElement { name = "production-planner-process-body" };
             _root.Add(TargetListSection.Heading(LocalizationKeys.Ui.ProductionPlanner.ProcessSettings));
             _root.Add(_body);
             side.Add(_root);
@@ -76,6 +76,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 var row = settings.Candidates[i];
                 var button = new FormButton($"production-planner-candidate-{i}", UiText.Empty, row.IsSelected && !supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
                 button.AddToClassList("plan-side__candidate");
+                button.AddToClassList("plan-side__candidate-detail");
                 button.Add(ProcessCandidateButton.Content(row, _materials));
                 // 替えた先の機械の枠に収めたモジュールの列を一緒に送る（枠の少ない機械へ替えたら切り詰める。裁定「5件とも直す」の③）
                 // Send the module list fitted to the new machine (trimmed for fewer slots; ruling item 3)
@@ -122,6 +123,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         {
             var label = new LocalizedLabel(text);
             label.AddToClassList(className);
+            label.AddToClassList(UiTypographyClass.TextBold);
             return label;
         }
     }
