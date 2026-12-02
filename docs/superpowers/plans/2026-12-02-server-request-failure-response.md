@@ -66,7 +66,7 @@
   - `namespace Server.Protocol.RequestFailure { [MessagePackObject] public class RequestFailureResponseMessagePack : ProtocolMessagePackBase { public const string ProtocolTag = "va:requestFailure"; [Key(2)] public RequestFailureKind Kind { get; set; } public RequestFailureResponseMessagePack(RequestFailureKind kind, int sequenceId) } }`
   - `namespace Server.Protocol.RequestFailure { public static class RequestFailureClassifier { public static RequestFailureKind Classify(System.Exception exception) } }`
 
-- [ ] **Step 1: テストを書く**
+- [x] **Step 1: テストを書く**
 
 ```csharp
 using System;
@@ -157,7 +157,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 
 実装者メモ: `MoorestechServerDIContainerGenerator().Create(...)` の戻り値の 1 要素目が `PacketResponseCreator` であることは `Tests/CombinedTest/Server/PacketTest/BlueprintProtocolTest.cs` の `packet` の取り方で確かめ、違えば同ファイルと同じ取り方に合わせる。`ItemId.AsPrimitive()` が無ければ `CommandProtocol` が `new ItemId(int.Parse(...))` で読む整数表現を出す既存メソッドを使う。
 
-- [ ] **Step 1b: 例外後の応答 0 件を固定している既存テストを追従させる**
+- [x] **Step 1b: 例外後の応答 0 件を固定している既存テストを追従させる**
 
 `GetMapDataTerrainChunkTest` の 2 件（`範囲外のChunkIndexは空のチャンクを返さずエラーになる`・`templateワールドへのTerrainChunk要求は空のチャンクを返さずエラーになる`）は、例外後に応答 0 件を固定している。変更後は失敗応答が 1 件返るので、次のように直す。
 
@@ -177,7 +177,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 
 - 2 件の `Assert.AreEqual(0, SendTerrainChunkRequest(packetResponseCreator, X));` を `AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, X);` に置き換え、直前のコメントを「パケット層はエラーログを出し、種類Unknownの失敗応答を返す」/「the packet layer logs the error and returns a failure response of kind Unknown」に直す（`LogAssert.Expect` はそのまま）。ファイルが 200 行以下であることを `wc -l` で確かめる。
 
-- [ ] **Step 2: 例外型を足し、ItemStack の上限検査で投げる**
+- [x] **Step 2: 例外型を足し、ItemStack の上限検査で投げる**
 
 `ItemStackCountExceedsMaxStackException.cs`:
 
@@ -204,7 +204,7 @@ namespace Core.Item.Interface
                 throw new ItemStackCountExceedsMaxStackException($"アイテムスタック数の最大値を超えています ID:{id} Count:{count} MaxStack:{maxStack}");
 ```
 
-- [ ] **Step 3: 失敗の種類・応答・分類器を足す**
+- [x] **Step 3: 失敗の種類・応答・分類器を足す**
 
 `RequestFailureKind.cs`:
 
@@ -277,7 +277,7 @@ namespace Server.Protocol.RequestFailure
 
 `Server.Protocol.asmdef` は既に `Core.Item.Interface` を参照しているので asmdef は変えない。`ItemStack.cs` に `using Core.Item.Interface;` が無ければ足す。
 
-- [ ] **Step 4: PacketResponseCreator の catch で失敗応答を組む**
+- [x] **Step 4: PacketResponseCreator の catch で失敗応答を組む**
 
 `GetPacketResponse` の 115-127 行を次に置き換える（try 本体は変えない）:
 
@@ -306,12 +306,12 @@ namespace Server.Protocol.RequestFailure
 
 先頭の using に `using Server.Protocol.RequestFailure;` を足す。
 
-- [ ] **Step 5: コンパイルしテストを実行して通ることを確認する**
+- [x] **Step 5: コンパイルしテストを実行して通ることを確認する**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureResponseTest|GetMapDataTerrainChunkTest|ItemStack|SendCommand|PacketResponseCreator"`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 6: コミットする**
+- [x] **Step 6: コミットする**
 
 ```bash
 git add moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/GetMapDataTerrainChunkTest.cs
@@ -344,7 +344,7 @@ git commit -m "サーバーは要求の処理中に例外が出たら失敗の�
   - `PacketExchangeManager.GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct)` → `UniTask<PacketExchangeResult<TResponse>>`（共通の 10 秒期限）
   - `GetPacketResponse<TResponse>` と `GetPacketResponseWithReason<TResponse>` の公開形は変えない（中で `PacketExchangeResult` から取り出す）
 
-- [ ] **Step 1: テストを書く**
+- [x] **Step 1: テストを書く**
 
 既存 `moorestech_client/Assets/Scripts/Client.Tests/Network/ProtocolPacketHeaderTest.cs`（見出し判定の専用テスト）の末尾に 2 件足す（using に `using Server.Protocol.PacketResponse;` と `using Server.Protocol.RequestFailure;` を足す）:
 
@@ -426,7 +426,7 @@ namespace Client.Tests.Network
 
 
 
-- [ ] **Step 2: 理由・見出し・結果型・復号器を実装する**
+- [x] **Step 2: 理由・見出し・結果型・復号器を実装する**
 
 `PacketWaitCompletionReason` の末尾に `RequestFailed,` を足し、直前に日英コメント `// サーバーが要求の処理に失敗したと応答した` / `// The server answered that it failed to handle the request` を置く。
 
@@ -529,7 +529,7 @@ namespace Client.Network.API
 
         public static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind)
         {
-            return PacketExchangeResult<TResponse>.ServerFailed(kind);
+            return new PacketExchangeResult<TResponse>(null, PacketWaitCompletionReason.RequestFailed, kind);
         }
 
         // サーバーが処理に失敗した結果のときだけ種類を渡す
@@ -587,7 +587,7 @@ namespace Client.Network.API
                 var failure = Deserialize<RequestFailureResponseMessagePack>();
                 var kind = failure == null ? RequestFailureKind.Unknown : failure.Kind;
                 Debug.LogWarning($"[PacketExchange] server failed the request. Tag:{requestTag} Kind:{kind}");
-                return new PacketExchangeResult<TResponse>(null, PacketWaitCompletionReason.RequestFailed, kind);
+                return PacketExchangeResult<TResponse>.ServerFailed(kind);
             }
 
             PacketExchangeResult<TResponse> DecodeResponse()
@@ -617,7 +617,7 @@ namespace Client.Network.API
 }
 ```
 
-- [ ] **Step 3: PacketExchangeManager を結果型へ寄せる**
+- [x] **Step 3: PacketExchangeManager を結果型へ寄せる**
 
 1. `DispatchPacket` の 83 行を次に置き換える（イベントの分岐はそのまま）:
 
@@ -684,7 +684,7 @@ namespace Client.Network.API
 
 不要になった using（`MessagePack` 等）はコンパイル警告を見て外す。ファイルが 200 行以下であることを `wc -l` で確かめる。
 
-- [ ] **Step 4: SpecialBlockResponseCodes.FromWait に RequestFailed を足す**
+- [x] **Step 4: SpecialBlockResponseCodes.FromWait に RequestFailed を足す**
 
 `Timeout`・`DeserializeFailed` の行の直後に足す:
 
@@ -694,7 +694,7 @@ namespace Client.Network.API
                 PacketWaitCompletionReason.RequestFailed => SpecialBlockRequestOutcome.Failed(timeoutCode),
 ```
 
-- [ ] **Step 5: Task 3 へ続ける（ここではコンパイル・コミットしない）**
+- [x] **Step 5: Task 3 へ続ける（ここではコンパイル・コミットしない）**
 
 `GetFinalPacketResponse` の戻り値変更で呼び出し側（Task 3 の対象）が未追従のため、この時点ではコンパイルが通らない。Task 2 と Task 3 は 1 つのコミットにまとめる。コンパイル・テスト・コミットは Task 3 の Step 6〜7 で両タスク分をまとめて行う。
 
@@ -719,12 +719,12 @@ namespace Client.Network.API
 - Consumes: Task 2 の `PacketExchangeResult<T>`・`PacketWaitCompletionReason.RequestFailed`・`GetFinalPacketResponse`（新しい戻り値）・`GetPacketResult`、Task 1 の `RequestFailureKind`・`RequestFailureResponseMessagePack`
 - Produces:
   - 翻訳キー `ui.delete.itemStackLimitExceeded`（C# では `LocalizationKeys.Ui.Delete.ItemStackLimitExceeded`）
-  - `namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion { public static class RequestFailureDeleteReason { public static LocalizationKey ToLocalizationKey(RequestFailureKind kind) } }`
+  - `namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion { internal static class RequestFailureDeleteReason { internal static LocalizationKey ToLocalizationKey(RequestFailureKind kind) } }`
   - `BlockRequestApi.BlockRemoveIfInstanceAwaitFinal(...)` → `UniTask<PacketExchangeResult<RemoveBlockProtocol.RemoveBlockResponseMessagePack>>`
   - `RemovalRequestApi.DisconnectRail/DisconnectElectricWire/DisconnectGearChain` → `UniTask<PacketExchangeResult<各応答型>>`
   - `ITrainCarRemovalSender.RemoveTrain(...)` → `UniTask<PacketExchangeResult<RemoveTrainCarProtocol.RemoveTrainCarResponseMessagePack>>`
 
-- [ ] **Step 1: 翻訳キーを足す**
+- [x] **Step 1: 翻訳キーを足す**
 
 `Localization/localization.csv` の `ui.delete.unknownError,...` の行の直後に:
 
@@ -732,7 +732,7 @@ namespace Client.Network.API
 ui.delete.itemStackLimitExceeded,The number of items to return exceeds one stack's limit.,The number of items to return exceeds one stack's limit.,返却するアイテムの数が1スタックの上限を超えたため撤去できませんでした。,Die Anzahl der zurückzugebenden Gegenstände überschreitet das Stapellimit.,반환할 아이템 수가 한 묶음의 상한을 넘어 철거할 수 없습니다.
 ```
 
-- [ ] **Step 2: 失敗の種類→翻訳キーを足す**
+- [x] **Step 2: 失敗の種類→翻訳キーを足す**
 
 `RequestFailureDeleteReason.cs`:
 
@@ -744,9 +744,9 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 {
     // サーバーの失敗の種類を削除ツールの拒否理由へ写す。種類を足したら翻訳キーも足す
     // Map the server failure kind to the delete tool's denial reason; add a key whenever a kind is added
-    public static class RequestFailureDeleteReason
+    internal static class RequestFailureDeleteReason
     {
-        public static LocalizationKey ToLocalizationKey(RequestFailureKind kind)
+        internal static LocalizationKey ToLocalizationKey(RequestFailureKind kind)
         {
             return kind switch
             {
@@ -760,7 +760,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
 （`LocalizationKey` の名前空間は `BlockGameObjectChild.cs` の using に合わせる）
 
-- [ ] **Step 3: 要求 API の戻り値を結果型へ変える**
+- [x] **Step 3: 要求 API の戻り値を結果型へ変える**
 
 `BlockRequestApi.BlockRemoveIfInstanceAwaitFinal`:
 
@@ -789,7 +789,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
 `ITrainCarRemovalSender.RemoveTrain` の宣言も同じ戻り値に変える。
 
-- [ ] **Step 4: 撤去 5 種で失敗応答を拒否にする**
+- [x] **Step 4: 撤去 5 種で失敗応答を拒否にする**
 
 `BlockGameObjectChild.DeleteAsync`（105-113 行）:
 
@@ -877,7 +877,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
 各ファイルに必要な using（`Client.Network.API`・`Client.Game.InGame.UI.UIState.State.DragDelete.Completion`）を足す。
 
-- [ ] **Step 5: 既存テストを追従させ、新しいテストを書く**
+- [x] **Step 5: 既存テストを追従させ、新しいテストを書く**
 
 `LateRemovalResponseTest.Send` の 4 行を `.Response.Success` / `.Response.IsSuccess` に変える（例: `(await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(...)).Response.Success`）。
 
@@ -966,12 +966,12 @@ namespace Client.Tests.UIState.DragDelete.Completion
 
 `RequestFailureDeleteReason` の写像は `TrainCarRemovalRequestsTest` の追加ケースと、Task 5 の録画テストで固定する。
 
-- [ ] **Step 6: コンパイルしテストを実行して通ることを確認する**（Task 2 の分もここでまとめて確かめる）
+- [x] **Step 6: コンパイルしテストを実行して通ることを確認する**（Task 2 の分もここでまとめて確かめる）
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailure|ProtocolPacketHeaderTest|LateRemoval|TrainCarRemovalRequestsTest|PendingBoxTarget|LateRemovalUndo|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 7: コミットする**（Task 2 と Task 3 をまとめた 1 コミット）
+- [x] **Step 7: コミットする**（Task 2 と Task 3 をまとめた 1 コミット）
 
 ```bash
 git add Localization/localization.csv moorestech_client/Assets/Scripts/Client.Game moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets/Scripts/Client.Ui.State/BlockInventory/Special/Commands/SpecialBlockResponseCodes.cs moorestech_client/Assets/Scripts/Client.Tests/Network moorestech_client/Assets/Scripts/Client.Tests/Ui/State/BlockInventory/Special/Commands/SpecialBlockResponseCodesTest.cs moorestech_client/Assets/Scripts/Client.Tests/UIState/DragDelete/Completion moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs
@@ -982,7 +982,7 @@ git commit -m "クライアントは失敗応答を見出しで見分けて待�
 
 ## Task 4: 既存テストの全体確認
 
-- [ ] **Step 1: 通信・削除・プロトコル周りを広く回す**
+- [x] **Step 1: 通信・削除・プロトコル周りを広く回す**
 
 Run: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "PacketTest|DragDelete|Client.Tests.Network|PacketExchange|Removal|Special" --timeout-seconds 1500`
 Expected: 全 PASS。落ちたら原因を直してから Task 1〜3 の該当コミットへ追加コミットする。
@@ -996,7 +996,7 @@ Expected: 全 PASS。落ちたら原因を直してから Task 1〜3 の該当�
 
 前提: このブランチの土台（origin/master fb27356212）には PR #1724（建設コスト返却の分割）が入っていないため、核融合炉の撤去はサーバーで `ItemStackCountExceedsMaxStackException` を出す。PR #1724 が先に master へ入っていたら、このシナリオでは例外が起きないので、同 PR を含まない土台で撮った結果を証拠にする（このシナリオは土台依存の一回限りの証拠なのでコミットしない）。
 
-- [ ] **Step 1: シナリオを書く**
+- [x] **Step 1: シナリオを書く**
 
 PR #1724 の `.agents/skills/unity-playmode-recorded-playtest/scenarios/building/delete-tool/delete-over-maxstack-cost-block.cs`（`git show origin/fix/construction-refund-split-maxstack:<そのパス>` で取れる）を写し、F を押し続けた後の検査を次に差し替える:
 
@@ -1004,17 +1004,24 @@ PR #1724 の `.agents/skills/unity-playmode-recorded-playtest/scenarios/building
     // サーバーは返却生成で失敗するので、撤去されず理由つきで拒否され、保留が残らない
     // The server fails while building the refund, so the removal is denied with a reason and nothing stays pending
     SemanticInput.KeyDown(Key.F);
-    try { await p.WaitSeconds(3f); }
+    try
+    {
+        await p.Until(() => HasTooltipLine(LocalizationKeys.Ui.Delete.ItemStackLimitExceeded) &&
+                            HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteResultRejected),
+            10f, "スタック上限の理由と撤去の拒否が表示される");
+    }
     finally { SemanticInput.KeyUp(Key.F); }
+    p.Assert(ReadRequiredTooltipCount(LocalizationKeys.Ui.Tooltip.DeleteResultRejected) == 1, "撤去が1件拒否される");
     p.Assert(p.GetBlock(origin) != null, "核融合炉は撤去されない");
-    await p.Until(() => DeleteBoxScenarioInput.TooltipText().Contains("1スタックの上限"), 10f, "理由に上限超えの文言が出る");
-    p.Assert(!DeleteBoxScenarioInput.HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteRequestPending), "確認中の表示が出ない");
+    p.Assert(!HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteRequestPending), "対象の撤去確認中の表示が消える");
+    p.Assert(!HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteResultPending), "撤去結果待ちの件数が残らない");
+    p.Assert(!HasTooltipLine(LocalizationKeys.Ui.Tooltip.DeleteResultUnconfirmed), "撤去結果未確認の件数が残らない");
     await p.Screenshot("03-denied-with-reason");
 ```
 
-（`TooltipText`/`HasTooltipLine` は `Client.Playtest/Operations/Ui/DeleteBoxScenarioInput.cs` の既存メソッド。ツールチップに理由が出る位置まで照準を保つ。文言は Task 3 の日本語訳。言語設定が日本語でない環境なら `LocalizationKeys.Ui.Delete.ItemStackLimitExceeded` の解決結果で比べる）
+（`HasTooltipLine` は翻訳前のキーを検査する。ツールチップが出る位置に照準を保ち、解決された訳文を録画とスクショで目視する）
 
-- [ ] **Step 2: 実行して result.json を確かめる**
+- [x] **Step 2: 実行して result.json を確かめる**
 
 ```bash
 uloop control-play-mode --project-path ./moorestech_client --action stop
