@@ -82,8 +82,17 @@ namespace Tests.CombinedTest.Game.SpaceElevator.CableCost
             LaunchCables(250);
             var pushed = new List<SpaceElevatorBaseStateDetail>();
             using var subscription = other.GetComponent<SpaceElevatorClimberComponent>().OnChangeBlockState.Subscribe(_ => pushed.Add(ReadDetail(other)));
+            var pushedToConnected = new List<SpaceElevatorBaseStateDetail>();
+            using var connectedSubscription = first.GetComponent<SpaceElevatorClimberComponent>().OnChangeBlockState.Subscribe(_ => pushedToConnected.Add(ReadDetail(first)));
 
             Assert.AreEqual(SpaceElevatorConnectResult.Connected, service.Connect(first));
+            connectedSubscription.Dispose();
+
+            // 接続した拠点自身にも、接続済み・150/200 の確定状態1回だけが届く
+            // The connected base itself also receives only the settled connected 150/200 state once
+            Assert.AreEqual(1, pushedToConnected.Count);
+            Assert.IsTrue(pushedToConnected[0].IsConnected);
+            Assert.AreEqual((150, 200L), (pushedToConnected[0].CablePoolAmount, pushedToConnected[0].RequiredCableCount));
             ServerContext.WorldBlockDatastore.RemoveBlock(new Vector3Int(0, 0, 0), BlockRemoveReason.ManualRemove);
 
             // 接続後の150/200と、撤去後の250/100の2回だけが届く

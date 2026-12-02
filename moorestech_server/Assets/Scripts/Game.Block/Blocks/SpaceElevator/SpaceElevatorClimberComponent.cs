@@ -145,7 +145,7 @@ namespace Game.Block.Blocks.SpaceElevator
             BlockException.CheckDestroy(this);
             IsConnected = true;
             _inventoryChanged = true;
-            _onChangeBlockState.OnNext(Unit.Default);
+            // silent-ok: 状態通知は接続サービスが残量と次の本数を揃えて配る SetCablePoolAvailability に任せる / 接続直後の FinishConnectionChange が全拠点へ配る（ADR 0110 8）
         }
         // 接続できるか・次の1基の本数は接続サービスが判定して渡す。拠点は判定せず状態に載せるだけ
         // The connection service judges connectability and the next base's cost; the base only carries them in its state
