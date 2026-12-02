@@ -25,6 +25,9 @@ namespace Game.Block.Interface.State
         // 昇降中の便の実個数。旧セーブの短い便は1回ぶんより少ないので、表示はこれで組む。昇っていなければ0
         // Actual count of the climbing flight; a short legacy flight carries fewer than one trip, so display uses this. Zero while not climbing
         [Key(6)] public int ClimbingCargoCount { get; }
+        // 次の1基の接続に要る本数。接続済みの拠点でも同じ値を出す（ADR 0110）
+        // Cables needed to connect the next base; connected bases carry the same value (ADR 0110)
+        [Key(7)] public long RequiredCableCount { get; }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public SpaceElevatorBaseStateDetail()
@@ -32,7 +35,7 @@ namespace Game.Block.Interface.State
         }
 
         [SerializationConstructor]
-        public SpaceElevatorBaseStateDetail(bool isConnected, int cablePoolAmount, float climbProgress, SpaceElevatorBaseStatus status, ItemId? selectedCargoItemId, ItemId? climbingCargoItemId, int climbingCargoCount)
+        public SpaceElevatorBaseStateDetail(bool isConnected, int cablePoolAmount, float climbProgress, SpaceElevatorBaseStatus status, ItemId? selectedCargoItemId, ItemId? climbingCargoItemId, int climbingCargoCount, long requiredCableCount)
         {
             IsConnected = isConnected;
             CablePoolAmount = cablePoolAmount;
@@ -41,6 +44,7 @@ namespace Game.Block.Interface.State
             SelectedCargoItemId = selectedCargoItemId;
             ClimbingCargoItemId = climbingCargoItemId;
             ClimbingCargoCount = climbingCargoCount;
+            RequiredCableCount = requiredCableCount;
         }
     }
 }

@@ -81,16 +81,16 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
         {
             var satellite = OrbitalCargoSamples.ChipLv1;
             var selected = new OrbitalCargoDetail(satellite, null, new[] { OrbitalCargoSamples.ChipLv1Choice }, new[] { satellite }, 240);
-            var detail = SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 250, 0f, SpaceElevatorBaseStatus.InsufficientCable, satellite, null, 0), 0, 1, 2, 1000, selected);
+            var detail = SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 250, 0f, SpaceElevatorBaseStatus.InsufficientCable, satellite, null, 0, 400), 0, 1, 2, selected);
             CollectionAssert.AreEqual(new[] { 0 }, detail.SatelliteInputSlots);
             Assert.AreEqual(1, detail.InletBindings.Count);
             Assert.AreEqual(0, detail.InletBindings[0].Slot);
             CollectionAssert.AreEqual(new[] { satellite }, detail.InletBindings[0].AcceptedItemIds);
             var unselected = new OrbitalCargoDetail(null, null, new[] { OrbitalCargoSamples.ChipLv1Choice }, new[] { satellite }, 240);
-            CollectionAssert.IsEmpty(SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 250, 0f, SpaceElevatorBaseStatus.CargoNotSelected, null, null, 0), 0, 1, 2, 1000, unselected).InletBindings, "未選択の入口は Shift で何も受けない");
+            CollectionAssert.IsEmpty(SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 250, 0f, SpaceElevatorBaseStatus.CargoNotSelected, null, null, 0, 400), 0, 1, 2, unselected).InletBindings, "未選択の入口は Shift で何も受けない");
             CollectionAssert.AreEqual(new[] { 1, 2 }, detail.OutputSlots);
             Assert.AreEqual(250, detail.CablePoolAmount);
-            Assert.AreEqual(1000, detail.CablesPerElevator);
+            Assert.AreEqual(400, detail.RequiredCableCountForNextBase, "次の1基の本数はマスタでなく状態の値を出す");
             Assert.AreEqual(SpaceElevatorBaseStatus.InsufficientCable, detail.Status);
             Assert.IsFalse(detail.Connected);
         }

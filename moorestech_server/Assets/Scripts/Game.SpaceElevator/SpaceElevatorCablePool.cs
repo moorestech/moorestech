@@ -38,23 +38,23 @@ namespace Game.SpaceElevator
             });
         }
 
-        // 1エレベーター分が残っているか。接続できるかの判定はここだけが持つ
-        // Whether one elevator's worth remains; this is the only place that judges whether a base can connect
-        internal bool HasEnough(int count)
+        // 次の1基の本数が残っているか。接続できるかの判定はここだけが持つ
+        // Whether the next base's cost remains; this is the only place that judges whether a base can connect
+        internal bool HasEnough(long count)
         {
             return count <= Amount;
         }
 
         // 足りれば引いてtrue。足りなければ何もしない（接続サービスだけが使う）
         // Take the count and return true when enough remains; otherwise change nothing (only the connection service uses this)
-        internal bool TryTake(int count)
+        internal bool TryTake(long count)
         {
             if (!HasEnough(count)) return false;
-            SetAmount(Amount - count);
+            SetAmount((int)(Amount - count));
             return true;
         }
 
-        internal void Add(int count)
+        internal void Add(long count)
         {
             // 到着と撤去返却の確定前に検査し、失敗時は残量も通知も変えない
             // Validate before committing an arrival or removal refund, leaving amount and notifications unchanged on failure
@@ -64,7 +64,7 @@ namespace Game.SpaceElevator
                 Debug.LogError(reason);
                 throw new InvalidOperationException(reason);
             }
-            SetAmount(Amount + count);
+            SetAmount((int)(Amount + count));
         }
 
         public bool CanAcceptArrival(ItemId itemId, int count)

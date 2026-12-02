@@ -44,7 +44,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
             var action = new CableArrival(param);
             await action.ExecuteAsync();
             Assert.AreNotEqual(callerThread, action.ServerThreadId, "arrival must run on the server thread");
-            Assert.GreaterOrEqual(action.Amount, param.CablesPerElevator);
+            Assert.GreaterOrEqual(action.Amount, param.FirstElevatorCableCount);
             return action.Amount;
         }
 
@@ -82,7 +82,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 var pool = ServerContext.GetService<SpaceElevatorCablePool>();
                 // 実到着サービスで必要本数を補充する
                 // Supply the required cable through the actual arrival service
-                while (pool.Amount < _param.CablesPerElevator)
+                while (pool.Amount < _param.FirstElevatorCableCount)
                     ServerContext.GetService<IOrbitalArrivalService>().Arrive(cable, perArrival);
                 Amount = pool.Amount;
             }

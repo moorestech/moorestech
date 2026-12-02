@@ -8087,7 +8087,8 @@
           }
         ],
         "cableItemGuid": "5e1ea7a0-0002-4000-8000-000000000001",
-        "cablesPerElevator": 100,
+        "firstElevatorCableCount": 100,
+        "cableCountMultiplierPerConnectedElevator": 2,
         "climbSeconds": 2,
         "requiredPower": 100,
         "outputSlotCount": 1,
