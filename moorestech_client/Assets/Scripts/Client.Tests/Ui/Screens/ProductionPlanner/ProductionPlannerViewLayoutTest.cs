@@ -4,6 +4,7 @@ using Client.Tests.Ui.Screens.GrabOverlay;
 using Client.Ui.Content;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layers;
+using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner;
 using NUnit.Framework;
