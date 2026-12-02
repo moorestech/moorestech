@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Cysharp.Threading.Tasks;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 送った計画を記録し、決めた結果を返す偽
+    /// Fake that records sent plans and returns a preset outcome
+    /// </summary>
+    public sealed class FakeProductionPlanEditSender : IProductionPlanEditSender
+    {
+        public List<ProductionPlanSnapshot> Upserts { get; } = new();
+        public List<Guid> Deletes { get; } = new();
+        public ProductionPlanEditOutcome NextOutcome { get; private set; } = ProductionPlanEditOutcome.Success;
+
+        public void SetNextOutcome(ProductionPlanEditOutcome outcome)
+        {
+            NextOutcome = outcome;
+        }
+
+        public UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct)
+        {
+            Upserts.Add(plan);
+            return UniTask.FromResult(NextOutcome);
+        }
+
+        public UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct)
+        {
+            Deletes.Add(planGuid);
+            return UniTask.FromResult(NextOutcome);
+        }
+    }
+}

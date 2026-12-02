@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.UI.UIState;
+using Client.Tests.Ui.Screens;
+using Client.Tests.Ui.State.Recipe.Source;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.Routing;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    public class ProductionPlannerEntryCommandsTest : ScreenTestHost
+    {
+        private static readonly Guid MinedItem = Guid.Parse("00000000-0000-0000-1234-000000000001");
+        private FakeProductionPlanEditSender _sender;
+        private FakeGameUnlockStateData _unlock;
+        private RecordingTransitionRequester _requester;
+        private ProductionPlannerSession _session;
+        private ProductionPlannerEntryCommands _commands;
+        private ItemId _item;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // 品目は forUnitTest の TestElectricMiner が掘る item1（機械で作れる品目）。ブロックと採掘機は解放しておく
+            // The item is item1, mined by forUnitTest's TestElectricMiner (machine-makeable); blocks and the miner are unlocked
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            _item = MasterHolder.ItemMaster.GetItemId(MinedItem);
+            _sender = new FakeProductionPlanEditSender();
+            _unlock = new FakeGameUnlockStateData();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, true);
+            _requester = new RecordingTransitionRequester();
+            _session = new ProductionPlannerSession();
+            _commands = new ProductionPlannerEntryCommands(new ClientProductionPlanStore(), _session, _sender, new CatalogFromUnlock(_unlock), _requester, Toaster);
+        }
+
+        [Test]
+        public void 計画が無ければ作って目標を足し画面を開く()
+        {
+            _unlock.SetItem(_item, true);
+            _commands.AddTargetAndOpen(_item);
+
+            var sent = _sender.Upserts.Single();
+            Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(_item), sent.Targets.Single().ItemGuid);
+            Assert.AreEqual(ProductionPlannerEntryCommands.DefaultPerMinute, sent.Targets.Single().PerMinute);
+            Assert.IsTrue(_session.TryGetSelectedPlanGuid(out var selected));
+            Assert.AreEqual(sent.PlanGuid, selected);
+            CollectionAssert.AreEqual(new[] { UIStateEnum.ProductionPlanner }, _requester.Requested);
+        }
+
+        [Test]
+        public void 未解放のアイテムは足さずトーストを出す()
+        {
+            _unlock.SetItem(_item, false);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(0, _sender.Upserts.Count);
+            Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual(0, _requester.Requested.Count);
+        }
+
+        [Test]
+        public void 送信に失敗したら画面を開かずトーストを出す()
+        {
+            _unlock.SetItem(_item, true);
+            _sender.SetNextOutcome(ProductionPlanEditOutcome.RequestFailed);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual(0, _requester.Requested.Count);
+        }
+
+        // 呼ばれた時点の解放状態からカタログを組む偽（本番の ProductionCatalogSource と同じ組み立て）
+        // Fake that builds the catalog from the unlock state at call time (the same build as the real ProductionCatalogSource)
+        private sealed class CatalogFromUnlock : Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup
+        {
+            private readonly FakeGameUnlockStateData _unlock;
+
+            public CatalogFromUnlock(FakeGameUnlockStateData unlock)
+            {
+                _unlock = unlock;
+            }
+
+            public Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalog GetCurrent() => Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalogFromMaster.Build(_unlock, 1);
+        }
+
+        private sealed class RecordingTransitionRequester : IUiStateTransitionRequester
+        {
+            public List<UIStateEnum> Requested { get; } = new();
+
+            public bool RequestTransition(UIStateEnum requested)
+            {
+                Requested.Add(requested);
+                return true;
+            }
+        }
+    }
+}
