@@ -583,3 +583,10 @@ ui.productionPlanner.notConverged,The chain loops and could not be solved; numbe
 ui.productionPlanner.electricPower,Power {value} W,Power {value} W,必要電力 {value} W,Strom {value} W,필요 전력 {value} W
 ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})
 ui.productionPlanner.noGearPower,Gear power: none,Gear power: none,歯車動力なし,Keine Zahnradleistung,기어 동력 없음
+ui.productionPlanner.showPower,Show power,Show power,電力も表示,Strom anzeigen,전력 표시
+ui.productionPlanner.totalMachines,Total {count} machines,Total {count} machines,合計 {count}台,Gesamt {count} Maschinen,합계 {count}대
+ui.productionPlanner.suppliedShort,Supplied,Supplied,供給,Geliefert,공급
+ui.productionPlanner.cycle,(loops back),(loops back),（循環）,(Zyklus),(순환)
+ui.productionPlanner.powerWatts,{value} W,{value} W,{value} W,{value} W,{value} W
+ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rpm} rpm,トルク {torque} @ {rpm} rpm,Drehmoment {torque} @ {rpm} U/min,토크 {torque} @ {rpm} rpm
+ui.productionPlanner.treeTruncated,Only the first {count} rows are shown,Only the first {count} rows are shown,先頭 {count} 行まで表示しています,Nur die ersten {count} Zeilen werden angezeigt,처음 {count}개 행만 표시합니다

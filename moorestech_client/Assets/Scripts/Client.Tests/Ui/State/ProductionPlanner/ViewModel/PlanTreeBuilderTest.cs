@@ -40,8 +40,22 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var plan = Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>());
             var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(TankCycle(), plan), plan.Targets);
-            Assert.IsTrue(rows.Any(r => r.IsCycle));
+            Assert.AreEqual(EmptyTank, rows.Single(r => r.IsCycle).Material);
             Assert.LessOrEqual(rows.Count, PlanTreeBuilder.MaxRows);
+        }
+
+        [Test]
+        public void 四百行を超える行があるときだけ打ち切りを知らせる()
+        {
+            var plan = Plan(new[] { Target(Ore, 10) }, Array.Empty<PlanProcessSetting>());
+            var result = ProductionPlanCalculator.Calculate(OreChain(), plan);
+            var manyTargets = Enumerable.Repeat(plan.Targets[0], PlanTreeBuilder.MaxRows + 1).ToArray();
+            var exact = PlanTreeBuilder.Build(result, manyTargets.Take(PlanTreeBuilder.MaxRows).ToArray(), out var exactTruncated);
+            Assert.AreEqual(PlanTreeBuilder.MaxRows, exact.Count);
+            Assert.IsFalse(exactTruncated);
+            var capped = PlanTreeBuilder.Build(result, manyTargets, out var cappedTruncated);
+            Assert.AreEqual(PlanTreeBuilder.MaxRows, capped.Count);
+            Assert.IsTrue(cappedTruncated);
         }
     }
 }

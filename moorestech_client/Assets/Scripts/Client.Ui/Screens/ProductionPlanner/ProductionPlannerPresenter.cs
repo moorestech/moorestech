@@ -43,6 +43,9 @@ namespace Client.Ui.Screens.ProductionPlanner
             var view = new ProductionPlannerView(_commands, materials, _osCursor);
             view.AddSection(new Graph.PlanGraphTabView(view.TabContent(ProductionPlannerTab.Graph), _commands, materials, _osCursor));
             view.AddSection(new Graph.PlanPowerFooter(view.GraphFooter));
+            view.AddSection(new Tables.MergedListTabView(view.TabContent(ProductionPlannerTab.MergedList), _commands, materials));
+            view.AddSection(new Tables.PlanTreeTabView(view.TabContent(ProductionPlannerTab.Tree), _commands, materials));
+            view.AddSection(new Tables.RawMaterialTabView(view.TabContent(ProductionPlannerTab.RawTable), materials));
             view.Render(_model.Current.Value);
             _gameUiRoot.GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(view);
             _routing.Current.Select(ProductionPlannerScreenVisibility.IsShown).DistinctUntilChanged().Subscribe(SetShown);

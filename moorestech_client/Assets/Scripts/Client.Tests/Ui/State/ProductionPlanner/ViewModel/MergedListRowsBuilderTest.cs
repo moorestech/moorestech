@@ -21,5 +21,20 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             CollectionAssert.AreEquivalent(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
             Assert.AreEqual(4, MergedListRowsBuilder.TotalMachines(rows));
         }
+
+        [Test]
+        public void 同じレシピの複数の出力は持ち主だけが台数と電力を持つ()
+        {
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var result = ProductionPlanCalculator.Calculate(Splitter(), plan);
+            var rows = MergedListRowsBuilder.Build(result);
+            var owner = rows.Single(row => row.Material.Equals(Dust)).Process;
+            var coproduct = rows.Single(row => row.Material.Equals(Slag)).Process;
+            Assert.Greater(owner.MachineCountCeiling, 0);
+            Assert.Greater(owner.Power.ElectricWatts, 0d);
+            Assert.AreEqual(0, coproduct.MachineCountCeiling);
+            Assert.AreEqual(0d, coproduct.Power.ElectricWatts);
+            Assert.AreEqual(owner.MachineCountCeiling + 1, MergedListRowsBuilder.TotalMachines(rows));
+        }
     }
 }
