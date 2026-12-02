@@ -4667,6 +4667,8 @@ Task 3〜4 の確定契約: 下の送信例の Upsert は、新規作成とレ�
 
 画面を開いて閉じられ、計画を選び・作り・消せ、タブを切り替えられるところまで。タブの中身（Task 6・7）と右の列の設定（Task 8）はこの骨組みの容器へ後から入れる。前例は研究画面（`ResearchTreeState`・`ResearchTreePresenter`・`ResearchTreeView`・`ResearchScreenVisibility`・`ResearchTreeModel`）。
 
+実装時の確認: 計画選択はモックどおり、現在名のボタンから縦スクロールできる一覧を開く。名前40字の計画64件を並べ、ホイールで64件目を表示し選べることを確認した。レシピビューア入口は通信完了まで次の押下をまとめ、完了・拒否・通信失敗後に再操作できる。
+
 **Files:**
 - Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/UIStateEnum.cs`（末尾に `ProductionPlanner`）
 - Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/State/ProductionPlannerState.cs`
@@ -4752,7 +4754,7 @@ Task 3〜4 の確定契約: 下の送信例の Upsert は、新規作成とレ�
   - `UiCommandRejectReason` に `ProductionPlanInvalid`・`ProductionPlanNotFound`・`ProductionPlanTooMany`・`ProductionPlanRequestFailed`・`ProductionPlanTargetLocked`・`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`
 - Produces（`Client.Ui.Screens.ProductionPlanner`）: `ProductionPlannerPresenter : IInitializable`、`ProductionPlannerView : VisualElement`（`Render(ProductionPlannerViewModel)`・`SetShown(bool)`・`VisualElement TabContent(ProductionPlannerTab)`・`VisualElement SideColumn`・`VisualElement GraphFooter`）、`ProductionMaterialPresenter`（`bool TryIcon(MaterialRef, out UiIcon)`・`UiText Name(MaterialRef)`・`UiIcon MachineIcon(ProductionMachine)`・`UiText MachineName(ProductionMachine)`・`UiText BlockName(Guid)`・`UiIcon ItemIcon(ItemId)`）
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `ProductionPlanEditingTest.cs`:
 
@@ -5286,12 +5288,12 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
 
 `TransitionTo` は `UiStateTransitionWait`（`Client.Tests/EditModeInPlayingTest/Ui/UiStateTransitionWait.cs`）。持ち物パネルの testid は `inventory-panel`（`Client.Ui/Screens/Inventory/Panel/InventoryView.cs`）。
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `UIStateEnum.ProductionPlanner` などが無いコンパイルエラー
 
-- [ ] **Step 3: UI 状態と経路を足す**
+- [x] **Step 3: UI 状態と経路を足す**
 
 `UIStateEnum.cs` の末尾に `ProductionPlanner,`。
 
@@ -5402,7 +5404,7 @@ ctor を null で呼ぶテスト 6 か所の引数を 12 個から 13 個にす�
 
 `TrainRidingHudViewModelTest` は全画面を列挙して traits と比べるので変えない。
 
-- [ ] **Step 4: セッションと見え方の判定を書く**
+- [x] **Step 4: セッションと見え方の判定を書く**
 
 `ProductionPlannerTab.cs`:
 
@@ -5512,7 +5514,7 @@ namespace Client.Ui.State.ProductionPlanner
 }
 ```
 
-- [ ] **Step 5: VM・素材の参照・数の文言を書く**
+- [x] **Step 5: VM・素材の参照・数の文言を書く**
 
 `MaterialRef.cs`（マスタから消えた Guid を「解決できない素材」として見せるため、引けない場合を型で分ける）:
 
@@ -5875,7 +5877,7 @@ namespace Client.Ui.State.ProductionPlanner
 }
 ```
 
-- [ ] **Step 6: コマンドを書く**
+- [x] **Step 6: コマンドを書く**
 
 `ProductionPlanEditing.cs`（計画モデルを新しい値で作り直す純関数。サーバーへ送る前の形をここで作る）:
 
@@ -6525,7 +6527,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
 `ProductionPlannerEntryCommandsTest` の `LogAssert.Expect(... "productionPlanner")` はこの `[productionPlanner.addTarget]` の警告に当たる。
 
-- [ ] **Step 7: 画面を描く**
+- [x] **Step 7: 画面を描く**
 
 `ProductionMaterialPresenter.cs`（素材と機械の画像・名前の引き当てを 1 か所に。解決できない素材は Guid の頭 8 文字と「解決できない素材」）:
 
@@ -6957,7 +6959,7 @@ namespace Client.Ui.Screens.ProductionPlanner
 - 例外: 生産計画（`Client.Ui/Screens/ProductionPlanner`）は持ち物を出さず舞台いっぱいに出す（ADR 0108・画面案第3版）。工程のグラフと右の列を同時に見るため。
 ```
 
-- [ ] **Step 8: レシピビューアに入口を足す**
+- [x] **Step 8: レシピビューアに入口を足す**
 
 `Parts/CraftRecipeEntryView.cs` の `RecipeEntryPartsContext`（137 行→145 行）に足す:
 
@@ -7017,7 +7019,7 @@ namespace Client.Ui.Screens.ProductionPlanner
 
 R1 の「解放済みのとき出る」は、レシピビューアの品目一覧が解放済みのアイテムだけを並べるので、選べる品目は解放済みになる。未解放・機械で作れない（手作りだけの）品目・目標の上限は、画面の中の品目一覧と同じ `ProductionPlanEditGuard.TryAcceptTarget` でコマンドが理由つきのトーストで止める（判断記録 D12）。
 
-- [ ] **Step 9: 文言を足す**
+- [x] **Step 9: 文言を足す**
 
 `Localization/localization.csv` の末尾に足す（列 `key,Source,english,japanese,german,korean`）:
 
@@ -7054,7 +7056,7 @@ ui.commandRejected.productionPlanNameTooLong,The plan name is too long (up to 40
 
 CSV の値に `,` と半角の `"` を含むものは無い（`noPlan` の英語は半角の `'`、ドイツ語は `„“`）。上限の数（32・40）を文に書いた 2 行は `ProductionPlanValidator.MaxTargets`・`MaxNameLength` を変えたら一緒に直す。`_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-5` に書き換える。
 
-- [ ] **Step 10: DI を登録する**
+- [x] **Step 10: DI を登録する**
 
 `ProductionPlannerGameUiRegistration.cs`（前例 `ChallengeGameUiRegistration`）:
 
@@ -7092,12 +7094,12 @@ namespace Client.Starter.Registration.GameUi.Screens.ProductionPlanner
 
 `MainGameUiRegistration.cs`: `ChallengeGameUiRegistration.Register(builder);` の直後に `ProductionPlannerGameUiRegistration.Register(builder);` と using。
 
-- [ ] **Step 11: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 11: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProductionPlanner|UIState|UiState|UiScreen|UiActiveLayer|ScreenBackdrop|TrainRidingHud|HotbarViewModelFactory|InventoryScreenVisibility|Recipe|UiThemeImportBundle|UiCommandRejectReason)"`
 Expected: ErrorCount 0 / 全 PASS。続けて L3: `uloop run-tests --project-path ./moorestech_client --filter-type class --filter-value "Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner.ProductionPlannerScreenOpenCloseTest" --timeout-seconds 1200`（終わった後のドメインリロード中は 45 秒待って再試行）
 
-- [ ] **Step 12: コミットする**
+- [x] **Step 12: コミットする**
 
 ```bash
 git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uitk-design/references/visual-vocabulary.md
