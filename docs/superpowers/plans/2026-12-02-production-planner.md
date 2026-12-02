@@ -113,7 +113,7 @@
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Catalog/ProductionCatalogFromMasterTest.cs`
 
 **Interfaces:**
-- Consumes: `IGameUnlockStateData`（`Game.UnlockState`）の `MachineRecipeUnlockStateInfos`・`BlockUnlockStateInfos`・`ItemUnlockStateInfos`、`MasterHolder.MachineRecipesMaster.MachineRecipes.Data`・`MasterHolder.BlockMaster.Blocks.Data`・`MasterHolder.ItemMaster.Items.Modules`、`ClientModuleSlotStackLimitDatastore.CurrentStackLimit`／`OnStackLimitChanged`、`IVanillaApiEvent.SubscribeEventResponse(UnlockedEventPacket.EventTag, …)`
+- Consumes: `IGameUnlockStateData`（`Game.UnlockState`）の `MachineRecipeUnlockStateInfos`・`BlockUnlockStateInfos`・`ItemUnlockStateInfos`、`MasterHolder.MachineRecipesMaster.MachineRecipes.Data`・`MasterHolder.BlockMaster.Blocks.Data`・`MasterHolder.ItemMaster.Items.Modules`、`IModuleSlotStackLimitLookup.CurrentStackLimit`／`OnStackLimitChanged`、`IVanillaApiEvent.SubscribeEventResponse(UnlockedEventPacket.EventTag, …)`
 - Produces（`Client.Game.InGame.ProductionPlan.Model`）:
   - `enum MaterialKind { Item, Fluid }`、`readonly struct MaterialKey : IEquatable<MaterialKey>`（`MaterialKind Kind`・`Guid Guid`・`static MaterialKey Item(Guid)`・`static MaterialKey Fluid(Guid)`・`string ToNodeKey()`・`static bool TryParseNodeKey(string key, out MaterialKey material)`）
   - `sealed class PlanTarget(Guid itemGuid, double perMinute)`（`ItemGuid`・`PerMinute`）
@@ -969,8 +969,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 `ProductionCatalogSource.cs`（前例 `Client.Ui.State/Recipe/Source/UnlockedMachineRecipeSource.cs`。解放の放送と、モジュールのスタック上限の変化で組み直す）:
 
 ```csharp
-using Client.Game.InGame.MachineUpgrade;
 using Client.Network.API;
+using Game.Block.Interface.MachineUpgrade;
 using Game.UnlockState;
 using Server.Event.EventReceive;
 using UniRx;
@@ -985,7 +985,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     public sealed class ProductionCatalogSource : IInitializable
     {
         private readonly IGameUnlockStateData _unlockState;
-        private readonly ClientModuleSlotStackLimitDatastore _stackLimit;
+        private readonly IModuleSlotStackLimitLookup _stackLimit;
         private readonly IVanillaApiEvent _vanillaApiEvent;
         private readonly ReactiveProperty<ProductionCatalog> _current = new(ProductionCatalog.Empty);
 
@@ -993,7 +993,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
         // 解放状態を ctor で受けると、その購読（ClientGameUnlockStateData）が先に登録され、組み直しは反映後の値を読む
         // Taking the unlock state in the ctor registers its subscription first, so rebuilds read the applied values
-        public ProductionCatalogSource(IGameUnlockStateData unlockState, ClientModuleSlotStackLimitDatastore stackLimit, IVanillaApiEvent vanillaApiEvent)
+        public ProductionCatalogSource(IGameUnlockStateData unlockState, IModuleSlotStackLimitLookup stackLimit, IVanillaApiEvent vanillaApiEvent)
         {
             _unlockState = unlockState;
             _stackLimit = stackLimit;
@@ -1019,7 +1019,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 }
 ```
 
-`ClientModuleSlotStackLimitDatastore` の namespace は実ファイル（`Client.Game/InGame/MachineUpgrade/ClientModuleSlotStackLimitDatastore.cs`）の宣言に合わせる。DI 登録は Task 4 の `ProductionPlannerGameUiRegistration` で行う。
+スタック上限は `IModuleSlotStackLimitLookup`（`Game.Block.Interface.MachineUpgrade`）で受ける。`ClientModuleSlotStackLimitDatastore` は `MainGameModelRegistration.cs:97` でこの口としてだけ登録されていて具象では引けない。DI 登録は Task 4 の `ProductionPlannerGameUiRegistration` で行う。
 
 - [ ] **Step 4: 偽の解放状態にブロックとアイテムを足す**
 
