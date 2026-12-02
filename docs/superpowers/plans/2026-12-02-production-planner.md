@@ -10,15 +10,15 @@
 
 ## Requirements
 
-出所は `docs/adr/0108-production-planner-screen.md`（以下 ADR）・`docs/adr/0108-production-planner-mock.html`（画面案 第3版）・`.decisions/2026-12-02-生産計画*`（9 件）・`CONTEXT.md` の「### 生産計画」節。
+出所は `docs/adr/0108-production-planner-screen.md`（以下 ADR）・`docs/adr/0108-production-planner-mock.html`（画面案 第3版）・`.decisions/2026-12-02-生産計画*`（11 件）・`CONTEXT.md` の「### 生産計画」節。
 
-- R1 入口: インベントリのレシピビューアでアイテムを選ぶと、見出しの下に「生産計画に追加」ボタンが出る（品目一覧は「解放済みで、解放済みのクラフトか機械のレシピがある」アイテムだけ〈`ItemRecipeViewerDataContainer.EvaluateVisibility`〉なので、選べるのは解放済み）。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。未解放のアイテムで押されたら足さずにトーストで知らせる。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
+- R1 入口: インベントリのレシピビューアでアイテムを選ぶと、見出しの下に「生産計画に追加」ボタンが出る（品目一覧は「解放済みで、解放済みのクラフトか機械のレシピがある」アイテムだけ〈`ItemRecipeViewerDataContainer.EvaluateVisibility`〉なので、選べるのは解放済み）。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。目標にできない品目（未解放・機械でも採掘でも作れない手作りだけの品目・目標の上限）で押されたら足さずに理由のトーストで知らせる。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
 - R2 閉じ方: 生産計画画面で Esc か右短押し（画面のどこでも）を押すとインベントリへ戻る。受け入れ: L3 `ProductionPlannerScreenOpenCloseTest`（遷移の許可表）・`UiStateTransitionRulesTest`・録画テスト（Esc と右短押しの実入力）。
-- R3 画面の形: 舞台（1280×720）いっぱいの半透明 `GamePanel`。上の帯に題「生産計画」・計画の選択・タブ「グラフ／合算一覧／ツリー／原料表」・閉じる案内。左の大部分がタブの中身、右の列に「目標（毎分）」の行リスト・「＋目標を追加」・ベルトの種類・押した工程の設定。グラフタブの下の帯は必要電力と歯車動力だけ（採掘量は出さない）。持ち物・ホットバー・装備 HUD は出さない。受け入れ: L1 `ProductionPlannerViewLayoutTest`・録画テストのスクショ。
-- R4 目標: 複数品目（アイテム＋毎分量）。毎分量は入力欄で変え、行の × で外す。未解放アイテムは目標に足せない。共通の中間素材は 1 工程に合算する。受け入れ: `ProductionPlanEditingTest`・`ProductionPlanCalculatorTest` の合算ケース。
+- R3 画面の形: 舞台（1280×720）いっぱいの半透明 `GamePanel`。上の帯に題「生産計画」・計画の選択・タブ「グラフ／合算一覧／ツリー／原料表」・閉じる案内。左の大部分がタブの中身、右の列に「目標（毎分）」の行リスト・「＋目標を追加」（画面の中に検索つきの品目一覧を開き、選んだ品目を目標に足す。裁定「画面の中で品目を選ぶ」）・ベルトの種類・押した工程の設定。グラフタブの下の帯は必要電力と歯車動力だけ（採掘量は出さない）。持ち物・ホットバー・装備 HUD は出さない。受け入れ: L1 `ProductionPlannerViewLayoutTest`・録画テストのスクショ。
+- R4 目標: 複数品目（アイテム＋毎分量）。毎分量は入力欄で変え、行の × で外す。足せるのは解放済みで、解放済みの機械のレシピか採掘機・ポンプで作れる品目だけ（画面の中の一覧はそれだけを並べる）。目標は 32 件・計画の名前は 40 字・計画は 64 件までで、超える操作は送る前に理由つきのトーストで止める（上限の数はサーバーの `ProductionPlanValidator` の定数を参照）。共通の中間素材は 1 工程に合算する。受け入れ: `ProductionPlanEditingTest`・`ProductionPlanEditGuardTest`・`TargetPickerRowsBuilderTest`・`ProductionPlanCalculatorTest` の合算ケース・L1 `ProductionPlannerSideColumnTest`。
 - R5 単位は毎分（入力・表示とも）。
-- R6 自動選定: 工程の機械は、その素材を作れる解放済み機械のうち `sortPriority` 最大。同じ機械に同素材のレシピが複数あれば 1 台あたり毎分出力の多い方。受け入れ: `ProcessResolverTest`。
-- R7 差し替え: 工程を押すと右の列に候補が「機械＋レシピ」単位で並び（機械アイコン・名前・その候補での台数）、選ぶと手動選定になる。「自動」の候補を選ぶと自動へ戻る。手動の工程は新しい機械が解放されても維持し、自動の工程は計画を開くたびに最新へ付け替わる（自動は保存せず毎回選び直すことで満たす）。受け入れ: `ProcessResolverTest`・`ProcessSettingsBuilderTest`・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`。
+- R6 自動選定: 工程の機械は、その素材を作れる解放済み機械のうち `sortPriority` 最大。同じ機械に同素材のレシピが複数あれば 1 台あたり毎分出力の多い方。ただし採ると循環するレシピ（入力が、その素材を食う工程でしか賄えない再生レシピ）は自動では採らず次の候補へ進む。判定は計算側が自動で行い、マスタに印は足さない。手動なら選べる。全候補が循環する素材は先頭を採り、未収束の帯とログで見せる（裁定「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」）。受け入れ: `ProcessResolverTest`・`DemandSolverTest`・`ProductionPlanV8ConvergenceTest`（v8 全解放で全品目が収束）。
+- R7 差し替え: 工程を押すと右の列に候補が「機械＋レシピ」単位で並び（機械アイコン・名前・その候補での台数）、選ぶと手動選定になる。「自動」の候補を選ぶと自動へ戻る。機械を替えると、モジュールはその機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを外す。候補の台数はグラフの箱と同じ式（モジュールを含む）で出す。手動の工程は新しい機械が解放されても維持し、自動の工程は計画を開くたびに最新へ付け替わる（自動は保存せず毎回選び直すことで満たす）。受け入れ: `ProcessResolverTest`・`ProcessSettingsBuilderTest`・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`。
 - R8 定格前提: 歯車機械は `baseRpm`・`baseTorque`、電気機械は `requiredPower` の定格稼働。工程ごとに解放済みモジュールをスロットへ指定でき、処理時間・電力（歯車はトルク）にモジュールの倍率を掛ける。受け入れ: `ProductionPlanCalculatorTest` のモジュールケース。
 - R9 副産物: 計画内の同素材の需要へ先に充当し、余りを「余剰 N/分」と出す。受け入れ: `DemandSolverTest` の副産物ケース。
 - R10 台数: 「3台（2.4）」と切り上げと小数を併記。受け入れ: `ProductionNumberTextTest`。
@@ -38,7 +38,7 @@
 
 - 作業場所: `/Users/sakastudio/hermes-agent/data/worktrees/moorestech/production-planner`（ブランチ `feat/production-planner`、土台 origin/master `20986134e3` の上に設計記録 1 コミット）。最初に `pwd` を確かめる。
 - master ピン: `.moorestech-external-revisions.json` の moorestech_master は `09e983dbbef429db7a35765fa11b2bdf9b317baa`。手元のピン worktree `/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-4e5f167f` は `4e5f167` で一致しない。録画テストの前に `git -C /Users/sakastudio/hermes-agent/data/repos/moorestech_master worktree add /Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-09e983db 09e983dbbef429db7a35765fa11b2bdf9b317baa` で互換コミットのピンを作る（`run-scenario.sh` が自動解決する）。この plan はマスタ JSON を変えない。
-- テストの数値は v8 マスタに依存させない。計算エンジンのテストは手で組んだ生産カタログで、マスタからの組み立てのテストは `forUnitTest` mod（`TestModDirectory.ForUnitTestModDirectory`）で書く。
+- テストの数値は v8 マスタに依存させない。計算エンジンのテストは手で組んだ生産カタログで、マスタからの組み立てのテストは `forUnitTest` mod（`TestModDirectory.ForUnitTestModDirectory`）で書く。例外は Task 2 の `ProductionPlanV8ConvergenceTest` 1 本だけ（`[Explicit]`。v8 の実マスタで「既定の自動選定で全品目が収束する」ことを確かめる。CI では走らず、環境変数 `MOORES_PP_V8_SERVER_DIR` で手で流す）。
 - Unity: Mac mini で同時に動かす Editor は 1 本まで。`moores-wt status` で自分の Editor を確かめてから使う。足りなければ `~/bin/winunity`（compile/test/play。push 済みブランチを渡す）。
 - .cs を変えたら `uloop compile --project-path ./moorestech_client` を通す。テストは `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "<正規表現>"`（サーバーのテストもクライアントの project-path で回る）。EditModeInPlayingTest の後のドメインリロード中は 45 秒待って再試行。
 - AGENTS.md の規約: 1 ファイル 200 行未満、1 ディレクトリにコードは 10 ファイルまで、`partial`・`Func<>`・デフォルト引数の禁止、try-catch 禁止（外部境界のみ）、イベントは UniRx（`Action`/`event` で外へ出さない）、初期化は `Initialize`、単純な getter/setter プロパティ禁止（`{ get; private set; }` と MessagePack/JSON の DTO は前例どおり可）、日英 2 行コメント、`.meta` を手で作らない、Prefab/シーン/ScriptableObject を手で書かない。
@@ -52,8 +52,8 @@
 
 ## 設計検査記録
 
-- 配置検査（spec-architecture-review Phase 1〜2.5）: 未実施
-- Phase 2.6（型閉包・重複・ADR矛盾）: 未実施
+- 配置検査（spec-architecture-review Phase 1〜2.5）: 実施済み / 違反0件・修正0件 / 注目点5件（判断記録 D33〜D37 に記録。備考 2 件〈Task 1 の「Task 4 で登録」の誤記・D19 の右ドラッグ〉は本文を直した）
+- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強7・弱10・第3バケツ4 / 強1〜6はagent前提で反映（6件とも直さず理由を判断記録 D38〜D43 に記録）、強7・弱は裁定で反映（強7・弱1・2・3・5・7・8・9・10(a)〜(e) を修正、弱4・6・10(f) は据え置きの理由と帰結を D44〜D46 に記録）、第3バケツ4件は「本PR外のリファクタ提案」へ
 
 ---
 
@@ -5158,9 +5158,10 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await PlaytestSetup.CreateFlatGroundAndWarp();
                 await PlaytestSkitOps.SkipOpeningSkitIfPlaying(5f);
 
-                // 解放済みのアイテムを1つ選び、インベントリから入口のコマンドで開く
-                // Pick one unlocked item and open the planner from the inventory through the entry command
-                var unlocked = resolver.Resolve<IGameUnlockStateData>().ItemUnlockStateInfos.First(pair => pair.Value.IsUnlocked).Key;
+                // 目標にできる品目（解放済みで機械か採掘で作れる）を1つ選び、インベントリから入口のコマンドで開く。v8 では開始時に解放済みの風力掘削機が掘る石・原木が当たる
+                // Pick one target-able item (unlocked, machine- or miner-made) and open via the entry command; in v8 the initially unlocked wind miner's stone and logs qualify
+                var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>().GetCurrent();
+                var unlocked = resolver.Resolve<IGameUnlockStateData>().ItemUnlockStateInfos.First(pair => pair.Value.IsUnlocked && catalog.CanBeTarget(MasterHolder.ItemMaster.GetItemGuid(pair.Key))).Key;
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
                 resolver.Resolve<IProductionPlannerEntryCommands>().AddTargetAndOpen(unlocked);
                 await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.ProductionPlanner).Timeout(System.TimeSpan.FromSeconds(10));
@@ -10935,22 +10936,70 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - 画面案 第3版に: 「いったんそれでok」
 
 - **D1 「ここで止める」の文言は未決のまま仮の文言で出す（未決事項。ユーザーが文言を決める。実装の分岐ではないので分岐の数には数えない）。** 原文「ここで止める　以外の文言を考えたい / 意味分からん」に対し最終の文言は決まっていない。仮に「ここで止める（別ラインから供給）」で実装し、`Localization/localization.csv` の `ui.productionPlanner.stopHere` の 1 行（日英独韓）だけで差し替えられるようにした。工程の箱に出る「供給 N/分」（`ui.productionPlanner.supplied`）と合算一覧の「供給」（`suppliedShort`）も同じ言い方に揃える必要があるため、差し替えのときはこの 3 行を一緒に見る。PR 本文の「決めてほしいこと」に載せる。
-- **D2 目標の追加はレシピビューアからだけにする（ユーザーに聞く分岐）。** 画面の中に品目の選択（検索つきの一覧）を作ると部品が 1 つ増える。既存のレシピビューアに「生産計画に追加」を足し、画面の「＋目標を追加」はインベントリへ戻るだけにした。却下: 画面内の品目ピッカー（レシピビューアの複製になり、未解放の絞り込みを 2 か所で持つ）。ユーザーが画面内での追加を望むなら Task 8 の `AddTargetFromInventory` を差し替える。
-- **D3 持ち物を出さず舞台いっぱいにする（ユーザーに聞く分岐。visual-vocabulary §1 の例外）。** 画面案 第3版（「いったんそれでok」）は舞台いっぱいの 1 枚で、グラフと右の列を同時に見るために持ち物の列を置かない。全画面の UI は研究だけという §1 の規則に対する例外として `visual-vocabulary.md` に 1 行記帳する。却下: 研究と同じく持ち物を出す（グラフの幅が半分になる）。
+- **D2 目標は画面の中の検索つき品目一覧から選んで足す（ユーザー裁定）。** 出所: ユーザー 2026-12-02 選択「画面の中で品目を選ぶ」（推奨の「レシピビューアからだけ」は却下された。`.decisions/2026-12-02-生産計画の目標は画面の中の品目一覧から選んで足す.md`）。「＋目標を追加」は右の列に `TargetPickerPanel`（検索欄・品目の行・該当なしの文）を開け閉めし、行を押すと `IProductionPlannerCommands.AddTarget(itemGuid)` で足して閉じる。並べるのは解放済みで、解放済みの機械のレシピか採掘機・ポンプで作れる品目（`ProductionCatalog.CanBeTarget`）のうち、まだ目標でないもの。足せるかの判定は一覧（`TargetPickerRowsBuilder`）とコマンド（`ProductionPlanEditGuard.TryAcceptTarget`）が同じ `CanBeTarget` を使い、一覧に出た品目が押して拒否されることはない（拒否されるのは上限だけ）。検索語は View の中だけで持ち、計画にもセッションにも入れない。却下: 「＋目標を追加」でインベントリへ戻る形（ユーザーが却下）。
+- **D3 持ち物を出さず舞台いっぱいにする（ユーザー裁定。visual-vocabulary §1 の例外）。** 出所: ユーザー 2026-12-02 選択「出さない・画面いっぱい」（`.decisions/2026-12-02-生産計画の目標は画面の中の品目一覧から選んで足す.md`）。画面案 第3版（「いったんそれでok」）は舞台いっぱいの 1 枚で、グラフと右の列を同時に見るために持ち物の列を置かない。全画面の UI は研究だけという §1 の規則に対する例外として `visual-vocabulary.md` に 1 行記帳する。却下: 研究と同じく持ち物を出す（グラフの幅が半分になる）。
 - **D4 グラフは共有部品 `NodeGraphView` に opt-in で足す。** 箱のドラッグ（`EnableNodeDrag()`・`OnNodeMoved`）と矢印の中点のラベル（`NodeGraphEdgeLabel`）は、呼んだ View だけが使う。研究・チャレンジは呼ばないので振る舞いは変わらず、既存の L1 が通ることで確かめる。却下: 生産計画専用のグラフ部品（パン・ズーム・慣性を複製することになる）。矢じりは描かない（既存の線の描き方を変えず、向きは「左が材料・右が使う側」の配置で読む）。
-- **D5 自動選定は保存しない。** 原文「デフォルトでは解禁されてる中で最も新しい機会を自動で選定」。自動の工程は計画に何も書かず、開くたびに今の解放状態で選び直す。手動で選んだ工程だけ `ManualRecipeChoice`／`ManualSourceChoice` として保存する。候補の先頭（自動が選ぶもの）を押すと「自動へ戻す」になる。
-- **D6 電力は切り上げた台数 × 定格で出す（ユーザーに聞く分岐）。** 2.4 台の工程は 3 台置くので、電力・トルクは 3 台分（`ceil(count) × 定格 × モジュールの倍率`）。却下: 小数の台数 × 定格（実際に置く台数とずれる）。実機の稼働率（端数の台が止まっている時間）は計算しない。
-- **D7 ベルトは「直進・出口 1 つ」のうち `sortPriority` 最大を既定、計画ごとに 1 種で固定できる。** 固定したベルトが未解放に戻ったら既定へ落としてログを出す。歯車ベルトは定格回転を仮定。
+- **D5 自動選定は保存しない。** 原文「デフォルトでは解禁されてる中で最も新しい機会を自動で選定」。自動の工程は計画に何も書かず、開くたびに今の解放状態で選び直す。手動で選んだ工程だけ `ManualRecipeChoice`／`ManualSourceChoice` として保存する。自動へ戻すのは候補とは別の「自動」の行で、候補を押すと（自動が選ぶものと同じ候補でも）その候補に手動で固定する（D20）。
+- **D6 電力は切り上げた台数 × 定格で出す（ユーザー裁定）。** 出所: ユーザー 2026-12-02 選択「切り上げた台数で数える」（`.decisions/2026-12-02-生産計画の目標は画面の中の品目一覧から選んで足す.md`）。2.4 台の工程は 3 台置くので、電力・トルクは 3 台分（`ceil(count) × 定格 × モジュールの倍率`）。却下: 小数の台数 × 定格（実際に置く台数とずれる）。実機の稼働率（端数の台が止まっている時間）は計算しない。
+- **D7 ベルトは「直進・出口 1 つ」のうち `sortPriority` 最大を既定、計画ごとに 1 種で固定できる。** 固定したベルトが未解放に戻ったら、計算は既定へ落としてログを出し、右の列は計画の記録どおりその固定の行を「名前（未解放・自動で計算中）」として選ばれた印つきで出す（「自動」の行には印を付けない。裁定「5件とも直す」の①。選ばれた印は計算の結果でなく計画の記録から付けるので、表示と計画が食い違わない）。歯車ベルトは定格回転を仮定。
 - **D8 編集の応答は成否だけ、一覧は放送で届ける。** 拒否（名前が長い・計画が多すぎる・消された計画）をトーストに出すため、編集プロトコルは結果コードを返す。変更後の一覧は送り手を含む全員へ放送し、クライアントの写しはエコーだけが書く（楽観更新しない）。
 - **D9 サーバーはマスタの Guid を検証しない。** 計画に入る Guid がマスタから消えても計画は残し、クライアントが「解決できない素材」と出してログに残す。ステップ・検証で `MasterHolder` を引かない（セーブ移行の規約と同じ理由）。
 - **D10 同時編集は後勝ち。** 2 人が同じ計画を同時に編集したら、後に届いた計画全体で上書きする。版の番号による衝突検知はしない（計画は数件・編集は手で行う頻度のため）。
 - **D11 編集は各メソッドが直に書き、編集関数を委譲で渡さない。** `ProductionPlannerCommands` の各操作は「選択中の計画を取る→`ProductionPlanEditing` で編集した計画を作る→`Send`」を自分で書く。AGENTS.md の `Func<>` 禁止は `Action` やカスタム delegate への置き換えも逃げとして禁じているため、共通化は `TryGetSelected` と `Send` の 2 つの private メソッドに留めた。上の帯のボタンも `Action` を受ける組み立て関数を作らず、ボタンごとに購読する。
-- **D12 入口のボタンはアイテムを選んでいれば常に出し、未解放はコマンドがトーストで止める。** レシピビューアの品目一覧は解放済みだけを並べるので、実際には未解放は選べない。View で解放を判定して出し分けると、解放状態の購読を View に持ち込むことになるため、判定はコマンドの 1 か所に置いた。
+- **D12 入口のボタンはアイテムを選んでいれば常に出し、目標にできない品目はコマンドが理由のトーストで止める。** レシピビューアの品目一覧は解放済みだけを並べるが、手作りだけの品目（v8 では石器・石の斧）も並ぶ。View で判定して出し分けると、解放状態の購読を View に持ち込むことになるため、判定は `ProductionPlanEditGuard.TryAcceptTarget`（画面の中の一覧と共用）の 1 か所に置いた。入口コマンドは `IGameUnlockStateData` を直に見ず、`IProductionCatalogLookup` から今のカタログを引く。
 - **D13 グラフの VM（State）は素材をマスタで引かない。** `PlanGraphBuilder` は `MaterialKey` だけを持ち、画像と名前の引き当て（`MaterialRefResolver`）は View で行う。L0 のテストをマスタから切り離すため。
 - **D14 同じ 2 つの箱の間に入力と副産物の矢印が両方あるとき、線は 1 本でラベルは重なる。** v8 マスタにその形は無い。出てきたらラベルをずらす。
 - **D15 目標の毎分は入力欄を離れたとき・Enter で送る。** 打鍵ごとに送ると計画全体を何度も全員へ放送し、エコーで欄が作り直されて入力中のカーソルが飛ぶため。
 - **D16 「電力も表示」は保存しない画面の選択。** タブ・選んだ計画・押した工程・電力の表示は `ProductionPlannerSession` だけが持ち、セーブにもサーバーにも載せない（全員で共有するのは計画の中身だけ）。
-- **D17 モジュールは枠を押すたびに「空→解放済みモジュール→…→空」と送る。** 1 枠に積める数はスタック上限いっぱいとして計算する（Task 2）。保存は枠の数だけの Guid の列で、空の枠は `Guid.Empty`。却下: 枠ごとのドロップダウン（共有部品に無く、v8 のモジュールは数種のため送りで足りる）。
+- **D17 モジュールは枠を押すたびに「空→解放済みモジュール→…→空」と送る。** 1 枠に積める数はスタック上限いっぱいとして計算する（Task 2）。保存は枠の数だけの Guid の列で、空の枠は `Guid.Empty`、全部空に戻ったら空の列（既定）。サーバーの検証はモジュールに限り `Guid.Empty` を通す（`IsGuidOrEmptySlot`）。品質を受けない機械（`AllowQualityModule` が偽）では品質モジュールを送りの候補から外し、計算でも効かせない（ゲームの `VanillaMachineModuleInventory.IsModuleEffective` と同じ）。却下: 枠ごとのドロップダウン（共有部品に無く、v8 のモジュールは数種のため送りで足りる）。
 - **D18 ツリーの台数は使い先の取り分。** 同じ素材を 2 か所で使えば行を分け、行の台数は「その使い先へ流れる毎分 ÷ その工程の総生産 × 工程の台数」。循環はたどりかけた素材で止めて「（循環）」と出し、400 行で打ち切ってログを出す。
-- **D19 閉じ方は研究と同じ形、閉じ先はインベントリ。** Esc と右短押し（画面全体が UI なので UI の上でも閉じる）。右ドラッグ・左ドラッグはグラフのパン・箱の移動に使い、閉じない（Task 9 で確かめる）。
+- **D19 閉じ方は研究と同じ形、閉じ先はインベントリ。** Esc と右短押し（画面全体が UI なので UI の上でも閉じる）。右ドラッグは閉じない（右短押しの判定から外れる。`UiPressGesture` は左ボタンしか受けないので、右ドラッグでパンはしない）。左ドラッグはグラフのパン・箱の移動に使う（Task 9 で確かめる）。
 - **D20 「自動」は候補とは別の行にする。** R7「「自動」の候補を選ぶと自動へ戻る」に合わせ、候補の一覧の先頭に「自動（解放済みで最新）」の行を置き、その下の候補はどれを押しても（自動が選ぶものと同じ先頭の候補でも）手動で固定する。自動が今選んでいる候補には「自動で選ばれる」の印を付ける。却下: 先頭の候補を押すと自動へ戻る形（今の最新を手動で固定できない）。
+
+- **D21 同じレシピに解決された素材どうしは稼働量を共有する（反証 C2）。** 1 回で 2 つ出すレシピ（v8 の精密切断機・シリコンダイ Lv1/Lv2 の組）の両方の出力が需要に乗ると、素材ごとに稼働量を持つ形では互いの副産物を充当し合い、必ず未収束になる。`DemandSolver` は、同じレシピ Guid に解決された素材を「先に需要が見つかった素材（持ち主）」の稼働量 1 本にまとめ、各素材の必要回数の最大を採る。自分と同じレシピからの副産物（`ownRecipeCredit`）は需要から引かない。箱は素材ごとに 1 つのまま（R15）で、機械と電力は持ち主の箱だけが数え、もう一方の箱は副産物の矢印で賄われる（二重に数えない）。却下: 素材ごとの稼働量のまま副産物の充当を後回しにする（循環の一種として未収束が残る）。Python への逐語移植で v8 の 2 組が収束することを確かめた。
+- **D22 自動選定は採ると循環する再生レシピを飛ばす（ユーザー裁定。反証 J1）。** 出所: ユーザー 2026-12-02 自由記述「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」（`.decisions/2026-12-02-生産計画の自動選定は採ると循環するレシピを除いて次の候補を選ぶ.md`）。`RecyclingRecipeFilter.FeedsWithoutConsuming` が、候補の入力から遡れる素材のうち「その素材を食わずに得られるもの」を不動点で求め、入力が全部そこに入らない候補は `ProcessResolver.ResolveAuto` が飛ばす。判定は生産カタログだけで決まり（計画に依らない）、マスタに印は足さない。手動では選べる。全候補が循環する素材は先頭を採って `LogWarning` を出し、需要が回り続ければ既存の「レシピが循環して計算が収まりません」の帯で見える（黙らない）。v8 全解放の試算で、判定なしは 69 品目中 13 品目が未収束、判定ありは 0（ピン 09e983db と 4e5f167f の両方）。自動の選択が変わるのは銅板・空気タンク・ゼオライトの 3 品目。実機での確認は `ProductionPlanV8ConvergenceTest`。反証の報告が勧めた「空タンク＋酸素を目標にすると収束する」テストは書かない（空タンクは満タンを食う工程からしか作れず、外から得る道が無いので正しく未収束になる。試算で確かめた）。
+- **D23 選んでいる計画の導出は `ProductionPlannerSelection.TryResolve` の 1 か所（ユーザー裁定。Phase 2.6 強7）。** 出所: ユーザー 2026-12-02 選択「先頭を選ぶ形に直す」。選択が無い・消えた（他者の削除）ときは先頭の計画を選んだことにする。画面の VM・`ProductionPlannerCommands.TryGetSelected`・`ProductionPlannerPlanListCommands.TrySelected`・`ProductionPlannerEntryCommands.SelectedOrNew` が全部ここを通るので、見えている計画と編集される計画が食い違わない。弱3・弱5・弱10(d) も同じ修正で閉じる。却下: 選択が消えたら空の画面に戻す（ユーザーが却下）。
+- **D24 上限と目標の可否は送る前に `ProductionPlanEditGuard` で弾く（ユーザー裁定。Phase 2.6 弱7・反証 W5）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の②。名前の長さ・計画の数・目標の数・目標にできるか（未解放／機械で作れない）を、作る側（`ProductionPlannerPlanListCommands`・`ProductionPlannerCommands.AddTarget`・`ProductionPlannerEntryCommands`）で理由つきのトーストとログにする。数はサーバーの `ProductionPlanValidator` の定数を読み、写さない（サーバーの検証は最後の砦として残す）。拒否理由を 3 つ足す（`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`）。モジュールの数はサーバーの上限 16 で枠の数を頭打ちにする（`ProcessSettingsBuilder`。超える機械はログ）。
+- **D25 機械を替えるとモジュールを枠に収める（ユーザー裁定。Phase 2.6 弱8・反証 W1）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の③。`ProcessMachineMath.FitModules` が、替えた先の機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを空の枠にし、全部空なら空の列（既定）にする。右の列の VM が候補ごとに収めた列を持ち、`ChooseCandidate(material, candidate, fittedModules)`／`ChooseAuto(material, fittedModules)` がそれを送る。自動の機械が解放で替わったときに枠を超えた分は、計算（`ProcessModifiers.From`）が数えずにログを出す（次に工程を触ったときに収めた列で上書きされる）。
+- **D26 ドラッグ中に作り直しが来ても箱は指に付いたまま（ユーザー裁定。Phase 2.6 弱9）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の④。`NodeGraphNodeDragger` が動かし中の箱のキーを覚え、`SetGraph` の作り直しの直後に `ReapplyAfterRebuild` で動かした分を足し直す。離せば動かした分だけの位置が流れ、取消なら保存位置へ戻る。作り直しで箱が消えたら、離したときに `End` が「消えた」をログに出す（既存どおり）。
+- **D27 台数・切り上げ・機械の引き当ては `ProcessMachineMath` の 1 か所（ユーザー裁定。Phase 2.6 弱10(a)(b)(c)(e)）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の⑤（右の列の候補の台数をグラフと同じ計算に）。グラフの箱・表の欄・右の列の候補・電力・ベルト本数・副産物の毎分が全部ここを通る。`Calculation/` が 10 ファイルで満杯なので `Calculation/Rules/` に置き、名前空間は親と同じにした（`RecyclingRecipeFilter` も同じ）。
+- **D28 200 行を超えた既存の登録ファイルには足さない（反証 W0）。** `GameplayServiceRegistration.cs`（202 行）と `MainGameInteractionRegistration.cs`（215 行）は既に 200 行を超えている。データストアの登録は新設 `ProductionPlanServiceRegistration.cs`（前例 `OrbitServiceRegistration.cs`）に置いて `MoorestechServerDIContainerGenerator` から 1 行で呼び、`ProductionPlannerState` の登録は Task 5 の `ProductionPlannerGameUiRegistration.cs` に置く。既存ファイルを割る作業はこの PR では行わない（帰結: 2 ファイルの 200 行超えは残るが、この PR では 1 行も増やさない）。
+- **D29 レシピビューアの「生産計画に追加」は残す。** 裁定は画面の中に品目一覧を作ることで、ADR 0108 の「レシピビューアから開く」入口を取り消していない。レシピを見ている最中にそのまま目標へ足す近道として残し、判定は画面の中の一覧と同じ `ProductionPlanEditGuard` を通す。却下: ボタンを消して画面の中の一覧だけにする（ADR の入口が無くなり、画面を開く手段がメニューに無くなる）。
+- **D30 カタログの出力はサーバーと同じく count だけを数える（反証 W2）。** サーバーの `MachineOutputFactoryUtil` は出力の `percent` を使わないので、`ProductionCatalogFromMaster` も `percent` を掛けない。
+- **D31 マスタ生成物の型は実コードに合わせて書いた（反証 W4）。** 採掘・ポンプは `MineSettings.items`／`GenerateFluid.items` を回し、`SortPriority` の欠損はスキーマの既定 0 に依る（`?? 0` の理由をコメントに書いた）。
+- **D32 セーブ移行の実ロード検証を Task 3 Step 8 に入れた（反証 W3）。** `moorestech-save-migration` スキルの `load_test.cs` で版 12 の実セーブが `LOAD OK` になることを確かめる。
+- **D33 配置の注目点 1: 右短押しを UI の上でも閉じる。** `ProductionPlannerState` は `TryConsumeShortPressOutsideUi(false)` を渡す唯一の場所になる。R2「画面のどこでも」の裁定に従い、この 1 か所だけの例外にする（`RightShortPressInputService` に入口を足すほどの用途が他に無い）。PR の注目点に載せる。
+- **D34 配置の注目点 2: 共有部品 `NodeGraphView` の公開 API が増える（D4）。** 研究・チャレンジは呼ばないので振る舞いは変わらない（死活表で確認）。PR の注目点に載せる。
+- **D35 配置の注目点 3: 持ち物を出さない全画面 UI。** D3 のとおりユーザー裁定済み。
+- **D36 配置の注目点 4: 生産カタログの組み直しが購読の登録順に頼る。** 前例 `UnlockedMachineRecipeSource.cs` と同じ形で、直すなら `ClientGameUnlockStateDatastore` 側に「反映後」の通知を置く必要があり本 PR の範囲外（帰結: 前例と同じ発火順への依存が 1 か所増える）。
+- **D37 配置の注目点 5: 編集の結果コードを `Game.ProductionPlan` に置く。** そのため `Client.Network` が `Game.ProductionPlan` を参照する。前例に挙げた `BlueprintProtocol` は失敗理由を `Server.Protocol` 側に置くが、`Client.Network` は既に `Game.Research`・`Game.Challenge`・`Game.Train` を参照しており、結果コードをサーバーの検証と同じ場所に置く方が、クライアントの送る前の検査（D24）と上限の定数を共有できる。
+- **D38 強1・強3（ベルト・工程の JSON の「判別子＋null の Guid」）は直さない。** セーブ（`productionPlans`）とワイヤ（MessagePack）の平らな DTO で、判別 union にするとシリアライザの多態の設定（Newtonsoft の型名・MessagePack の Union）が要る。読む側は `ProductionPlanSnapshotConverter` の 1 か所で判別子を見て型に分けるので、クライアントのモデル（`PlanMachineChoice`・`PlanBeltChoice`）は既に種別ごとの型。
+- **D39 強2（ctor に null リテラル）は直さない。** `CreateDelete`・`Auto()` は種別ごとの static factory で、null はその中に閉じている（呼び手は null を書かない）。DTO を種別ごとの型に分けると MessagePack の Union が要る。
+- **D40 強4（初期化の順を await の位置で保つ）は直さない。** 前例 `ClientBlueprintLibrary.Refresh` と同じ場所・同じ形。取得の失敗はログを出して空の一覧で続き、次の編集の放送で埋まる（plan に記載済み）。
+- **D41 強5（`Client.Network` の API が `*Protocol.*MessagePack` を返す）は直さない。** `Client.Network/API/Requests/` の既存 API（`TrainRequestApi` など）も同じくプロトコルの DTO を返す。封筒の型を API 層で別に作ると、同じ形の型が 2 つになる。
+- **D42 強6（クライアントがサーバーの `ProductionPlanValidator`・`ProductionPlanJsonObject` を使う）は直さない。** 検証をサーバーとクライアントで 1 本にするため（受信した計画も同じ規則で弾く。D24 の上限の定数もここから読む）。Interface 層を新設すると型が増えるだけで、参照の向き（Client → Game）は既存と同じ。
+- **D43 強7 は D23 で直した。**
+- **D44 弱4（`GetAll` が通信失敗で null を返す）は据え置く。** 呼び手（初期データの取得）が null を見てログを出し、空の一覧で続ける（既に plan に書いてある）。帰結: 「未着」と「計画が 0 件」は戻り値の型では区別されないが、ログで区別できる。
+- **D45 弱6（`GetSaveJsonObject` が `List` を返す）は据え置く。** 前例 `Game.Blueprint/BlueprintDatastore.cs:34`・`IBlueprintDatastore.cs:19` と同じ署名で、呼び手はセーブの組み立て 1 か所。帰結: 呼び手が書き換えられる型のままだが、呼び手は読むだけ。
+- **D46 弱10(f)（データストアの `FindIndex` 3 か所）は据え置く。** 同じクラスの中の 1 行の検索で、private メソッドにしても行数も読みやすさも変わらない。帰結: 検索の条件を変えるときは 3 か所を一緒に直す。
+- **D47 弱1（`Guid.Empty` と D5 の文）・弱2（固定ベルトの表示）は D17・D7・D5 の書き換えと D25 で直した。**
+
+改修判断（ledger-gate。moores-* レビュアーの対象パスに当たるファイル）:
+- **L1 `ProductionPlanDatastore.cs`（`moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanDatastore.cs`）を新設する。** ワールドで共有する計画の一覧を保持してセーブへ書き、編集を検証して変更を `OnPlansChanged` で知らせる。サーバー可変状態の保持は Game 層のデータストアに置き、読む口（`IProductionPlanLookup`）と書く口（`IProductionPlanMutation`）を分けるため。前例: `moorestech_server/Assets/Scripts/Game.Blueprint/BlueprintDatastore.cs`（名前付きの一覧・`GetSaveJsonObject`）、`moorestech_server/Assets/Scripts/Game.Hotbar/HotbarAssignmentDatastore.cs`（読み書きの口の分離）。
+- **L2 `ProductionPlanMessagePack.cs`（`moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanMessagePack.cs`）を新設する。** 放送イベントと一覧取得の応答が共用する計画 1 件のワイヤ形。プロトコルとイベントの両方から使うので `Server.Event` に置く（`Server.Protocol` は `Server.Event` を参照済み）。前例: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/HotbarUpdateEventPacket.cs`（イベントの MessagePack を同じ層に置く）。
+- **L3 `ProductionPlanPartsMessagePack.cs`（`moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanPartsMessagePack.cs`）を新設する。** 計画の部品 4 つ（目標・工程・ベルト・箱の位置）のワイヤ形。`ProductionPlanMessagePack.cs` を 200 行未満に保つために分けた。前例: 同上 `HotbarUpdateEventPacket.cs`、サブディレクトリは `moorestech_server/Assets/Scripts/Server.Event/EventReceive/MachineUpgrade/`。
+- **L4 `ProductionPlanEventPacket.cs`（`moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanEventPacket.cs`）を新設する。** データストアの変更を購読し、変更後の一覧を全員へ放送する（3 点セットのイベント側。送り手もエコーで受け、楽観更新しない）。前例: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/UnlockedEventPacket.cs`（`AddBroadcastEvent`）・`HotbarUpdateEventPacket.cs`（形）。
+- **L5 `ProductionPlanEditProtocol.cs`（`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/ProductionPlan/ProductionPlanEditProtocol.cs`）を新設する。** 計画の作成・上書き・削除の要求を受けてデータストアへ渡し、結果コードだけを返す（拒否をトーストに出すため。変更後の一覧はイベントで届く。D8）。前例: `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/HotbarProtocol.cs`（変更はイベントで全員へ）・`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/BlueprintProtocol.cs`（結果コード）。
+- **L6 `ProductionPlanListProtocol.cs`（`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/ProductionPlan/ProductionPlanListProtocol.cs`）を新設する。** ログイン時の初期データとして計画の一覧を返す（3 点セットの初期データ側）。前例: `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/BlueprintProtocol.cs`（一覧取得）、サブディレクトリは `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/Blueprint/`。
+- **L7 `Server.Event.asmdef`（`moorestech_server/Assets/Scripts/Server.Event/Server.Event.asmdef`）の references に `Game.ProductionPlan` を足す。** イベントがデータストアの変更通知を購読し、ワイヤ形が `ProductionPlanJsonObject` との変換を持つため。前例: 同ファイルが既に `Game.Hotbar` を参照している（`HotbarUpdateEventPacket` のため）。
+- **L8 `ProductionPlanRequestApi.cs`（`moorestech_client/Assets/Scripts/Client.Network/API/Requests/ProductionPlanRequestApi.cs`）を新設する。** クライアントから編集要求と一覧取得を送り、応答を待つ口。通信失敗は null を返し呼び手がログを出す（D44）。前例: `moorestech_client/Assets/Scripts/Client.Network/API/Requests/TrainRequestApi.cs`・`HotbarCommandApi.cs`。
+- **L9 `VanillaApiWithResponse.cs`（`moorestech_client/Assets/Scripts/Client.Network/API/VanillaApiWithResponse.cs`）にプロパティ `ProductionPlan` を足し、ctor で作る。** 応答を待つ API の束ね先がここなので、新しい API もここから引く。前例: 同ファイルの `Train`（`TrainRequestApi`）の行。
+
+## 本PR外のリファクタ提案
+
+この PR のタスクにはしない（Phase 2.6 の第3バケツ）。
+
+- `ProductionCatalogFromMaster.Build` と既存 `moorestech_client/Assets/Scripts/Client.Ui.State/Recipe/Source/UnlockedMachineRecipeListBuilder.cs`（と サーバーの `MachineRecipeRefundUtil.cs:31`・`VanillaMachineInputInventory.cs:168` の isRemain を除く式）が、解放済み機械レシピの列挙と入出力の写しを 2 本で持つ。片方を正本にしてもう片方を委譲にすると、機械の解放の扱いと isRemain の扱いが 1 か所になる。
+- `ProductionCatalog.IsItemUnlocked`・`RecipesProducing` と既存 `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/Inventory/RecipeViewer/ItemRecipeViewerDataContainer.cs`（`IsItemUnlocked`・出力アイテム→機械レシピ辞書）が同じ判定を 2 か所で持つ。「レシピビューアに出る」と「目標に足せる」の判定を揃えるなら 1 本にする。
+- `ProductionRecipe.PerMinutePerMachine`・`ProductionNumberText.Decimal` と既存 `moorestech_client/Assets/Scripts/Client.Ui.State/BlockInventory/Logic/Detail/BlockDetailMath.cs`（毎秒→毎分の換算）・`moorestech_client/Assets/Scripts/Client.Ui.State/Text/UiNumberFormat.cs`（`Fixed`）が、毎分量と小数の丸めを 2 か所で持つ。ブロック詳細と生産計画の数字を揃えるなら 1 本にする。
+- `ProcessModifiers.YieldOf`・`ProcessMachineMath.MachineCount`（`Seconds × TimeMultiplier`）とサーバーの `moorestech_server/Assets/Scripts/Game.Block/Blocks/Machine/State/MachineRealization.cs:48`・`Machine/State/Util/MachineOutputFactoryUtil.cs:19` が、モジュール効果の解釈を 2 か所で持つ。サーバーの規則を共有の純粋関数にしてクライアントから呼べば、規則の変更で計画の台数だけが古くなることがなくなる。
