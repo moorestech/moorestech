@@ -19,6 +19,7 @@ using Client.Ui.Screens.KeyHints;
 using Client.Ui.Screens.ModeHud;
 using Client.Ui.Screens.Notification;
 using Client.Ui.Screens.PauseMenu;
+using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.Progress;
 using Client.Ui.Screens.Recipe;
 using Client.Ui.Screens.Research;
@@ -75,6 +76,7 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.Crosscut
             new GameUiScreenMount(typeof(GrabOverlayView), UiLayer.Grab, UiFamily.Viewport),
             new GameUiScreenMount(typeof(EquipmentHudView), UiLayer.Chrome, UiFamily.Viewport),
             new GameUiScreenMount(typeof(PauseMenuView), UiLayer.PauseMenu, UiFamily.Stage),
+            new GameUiScreenMount(typeof(ProductionPlannerView), UiLayer.OverlayPanel, UiFamily.Stage),
             new GameUiScreenMount(typeof(ProgressHudView), UiLayer.Chrome, UiFamily.Viewport),
             new GameUiScreenMount(typeof(ResearchTreeView), UiLayer.OverlayPanel, UiFamily.Stage),
             new GameUiScreenMount(typeof(ScreenBackdropView), UiLayer.Backdrop, UiFamily.Viewport),
