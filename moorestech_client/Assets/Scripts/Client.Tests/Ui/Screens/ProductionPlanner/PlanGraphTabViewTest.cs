@@ -11,6 +11,7 @@ using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Graph;
 using Client.Ui.State.Modal;
 using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel.Graph;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -43,7 +44,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var store = new ClientProductionPlanStore();
             store.Apply(new[] { ProductionPlanWireWriter.ToWire(_context.Plan) });
             var list = new ProductionPlannerPlanListCommands(store, _session, _sender, new ModalRequestService(), Toaster);
-            var commands = new ProductionPlannerCommands(store, _session, _sender, list, null, Toaster);
+            var commands = new ProductionPlannerCommands(store, _session, _sender, list, new FixedCatalogLookup(_context.Catalog), Toaster);
             _view = new ProductionPlannerView(commands, materials, cursor);
             _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
             _view.AddSection(new PlanPowerFooter(_view.GraphFooter));
@@ -124,8 +125,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var delta = new Vector2(30f, 20f);
             simulate.MouseDown(center, MouseButton.LeftMouse);
             simulate.MouseMove(center + delta);
+            Assert.IsEmpty(_sender.Updates, "ドラッグ中は移動を送らない");
             simulate.MouseUp(center + delta, MouseButton.LeftMouse);
 
+            Assert.AreEqual(1, _sender.Updates.Count, "解放時に移動を一度だけ送る");
             var sent = _sender.Updates.Single();
             Assert.AreEqual(_context.Plan.PlanGuid, sent.PlanGuid);
             Assert.IsTrue(sent.TryGetNodePosition(target.Material, out var position));
@@ -161,6 +164,18 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var footer = _view.GraphFooter.Query<Label>().ToList().Select(l => l.text).ToList();
             Assert.IsTrue(footer.Any(t => t.EndsWith("Power 180 W")));
             Assert.IsTrue(footer.Any(t => t.EndsWith("Gear power: none")));
+        }
+
+        private sealed class FixedCatalogLookup : IProductionCatalogLookup
+        {
+            private readonly ProductionCatalog _catalog;
+
+            public FixedCatalogLookup(ProductionCatalog catalog)
+            {
+                _catalog = catalog;
+            }
+
+            public ProductionCatalog GetCurrent() => _catalog;
         }
     }
 }
