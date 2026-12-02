@@ -171,6 +171,9 @@ namespace Client.Ui.State.BlockInventory.Special.Source
                 // List from the base carried kinds; current flight from the climbing cargo
                 var carried = OrbitalCargoCatalog.ForCarried(SpaceElevatorCarriedPayloads.Get(elevatorParam));
                 var cargo = new OrbitalCargoDetail(state.SelectedCargoItemId, state.ClimbingCargoItemId, carried, unlockedPayloadItemIds, elevatorParam.ClimbSeconds);
+                // 昇降中の実個数が1回ぶんと違う便（旧セーブの短い便）は、見出しをその個数で組む
+                // A climbing flight whose count differs from one trip (short legacy flight) gets a headline built from its actual count
+                if (state.ClimbingCargoItemId.HasValue && state.ClimbingCargoCount != 0) cargo.SetCurrentFlightChoice(OrbitalCargoCatalog.ForTrip(state.ClimbingCargoItemId.Value, state.ClimbingCargoCount));
                 return SpecialStateDetailReader.SpaceElevator(state, SpaceElevatorBaseInventoryComponent.SatelliteSlot, SpaceElevatorBaseInventoryComponent.FirstOutputSlot, elevatorParam.OutputSlotCount, elevatorParam.CablesPerElevator, cargo);
             }
 

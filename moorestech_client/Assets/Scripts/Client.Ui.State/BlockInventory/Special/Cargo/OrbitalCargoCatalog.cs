@@ -16,21 +16,19 @@ namespace Client.Ui.State.BlockInventory.Special.Cargo
         public static IReadOnlyList<OrbitalCargoChoice> ForCarried(IReadOnlyList<OrbitalPayloadTripCount> carriedPayloads)
         {
             var choices = new List<OrbitalCargoChoice>(carriedPayloads.Count);
-            foreach (var carried in carriedPayloads) choices.Add(Create(carried));
+            foreach (var carried in carriedPayloads) choices.Add(ForTrip(carried.PayloadItemId, carried.CountPerTrip));
             return choices;
+        }
 
-            #region Internal
-
-            OrbitalCargoChoice Create(OrbitalPayloadTripCount carried)
-            {
-                // 運ぶ種類は読込時検証で積荷表に載ることが保証されるので、GetPayload が引けなければマスタの矛盾として止まる
-                // Load-time validation guarantees carried kinds are in the table, so a GetPayload miss stops as a master contradiction
-                var entry = OrbitalPayloadRate.GetPayload(MasterHolder.ItemMaster.GetItemGuid(carried.PayloadItemId));
-                var outputs = OrbitalPayloadRate.ScaledOutputs(entry, carried.CountPerTrip).Select(output => new ItemAmount(output.ItemId, (int)output.Count)).ToList();
-                return new OrbitalCargoChoice(carried.PayloadItemId, carried.CountPerTrip, outputs, SpaceElevatorCableItems.Contains(carried.PayloadItemId));
-            }
-
-            #endregion
+        // 実個数の便の選択肢（旧セーブの短い便用）
+        // Choice for a flight of the actual count (short legacy flights)
+        public static OrbitalCargoChoice ForTrip(ItemId payloadItemId, int count)
+        {
+            // 運ぶ種類は読込時検証で積荷表に載ることが保証されるので、GetPayload が引けなければマスタの矛盾として止まる
+            // Load-time validation guarantees carried kinds are in the table, so a GetPayload miss stops as a master contradiction
+            var entry = OrbitalPayloadRate.GetPayload(MasterHolder.ItemMaster.GetItemGuid(payloadItemId));
+            var outputs = OrbitalPayloadRate.ScaledOutputs(entry, count).Select(output => new ItemAmount(output.ItemId, (int)output.Count)).ToList();
+            return new OrbitalCargoChoice(payloadItemId, count, outputs, SpaceElevatorCableItems.Contains(payloadItemId));
         }
     }
 }

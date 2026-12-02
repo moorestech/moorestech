@@ -28,6 +28,7 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
         private readonly GameContentPresentation _content;
         private bool _hasShown;
         private ItemId? _shownHeadline;
+        private int _shownHeadlineCount;
         private ItemId? _shownNextFlight;
 
         public IObservable<Unit> OnPressed => _pressed;
@@ -62,12 +63,14 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
             var hasHeadline = cargo.TryGetHeadline(out var headline);
             var hasNextFlight = cargo.TryGetNextFlight(out var nextFlight);
             ItemId? headlineId = hasHeadline ? headline.PayloadItemId : null;
+            var headlineCount = hasHeadline ? headline.CountPerTrip : 0;
             ItemId? nextFlightId = hasNextFlight ? nextFlight.PayloadItemId : null;
             // 見出しと次の便が前回と同じなら描き直さない（状態更新ごとに作り直さない。D-37）
             // Skip redrawing while the headline and next flight are unchanged (not rebuilt per state update; D-37)
-            if (_hasShown && _shownHeadline == headlineId && _shownNextFlight == nextFlightId) return;
+            if (_hasShown && _shownHeadline == headlineId && _shownHeadlineCount == headlineCount && _shownNextFlight == nextFlightId) return;
             _hasShown = true;
             _shownHeadline = headlineId;
+            _shownHeadlineCount = headlineCount;
             _shownNextFlight = nextFlightId;
 
             UiDisplay.SetShown(_group, hasHeadline);
