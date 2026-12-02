@@ -37,7 +37,7 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
             title.SetChoice(choice);
             Add(title);
             var recipeRow = new RecipeRow($"{rowId}-row", $"{rowId}-arrow", RecipeDurationText.Create(flightSeconds));
-            recipeRow.SetSlots(new[] { Slot($"{rowId}-payload", choice.PayloadItemId, choice.CountPerLaunch) }, Outputs());
+            recipeRow.SetSlots(new[] { Slot($"{rowId}-payload", choice.PayloadItemId, choice.CountPerTrip) }, Outputs());
             recipeRow.SetIdle();
             Add(recipeRow);
 

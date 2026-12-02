@@ -21,20 +21,20 @@ namespace Game.Block.Blocks.SpaceElevator
     internal class SpaceElevatorBaseInlet : IOrbitalCargoInletSlots
     {
         private const int Slot = SpaceElevatorBaseInventoryComponent.SatelliteSlot;
-        public IReadOnlyCollection<ItemId> CarriedPayloadItemIds => _countPerLaunchByCarriedPayload.Keys;
+        public IReadOnlyCollection<ItemId> CarriedPayloadItemIds => _countPerClimbByCarriedPayload.Keys;
         // 在庫か選択が変わると入口の待機条件が変わる
         // Inlet waiting conditions change with the inventory or the selection
         public IObservable<Unit> OnConditionChanged => _inventoryChanged.Merge(_selection.OnChanged);
 
         private readonly OpenableInventoryItemDataStoreService _slots;
-        private readonly Dictionary<ItemId, int> _countPerLaunchByCarriedPayload;
+        private readonly Dictionary<ItemId, int> _countPerClimbByCarriedPayload;
         private readonly IOrbitalCargoSelectionReader _selection;
         private readonly IObservable<Unit> _inventoryChanged;
 
-        public SpaceElevatorBaseInlet(OpenableInventoryItemDataStoreService slots, Dictionary<ItemId, int> countPerLaunchByCarriedPayload, IOrbitalCargoSelectionReader selection, IObservable<Unit> inventoryChanged)
+        public SpaceElevatorBaseInlet(OpenableInventoryItemDataStoreService slots, Dictionary<ItemId, int> countPerClimbByCarriedPayload, IOrbitalCargoSelectionReader selection, IObservable<Unit> inventoryChanged)
         {
             _slots = slots;
-            _countPerLaunchByCarriedPayload = countPerLaunchByCarriedPayload;
+            _countPerClimbByCarriedPayload = countPerClimbByCarriedPayload;
             _selection = selection;
             _inventoryChanged = inventoryChanged;
         }
@@ -48,10 +48,10 @@ namespace Game.Block.Blocks.SpaceElevator
             var stack = _slots.GetItem(Slot);
             satelliteId = stack.Id;
             if (stack.Count == 0) return SatelliteInletState.MissingPayload;
-            if (!_countPerLaunchByCarriedPayload.TryGetValue(stack.Id, out var countPerLaunch)) return SatelliteInletState.NotCarried;
+            if (!_countPerClimbByCarriedPayload.TryGetValue(stack.Id, out var countPerClimb)) return SatelliteInletState.NotCarried;
             if (!Accepts(stack.Id)) return SatelliteInletState.NotSelectedKind;
-            // silent-ok: 1便に満たない積荷は通常の待機 / プレイヤーは拠点UIの積荷待ちと入口の個数で気づく
-            return stack.Count < countPerLaunch ? SatelliteInletState.MissingPayload : SatelliteInletState.Carriable;
+            // silent-ok: 1回の昇降に満たない積荷は通常の待機 / プレイヤーは拠点UIの積荷待ちと入口の個数で気づく
+            return stack.Count < countPerClimb ? SatelliteInletState.MissingPayload : SatelliteInletState.Carriable;
         }
 
         // 昇っていないときの状態。未選択・入口の塞がり・積荷待ちの順に決める

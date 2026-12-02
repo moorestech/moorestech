@@ -22,6 +22,9 @@ namespace Client.Ui.State.BlockInventory.Special.Cargo
         // Seconds per flight on list rows (build time on a pad, climb time on a base)
         public double FlightSeconds { get; }
         private readonly IReadOnlyList<OrbitalCargoChoice> _carriedChoices;
+        // 今の便の実個数で組んだ選択肢。1回ぶんと違う便（旧セーブの短い便）のときだけ入る
+        // Choice built from the current flight's actual count; set only when it differs from one trip (short legacy flight)
+        private OrbitalCargoChoice _currentFlightChoice;
 
         public bool IsSelected => SelectedCargoItemId.HasValue;
 
@@ -34,10 +37,20 @@ namespace Client.Ui.State.BlockInventory.Special.Cargo
             FlightSeconds = flightSeconds;
         }
 
+        public void SetCurrentFlightChoice(OrbitalCargoChoice choice)
+        {
+            _currentFlightChoice = choice;
+        }
+
         // 見出しは今の便があればそれ、無ければ選んだ積荷（ADR 0106 の 4「画面は今の便の積荷と成果を出す」）
         // The headline is the current flight when there is one, otherwise the selection (ADR 0106 §4)
         public bool TryGetHeadline(out OrbitalCargoChoice choice)
         {
+            if (_currentFlightChoice != null && CurrentFlightCargoItemId == _currentFlightChoice.PayloadItemId)
+            {
+                choice = _currentFlightChoice;
+                return true;
+            }
             return TryGetCarried(CurrentFlightCargoItemId ?? SelectedCargoItemId, out choice);
         }
 

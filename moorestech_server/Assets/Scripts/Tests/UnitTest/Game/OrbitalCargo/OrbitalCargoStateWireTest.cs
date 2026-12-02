@@ -27,10 +27,10 @@ namespace Tests.UnitTest.Game.OrbitalCargo
         public void 拠点の積荷2欄が往復する()
         {
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
-            var withValue = RoundTrip(new SpaceElevatorBaseStateDetail(true, 0, 0.5f, SpaceElevatorBaseStatus.Climbing, ForUnitTestItemId.TestElevatorBulkPayload, ForUnitTestItemId.TestElevatorSatellite));
+            var withValue = RoundTrip(new SpaceElevatorBaseStateDetail(true, 0, 0.5f, SpaceElevatorBaseStatus.Climbing, ForUnitTestItemId.TestElevatorBulkPayload, ForUnitTestItemId.TestElevatorSatellite, 5));
             Assert.AreEqual(ForUnitTestItemId.TestElevatorBulkPayload, withValue.SelectedCargoItemId);
             Assert.AreEqual(ForUnitTestItemId.TestElevatorSatellite, withValue.ClimbingCargoItemId);
-            var empty = RoundTrip(new SpaceElevatorBaseStateDetail(false, 0, 0f, SpaceElevatorBaseStatus.CargoNotSelected, null, null));
+            var empty = RoundTrip(new SpaceElevatorBaseStateDetail(false, 0, 0f, SpaceElevatorBaseStatus.CargoNotSelected, null, null, 0));
             Assert.IsNull(empty.SelectedCargoItemId);
             Assert.IsNull(empty.ClimbingCargoItemId);
         }

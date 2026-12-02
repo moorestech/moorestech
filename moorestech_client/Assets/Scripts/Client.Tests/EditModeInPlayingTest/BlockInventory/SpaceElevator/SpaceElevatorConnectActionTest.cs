@@ -102,7 +102,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 commands.ConnectSpaceElevator();
                 var notSelected = await ReadCommandResult(toaster, connectReportCount, SpecialBlockCommands.ConnectSpaceElevatorCommandName);
                 AssertRejected(notSelected, UiCommandRejectReason.SpecialBlockRequestFailed, "connect_cargo_not_selected");
-                var payload = MasterHolder.ItemMaster.GetItemId(param.CarriedPayloadItemGuids[0]);
+                var payload = MasterHolder.ItemMaster.GetItemId(param.CarriedPayloads[0].PayloadItemGuid);
                 await SpaceElevatorServerTestState.UnlockPayloadAsync(payload);
                 var selectReportCount = toaster.Reports.Count;
                 commands.SelectOrbitalCargo(payload);

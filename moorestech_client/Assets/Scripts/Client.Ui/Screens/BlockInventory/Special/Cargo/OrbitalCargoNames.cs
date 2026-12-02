@@ -19,7 +19,7 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
             return new UiText(LocalizationKeys.Ui.BlockInventory.OrbitalCargoRow, new[]
             {
                 new LocalizationTextParam("payload", content.ItemName(choice.PayloadItemId).Resolve()),
-                new LocalizationTextParam("count", Count(choice.CountPerLaunch)),
+                new LocalizationTextParam("count", Count(choice.CountPerTrip)),
                 new LocalizationTextParam("outcome", Outcome(choice, content).Resolve()),
             });
         }
@@ -34,7 +34,7 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
         private static UiText Outcome(OrbitalCargoChoice choice, GameContentPresentation content)
         {
             var parts = new List<UiText>(choice.ArrivalOutputs.Count + 1);
-            if (choice.AddsToCablePool) parts.Add(new UiText(LocalizationKeys.Ui.BlockInventory.OrbitalCargoOutcomeCablePool, new[] { new LocalizationTextParam("count", Count(choice.CountPerLaunch)) }));
+            if (choice.AddsToCablePool) parts.Add(new UiText(LocalizationKeys.Ui.BlockInventory.OrbitalCargoOutcomeCablePool, new[] { new LocalizationTextParam("count", Count(choice.CountPerTrip)) }));
             foreach (var output in choice.ArrivalOutputs)
             {
                 parts.Add(new UiText(LocalizationKeys.Ui.BlockInventory.OrbitalCargoOutcomeItem, new[]

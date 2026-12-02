@@ -93,7 +93,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
             save["world"][0]["state"]["spaceElevatorClimber"] = JObject.FromObject(ClimberSave(payloadId, savedCount));
 
             var (_, _, loaded) = WriteSaveAndCreateLoader(save);
-            LogAssert.Expect(LogType.Error, new Regex(scenario switch { "unsupported" => "運ぶ積荷ではない", "short" => "1便の .* 個に足りない", _ => "1便の .* 個だけ昇らせ" }));
+            LogAssert.Expect(LogType.Error, new Regex(scenario switch { "unsupported" => "運ぶ積荷ではない", "short" => "1回の昇降の .* 個に足りない", _ => "1回の昇降の .* 個だけ昇らせ" }));
             LogAssert.Expect(LogType.Error, new Regex($"入口が別の積荷 .* で埋まっているため.*count:{returnedCount} を出口へ退避"));
             loaded.GetRequiredService<IWorldSaveDataLoader>().LoadOrInitialize();
 
@@ -121,7 +121,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
 
             // 入口も出口も入らないので、ロードを止めずに積荷を消し、消した個数をエラーログへ出す
             // Neither the inlet nor the outlet can take it, so discard the payload without stopping the load and log the count
-            LogAssert.Expect(LogType.Error, new Regex("1便の .* 個に足りない"));
+            LogAssert.Expect(LogType.Error, new Regex("1回の昇降の .* 個に足りない"));
             LogAssert.Expect(LogType.Error, new Regex("入口が別の積荷 .* で埋まっているうえ出口も満杯.*count:2 を消します"));
             var climber = LoadClimber(elevatorBase, ClimberSave(ForUnitTestItemId.TestElevatorBulkPayload, 2));
             Assert.AreEqual(inletMax, inventory.GetItem(0).Count);
@@ -141,7 +141,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
 
             // 入口に入る1個だけ入口へ、残り1個は出口へ退避する
             // One fits back into the inlet and the other one is evacuated to the outlet
-            LogAssert.Expect(LogType.Error, new Regex("1便の .* 個に足りない"));
+            LogAssert.Expect(LogType.Error, new Regex("1回の昇降の .* 個に足りない"));
             LogAssert.Expect(LogType.Error, new Regex("入口が満杯のため.*count:1 を出口へ退避"));
             LoadClimber(elevatorBase, ClimberSave(ForUnitTestItemId.TestElevatorBulkPayload, 2));
             Assert.AreEqual(max, inventory.GetItem(0).Count);

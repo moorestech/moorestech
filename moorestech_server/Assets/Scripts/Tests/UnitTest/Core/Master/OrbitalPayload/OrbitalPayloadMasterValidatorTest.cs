@@ -19,17 +19,17 @@ namespace Tests.UnitTest.Core.Master.OrbitalPayload
             Assert.AreEqual(7, MasterHolder.ItemMaster.Items.OrbitalPayloads.Length);
         }
 
-        [TestCase("countPerLaunch", 101, "exceeds level-1 stack")]
-        [TestCase("countPerLaunch", 0, "must be >= 1")]
-        public void 積荷の個数の不正を止める(string key, int value, string expected)
+        [TestCase(0)]
+        [TestCase(-1)]
+        public void 交換の単位が正でない積荷を止める(int unitCount)
         {
             var json = LoadTestItemsJson();
-            json["orbitalPayloads"][0][key] = value;
+            json["orbitalPayloads"][0]["unitCount"] = unitCount;
 
             var isValid = ItemMasterUtil.Validate(new ItemMaster(json).Items, out var errorLogs);
 
             Assert.IsFalse(isValid);
-            StringAssert.Contains(expected, errorLogs);
+            StringAssert.Contains("unitCount must be >= 1", errorLogs);
         }
 
         [Test]

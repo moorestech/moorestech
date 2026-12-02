@@ -137,7 +137,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
         [Test]
         public void 資材と積荷と出力の順序を共有する()
         {
-            var payloadCount = MasterHolder.ItemMaster.Items.OrbitalPayloads.Length;
+            var payloadCount = ((RocketLaunchPadBlockParam)MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.RocketLaunchPadId).BlockParam).LaunchPayloads.Length;
             Assert.AreEqual(3 + payloadCount + 2, _inventory.GetSlotSize());
             Assert.AreEqual(_inventory.GetSlotSize(), _layout.TotalSlotCount);
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, _layout.MaterialSlots);

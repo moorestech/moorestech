@@ -1,6 +1,6 @@
 using Game.Context;
-// 出荷マスタで核融合炉を動かして宇宙エレベーター拠点へ給電し、ケーブルで接続して、ICチップLv1 が1便ぶん（20個）そろうまで昇らず、そろうと昇り切り出口に計算データが出ることを確かめる
-// On the shipped master, power the space elevator base from a fusion reactor, connect it with cables, and see IC chips Lv1 wait until one launch (20) is in, then climb and deliver compute data
+// 出荷マスタで核融合炉を動かして宇宙エレベーター拠点へ給電し、ケーブルで接続して、ICチップLv1 が1回の昇降ぶん（500個）そろうまで昇らず、そろうと昇り切り出口に計算データが出ることを確かめる
+// On the shipped master, power the space elevator base from a fusion reactor, connect it with cables, and see IC chips Lv1 wait until one climb (500) is in, then climb and deliver compute data
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +44,8 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     p.WarpPlayer(new Vector3(0f, 32.5f, -15f));
     var (deuteriumId, cableId) = (MasterHolder.FluidMaster.GetFluidId(Guid.Parse("01a167e9-21b2-7bb0-b6a3-0f17d349704e")), MasterHolder.ItemMaster.GetItemId(Guid.Parse("01a16290-f793-748b-a0b0-91d44be0d4ab")));
     var (payloadGuid, computeDataId) = (Guid.Parse("f6dd7835-0845-4877-87d0-b719d037ae7d"), PlaytestItemOps.ResolveItemId("計算データ")); // ICチップLv1
-    var (payloadId, countPerLaunch) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), MasterHolder.ItemMaster.Items.OrbitalPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerLaunch);
+    var baseParam = (SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "宇宙エレベーター拠点").BlockParam;
+    var (payloadId, countPerClimb) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), baseParam.CarriedPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerClimb);
 
     // 軌道エレベーターの建設と核融合炉を前提ごと完了扱いにし、拠点が研究から解放されたことを確かめる
     // Mark orbital elevator construction and fusion reactor done with prerequisites, then confirm the base is unlocked by research
@@ -102,18 +103,18 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     await p.Until(() => cableObject.activeSelf, 10f, "ケーブルが現れた");
     await p.Screenshot("03-elevator-connected");
 
-    // 1便に満たない ICチップでは昇らず入口に残り、そろうと電力を使って昇り始める。UI を閉じて南から見上げる
+    // 1回の昇降に満たない ICチップでは昇らず入口に残り、そろうと電力を使って昇り始める。UI を閉じて南から見上げる
     // Fewer IC chips than one launch stay waiting in the inlet; a full launch climbs on power. Close the UI and look up from the south
-    p.Note($"ICチップLv1 を{countPerLaunch - 1}個だけ入口に入れ、昇らずに待つことを確かめる");
+    p.Note($"ICチップLv1 を{countPerClimb - 1}個だけ入口に入れ、昇らずに待つことを確かめる");
     await Refuel();
-    await p.RunOnServer($"ICチップLv1 {countPerLaunch - 1}個を拠点の入口へ入れる", () => Inlet().SetItem(0, payloadId, countPerLaunch - 1));
+    await p.RunOnServer($"ICチップLv1 {countPerClimb - 1}個を拠点の入口へ入れる", () => Inlet().SetItem(0, payloadId, countPerClimb - 1));
     await p.WaitSeconds(3f);
-    p.Assert(Detail().Status == SpaceElevatorBaseStatus.WaitingSatellite && Inlet().InventoryItems[0].Count == countPerLaunch - 1, $"1便に満たないと昇らず入口に残る status={Detail().Status} inlet={Inlet().InventoryItems[0].Count}");
+    p.Assert(Detail().Status == SpaceElevatorBaseStatus.WaitingSatellite && Inlet().InventoryItems[0].Count == countPerClimb - 1, $"1回の昇降に満たないと昇らず入口に残る status={Detail().Status} inlet={Inlet().InventoryItems[0].Count}");
     await p.Screenshot("04-elevator-waiting-payload");
     // 昇り始めで状態表示が変わると閉じるボタンの位置がずれてクリックが外れるため、そろえる前に UI を閉じる
     // Close the UI before topping up; the status change at climb start shifts the close button and the click misses
     await CloseUi();
-    await p.RunOnServer($"ICチップLv1 を{countPerLaunch}個にそろえる", () => Inlet().SetItem(0, payloadId, countPerLaunch));
+    await p.RunOnServer($"ICチップLv1 を{countPerClimb}個にそろえる", () => Inlet().SetItem(0, payloadId, countPerClimb));
     await p.Until(() => Detail().Status is SpaceElevatorBaseStatus.Climbing or SpaceElevatorBaseStatus.LowPower, 15f, "昇降が始まった");
     var startY = climberObject.localPosition.y;
     p.WarpPlayer(new Vector3(elevatorPos.x + 4.5f, 32.5f, -20f));
@@ -126,8 +127,8 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     // 昇り切ると到着の表どおりの成果が出口に出る（電力不足で遅くなる分を見込んで待ちは3倍）
     // On reaching the top the arrival-table output appears at the outlet (the wait is tripled for low-power slowdown)
     var climbSeconds = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).ClimbSeconds;
-    var expected = (await p.ReadArrivalOutputs(payloadId, countPerLaunch)).Where(s => s.Id == computeDataId).Sum(s => s.Count);
-    p.Assert(countPerLaunch == 20 && expected == 20, $"ICチップLv1 の1便は20個で、到着成果は計算データ20個（{countPerLaunch} 個 → {expected} 個）");
+    var expected = (await p.ReadArrivalOutputs(payloadId, countPerClimb)).Where(s => s.Id == computeDataId).Sum(s => s.Count);
+    p.Assert(countPerClimb == 500 && expected == 40, $"ICチップLv1 の1回の昇降は500個で、到着成果は計算データ40個（{countPerClimb} 個 → {expected} 個）");
     p.Note($"昇降 {climbSeconds} 秒を早送りせずに待つ");
     var deadline = Time.realtimeSinceStartup + climbSeconds * 3f + 10f;
     for (var second = 0; !Delivered() && Time.realtimeSinceStartup < deadline; second++)

@@ -26,7 +26,7 @@ namespace Tests.UnitTest.Core.Master.OrbitalPayload
             // 成果150はレベル1のスタック100で2スタックになる
             // Output 150 needs 2 stacks at the level-1 stack of 100
             Assert.IsFalse(isValid);
-            StringAssert.Contains("cannot hold one launch of payload 5c8e0000-0000-4000-8000-000000000004 (2 stacks at level-1 stack)", errorLogs);
+            StringAssert.Contains("cannot hold one trip of payload 5c8e0000-0000-4000-8000-000000000004 (2 stacks at level-1 stack)", errorLogs);
         }
 
         [Test]
@@ -125,19 +125,34 @@ namespace Tests.UnitTest.Core.Master.OrbitalPayload
         }
 
         [Test]
-        public void 積荷表が空なら発射台を止める()
+        public void 積荷の無い発射台を止める()
         {
-            var resource = new ModsResource(Path.Combine(TestModDirectory.ForUnitTestModDirectory, "mods"));
-            var configs = ModJsonStringLoader.GetMasterString(resource);
-            var fileName = new JsonFileName("items");
-            var items = JObject.Parse(configs[0].JsonContents[fileName]);
-            items["orbitalPayloads"] = new JArray();
-            configs[0].JsonContents[fileName] = items.ToString();
+            var blocks = PrepareBlocksJson();
+            FindBlockParam(blocks)["launchPayloads"] = new JArray();
 
-            // 通常読込が検証エラーで止まるか検査
-            // Check that validation errors stop normal loading
-            var error = Assert.Throws<System.InvalidOperationException>(() => MasterHolder.Load(new MasterJsonFileContainer(configs)));
-            StringAssert.Contains("items.orbitalPayloads is empty", error.Message);
+            Assert.IsFalse(BlockMasterUtil.Validate(new BlockMaster(blocks).Blocks, out var errors));
+            StringAssert.Contains("launchPayloads must not be empty", errors);
+        }
+
+        // 1番目と7番目の積荷で個数・重複・表外を検査
+        // Checks count, duplicate and unlisted payloads with the 1st and 7th
+        [TestCase("notMultiple", "count 4 must be a positive multiple of unitCount 3")]
+        [TestCase("zero", "count 0 must be a positive multiple of unitCount 1")]
+        [TestCase("overStack", "count 101 exceeds level-1 stack 100")]
+        [TestCase("duplicate", "duplicate launch payload")]
+        [TestCase("unlisted", "is missing from orbitalPayloads")]
+        public void 発射台の積荷の不正を止める(string variant, string expected)
+        {
+            var blocks = PrepareBlocksJson();
+            var payloads = (JArray)FindBlockParam(blocks)["launchPayloads"];
+            if (variant == "notMultiple") payloads[6]["countPerLaunch"] = 4;
+            if (variant == "zero") payloads[0]["countPerLaunch"] = 0;
+            if (variant == "overStack") payloads[0]["countPerLaunch"] = 101;
+            if (variant == "duplicate") payloads.Add(payloads[0].DeepClone());
+            if (variant == "unlisted") payloads[0]["payloadItemGuid"] = MasterHolder.ItemMaster.GetItemMaster(ForUnitTestItemId.ItemId1).ItemGuid.ToString();
+
+            Assert.IsFalse(BlockMasterUtil.Validate(new BlockMaster(blocks).Blocks, out var errors));
+            StringAssert.Contains(expected, errors);
         }
 
         [Test]

@@ -66,9 +66,8 @@
               "displayElementPath": "/data/[*]/name"
             }
           },
-          "countPerLaunch": {
-            "type": "integer",
-            "default": 1
+          "unitCount": {
+            "type": "integer"
           },
           "arrivalOutputs": {
             "type": "array",
