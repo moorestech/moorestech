@@ -44,8 +44,7 @@ namespace Game.Block.Blocks.SpaceElevator
         private uint _remainingClimbTicks;
         private bool _outputBlocked;
         private bool _inletBlocked;
-        private int _cablePoolAmount;
-        private bool _hasEnoughCable;
+        private SpaceElevatorCableAvailability _cableAvailability;
         private float _suppliedPower;
         private float _latchedPower;
         public SpaceElevatorClimberComponent(SpaceElevatorBaseBlockParam param, SpaceElevatorBaseInventoryComponent inventory)
@@ -146,15 +145,14 @@ namespace Game.Block.Blocks.SpaceElevator
             BlockException.CheckDestroy(this);
             IsConnected = true;
             _inventoryChanged = true;
-            _onChangeBlockState.OnNext(Unit.Default);
+            // silent-ok: 状態通知は接続サービスが残量と次の本数を揃えて配る SetCablePoolAvailability に任せる / 接続直後の FinishConnectionChange が全拠点へ配る（ADR 0110 8）
         }
-        // 接続できるかはプールが判定して渡す。拠点は判定せず状態に載せるだけ
-        // The pool judges connectability and pushes it; the base only carries it in its state
-        public void SetCablePoolAvailability(int poolAmount, bool hasEnoughCable)
+        // 接続できるか・次の1基の本数は接続サービスが判定して渡す。拠点は判定せず状態に載せるだけ
+        // The connection service judges connectability and the next base's cost; the base only carries them in its state
+        public void SetCablePoolAvailability(SpaceElevatorCableAvailability availability)
         {
             BlockException.CheckDestroy(this);
-            _cablePoolAmount = poolAmount;
-            _hasEnoughCable = hasEnoughCable;
+            _cableAvailability = availability;
             _onChangeBlockState.OnNext(Unit.Default);
         }
 
@@ -163,7 +161,7 @@ namespace Game.Block.Blocks.SpaceElevator
             BlockException.CheckDestroy(this);
             var progress = IsCarrying ? 1f - (float)_remainingClimbTicks / _climbTotalTicks : 0f;
             var status = ResolveStatus();
-            var detail = new SpaceElevatorBaseStateDetail(IsConnected, _cablePoolAmount, progress, status, _inventory.SelectedCargoItemId(), IsCarrying ? _climbingSatellite.Id : null, IsCarrying ? _climbingSatellite.Count : 0);
+            var detail = new SpaceElevatorBaseStateDetail(IsConnected, _cableAvailability.PoolAmount, progress, status, _inventory.SelectedCargoItemId(), IsCarrying ? _climbingSatellite.Id : null, IsCarrying ? _climbingSatellite.Count : 0, _cableAvailability.RequiredCableCount);
             return new[] { new BlockStateDetail(SpaceElevatorBaseStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
             #region Internal
             SpaceElevatorBaseStatus ResolveStatus()
@@ -172,7 +170,7 @@ namespace Game.Block.Blocks.SpaceElevator
                 // Report the missing selection before connection; nothing is accepted nor connectable until selected (ADR 0106 7). Read the inlet status once
                 var inletStatus = _inventory.InletWaitStatus();
                 if (!IsCarrying && inletStatus == SpaceElevatorBaseStatus.CargoNotSelected) return SpaceElevatorBaseStatus.CargoNotSelected;
-                if (!IsConnected) return _hasEnoughCable ? SpaceElevatorBaseStatus.ReadyToConnect : SpaceElevatorBaseStatus.InsufficientCable;
+                if (!IsConnected) return _cableAvailability.HasEnoughCable ? SpaceElevatorBaseStatus.ReadyToConnect : SpaceElevatorBaseStatus.InsufficientCable;
                 if (_outputBlocked) return SpaceElevatorBaseStatus.OutputBlocked;
                 if (!IsCarrying) return inletStatus;
                 return _latchedPower < _param.RequiredPower ? SpaceElevatorBaseStatus.LowPower : SpaceElevatorBaseStatus.Climbing;

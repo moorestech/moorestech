@@ -15,6 +15,7 @@ namespace Core.Master.Validator.Block
         {
             var logs = "";
             var cableItemGuids = new HashSet<Guid>();
+            var cableCosts = new HashSet<(int first, int multiplier)>();
             var launchPadPayloadGuids = blocks.Data
                 .Where(block => block.BlockParam is RocketLaunchPadBlockParam)
                 .SelectMany(block => ((RocketLaunchPadBlockParam)block.BlockParam).LaunchPayloads)
@@ -24,6 +25,7 @@ namespace Core.Master.Validator.Block
             {
                 if (block.BlockParam is not SpaceElevatorBaseBlockParam param) continue;
                 cableItemGuids.Add(param.CableItemGuid);
+                cableCosts.Add((param.FirstElevatorCableCount, param.CableCountMultiplierPerConnectedElevator));
                 // ケーブルは昇降機に積まずロケットが運ぶので、表に載り、どれかの発射台が運ぶことを確かめる（発射台が無いマスタは対象外）
                 // Cables ride rockets, not the climber, so they must be in the table and carried by some launch pad (masters without pads are exempt)
                 if (OrbitalPayloadRate.GetPayloadOrNull(param.CableItemGuid) == null) logs += $"[BlockMaster] Name:{block.Name} item {param.CableItemGuid} is missing from orbitalPayloads\n";
@@ -34,6 +36,9 @@ namespace Core.Master.Validator.Block
             // プールはワールドに1つなので、全拠点が同じケーブルを数える
             // The pool is world-wide, so every base must count the same cable item
             if (1 < cableItemGuids.Count) logs += $"[BlockMaster] SpaceElevatorBase blocks must share one cableItemGuid. found:{string.Join(",", cableItemGuids)}\n";
+            // 次の1基の本数は全拠点の接続数で決まるので、全拠点が同じ1基目の本数と倍率を持つ
+            // The next base's cost depends on the world-wide connected count, so every base shares the first count and multiplier
+            if (1 < cableCosts.Count) logs += $"[BlockMaster] SpaceElevatorBase blocks must share firstElevatorCableCount and cableCountMultiplierPerConnectedElevator. found:{string.Join(",", cableCosts)}\n";
             return logs;
 
             #region Internal
@@ -60,7 +65,8 @@ namespace Core.Master.Validator.Block
 
                 // 数値は正で有限。昇降時間は1秒以上（tick換算で0にならない）
                 // Numbers must be positive and finite; the climb lasts at least one second so it never rounds to zero ticks
-                if (param.CablesPerElevator < 1) logs += $"[BlockMaster] Name:{name} cablesPerElevator must be >= 1. value:{param.CablesPerElevator}\n";
+                if (param.FirstElevatorCableCount < 1) logs += $"[BlockMaster] Name:{name} firstElevatorCableCount must be >= 1. value:{param.FirstElevatorCableCount}\n";
+                if (param.CableCountMultiplierPerConnectedElevator < 1) logs += $"[BlockMaster] Name:{name} cableCountMultiplierPerConnectedElevator must be >= 1. value:{param.CableCountMultiplierPerConnectedElevator}\n";
                 if (!(1f <= param.ClimbSeconds) || float.IsInfinity(param.ClimbSeconds)) logs += $"[BlockMaster] Name:{name} climbSeconds must be finite and >= 1. value:{param.ClimbSeconds}\n";
                 if (!(0f < param.RequiredPower) || float.IsInfinity(param.RequiredPower)) logs += $"[BlockMaster] Name:{name} requiredPower must be finite and > 0. value:{param.RequiredPower}\n";
                 if (param.OutputSlotCount < 1) logs += $"[BlockMaster] Name:{name} outputSlotCount must be >= 1. value:{param.OutputSlotCount}\n";

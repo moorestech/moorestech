@@ -90,15 +90,18 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     await p.Until(() => Detail().SelectedCargoItemId == payloadId && Detail().Status == SpaceElevatorBaseStatus.InsufficientCable, 10f, "ICチップLv1 を選び、サーバーがケーブル不足と判定した");
     await p.UntilUiElement("space-elevator-status", 15f);
     await p.Screenshot("02-elevator-not-enough-cable");
-    // ケーブル1便の軌道到着でプールを満たし、接続する（本物の打ち上げは段4で確かめた）
-    // Fill the pool with one cable launch arriving in orbit, then connect (the real launch was covered in stage 4)
-    var cablesPerElevator = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).CablesPerElevator;
-    p.Note($"グラフェンケーブル1便（{cablesPerElevator}本）の軌道到着をサーバーで起こし、接続ボタンを押す");
-    await p.RunOnServer("ケーブル1便を軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, cablesPerElevator));
-    await p.Until(() => Detail().CablePoolAmount == cablesPerElevator, 10f, $"プールが{cablesPerElevator}本になった");
+    // 1基目に要るケーブルの軌道到着でプールを満たし、接続する（本物の打ち上げは段4で確かめた）
+    // Fill the pool with the first base's cables arriving in orbit, then connect (the real launch was covered in stage 4)
+    var firstElevatorCableCount = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).FirstElevatorCableCount;
+    var cableMultiplier = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).CableCountMultiplierPerConnectedElevator;
+    p.Assert(Detail().RequiredCableCount == firstElevatorCableCount, $"接続前は次の1基に{firstElevatorCableCount}本が要る required={Detail().RequiredCableCount}");
+    p.Note($"1基目に要るグラフェンケーブル（{firstElevatorCableCount}本）の軌道到着をサーバーで起こし、接続ボタンを押す");
+    await p.RunOnServer("1基目のケーブルを軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, firstElevatorCableCount));
+    await p.Until(() => Detail().CablePoolAmount == firstElevatorCableCount, 10f, $"プールが{firstElevatorCableCount}本になった");
     await p.ClickUi("space-elevator-connect");
     await p.Until(() => Detail().IsConnected, 10f, "拠点が接続済みになった");
-    await p.WaitForCableCount(0, 10f, "プールから1エレベーター分が引かれた");
+    await p.WaitForCableCount(0, 10f, "プールから1基目の本数が引かれた");
+    await p.Until(() => Detail().RequiredCableCount == (long)firstElevatorCableCount * cableMultiplier, 10f, $"次の1基の本数が{(long)firstElevatorCableCount * cableMultiplier}本に増えた");
     var (cableObject, climberObject) = (elevatorObject.GetComponentsInChildren<Transform>(true).First(t => t.name == "Cable").gameObject, elevatorObject.GetComponentsInChildren<Transform>(true).First(t => t.name == "Climber"));
     await p.Until(() => cableObject.activeSelf, 10f, "ケーブルが現れた");
     await p.Screenshot("03-elevator-connected");
@@ -141,11 +144,11 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     await p.Screenshot("06-elevator-delivered");
     await CloseUi();
 
-    // 接続済みの拠点を撤去すると1エレベーター分がプールへ戻る
-    // Removing the connected base returns one elevator's worth to the pool
-    p.Note($"接続済みの拠点を撤去し、プールに{cablesPerElevator}本が戻ることを確かめる");
+    // 接続済みの拠点を撤去すると最後の1基分（1基だけなら1基目の本数）がプールへ戻る
+    // Removing the connected base returns the last base's cost (the first count when only one) to the pool
+    p.Note($"接続済みの拠点を撤去し、プールに{firstElevatorCableCount}本が戻ることを確かめる");
     p.Assert(await p.RemoveBlock(elevatorPos), "拠点を撤去した");
-    await p.WaitForCableCount(cablesPerElevator, 10f, $"プールに{cablesPerElevator}本が戻った");
+    await p.WaitForCableCount(firstElevatorCableCount, 10f, $"プールに{firstElevatorCableCount}本が戻った");
     p.Note("段6 完了");
 
     #region Internal

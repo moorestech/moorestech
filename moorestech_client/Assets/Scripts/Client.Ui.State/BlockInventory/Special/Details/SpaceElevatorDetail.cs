@@ -20,7 +20,9 @@ namespace Client.Ui.State.BlockInventory.Special.Details
         public IReadOnlyList<InletSlotBinding> InletBindings { get; }
         public bool Connected { get; }
         public int CablePoolAmount { get; }
-        public int CablesPerElevator { get; }
+        // 次の1基の本数（サーバー算出）
+        // Cables for the next base, computed by the server
+        public long RequiredCableCountForNextBase { get; }
         public float ClimbProgress { get; }
         public OrbitalCargoDetail Cargo { get; }
         internal SpaceElevatorBaseStatus Status { get; }
@@ -33,14 +35,14 @@ namespace Client.Ui.State.BlockInventory.Special.Details
         // The inlet slot, ghosted with one flight when selected
         public IReadOnlyList<BoundItemSlot> InletBoundSlots => OrbitalCargoSlotBinding.Inlet(SatelliteInputSlots[0], Cargo);
 
-        public SpaceElevatorDetail(IReadOnlyList<int> satelliteInputSlots, IReadOnlyList<int> outputSlots, IReadOnlyList<InletSlotBinding> inletBindings, bool connected, int cablePoolAmount, int cablesPerElevator, float climbProgress, SpaceElevatorBaseStatus status, OrbitalCargoDetail cargo)
+        public SpaceElevatorDetail(IReadOnlyList<int> satelliteInputSlots, IReadOnlyList<int> outputSlots, IReadOnlyList<InletSlotBinding> inletBindings, bool connected, int cablePoolAmount, long requiredCableCountForNextBase, float climbProgress, SpaceElevatorBaseStatus status, OrbitalCargoDetail cargo)
         {
             SatelliteInputSlots = satelliteInputSlots;
             OutputSlots = outputSlots;
             InletBindings = inletBindings;
             Connected = connected;
             CablePoolAmount = cablePoolAmount;
-            CablesPerElevator = cablesPerElevator;
+            RequiredCableCountForNextBase = requiredCableCountForNextBase;
             ClimbProgress = climbProgress;
             Status = status;
             Cargo = cargo;

@@ -57,7 +57,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
                 BlockDirection.North, Array.Empty<BlockCreateParam>(), out var block));
             var component = block.ComponentManager.GetComponent<ISpaceElevatorBase>();
             component.MarkConnected();
-            var cables = ((SpaceElevatorBaseBlockParam)block.BlockMasterElement.BlockParam).CablesPerElevator;
+            var cables = ((SpaceElevatorBaseBlockParam)block.BlockMasterElement.BlockParam).FirstElevatorCableCount;
             pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = int.MaxValue });
             var changes = 0;
             pool.OnAmountChanged.Subscribe(_ => changes++);
@@ -98,7 +98,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
             Assert.AreEqual(SpaceElevatorConnectResult.InsufficientCable, service.Connect(block));
             var pool = provider.GetRequiredService<SpaceElevatorCablePool>();
             Assert.AreEqual(0, pool.Amount);
-            var cables = ((SpaceElevatorBaseBlockParam)block.BlockMasterElement.BlockParam).CablesPerElevator;
+            var cables = ((SpaceElevatorBaseBlockParam)block.BlockMasterElement.BlockParam).FirstElevatorCableCount;
             pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = cables });
             Assert.AreEqual(SpaceElevatorConnectResult.Connected, service.Connect(block));
             LogAssert.Expect(LogType.Log, new Regex("AlreadyConnected.*instance=" + block.BlockInstanceId.AsPrimitive()));
