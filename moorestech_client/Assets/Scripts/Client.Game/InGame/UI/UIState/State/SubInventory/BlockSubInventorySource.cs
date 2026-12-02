@@ -69,7 +69,7 @@ namespace Client.Game.InGame.UI.UIState.State.SubInventory
             model.SetResult(inventoryResponse.Result);
             if (inventoryResponse.Result != InventoryRequestResult.Success)
             {
-                Debug.Log($"ブロックインベントリの取得に失敗しました。結果:{inventoryResponse.Result} 位置:{InventoryIdentifier.BlockPosition.Vector3Int}");
+                Debug.Log($"ブロックインベントリの取得に失敗しました。表示用結果:{inventoryResponse.Result} 位置:{InventoryIdentifier.BlockPosition.Vector3Int}");
                 return model;
             }
 

@@ -72,7 +72,7 @@ namespace Client.Tests.Network
             LogAssert.Expect(LogType.Warning, "Inventory request failed: RequestFailed");
             capture.DispatchReceivedPacket(MessagePackSerializer.Serialize(new RequestFailureResponseMessagePack(RequestFailureKind.Unknown, sequenceId)));
             Assert.AreEqual(UniTaskStatus.Succeeded, pending.Status);
-            Assert.AreEqual(InventoryRequestResult.RequestFailed, pending.GetAwaiter().GetResult().Result);
+            Assert.AreEqual(InventoryRequestResult.DeserializeFailed, pending.GetAwaiter().GetResult().Result);
         }
 
         [Test]
