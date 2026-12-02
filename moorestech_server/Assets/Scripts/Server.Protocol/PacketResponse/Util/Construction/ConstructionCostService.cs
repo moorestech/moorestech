@@ -38,11 +38,12 @@ namespace Server.Protocol.PacketResponse.Util.Construction
             var result = new List<IItemStack>();
             if (itemCounts == null) return result;
 
-            // コスト全額分のスタック生成
-            // Create refund stacks matching the full cost definition
+            // コスト全額分を返す。コストはMaxStackを超えうるので上限ごとに分ける
+            // Refund the full cost, split into max-size stacks since a cost can exceed MaxStack
             foreach (var (itemId, count) in itemCounts)
             {
-                result.Add(ServerContext.ItemStackFactory.Create(itemId, count));
+                // silent-ok: 数1未満と空アイテムは返却物が無いだけ / CreateSplitStacksが空リストを返しConnectionLineRefundItemsTestで固定
+                result.AddRange(ServerContext.ItemStackFactory.CreateSplitStacks(itemId, count));
             }
 
             return result;
