@@ -7345,3 +7345,919 @@ git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uit
 git commit -m "生産計画のグラフタブを足し、NodeGraphViewに箱のドラッグと矢印ラベルをopt-inで足す"
 ```
 
+### Task 7: 合算一覧・ツリー・原料表のタブと「電力も表示」
+
+3 つのタブはどれも「State の純関数で行を組む → Screen の View が行を描く」。行の組み立ては L0 で、描画は L1 で確かめる。
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRow.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRowsBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeRow.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/RawMaterialRow.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/RawMaterialRowsBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionPowerText.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/ProcessMachineCell.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/MergedListTabView.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/PlanTreeTabView.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/RawMaterialTabView.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/PlanTables.uss`（tss に 1 行 `@import`）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerPresenter.cs`（区画を 3 つ登録）
+- Modify: `Localization/localization.csv`・`_CompileRequester.cs`（`PP-2026-12-02-7`）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/MergedListRowsBuilderTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/PlanTreeBuilderTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/RawMaterialRowsTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs`
+
+**Interfaces:**
+- Consumes: Task 2 の `ProductionPlanResult`・`ProcessResult`・`PlanEdge`（`Kind == Input` は `From` が材料・`To` が使う側の素材）・`ProcessPower`、Task 5 の `PlanContext`・`IProductionPlannerSection`・`ProductionMaterialPresenter`・`ProductionNumberText`・`MaterialRefResolver`・`IProductionPlannerCommands.SetShowPower/SelectProcess`
+- Produces（`Client.Ui.State.ProductionPlanner.ViewModel.Tables`）:
+  - `sealed class MergedListRow(ProcessResult process)`（`MaterialKey Material`）・`static class MergedListRowsBuilder { static IReadOnlyList<MergedListRow> Build(ProductionPlanResult result); static int TotalMachines(IReadOnlyList<MergedListRow> rows) }`（目標が先、その後は計算の順。台数の合計は切り上げた台数の和）
+  - `sealed class PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle)`・`static class PlanTreeBuilder { const int MaxRows = 400; static IReadOnlyList<PlanTreeRow> Build(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
+  - `sealed class RawMaterialRow(MaterialKey material, ProcessResult process, double perMinute)`・`static class RawMaterialRowsBuilder { static IReadOnlyList<RawMaterialRow> Build(ProductionPlanResult result) }`
+  - `static class ProductionPowerText { static UiText Of(ProcessPower power) }`（電気は「N W」、歯車は「トルク N @ R rpm」、無しは空）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`MergedListRowsBuilderTest.cs`:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class MergedListRowsBuilderTest
+    {
+        [Test]
+        public void 目標が先頭で合計台数は切り上げた台数の和()
+        {
+            // インゴット 30/分: 炉 2 台・粉砕機 0.5→1 台・採掘機 0.125→1 台
+            // Ingot 30/min: 2 furnaces, crusher 0.5→1, miner 0.125→1
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>()));
+            var rows = MergedListRowsBuilder.Build(result);
+            Assert.AreEqual(Ingot, rows[0].Material);
+            CollectionAssert.AreEquivalent(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
+            Assert.AreEqual(4, MergedListRowsBuilder.TotalMachines(rows));
+        }
+    }
+}
+```
+
+`PlanTreeBuilderTest.cs`（L 字の字下げ・使い先ごとの行と台数・循環の打ち切り）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class PlanTreeBuilderTest
+    {
+        [Test]
+        public void 目標から原料まで字下げでたどる()
+        {
+            var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets);
+            CollectionAssert.AreEqual(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
+            CollectionAssert.AreEqual(new[] { 0, 1, 2 }, rows.Select(r => r.Depth));
+            Assert.AreEqual(15d, rows[1].PerMinute, 1e-9);
+            Assert.AreEqual(0.5d, rows[1].MachineCount, 1e-9);
+            Assert.IsFalse(rows[1].HasNextSibling, "一人っ子は └");
+        }
+
+        [Test]
+        public void 同じ素材を2つの目標が使えば使い先ごとに行を分けその分の台数を出す()
+        {
+            // 粉 15/分（インゴット用）と粉 30/分（目標）: 粉砕機は合計 1.5 台、インゴット側の行は 0.5 台
+            // Dust 15/min for ingot and dust 30/min as a target: 1.5 crushers total, 0.5 on the ingot row
+            var plan = Plan(new[] { Target(Ingot, 30), Target(Dust, 30) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets);
+            var dustRows = rows.Where(r => r.Material.Equals(Dust)).ToList();
+            Assert.AreEqual(2, dustRows.Count);
+            Assert.AreEqual(0.5d, dustRows.Single(r => r.Depth == 1).MachineCount, 1e-9);
+            Assert.AreEqual(1.0d, dustRows.Single(r => r.Depth == 0).MachineCount, 1e-9);
+        }
+
+        [Test]
+        public void 循環はたどりかけた素材で止めて印を付ける()
+        {
+            var plan = Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(TankCycle(), plan), plan.Targets);
+            Assert.IsTrue(rows.Any(r => r.IsCycle));
+            Assert.LessOrEqual(rows.Count, PlanTreeBuilder.MaxRows);
+        }
+    }
+}
+```
+
+`RawMaterialRowsTest.cs`:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class RawMaterialRowsTest
+    {
+        [Test]
+        public void 採掘と供給の素材だけを並べ加工の素材は出さない()
+        {
+            var supplied = new PlanProcessSetting(Dust, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
+            var plan = Plan(new[] { Target(Ingot, 30) }, new[] { supplied });
+            var rows = RawMaterialRowsBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan));
+            // 粉を供給にしたので鉱石は計画から外れ、原料は粉だけ
+            // Dust is supplied, so ore drops out and dust is the only raw material
+            Assert.AreEqual(Dust, rows.Single().Material);
+            Assert.IsInstanceOf<SuppliedProcess>(rows.Single().Process.Process);
+            Assert.AreEqual(15d, rows.Single().PerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 採掘機で取る素材は取り方つきで出る()
+        {
+            var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            var rows = RawMaterialRowsBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan));
+            Assert.AreEqual(Ore, rows.Single().Material);
+            Assert.IsInstanceOf<SourceProcess>(rows.Single().Process.Process);
+            Assert.AreEqual(7.5d, rows.Single().PerMinute, 1e-9);
+        }
+    }
+}
+```
+
+`ProductionPlannerTablesTest.cs`（L1。台数と素材名が大きい字・毎分は小さい字・機械はアイコンだけ・電力の列は切り替えたときだけ・合計台数）:
+
+```csharp
+using System.Linq;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.Screens.ProductionPlanner.Tables;
+using Client.Ui.State.ProductionPlanner;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    public class ProductionPlannerTablesTest : ScreenTestHost
+    {
+        private Texture2D _texture;
+        private RecordingProductionPlannerCommands _commands;
+        private ProductionPlannerView _view;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
+            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
+            _commands = new RecordingProductionPlannerCommands();
+            _view = new ProductionPlannerView(_commands, materials, cursor);
+            _view.AddSection(new MergedListTabView(_view.TabContent(ProductionPlannerTab.MergedList), _commands, materials));
+            _view.AddSection(new PlanTreeTabView(_view.TabContent(ProductionPlannerTab.Tree), _commands, materials));
+            _view.AddSection(new RawMaterialTabView(_view.TabContent(ProductionPlannerTab.RawTable), materials));
+            _view.SetShown(true);
+            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_texture);
+        }
+
+        [Test]
+        public void 合算一覧は台数と素材名を大きく毎分を小さく機械はアイコンだけ()
+        {
+            Render(ProductionPlannerTab.MergedList, false);
+            var row = _view.Query(className: "plan-table__row").First();
+            var count = row.Q<Label>(className: "plan-table__count");
+            var name = row.Q<Label>(className: "plan-table__name");
+            var perMinute = row.Q<Label>(className: "plan-table__per-minute");
+            Assert.Greater(count.resolvedStyle.fontSize, perMinute.resolvedStyle.fontSize);
+            Assert.Greater(name.resolvedStyle.fontSize, perMinute.resolvedStyle.fontSize);
+            Assert.IsNull(row.Q<Label>(className: "plan-table__machine-name"), "機械名の字は出さない");
+            Assert.IsNotNull(row.Q(className: "plan-table__machine-icon"));
+            Assert.IsTrue(_view.Q<Label>("production-planner-merged-total").text.Contains("4"));
+        }
+
+        [Test]
+        public void 電力の列は電力も表示のときだけ出て押すとコマンドへ渡る()
+        {
+            Render(ProductionPlannerTab.MergedList, false);
+            Assert.AreEqual(0, _view.Query(className: "plan-table__power").ToList().Count(e => e.resolvedStyle.display == DisplayStyle.Flex));
+            Render(ProductionPlannerTab.MergedList, true);
+            Assert.Greater(_view.Query(className: "plan-table__power").ToList().Count(e => e.resolvedStyle.display == DisplayStyle.Flex), 0);
+
+            using var click = new NavigationSubmitEvent { target = _view.Q("production-planner-show-power") };
+            _view.Q("production-planner-show-power").SendEvent(click);
+            CollectionAssert.Contains(_commands.Recorded.ToList(), "setShowPower:False");
+        }
+
+        [Test]
+        public void ツリーは字下げの深さで左の余白が増える()
+        {
+            Render(ProductionPlannerTab.Tree, false);
+            var rows = _view.Query(className: "plan-tree__row").ToList();
+            Assert.AreEqual(3, rows.Count);
+            Assert.Less(rows[0].Q(className: "plan-tree__item").worldBound.x, rows[2].Q(className: "plan-tree__item").worldBound.x);
+        }
+
+        [Test]
+        public void 原料表は採掘の素材だけを出す()
+        {
+            Render(ProductionPlannerTab.RawTable, false);
+            Assert.AreEqual(1, _view.Query(className: "plan-raw__row").ToList().Count);
+        }
+
+        private void Render(ProductionPlannerTab tab, bool showPower)
+        {
+            _view.Render(Kit.OreChainPlan(tab, showPower));
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+        }
+    }
+}
+```
+
+`FormButton` を押す送り方は既存の FormButton の L1（`git grep -n "FormButton" moorestech_client/Assets/Scripts/Client.Tests/Ui/Components`）の形に合わせる（上の `NavigationSubmitEvent` はその形が無い場合の既定）。
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `MergedListRowsBuilder` などが無いコンパイルエラー
+
+- [ ] **Step 3: 行の組み立てを書く**
+
+`MergedListRow.cs`:
+
+```csharp
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    public sealed class MergedListRow
+    {
+        public ProcessResult Process { get; }
+        public MaterialKey Material => Process.Process.Material;
+
+        public MergedListRow(ProcessResult process)
+        {
+            Process = process;
+        }
+    }
+}
+```
+
+`MergedListRowsBuilder.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    /// <summary>
+    /// 合算一覧の行（素材ごとに 1 行。目標が先）
+    /// Rows of the merged list (one per material, targets first)
+    /// </summary>
+    public static class MergedListRowsBuilder
+    {
+        public static IReadOnlyList<MergedListRow> Build(ProductionPlanResult result)
+        {
+            // OrderBy は安定ソートなので、目標の中・目標以外の中は計算の順を保つ
+            // OrderBy is stable, so the calculation order is kept within targets and non-targets
+            return result.Processes.OrderBy(p => p.IsTarget ? 0 : 1).Select(p => new MergedListRow(p)).ToList();
+        }
+
+        public static int TotalMachines(IReadOnlyList<MergedListRow> rows) => rows.Sum(r => r.Process.MachineCountCeiling);
+    }
+}
+```
+
+`PlanTreeRow.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    /// <summary>
+    /// ツリーの 1 行（使い先 1 つ分の素材と台数。L 字の線を引くための兄弟の有無）
+    /// One tree row (a material for one consumer with its share of machines, plus sibling flags for L-lines)
+    /// </summary>
+    public sealed class PlanTreeRow
+    {
+        public int Depth { get; }
+        public IReadOnlyList<bool> AncestorHasNext { get; }
+        public bool HasNextSibling { get; }
+        public MaterialKey Material { get; }
+        public ProcessResult Process { get; }
+        public double PerMinute { get; }
+        public double MachineCount { get; }
+        public bool IsCycle { get; }
+
+        public PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle)
+        {
+            Depth = depth;
+            AncestorHasNext = ancestorHasNext;
+            HasNextSibling = hasNextSibling;
+            Material = material;
+            Process = process;
+            PerMinute = perMinute;
+            MachineCount = machineCount;
+            IsCycle = isCycle;
+        }
+    }
+}
+```
+
+`PlanTreeBuilder.cs`（使い先の取り分 = その使い先へ流れる毎分 ÷ その工程の総生産。子の流れは入力の矢印の毎分 × 親の取り分）:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    /// <summary>
+    /// 目標から原料までの L 字ツリーの行（同じ素材も使い先ごとに別の行）
+    /// Rows of the L-shaped tree from targets to raw materials (one row per consumer even for the same material)
+    /// </summary>
+    public static class PlanTreeBuilder
+    {
+        public const int MaxRows = 400;
+
+        public static IReadOnlyList<PlanTreeRow> Build(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets)
+        {
+            var rows = new List<PlanTreeRow>();
+            var path = new HashSet<MaterialKey>();
+            for (var i = 0; i < targets.Count; i++)
+            {
+                AddRow(MaterialKey.Item(targets[i].ItemGuid), targets[i].PerMinute, 0, new List<bool>(), i < targets.Count - 1);
+            }
+            return rows;
+
+            #region Internal
+
+            void AddRow(MaterialKey material, double perMinute, int depth, List<bool> ancestorHasNext, bool hasNext)
+            {
+                // 行数の上限で打ち切る（巨大な木で画面が固まらないように）。開発者へ知らせる
+                // Stop at the row cap (so a huge tree cannot freeze the screen) and tell developers
+                if (MaxRows <= rows.Count)
+                {
+                    if (rows.Count == MaxRows) Debug.LogWarning($"[ProductionPlanner] tree truncated at {MaxRows} rows");
+                    return;
+                }
+                if (!result.TryGetProcess(material, out var process)) return;
+
+                // 取り分 = この使い先の毎分 ÷ その工程の総生産
+                // Share = this consumer's per-minute ÷ the process's total output
+                var share = 0d < process.ProducedPerMinute ? perMinute / process.ProducedPerMinute : 0d;
+                var isCycle = path.Contains(material);
+                rows.Add(new PlanTreeRow(depth, ancestorHasNext.ToList(), hasNext, material, process, perMinute, process.MachineCount * share, isCycle));
+                if (isCycle) return;
+
+                // 子は、この素材へ入る入力の矢印の出どころ
+                // Children are the sources of input arrows entering this material
+                var inputs = result.Edges.Where(e => e.Kind == PlanEdgeKind.Input && e.To.Equals(material)).ToList();
+                path.Add(material);
+                var childAncestors = ancestorHasNext.Append(hasNext).ToList();
+                for (var i = 0; i < inputs.Count; i++) AddRow(inputs[i].From, inputs[i].PerMinute * share, depth + 1, childAncestors, i < inputs.Count - 1);
+                path.Remove(material);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+先頭の行が上限ちょうどのときだけ警告を出すため、`rows.Count == MaxRows` の条件は「最初に打ち切った 1 回」を表す（2 回目以降は rows.Count が増えないので同じ条件のまま。重複を避けるなら `bool truncated` のローカル変数にする。実装者はローカル変数にする）。
+
+`RawMaterialRow.cs`:
+
+```csharp
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    public sealed class RawMaterialRow
+    {
+        public MaterialKey Material { get; }
+        public ProcessResult Process { get; }
+        public double PerMinute { get; }
+
+        public RawMaterialRow(MaterialKey material, ProcessResult process, double perMinute)
+        {
+            Material = material;
+            Process = process;
+            PerMinute = perMinute;
+        }
+    }
+}
+```
+
+`RawMaterialRowsBuilder.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
+{
+    /// <summary>
+    /// 原料表の行（採掘・液体源・供給・未解放の素材）
+    /// Raw-material rows (mined, pumped, supplied or locked materials)
+    /// </summary>
+    public static class RawMaterialRowsBuilder
+    {
+        public static IReadOnlyList<RawMaterialRow> Build(ProductionPlanResult result)
+        {
+            // 未解放は作られないので、必要量（需要）を出す
+            // Locked materials are never produced, so show the demand instead
+            return result.Processes
+                .Where(p => p.Process is SourceProcess || p.Process is SuppliedProcess || p.Process is LockedProcess)
+                .Select(p => new RawMaterialRow(p.Process.Material, p, p.Process is LockedProcess ? p.DemandPerMinute : p.ProducedPerMinute))
+                .ToList();
+        }
+    }
+}
+```
+
+`ProductionPowerText.cs`:
+
+```csharp
+using System.Globalization;
+using Client.Localization;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel
+{
+    /// <summary>
+    /// 工程の動力の文言（電気は W、歯車はトルクと回転数）
+    /// Process power text (W for electric, torque and rpm for gears)
+    /// </summary>
+    public static class ProductionPowerText
+    {
+        public static UiText Of(ProcessPower power)
+        {
+            if (0d < power.ElectricWatts) return new UiText(LocalizationKeys.Ui.ProductionPlanner.PowerWatts, new[] { new LocalizationTextParam("value", ProductionNumberText.Decimal(power.ElectricWatts)) });
+            if (0d < power.GearTorque)
+            {
+                var parameters = new[] { new LocalizationTextParam("torque", ProductionNumberText.Decimal(power.GearTorque)), new LocalizationTextParam("rpm", power.GearRpm.ToString(CultureInfo.InvariantCulture)) };
+                return new UiText(LocalizationKeys.Ui.ProductionPlanner.PowerGear, parameters);
+            }
+            return UiText.Empty;
+        }
+    }
+}
+```
+
+- [ ] **Step 4: タブを描く**
+
+`ProcessMachineCell.cs`（機械のアイコンと台数。供給・未解放は文言。3 つのタブで共用）:
+
+```csharp
+using Client.Localization;
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Tables
+{
+    /// <summary>
+    /// 表の「機械のアイコン＋台数」の欄（機械名の字は出さない）
+    /// Table cell with the machine icon and count (no machine name text)
+    /// </summary>
+    public static class ProcessMachineCell
+    {
+        public static VisualElement Create(ProcessResult process, double machineCount, ProductionMaterialPresenter materials)
+        {
+            var cell = new VisualElement();
+            cell.AddToClassList("plan-table__machine");
+            var machine = process.Process switch
+            {
+                RecipeProcess recipe => recipe.Recipe.Machine,
+                SourceProcess source => source.Source.Machine,
+                _ => null,
+            };
+            if (machine == null)
+            {
+                // 供給・未解放は機械が無いので文言だけ
+                // Supplied and locked have no machine, so only a label
+                var key = process.Process is SuppliedProcess ? LocalizationKeys.Ui.ProductionPlanner.SuppliedShort : LocalizationKeys.Ui.ProductionPlanner.Locked;
+                cell.Add(Label(new UiText(key), "plan-table__count"));
+                return cell;
+            }
+            var icon = new GameIcon();
+            icon.AddToClassList("plan-table__machine-icon");
+            icon.SetIcon(materials.MachineIcon(machine), GameIconFallback.IdText);
+            cell.Add(icon);
+            var ceiling = (int)System.Math.Ceiling(machineCount - 1e-9);
+            cell.Add(Label(ProductionNumberText.MachineCount(machineCount, ceiling), "plan-table__count"));
+            return cell;
+        }
+
+        public static LocalizedLabel Label(UiText text, string className)
+        {
+            var label = new LocalizedLabel(text);
+            label.AddToClassList(className);
+            return label;
+        }
+    }
+}
+```
+
+（ツリーの行は使い先の取り分の台数なので、切り上げはここで計算する。`ProcessResult.MachineCountCeiling` と同じ式。）
+
+`MergedListTabView.cs`:
+
+```csharp
+using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using Client.Ui.State.Text;
+using Client.Localization;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Tables
+{
+    /// <summary>
+    /// 合算一覧タブ（素材ごと 1 行・右上の「電力も表示」・末尾に合計台数）
+    /// Merged list tab (one row per material, "show power" at the top right, total machines at the end)
+    /// </summary>
+    public sealed class MergedListTabView : IProductionPlannerSection
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly FormButton _showPower;
+        private readonly GameScrollView _rows;
+        private readonly Client.Ui.Foundation.Text.LocalizedLabel _total;
+        private bool _showPowerValue;
+
+        public MergedListTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
+        {
+            _commands = commands;
+            _materials = materials;
+            var header = new VisualElement();
+            header.AddToClassList("plan-table__header");
+            _showPower = new FormButton("production-planner-show-power", new UiText(LocalizationKeys.Ui.ProductionPlanner.ShowPower), FormButtonVariant.Subtle);
+            _showPower.OnClicked.Subscribe(_ => _commands.SetShowPower(!_showPowerValue));
+            header.Add(_showPower);
+            host.Add(header);
+            _rows = new GameScrollView("production-planner-merged-rows", GameScrollAxis.Vertical);
+            _rows.AddToClassList("plan-table__rows");
+            host.Add(_rows);
+            _total = ProcessMachineCell.Label(UiText.Empty, "plan-table__total");
+            _total.name = "production-planner-merged-total";
+            host.Add(_total);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
+            if (tab != ProductionPlannerTab.MergedList) return;
+            _showPowerValue = context.ShowPower;
+            _showPower.SetVariant(context.ShowPower ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+
+            // 素材ごとの行: 素材のアイコンと名前（大）・機械のアイコンと台数（大）・毎分（小）・電力（切替）
+            // Per-material rows: material icon and name (large), machine icon and count (large), per minute (small), power (toggle)
+            var rows = MergedListRowsBuilder.Build(context.Result);
+            _rows.contentContainer.Clear();
+            foreach (var row in rows)
+            {
+                var element = new VisualElement();
+                element.AddToClassList("plan-table__row");
+                var material = row.Material;
+                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(material));
+                var display = MaterialRefResolver.Resolve(material);
+                var name = new VisualElement();
+                name.AddToClassList("plan-table__material");
+                if (_materials.TryIcon(display, out var icon))
+                {
+                    var iconElement = new GameIcon();
+                    iconElement.AddToClassList("plan-table__material-icon");
+                    iconElement.SetIcon(icon, GameIconFallback.IdText);
+                    name.Add(iconElement);
+                }
+                name.Add(ProcessMachineCell.Label(_materials.Name(display), "plan-table__name"));
+                element.Add(name);
+                element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
+                element.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.Process.ProducedPerMinute), "plan-table__per-minute"));
+                var power = ProcessMachineCell.Label(ProductionPowerText.Of(row.Process.Power), "plan-table__power");
+                UiDisplay.SetShown(power, context.ShowPower);
+                element.Add(power);
+                _rows.contentContainer.Add(element);
+            }
+            _total.SetText(new UiText(LocalizationKeys.Ui.ProductionPlanner.TotalMachines, new[] { new LocalizationTextParam("count", MergedListRowsBuilder.TotalMachines(rows).ToString()) }));
+        }
+    }
+}
+```
+
+行の押下は `ClickEvent`（行は表の行で、ボタンの見た目を持たない。前例があれば `UiPressGesture` に合わせる。`git grep -n "RegisterCallback<ClickEvent>" moorestech_client/Assets/Scripts/Client.Ui/Screens` で既存の流儀を見て、`ClickEvent` が使われていなければ `PointerUpEvent` に替える）。
+
+`PlanTreeTabView.cs`（L 字は字で引く。「│ 」「├ 」「└ 」を等幅でない字でも揃うように 1 段ごとに固定幅の箱へ入れる）:
+
+```csharp
+using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Tables
+{
+    /// <summary>
+    /// ツリータブ（L 字の線と字下げ。行は使い先ごと）
+    /// Tree tab (L-lines and indentation; one row per consumer)
+    /// </summary>
+    public sealed class PlanTreeTabView : IProductionPlannerSection
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly GameScrollView _rows;
+
+        public PlanTreeTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
+        {
+            _commands = commands;
+            _materials = materials;
+            _rows = new GameScrollView("production-planner-tree-rows", GameScrollAxis.Vertical);
+            _rows.AddToClassList("plan-table__rows");
+            host.Add(_rows);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
+            if (tab != ProductionPlannerTab.Tree) return;
+            _rows.contentContainer.Clear();
+            foreach (var row in PlanTreeBuilder.Build(context.Result, context.Plan.Targets)) _rows.contentContainer.Add(CreateRow(row));
+
+            #region Internal
+
+            VisualElement CreateRow(PlanTreeRow row)
+            {
+                var element = new VisualElement();
+                element.AddToClassList("plan-tree__row");
+                var material = row.Material;
+                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(material));
+
+                // 祖先ごとの縦線と、自分の枝（├ か └）
+                // A vertical line per ancestor, then this row's branch (├ or └)
+                foreach (var ancestorHasNext in row.AncestorHasNext) element.Add(Guide(ancestorHasNext ? "│" : string.Empty));
+                if (0 < row.Depth || 0 < row.AncestorHasNext.Count) element.Add(Guide(row.HasNextSibling ? "├" : "└"));
+
+                var item = new VisualElement();
+                item.AddToClassList("plan-tree__item");
+                var display = MaterialRefResolver.Resolve(row.Material);
+                if (_materials.TryIcon(display, out var icon))
+                {
+                    var iconElement = new GameIcon();
+                    iconElement.AddToClassList("plan-table__material-icon");
+                    iconElement.SetIcon(icon, GameIconFallback.IdText);
+                    item.Add(iconElement);
+                }
+                item.Add(ProcessMachineCell.Label(_materials.Name(display), "plan-table__name"));
+                item.Add(ProcessMachineCell.Create(row.Process, row.MachineCount, _materials));
+                item.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.PerMinute), "plan-table__per-minute"));
+                if (row.IsCycle) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Cycle), "plan-table__per-minute"));
+                element.Add(item);
+                return element;
+            }
+
+            VisualElement Guide(string glyph)
+            {
+                var guide = new Label(glyph);
+                guide.AddToClassList("plan-tree__guide");
+                return guide;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+目標の行（深さ 0）は枝の字を出さない。`AncestorHasNext` は深さ 0 の行で空、深さ 1 の行で目標の行の「次の目標があるか」1 つ。上の `if` は `row.Depth > 0` だけで足りる（実装者は `0 < row.Depth` だけにする）。`Label` に生の字を入れるのは罫線の字で、訳す文言ではない（`LocalizedLabel` を使わない理由）。
+
+`RawMaterialTabView.cs`:
+
+```csharp
+using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Tables
+{
+    /// <summary>
+    /// 原料表タブ（原料・毎分・取り方）
+    /// Raw-material tab (material, per minute, how it is obtained)
+    /// </summary>
+    public sealed class RawMaterialTabView : IProductionPlannerSection
+    {
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly GameScrollView _rows;
+
+        public RawMaterialTabView(VisualElement host, ProductionMaterialPresenter materials)
+        {
+            _materials = materials;
+            _rows = new GameScrollView("production-planner-raw-rows", GameScrollAxis.Vertical);
+            _rows.AddToClassList("plan-table__rows");
+            host.Add(_rows);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
+            if (tab != ProductionPlannerTab.RawTable) return;
+            _rows.contentContainer.Clear();
+            foreach (var row in RawMaterialRowsBuilder.Build(context.Result))
+            {
+                var element = new VisualElement();
+                element.AddToClassList("plan-raw__row");
+                element.AddToClassList("plan-table__row");
+                var display = MaterialRefResolver.Resolve(row.Material);
+                var name = new VisualElement();
+                name.AddToClassList("plan-table__material");
+                if (_materials.TryIcon(display, out var icon))
+                {
+                    var iconElement = new GameIcon();
+                    iconElement.AddToClassList("plan-table__material-icon");
+                    iconElement.SetIcon(icon, GameIconFallback.IdText);
+                    name.Add(iconElement);
+                }
+                name.Add(ProcessMachineCell.Label(_materials.Name(display), "plan-table__name"));
+                element.Add(name);
+                element.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.PerMinute), "plan-table__per-minute"));
+                element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
+                _rows.contentContainer.Add(element);
+            }
+        }
+    }
+}
+```
+
+素材のアイコン＋名前の組み立てが 3 か所に出るので、実装時は `ProcessMachineCell` に `static VisualElement MaterialCell(MaterialKey, ProductionMaterialPresenter)` を足して 3 か所から呼ぶ（上のコードはその展開形）。
+
+`PlanTables.uss`:
+
+```css
+/* 表の行: 台数と素材名を大きく、毎分は小さく */
+/* Table rows: count and material name large, per minute small */
+.plan-table__header {
+    flex-direction: row;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+.plan-table__rows {
+    flex-grow: 1;
+}
+
+.plan-table__row,
+.plan-tree__row {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--mantine-spacing-xs) 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--mantine-color-default-border);
+}
+
+.plan-table__material,
+.plan-table__machine,
+.plan-tree__item {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-table__material {
+    width: 40%;
+}
+
+.plan-table__machine {
+    width: 25%;
+}
+
+.plan-table__material-icon,
+.plan-table__machine-icon {
+    width: 28px;
+    height: 28px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-table__name,
+.plan-table__count {
+    font-size: var(--mantine-font-size-lg);
+    -unity-font-style: bold;
+}
+
+.plan-table__per-minute,
+.plan-table__power {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+    margin-left: var(--mantine-spacing-sm);
+}
+
+.plan-table__total {
+    flex-shrink: 0;
+    font-size: var(--mantine-font-size-lg);
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+    margin-top: var(--mantine-spacing-sm);
+}
+
+.plan-tree__guide {
+    width: 20px;
+    color: var(--mantine-color-dimmed);
+    -unity-text-align: middle-center;
+}
+
+.plan-tree__item > .plan-table__machine {
+    width: auto;
+    margin-left: var(--mantine-spacing-md);
+}
+```
+
+`ProductionPlannerPresenter.Initialize` に 3 行:
+
+```csharp
+            view.AddSection(new Tables.MergedListTabView(view.TabContent(ProductionPlannerTab.MergedList), _commands, materials));
+            view.AddSection(new Tables.PlanTreeTabView(view.TabContent(ProductionPlannerTab.Tree), _commands, materials));
+            view.AddSection(new Tables.RawMaterialTabView(view.TabContent(ProductionPlannerTab.RawTable), materials));
+```
+
+文言（CSV の末尾）:
+
+```csv
+ui.productionPlanner.showPower,Show power,Show power,電力も表示,Strom anzeigen,전력 표시
+ui.productionPlanner.totalMachines,Total {count} machines,Total {count} machines,合計 {count}台,Gesamt {count} Maschinen,합계 {count}대
+ui.productionPlanner.suppliedShort,Supplied,Supplied,供給,Geliefert,공급
+ui.productionPlanner.cycle,(loops back),(loops back),（循環）,(Zyklus),(순환)
+ui.productionPlanner.powerWatts,{value} W,{value} W,{value} W,{value} W,{value} W
+ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rpm} rpm,トルク {torque} @ {rpm} rpm,Drehmoment {torque} @ {rpm} U/min,토크 {torque} @ {rpm} rpm
+```
+
+`_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-7` に。
+
+- [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "MergedListRowsBuilder|PlanTreeBuilder|RawMaterialRows|ProductionPlannerTables|ProductionPlanner|UiThemeImportBundle"`
+Expected: ErrorCount 0 / 全 PASS
+
+- [ ] **Step 6: コミットする**
+
+```bash
+git add moorestech_client "Localization/localization.csv"
+git commit -m "生産計画の合算一覧・ツリー・原料表タブと「電力も表示」を足す"
+```
+
