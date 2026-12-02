@@ -1220,7 +1220,7 @@ git commit -m "生産計画の計画モデルと、マスタと解放状態か�
   - `abstract class ResolvedProcess`（`MaterialKey Material`・`bool IsAuto`）と派生 `RecipeProcess(material, isAuto, ProductionRecipe recipe)`・`SourceProcess(material, isAuto, ProductionSource source)`・`SuppliedProcess(material)`・`LockedProcess(material)`。`ResolvedProcess` は `bool SameChoiceAs(ResolvedProcess other)` を持つ（候補の「選択中」判定）
   - `static class ProcessResolver`（`static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)`・`static ResolvedProcess ResolveAuto(ProductionCatalog catalog, MaterialKey material)`〈自動が今選ぶもの。循環する候補を飛ばした最初の候補〉・`static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)`〈自動の順位どおり。先頭が自動の選択とは限らない（循環する候補は自動では採らない）。「自動で選ばれる」の印は `ResolveAuto` と `SameChoiceAs` で付ける〉）
   - `static class RecyclingRecipeFilter`（`static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)`〈入力から遡ってその素材へ戻る道が無いか、入力がすべてその素材を食わずに賄えるか。作り方の無い素材は得られると数えない〉）
-  - `static class ProcessMachineMath`（`static int Ceiling(double)`・`static bool TryGetMachine(ResolvedProcess, out ProductionMachine)`・`static double RunRateFor(ResolvedProcess, double perMinute, ProcessModifiers)`・`static double MachineCount(ResolvedProcess, double runRate, ProcessModifiers)`・`static double OutputPerMinute(MaterialAmount output, ProcessModifiers, double runRate)`・`static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, ProductionMachine machine, ProductionCatalog catalog)`。工程の機械・台数・切り上げ・モジュールの収まりの式の 1 か所で、グラフ・表・右の列・電力が共用する）
+  - `static class ProcessMachineMath`（`static int Ceiling(double)`・`static bool TryGetMachine(ResolvedProcess, out ProductionMachine)`・`static double RunRateFor(ResolvedProcess, double perMinute, ProcessModifiers)`・`static double MachineCount(ResolvedProcess, double runRate, ProcessModifiers)`・`static double OutputPerMinute(MaterialAmount output, ProcessModifiers, double runRate)`・`static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, int slotCount, bool allowQualityModule, ProductionCatalog catalog)`〈枠の数は呼び手が決める。右の列はサーバーの上限で頭打ちにした数を渡す〉。工程の機械・台数・切り上げ・モジュールの収まりの式の 1 か所で、グラフ・表・右の列・電力が共用する）
   - `readonly struct ProcessModifiers(double timeMultiplier, double powerMultiplier, double extraOutputChance)`（`static ProcessModifiers None`・`double YieldOf(MaterialKey)`〈アイテムは 1＋extra、液体は 1〉）
   - `sealed class ProcessTable(ProductionCatalog catalog, ProductionPlanSnapshot plan)`（`ResolvedProcess Get(MaterialKey)`・`ProcessModifiers ModifiersOf(MaterialKey)`・`ProductionBelt Belt`〈無ければ null ではなく `bool TryGetBelt(out ProductionBelt)`〉）
   - `enum DemandSolveStatus { Converged, NotConverged }`、`sealed class DemandSolution`（`DemandSolveStatus Status`・`IReadOnlyDictionary<MaterialKey, double> RunRate`〈レシピは毎分の加工回数、それ以外は毎分量〉・`IReadOnlyDictionary<MaterialKey, double> GrossDemand`・`IReadOnlyDictionary<MaterialKey, double> ByproductCredit`・`IReadOnlyList<MaterialKey> Materials`〈目標から近い順〉）
@@ -1812,8 +1812,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             // 炉は 2 枠。3 つ渡すと 2 つに切り、空の枠だけなら空の列（PlanProcessSetting.IsDefault になる）
             // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanProcessSetting.IsDefault)
             var catalog = CatalogWith(_speed);
-            Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace, catalog).Count);
-            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace, catalog));
+            Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog).Count);
+            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
             Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
         }
 
@@ -2153,17 +2153,19 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         // Per-minute amount of one output (extra output applies to items only); shared by crediting and arrows
         public static double OutputPerMinute(MaterialAmount output, ProcessModifiers modifiers, double runRate) => output.Amount * modifiers.YieldOf(output.Material) * runRate;
 
-        // 機械の枠に収まるモジュールの列。枠より多い分は切り、品質を受けない機械では品質を空の枠にする。全部空なら空の列（既定）
-        // Modules that fit the machine: cut beyond the slot count, empty quality slots on machines that refuse them; all empty becomes the empty list (default)
-        public static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, ProductionMachine machine, ProductionCatalog catalog)
+        // 枠に収まるモジュールの列。枠より多い分は切り、品質を受けない機械では品質を空の枠にする。全部空なら空の列（既定）
+        // Modules that fit the slots: cut beyond the slot count, empty quality slots on machines that refuse them; all empty becomes the empty list (default)
+        // 枠の数は呼び手が渡す（右の列はサーバーの上限で頭打ちにした数を、表示と同じく渡す）
+        // The caller passes the slot count (the side column passes the server-capped count it also displays)
+        public static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, int slotCount, bool allowQualityModule, ProductionCatalog catalog)
         {
-            var count = Math.Min(moduleItemGuids.Count, machine.ModuleSlotCount);
+            var count = Math.Min(moduleItemGuids.Count, slotCount);
             var fitted = new Guid[count];
             var hasModule = false;
             for (var i = 0; i < count; i++)
             {
                 var guid = moduleItemGuids[i];
-                if (catalog.TryGetModule(guid, out var module) && !module.WorksOn(machine.AllowQualityModule)) guid = Guid.Empty;
+                if (catalog.TryGetModule(guid, out var module) && !module.WorksOn(allowQualityModule)) guid = Guid.Empty;
                 fitted[i] = guid;
                 hasModule |= guid != Guid.Empty;
             }
@@ -9901,6 +9903,7 @@ using System;
 using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Game.ProductionPlan;
 using UnityEngine;
 
@@ -9934,15 +9937,10 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), CountFor(candidate, fitted), fitted));
             }
 
-            // 枠の数はサーバーの上限で頭打ち（超える機械はマスタ側の問題なのでログへ）
-            // Cap the slot count at the server limit (a machine above it is a master issue, so log it)
+            // 表示する枠の数も、候補へ収める枠の数も同じ頭打ちの数（送った列がサーバーで拒否されない）
+            // The displayed slot count and the count candidates are fitted to share one cap (the sent list is never rejected by the server)
             var hasMachine = ProcessMachineMath.TryGetMachine(current.Process, out var machine);
-            var slots = hasMachine ? machine.ModuleSlotCount : 0;
-            if (ProductionPlanValidator.MaxModulesPerProcess < slots)
-            {
-                Debug.LogWarning($"[ProcessSettingsBuilder] machine {machine.BlockGuid} has {slots} module slots; capped at {ProductionPlanValidator.MaxModulesPerProcess} (server limit)");
-                slots = ProductionPlanValidator.MaxModulesPerProcess;
-            }
+            var slots = hasMachine ? CappedSlots(machine) : 0;
             var allowQuality = hasMachine && machine.AllowQualityModule;
             settings = new ProcessSettingsViewModel(material, current, isAuto, rows, setting.Endpoint, slots, allowQuality, setting.ModuleItemGuids, Fit(autoPick));
             return true;
@@ -9953,7 +9951,16 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             {
                 // その候補の機械の枠に今のモジュールを収める（機械が無い候補はモジュールを持たない）
                 // Fit the current modules to the candidate's machine (a candidate without a machine holds none)
-                return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(setting.ModuleItemGuids, target, context.Catalog) : Array.Empty<Guid>();
+                return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(setting.ModuleItemGuids, CappedSlots(target), target.AllowQualityModule, context.Catalog) : Array.Empty<Guid>();
+            }
+
+            int CappedSlots(ProductionMachine target)
+            {
+                // 枠の数はサーバーの上限で頭打ち（超える機械はマスタ側の問題なのでログへ）
+                // Cap the slot count at the server limit (a machine above it is a master issue, so log it)
+                if (target.ModuleSlotCount <= ProductionPlanValidator.MaxModulesPerProcess) return target.ModuleSlotCount;
+                Debug.LogWarning($"[ProcessSettingsBuilder] machine {target.BlockGuid} has {target.ModuleSlotCount} module slots; capped at {ProductionPlanValidator.MaxModulesPerProcess} (server limit)");
+                return ProductionPlanValidator.MaxModulesPerProcess;
             }
 
             double CountFor(ResolvedProcess candidate, IReadOnlyList<Guid> fitted)
@@ -11028,7 +11035,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D21 同じレシピに解決された素材どうしは稼働量を共有する（反証 C2）。** 1 回で 2 つ出すレシピ（v8 の精密切断機・シリコンダイ Lv1/Lv2 の組）の両方の出力が需要に乗ると、素材ごとに稼働量を持つ形では互いの副産物を充当し合い、必ず未収束になる。`DemandSolver` は、同じレシピ Guid に解決された素材を「先に需要が見つかった素材（持ち主）」の稼働量 1 本にまとめ、各素材の必要回数の最大を採る。自分と同じレシピからの副産物（`ownRecipeCredit`）は需要から引かない。箱は素材ごとに 1 つのまま（R15）で、機械と電力は持ち主の箱だけが数え、もう一方の箱は副産物の矢印で賄われる（二重に数えない）。却下: 素材ごとの稼働量のまま副産物の充当を後回しにする（循環の一種として未収束が残る）。Python への逐語移植で v8 の 2 組が収束することを確かめた。
 - **D22 自動選定は採ると循環する再生レシピを飛ばす（ユーザー裁定。反証 J1）。** 出所: ユーザー 2026-12-02 自由記述「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」（`.decisions/2026-12-02-生産計画の自動選定は採ると循環するレシピを除いて次の候補を選ぶ.md`）。`RecyclingRecipeFilter.FeedsWithoutConsuming` が、候補の入力から遡れる素材のうち「その素材を食わずに得られるもの」を不動点で求め、入力が全部そこに入らない候補は `ProcessResolver.ResolveAuto` が飛ばす。判定は生産カタログだけで決まり（計画に依らない）、マスタに印は足さない。手動では選べる。全候補が循環する素材は先頭を採って `LogWarning` を出し、需要が回り続ければ既存の「レシピが循環して計算が収まりません」の帯で見える（黙らない）。v8 全解放の試算で、判定なしは 69 品目中 13 品目が未収束、判定ありは 0（ピン 09e983db と 4e5f167f の両方）。自動の選択が変わるのは銅板・空気タンク・ゼオライトの 3 品目。実機での確認は `ProductionPlanV8ConvergenceTest`。部分解放でもすり抜けないよう、作り方の無い素材は得られると数えず、入力からその素材へ戻る道が無い候補は判定にかけず順位どおり採る（agent前提。再検査 W1: 作り方の無い素材を得られると数えると、判定は「その素材を経る経路で賄える」とした一方で自動が別の経路を選び、v8 全解放から 電気炉の「砂＋石炭→金属シリコン」と EUV の「1層→2層パターンウェハ」を外すと金属シリコンが判定を通ったまま未収束になった。手で組んだ `PartialRegen` のテストで閉じる）。帰結: 部分解放で、上位の候補がその素材へ戻る道を持ち、それ以外の入力の道が未解放で止まるときは、下位の候補を採ることがある（ランダムな部分解放 300 通りの試算で 1 種〈失敗したパターンウェハ〉。どちらの候補も未解放で止まり、ループはしない）。反証の報告が勧めた「空タンク＋酸素を目標にすると収束する」テストは書かない（空タンクは満タンを食う工程からしか作れず、外から得る道が無いので正しく未収束になる。試算で確かめた）。
 - **D23 選んでいる計画の導出は `ProductionPlannerSelection.TryResolve` の 1 か所（ユーザー裁定。Phase 2.6 強7）。** 出所: ユーザー 2026-12-02 選択「先頭を選ぶ形に直す」。選択が無い・消えた（他者の削除）ときは先頭の計画を選んだことにする。画面の VM・`ProductionPlannerCommands.TryGetSelected`・`ProductionPlannerPlanListCommands.TrySelected`・`ProductionPlannerEntryCommands.SelectedOrNew` が全部ここを通るので、見えている計画と編集される計画が食い違わない。弱3・弱5・弱10(d) も同じ修正で閉じる。却下: 選択が消えたら空の画面に戻す（ユーザーが却下）。
-- **D24 上限と目標の可否は送る前に `ProductionPlanEditGuard` で弾く（ユーザー裁定。Phase 2.6 弱7・反証 W5）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の②。名前の長さ・計画の数・目標の数・目標にできるか（未解放／機械で作れない）を、作る側（`ProductionPlannerPlanListCommands`・`ProductionPlannerCommands.AddTarget`・`ProductionPlannerEntryCommands`）で理由つきのトーストとログにする。数はサーバーの `ProductionPlanValidator` の定数を読み、写さない（サーバーの検証は最後の砦として残す）。拒否理由を 3 つ足す（`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`）。モジュールの数はサーバーの上限 16 で枠の数を頭打ちにする（`ProcessSettingsBuilder`。超える機械はログ）。
+- **D24 上限と目標の可否は送る前に `ProductionPlanEditGuard` で弾く（ユーザー裁定。Phase 2.6 弱7・反証 W5）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の②。名前の長さ・計画の数・目標の数・目標にできるか（未解放／機械で作れない）を、作る側（`ProductionPlannerPlanListCommands`・`ProductionPlannerCommands.AddTarget`・`ProductionPlannerEntryCommands`）で理由つきのトーストとログにする。数はサーバーの `ProductionPlanValidator` の定数を読み、写さない（サーバーの検証は最後の砦として残す）。拒否理由を 3 つ足す（`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`）。モジュールの数はサーバーの上限 16 で枠の数を頭打ちにする（`ProcessSettingsBuilder.CappedSlots`。超える機械はログ）。表示する枠の数と、候補・自動へ送る列を収める枠の数（`FitModules` の `slotCount`）は同じ頭打ちの数を使う（再検査 W4: 表示だけ頭打ちにすると、17 枠以上の機械で送った列がサーバーで拒否される。v8 の最大は 4 枠なので今は起きない）。
 - **D25 機械を替えるとモジュールを枠に収める（ユーザー裁定。Phase 2.6 弱8・反証 W1）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の③。`ProcessMachineMath.FitModules` が、替えた先の機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを空の枠にし、全部空なら空の列（既定）にする。右の列の VM が候補ごとに収めた列を持ち、`ChooseCandidate(material, candidate, fittedModules)`／`ChooseAuto(material, fittedModules)` がそれを送る。自動の機械が解放で替わったときに枠を超えた分は、計算（`ProcessModifiers.From`）が数えずにログを出す（次に工程を触ったときに収めた列で上書きされる）。
 - **D26 ドラッグ中に作り直しが来ても箱は指に付いたまま（ユーザー裁定。Phase 2.6 弱9）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の④。`NodeGraphNodeDragger` が動かし中の箱のキーを覚え、`SetGraph` の作り直しの直後に `ReapplyAfterRebuild` で動かした分を足し直す。離せば動かした分だけの位置が流れ、取消なら保存位置へ戻る。作り直しで箱が消えたら、離したときに `End` が「消えた」をログに出す（既存どおり）。
 - **D27 台数・切り上げ・機械の引き当ては `ProcessMachineMath` の 1 か所（ユーザー裁定。Phase 2.6 弱10(a)(b)(c)(e)）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の⑤（右の列の候補の台数をグラフと同じ計算に）。グラフの箱・表の欄・右の列の候補・電力・ベルト本数・副産物の毎分が全部ここを通る。`Calculation/` が 10 ファイルで満杯なので `Calculation/Rules/` に置き、名前空間は親と同じにした（`RecyclingRecipeFilter` も同じ）。
