@@ -3,8 +3,8 @@ using System.Collections.Generic;
 namespace Core.Master.Validator
 {
     /// <summary>
-    ///     クラスを上げても良品とLv2以上が減らないことを支える、マスタ値の純粋な規則
-    ///     Pure master-value rules that keep a better class from lowering the good total or the Lv2+ count
+    ///     クラスや品質モジュールの改善で歩留まりが下がらないためのマスタ検証
+    ///     Master validation to keep better classes and quality modules from lowering yield
     /// </summary>
     public static class CleanRoomYieldTableRules
     {
@@ -33,6 +33,10 @@ namespace Core.Master.Validator
         // Tolerance when comparing floating-point sums
         private const float RateTolerance = 1e-4f;
 
+        // 元のfloat表現で生じる丸め誤差として、1の直上のfloat間隔の半分を許容
+        // Allow half the float spacing immediately above one for rounding in the source rates.
+        private const double GoodShareRoundingTolerance = 1d / (1 << 24);
+
         // 各Tierの表は失敗込みで和1、品質ゲートと既定レベルを満たす
         // Each tier sums to one including failures and respects the quality gate and default level
         public static string ValidateDieTables(string roleLabel, IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate)> tierTables, int dieLevelCount)
@@ -41,8 +45,8 @@ namespace Core.Master.Validator
             if (tierTables.Count != dieLevelCount + 1) logs += $"[CleanRoomMaster] {roleLabel} requires {dieLevelCount + 1} quality tier tables (found {tierTables.Count})\n";
 
             var noModuleGoodShare = 0f;
-            var highestGoodShare = (tier: 0, rate: 0f);
-            var highestLv2AndAboveShare = (tier: 0, rate: 0f);
+            var highestGoodShare = (tier: 0, rate: 0d);
+            var highestCumulativeShares = new (int tier, double rate)[dieLevelCount];
             for (var tier = 0; tier < tierTables.Count; tier++)
             {
                 var (rates, failedRate) = tierTables[tier];
@@ -53,7 +57,7 @@ namespace Core.Master.Validator
                 // Report non-finite values independently so the sum check cannot hide them
                 var sum = failedRate;
                 var goodShare = 0f;
-                var lv2AndAboveShare = 0f;
+                var preciseGoodShare = 0d;
                 logs += ValidateRate(prefix, "FailedRate", failedRate);
                 for (var index = 0; index < rates.Count; index++)
                 {
@@ -61,26 +65,26 @@ namespace Core.Master.Validator
                     logs += ValidateRate(prefix, $"LevelRates[{index}]", rate);
                     sum += rate;
                     goodShare += rate;
-                    if (0 < index) lv2AndAboveShare += rate;
+                    preciseGoodShare += rate;
                     if (tier + 1 <= index && rate != 0f) logs += $"{prefix} Lv{index + 1} violates the quality gate\n";
                 }
                 if (float.IsNaN(sum) || float.IsInfinity(sum) || RateTolerance < System.Math.Abs(sum - 1f)) logs += $"{prefix} rates sum to {sum}, not 1\n";
+                if (1d + GoodShareRoundingTolerance < preciseGoodShare) logs += $"{prefix} good share {preciseGoodShare:R} exceeds 1\n";
                 if (0 < tier && tier <= dieLevelCount && tier <= rates.Count && !(0f < rates[tier - 1])) logs += $"{prefix} default Lv{tier} must be positive\n";
 
-                // 上位表への配分が増えても、良品とLv2以上の割合が減らないようにする
-                // Shifting weight to a higher tier must preserve the good and Lv2+ shares
+                // 上位表に重みが移っても、良品合計と各Lv以上の率が減らないようにする
+                // Shifting weight to a higher table must preserve the good and cumulative shares.
                 if (tier == 0)
                 {
                     noModuleGoodShare = goodShare;
                     highestGoodShare = (tier, goodShare);
-                    highestLv2AndAboveShare = (tier, lv2AndAboveShare);
                 }
                 else
                 {
                     if (!(noModuleGoodShare < goodShare)) logs += $"{prefix} good share {goodShare} must exceed the no-module table's {noModuleGoodShare}\n";
                     ValidateTierShare(prefix, tier, "good share", goodShare, ref highestGoodShare);
-                    ValidateTierShare(prefix, tier, "Lv2+ share", lv2AndAboveShare, ref highestLv2AndAboveShare);
                 }
+                ValidateLevelShares(tier, rates, prefix);
             }
             return logs;
 
@@ -88,10 +92,30 @@ namespace Core.Master.Validator
 
             // 丸めの許容差がLvごとに積み重ならないよう、過去の最高値と比べる
             // Compare with the highest prior rate so rounding tolerance does not accumulate across tiers
-            void ValidateTierShare(string prefix, int tier, string name, float rate, ref (int tier, float rate) highestShare)
+            void ValidateTierShare(string prefix, int tier, string name, double rate, ref (int tier, double rate) highestShare)
             {
                 if (rate + RateTolerance < highestShare.rate) logs += $"{prefix} {name} {rate} is below QualityTierDieTables[{highestShare.tier}] value {highestShare.rate}\n";
                 if (highestShare.rate < rate) highestShare = (tier, rate);
+            }
+
+            void ValidateLevelShares(int tier, IReadOnlyList<float> rates, string prefix)
+            {
+                var cumulativeShare = 0d;
+                for (var index = rates.Count - 1; 0 < index; index--)
+                {
+                    cumulativeShare += rates[index];
+                    if (index < dieLevelCount)
+                        ValidateTierShare(prefix, tier, $"Lv{index + 1}+ share", cumulativeShare, ref highestCumulativeShares[index]);
+                }
+
+                // 対象Lvの率は上位ダイの増加に隠れるため、直下の表とも直接比べる
+                // Compare the target level directly, since higher-level gains can mask a drop.
+                if (0 < tier && tier <= dieLevelCount && tier <= rates.Count && tier <= tierTables[tier - 1].levelRates.Count)
+                {
+                    var previousRate = tierTables[tier - 1].levelRates[tier - 1];
+                    var rate = rates[tier - 1];
+                    if ((double)rate + RateTolerance < previousRate) logs += $"{prefix} Lv{tier} share {rate} is below QualityTierDieTables[{tier - 1}] value {previousRate}\n";
+                }
             }
 
             static string ValidateRate(string prefix, string name, float value)

@@ -42,5 +42,59 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             StringAssert.Contains("QualityTierDieTables[3] Lv2+ share", logs);
             StringAssert.Contains("QualityTierDieTables[1]", logs);
         }
+
+        [Test]
+        public void TierTableWithLowerTargetLevelRateIsRejectedTest()
+        {
+            // 上位ダイが増えても、表の対象Lv自体の低下を検出する
+            // Detect a drop in the target level even when higher-level dies increase.
+            var tables = new (IReadOnlyList<float>, float)[]
+            {
+                (new[] { .50f, 0f, 0f }, .50f),
+                (new[] { .20f, .50f, 0f }, .30f),
+                (new[] { .10f, .30f, .40f }, .20f),
+                (new[] { .10f, .70f, .10f }, .10f),
+            };
+            var logs = CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3);
+            StringAssert.Contains("QualityTierDieTables[2] Lv2 share", logs);
+            StringAssert.Contains("QualityTierDieTables[3] Lv3 share", logs);
+            StringAssert.DoesNotContain("Lv2+ share", logs);
+        }
+
+        [Test]
+        public void HigherCumulativeRateCannotDropTest()
+        {
+            // Lv2以上の合計が増えても、Lv3以上の低下を検出する
+            // Detect a drop in Lv3+ even when the Lv2+ share increases.
+            var tables = new (IReadOnlyList<float>, float)[]
+            {
+                (new[] { .50f, 0f, 0f }, .50f),
+                (new[] { .60f, .10f, 0f }, .30f),
+                (new[] { .20f, .10f, .50f }, .20f),
+                (new[] { .10f, .70f, .10f }, .10f),
+            };
+            var logs = CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3);
+            StringAssert.Contains("QualityTierDieTables[3] Lv3+ share", logs);
+            StringAssert.DoesNotContain("Lv2+ share", logs);
+        }
+
+        [TestCase(.20009f, true)]
+        [TestCase(.20f, false)]
+        public void GoodShareAboveOneIsRejectedBeyondFloatRoundingTest(float lv1, bool exceedsOne)
+        {
+            // 失敗率が0の表で、floatの丸めと有意な100%超過を区別する
+            // Distinguish float rounding from a real overrun when the failure rate is zero.
+            var tables = new (IReadOnlyList<float>, float)[]
+            {
+                (new[] { .20f, 0f }, .80f),
+                (new[] { .20f, .79f }, .01f),
+                (new[] { lv1, .80f }, 0f),
+            };
+            var logs = CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 2);
+            if (exceedsOne)
+                StringAssert.Contains("Dicings QualityTierDieTables[2] good share", logs);
+            else
+                Assert.That(logs, Is.Empty);
+        }
     }
 }

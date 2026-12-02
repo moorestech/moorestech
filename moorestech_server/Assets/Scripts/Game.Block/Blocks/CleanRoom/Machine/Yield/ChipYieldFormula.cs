@@ -71,6 +71,16 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             #endregion
         }
 
+        // 旧Mod DLLが参照する引数型を保ち、計算は混合表と同じ式を使う
+        // Keep the parameter types referenced by existing mod DLLs and share the mixed-table formula.
+        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<float> tierLevelRates, float tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
+        {
+            var convertedTierLevelRates = new double[tierLevelRates.Count];
+            for (var level = 0; level < convertedTierLevelRates.Length; level++) convertedTierLevelRates[level] = tierLevelRates[level];
+            return DicingRates(noModuleLevelRates, noModuleFailedRate, convertedTierLevelRates, tierFailedRate,
+                classDieLossRate, maxLossReduction, approachWeight, out dieLossRate, out failedRate);
+        }
+
         // 近づき度で損失率と振り分けを算出
         // Mix no-module and full-module states by the approach weight into the loss rate and per-survivor split
         public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<double> tierLevelRates, double tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
