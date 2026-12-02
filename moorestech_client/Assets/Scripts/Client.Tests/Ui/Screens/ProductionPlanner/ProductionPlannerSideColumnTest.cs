@@ -83,6 +83,55 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("endpoint:") && c.EndsWith(":Supply")));
         }
 
+        [Test]
+        public void 小さい毎分の保存値を入力欄で復元する()
+        {
+            Render(Kit.TargetRate(0.001d));
+            Assert.AreEqual("0.001", TargetField().value);
+            Render(Kit.TargetRate(0.000123456789d));
+            Assert.AreEqual(0.000123456789d, double.Parse(TargetField().value, System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        [TestCase("")]
+        [TestCase("abc")]
+        [TestCase("0")]
+        [TestCase("-1")]
+        [TestCase("NaN")]
+        [TestCase("Infinity")]
+        [TestCase("1000001")]
+        public void 無効な入力を離れると最新保存値に戻す(string text)
+        {
+            Render(Kit.TargetRate(30d));
+            var field = TargetField();
+            field.Focus();
+            simulate.FrameUpdate();
+            field.value = text;
+            Render(Kit.TargetRate(41d));
+            Assert.AreEqual(text, field.value);
+            field.Blur();
+            simulate.FrameUpdate();
+            Assert.AreEqual("41", field.value);
+            Assert.IsFalse(_commands.Issued.Any(c => c.StartsWith("setTarget:")));
+        }
+
+        [Test]
+        public void 有効な入力をEnterで送ったあと離れても二重送信しない()
+        {
+            Render(Kit.TargetRate(30d));
+            var field = TargetField();
+            field.Focus();
+            simulate.FrameUpdate();
+            field.value = "0.001";
+            using var enter = KeyDownEvent.GetPooled('\0', KeyCode.Return, EventModifiers.None);
+            enter.target = field;
+            field.SendEvent(enter);
+            field.Blur();
+            simulate.FrameUpdate();
+            Assert.AreEqual(1, _commands.Issued.Count(c => c.StartsWith("setTarget:") && c.EndsWith(":0.001")));
+        }
+
+        private TextField TargetField() => _view.Q(className: "plan-side__target-field").Q<TextField>();
+
         private void Render(ProductionPlannerViewModel vm)
         {
             _view.Render(vm);
