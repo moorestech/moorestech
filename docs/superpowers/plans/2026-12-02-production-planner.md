@@ -10843,7 +10843,7 @@ L1・L3 では実入力（Tab・クリック・左ドラッグ・右短押し・
 - Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`HoverUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`RightShortClick`・`RightDrag`・`Note`・`Assert`・`UnlockBlock`・`RunOnServer`）、`SemanticInput.MouseButtonDown/MouseGlideTo/MouseButtonUp/CurrentMousePosition`、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、Task 4 の `ClientProductionPlanStore`、Task 5〜8 の testid
 - Produces: 録画・スクショ 8 枚・`result.json`
 
-- [ ] **Step 1: シナリオを書く**
+- [x] **Step 1: シナリオを書く**
 
 ```csharp
 // 生産計画: レシピビューアから開く→箱を動かす→ここで止める→4つのタブ→右ドラッグは閉じない→右短押しとEscでインベントリへ
@@ -10996,7 +10996,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 
 `RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。品目と機械はピン 09e983db の `moorestechAlphaMod_8` で確かめた（`砕いた石材` は `initialUnlocked: true`、作るレシピ 2 つは開始時に未解放で、`原始的な粉砕機` のレシピ `38a31836-…` を解放する）。
 
-- [ ] **Step 2: マスタのピン worktree を用意して流す**
+- [x] **Step 2: マスタのピン worktree を用意して流す**
 
 Run:
 
@@ -11011,7 +11011,7 @@ uloop control-play-mode --project-path ./moorestech_client --action stop
 
 Expected: `result.json` が成功、スクショ 8 枚と録画ができる。録画を見て、⑦「＋目標を追加」で右の列に検索つきの品目一覧が開く、①持ち物・ホットバーが出ていない、②箱は機械のアイコン・台数と素材名が大きく毎分が小さい、③矢印に「N/分」と「ベルト N本」、④合算一覧で機械がアイコンだけ・電力の列は「電力も表示」の後だけ、⑤ツリーが L 字と字下げ、⑥ドラッグした箱が離した位置に残る、を目で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/production-planner .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
 
-- [ ] **Step 3: コミットする**
+- [x] **Step 3: コミットする**
 
 ```bash
 git add .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs
