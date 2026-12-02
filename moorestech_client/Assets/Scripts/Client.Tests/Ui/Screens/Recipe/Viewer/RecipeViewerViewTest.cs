@@ -109,6 +109,7 @@ namespace Client.Tests.Ui.Screens.Recipe.Viewer
             simulate.FrameUpdate();
             Assert.AreEqual(300f, view.Q<GamePanel>("recipe-viewer").resolvedStyle.height, 0.5f);
             Assert.AreEqual(DisplayStyle.Flex, view.Q<Label>("recipe-viewer-hint").resolvedStyle.display);
+            Assert.IsNull(view.Q("recipe-viewer-add-to-plan"));
 
             view.Render(Selected(7, ManyCrafts(8)));
             var first = view.Q($"craft-recipe-entry-{RecipeFixtures.RecipeGuid(1)}");
@@ -162,17 +163,19 @@ namespace Client.Tests.Ui.Screens.Recipe.Viewer
         }
 
         [Test]
-        public void 最初のエントリは見出しの装飾線の下にgapと列のbleedの分だけ空く()
+        public void 見出しの次に生産計画ボタンがありその下にエントリが並ぶ()
         {
             var view = Mount(new RecipeViewerView(Context(_commands, _selection)));
             view.Render(Selected(7, CraftVm(RecipeFixtures.RecipeGuid(1), 2, true, false, Material(1, 1, 3))));
             simulate.FrameUpdate();
             var ruleBottom = view.Q<ItemHeaderRule>().worldBound.yMax;
+            var planButton = view.Q("recipe-viewer-add-to-plan").worldBound;
             var entryTop = view.Q($"craft-recipe-entry-{RecipeFixtures.RecipeGuid(1)}").worldBound.yMin;
 
             // Web: Stack gap sm 12 − margin 12 ＋ 視口の padding 12 ＋ 列の bleed 5（--recipe-entry-bleed）
             // Web: Stack gap sm 12 - margin 12 + viewport padding 12 + list bleed 5 (--recipe-entry-bleed)
-            Assert.AreEqual(17f, entryTop - ruleBottom, 0.5f);
+            Assert.Greater(planButton.yMin, ruleBottom);
+            Assert.AreEqual(17f, entryTop - planButton.yMax, 0.5f);
         }
 
         [Test]
