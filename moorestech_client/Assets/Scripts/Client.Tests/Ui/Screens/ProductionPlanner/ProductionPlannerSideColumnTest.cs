@@ -130,6 +130,40 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.AreEqual(1, _commands.Issued.Count(c => c.StartsWith("setTarget:") && c.EndsWith(":0.001")));
         }
 
+        [Test]
+        public void 目標32件の末尾から追加と工程設定までスクロールして押せる()
+        {
+            Render(Kit.FullSideColumn());
+            var removes = _view.Query(className: "plan-side__target-remove").ToList();
+            Assert.AreEqual(32, removes.Count);
+            var side = _view.SideColumn;
+            var last = removes.Last();
+            if (!side.worldBound.Contains(last.worldBound.center))
+                simulate.ScrollWheel(new Vector2(0f, 64 * WheelEvent.scrollDeltaPerTick), side.worldBound.center);
+            simulate.FrameUpdate();
+            Assert.IsTrue(side.worldBound.Contains(last.worldBound.center), $"last {last.worldBound} / side {side.worldBound}");
+            Submit(last.name);
+            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("removeTarget:")));
+            Submit("production-planner-stop-here");
+            Assert.IsTrue(_commands.Issued.Any(c => c.EndsWith(":Supply")));
+            Submit("production-planner-target-add");
+            Assert.AreEqual(DisplayStyle.Flex, _view.Q("production-planner-target-picker").resolvedStyle.display);
+        }
+
+        [Test]
+        public void 候補の自動印と16個のモジュール枠が右列の内側に収まる()
+        {
+            Render(Kit.FullSideColumn());
+            var side = _view.SideColumn.worldBound;
+            var badge = _view.Q(className: "plan-side__auto-badge");
+            var button = _view.Q("production-planner-candidate-0");
+            Assert.LessOrEqual(badge.worldBound.xMax, button.worldBound.xMax, $"badge {badge.worldBound} / button {button.worldBound}");
+            var slots = _view.Query(className: "plan-side__module-slot").ToList();
+            Assert.AreEqual(16, slots.Count);
+            Assert.IsTrue(slots.All(slot => side.xMin <= slot.worldBound.xMin && slot.worldBound.xMax <= side.xMax));
+            Assert.Greater(slots.Last().worldBound.y, slots.First().worldBound.y);
+        }
+
         private TextField TargetField() => _view.Q(className: "plan-side__target-field").Q<TextField>();
 
         private void Render(ProductionPlannerViewModel vm)
