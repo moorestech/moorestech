@@ -2,8 +2,8 @@ using System;
 
 namespace Core.Item.Interface
 {
-    // スタック上限を超える個数でItemStackを作ろうとしたことを表す
-    // Signals an attempt to build an ItemStack whose count exceeds the max stack
+    // スタック生成時に送出
+    // Raised during stack creation.
     public class ItemStackCountExceedsMaxStackException : ArgumentOutOfRangeException
     {
         public ItemStackCountExceedsMaxStackException(string message) : base(null, message)

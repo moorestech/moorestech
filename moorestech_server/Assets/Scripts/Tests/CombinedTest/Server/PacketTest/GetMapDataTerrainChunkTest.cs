@@ -118,8 +118,6 @@ namespace Tests.CombinedTest.Server.PacketTest
             var packetResponseCreator = CreatePacketResponseCreator(worldDataDirectory);
             var chunkTotal = RequestLayout(packetResponseCreator).TerrainMeta.TerrainChunkTotal;
 
-            // パケット層は範囲外要求の例外をログに出し、種類Unknownの失敗応答を返す
-            // The packet layer logs an out-of-range request exception and returns a failure of kind Unknown
             LogAssert.Expect(LogType.Error, new Regex($"[\\s\\S]*ChunkIndex {chunkTotal} is out of range[\\s\\S]*"));
 
             AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, chunkTotal);
@@ -131,8 +129,6 @@ namespace Tests.CombinedTest.Server.PacketTest
             var worldDataDirectory = _testScope.ProvisionTemplateWorld(42);
             var packetResponseCreator = CreatePacketResponseCreator(worldDataDirectory);
 
-            // 地形なしワールドへの要求も同じく種類Unknownの失敗応答を返す
-            // A request for a world without terrain also returns a failure of kind Unknown
             LogAssert.Expect(LogType.Error, new Regex("[\\s\\S]*owns no terrain chunk to read[\\s\\S]*"));
 
             AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, 0);

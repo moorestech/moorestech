@@ -14,14 +14,12 @@ namespace Client.Network.API
         {
             if (reason == PacketWaitCompletionReason.Timeout)
             {
-                // サーバーが指定秒数以内に応答しなかった
-                // The server did not respond within the requested timeout window
                 Debug.Log($"Packet timed out. Tag:{requestTag}");
                 return PacketExchangeResult<TResponse>.NotReceived(reason);
             }
 
-            // サーバーが処理に失敗した要求は失敗の種類だけを返す
-            // For a request the server failed to handle, return only the failure kind
+            // 失敗時は原因だけを返す
+            // Return only the failure kind.
             if (reason == PacketWaitCompletionReason.RequestFailed) return DecodeFailure();
 
             // 非受信理由を復号せず呼出元へ返す

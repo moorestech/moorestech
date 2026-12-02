@@ -83,8 +83,8 @@ namespace Client.Network.API
             using var routeResponseScope = EventDispatchProfilerMarkers.RouteResponse.Auto();
             var sequence = header.SequenceId;
             if (!_responseWaiters.ContainsKey(sequence)) return;
-            // サーバーの失敗応答は理由を分けて待ちへ渡す
-            // Hand server failure responses to the waiter with a distinct reason
+            // 失敗応答を待機側へ区別して通知
+            // Notify the waiter of server failure separately.
             var reason = header.IsRequestFailure ? PacketWaitCompletionReason.RequestFailed : PacketWaitCompletionReason.Received;
             _responseWaiters[sequence].WaitSubject.OnNext((data, reason));
             _responseWaiters.Remove(sequence);
@@ -160,8 +160,8 @@ namespace Client.Network.API
 
         private async UniTask<PacketExchangeResult<TResponse>> WaitResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct, int timeoutSeconds) where TResponse : ProtocolMessagePackBase
         {
-            // 送信してから同じsequenceの待ちを登録し、完了理由ごとに復号する
-            // Send, register the wait for the same sequence, then decode per completion reason
+            // 送信→同じIDで待機登録→理由別に復号
+            // Send, register by the same ID, then decode by reason.
             _sequenceId++;
             request.SequenceId = _sequenceId;
             _packetSender.Send(request);

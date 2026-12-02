@@ -45,8 +45,6 @@ namespace Client.Game.InGame.Entity.Removal
                 var removal = await _sender.RemoveTrain(id, Application.exitCancellationToken);
                 var response = removal.Response;
 
-                // サーバーが処理に失敗したら種類ごとの理由で拒否する
-                // When the server failed the request, deny with the failure kind's reason
                 if (removal.TryGetServerFailure(out var failureKind))
                 {
                     Debug.LogWarning($"[TrainDelete] server failed the removal ({failureKind}): {id}");

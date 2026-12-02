@@ -3,8 +3,8 @@ using MessagePack;
 
 namespace Server.Protocol.RequestFailure
 {
-    // 要求の処理中に例外が出たとき、その要求へ返す失敗の応答
-    // The failure response returned to a request whose handling threw
+    // 要求処理の例外を発行元へ通知
+    // Notify the requester of a handling exception.
     [MessagePackObject]
     public class RequestFailureResponseMessagePack : ProtocolMessagePackBase
     {

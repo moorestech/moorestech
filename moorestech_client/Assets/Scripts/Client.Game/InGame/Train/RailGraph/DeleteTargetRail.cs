@@ -113,8 +113,6 @@ namespace Client.Game.InGame.Train.RailGraph
                 // 既存応答を待ち、描画体の破棄には待機を連動させない
                 // Await the existing response independently of view destruction
                 var result = await ClientContext.VanillaApi.Response.Removal.DisconnectRail(fromNode.NodeId, fromNode.NodeGuid, toNode.NodeId, toNode.NodeGuid, Application.exitCancellationToken);
-                // サーバーの処理失敗は種類ごとの拒否理由で確定する
-                // Settle server failures as denials with the reason for that kind
                 if (result.TryGetServerFailure(out var failureKind))
                 {
                     var failedReason = RequestFailureDeleteReason.ToLocalizationKey(failureKind);

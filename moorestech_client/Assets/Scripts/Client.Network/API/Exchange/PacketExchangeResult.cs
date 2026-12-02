@@ -4,8 +4,8 @@ using Server.Protocol.RequestFailure;
 
 namespace Client.Network.API
 {
-    // 応答待ちの結果。受信・非受信・サーバー失敗の3通りを生成メソッドで作り分ける
-    // The outcome of a response wait; factories build the received, not-received and server-failed cases
+    // 結果別の生成メソッドを使う
+    // Use the factory for each outcome.
     public readonly struct PacketExchangeResult<TResponse> where TResponse : ProtocolMessagePackBase
     {
         public readonly TResponse Response;
