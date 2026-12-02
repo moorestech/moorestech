@@ -7,8 +7,12 @@ using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Tables;
 using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
 
@@ -62,7 +66,9 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Render(ProductionPlannerTab.MergedList, false);
             Assert.AreEqual(0, _view.Query(className: "plan-table__power").ToList().Count(e => e.resolvedStyle.display == DisplayStyle.Flex));
             Render(ProductionPlannerTab.MergedList, true);
-            Assert.Greater(_view.Query(className: "plan-table__power").ToList().Count(e => e.resolvedStyle.display == DisplayStyle.Flex), 0);
+            var visiblePower = _view.Query<Label>(className: "plan-table__power").ToList()
+                .Where(label => label.resolvedStyle.display == DisplayStyle.Flex).Select(label => label.text);
+            Assert.IsTrue(visiblePower.Any(text => text.EndsWith("60 W")));
 
             simulate.Click(_view.Q("production-planner-show-power").worldBound.center);
             simulate.FrameUpdate();
@@ -83,6 +89,29 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         {
             Render(ProductionPlannerTab.RawTable, false);
             Assert.AreEqual(1, _view.Query(className: "plan-raw__row").ToList().Count);
+        }
+
+        [Test]
+        public void ツリーは循環する行と上限で打ち切った理由を表示する()
+        {
+            var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
+            var baseContext = ((PlanReadyState)vm.Plan).Context;
+            var baseResult = baseContext.Result;
+            var edge = baseResult.Edges.Single(input => input.To.Equals(baseResult.Processes.Single(process => process.IsTarget).Process.Material));
+            // 既知素材の閉路を作り、ルートの入力を増やして表示上限も越える
+            // Close a loop using known materials and repeat the root input to exceed the display limit
+            var loop = new PlanEdge(edge.To, edge.From, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
+            var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
+            var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power, baseResult.Belt);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+            LogAssert.Expect(LogType.Warning, $"[ProductionPlanner] tree truncated at {PlanTreeBuilder.MaxRows} rows");
+
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, new PlanReadyState(context), vm.Tab));
+            simulate.FrameUpdate();
+
+            Assert.AreEqual(PlanTreeBuilder.MaxRows, _view.Query(className: "plan-tree__row").ToList().Count);
+            Assert.IsTrue(_view.Query<Label>(className: "plan-table__per-minute").ToList().Any(label => label.text.EndsWith("(loops back)")));
+            StringAssert.EndsWith($"Only the first {PlanTreeBuilder.MaxRows} rows are shown", _view.Q<Label>(className: "plan-table__notice").text);
         }
 
         private void Render(ProductionPlannerTab tab, bool showPower)
