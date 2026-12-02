@@ -1255,15 +1255,15 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return Catalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
         }
 
-        // 精錬が鉱滓を副産物に出し、水（液体）も使う
-        // Smelting yields slag as a by-product and also consumes water (a fluid)
+        // 精錬が鉱滓を副産物に出し、水（液体）も使う。鉱滓は鉱石からも直接作れる（30/分で精錬より速く自動で選ばれる）
+        // Smelting yields slag as a by-product and uses water (a fluid); slag can also be made from ore (30/min, auto-picked over smelting)
         public static ProductionCatalog WetSmeltWithSlag()
         {
             var recipes = new List<ProductionRecipe>
             {
                 Recipe(CrushRecipe, Crusher, 4, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 2) }),
                 Recipe(WetSmeltRecipe, Furnace, 8, new[] { Amount(Dust, 1), Amount(Water, 100) }, new[] { Amount(Ingot, 2), Amount(Slag, 1) }),
-                Recipe(Guid.Parse("00000000-0000-0000-0000-00000000b006"), Crusher, 2, new[] { Amount(Ingot, 1) }, new[] { Amount(Slag, 1) }),
+                Recipe(Guid.Parse("00000000-0000-0000-0000-00000000b006"), Crusher, 2, new[] { Amount(Ore, 1) }, new[] { Amount(Slag, 1) }),
             };
             return Catalog(recipes, new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Pump, Water, 600) });
         }
@@ -1355,9 +1355,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public void 候補は自動の順で並び先頭が自動の選択と同じ()
         {
             var candidates = ProcessResolver.ListCandidates(OreChainWithNewFurnace(), Ingot);
-            Assert.AreEqual(new[] { NewSmeltFastRecipe, NewSmeltRecipe, SmeltRecipe }, new[] { Guid(0), Guid(1), Guid(2) });
+            Assert.AreEqual(new[] { NewSmeltFastRecipe, NewSmeltRecipe, SmeltRecipe }, new[] { RecipeAt(0), RecipeAt(1), RecipeAt(2) });
 
-            Guid Guid(int index) => ((RecipeProcess)candidates[index]).Recipe.RecipeGuid;
+            Guid RecipeAt(int index) => ((RecipeProcess)candidates[index]).Recipe.RecipeGuid;
         }
 
         [Test]
@@ -1988,13 +1988,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     next[material] = table.Get(material) is RecipeProcess recipe ? need / (recipe.Recipe.OutputPerCraft(material) * table.ModifiersOf(material).YieldOf(material)) : need;
                     if (!order.Contains(material)) order.Add(material);
                 }
-                if (IsSame(rate, next)) return new DemandSolution(DemandSolveStatus.Converged, next, gross, credit, Present(gross));
+                if (IsSame(rate, next)) return new DemandSolution(DemandSolveStatus.Converged, next, gross, credit, Present(gross, credit));
                 rate = next;
             }
 
             Debug.LogWarning($"[DemandSolver] demand did not converge in {MaxIterations} iterations (a recipe cycle needs more than it returns)");
             var (lastGross, lastCredit) = Accumulate(rate);
-            return new DemandSolution(DemandSolveStatus.NotConverged, rate, lastGross, lastCredit, Present(lastGross));
+            return new DemandSolution(DemandSolveStatus.NotConverged, rate, lastGross, lastCredit, Present(lastGross, lastCredit));
 
             #region Internal
 
@@ -2028,10 +2028,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 return true;
             }
 
-            List<MaterialKey> Present(Dictionary<MaterialKey, double> gross)
+            List<MaterialKey> Present(Dictionary<MaterialKey, double> gross, Dictionary<MaterialKey, double> credit)
             {
-                // 目標を先頭に、需要が見つかった順（目標から近い順）で並べる
-                // Targets first, then in the order demand was discovered (closest to the targets first)
+                // 目標を先頭に、需要が見つかった順（目標から近い順）、最後に誰も使わない副産物（余剰の箱）
+                // Targets first, then discovery order (closest first), then unused by-products (surplus boxes)
                 var materials = new List<MaterialKey>();
                 foreach (var target in targets)
                 {
@@ -2040,6 +2040,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 }
                 foreach (var material in order) if (!materials.Contains(material)) materials.Add(material);
                 foreach (var material in gross.Keys) if (!materials.Contains(material)) materials.Add(material);
+                foreach (var material in credit.Keys) if (!materials.Contains(material)) materials.Add(material);
                 return materials;
             }
 
