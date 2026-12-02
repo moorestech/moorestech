@@ -26,7 +26,7 @@ namespace Tests.CombinedTest.Server.PacketTest
             var editorSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Editor);
             var viewerSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Viewer);
 
-            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30)));
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateNew(ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30)));
             var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, request, Editor);
             Assert.AreEqual(ProductionPlanEditResult.Success, response.Result);
 
@@ -55,7 +55,7 @@ namespace Tests.CombinedTest.Server.PacketTest
         public void 一覧取得は保持している計画を全部返す()
         {
             var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
-            serviceProvider.GetService<IProductionPlanMutation>().Upsert(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
+            serviceProvider.GetService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
 
             var response = Send<ProductionPlanListProtocol.ProductionPlanListResponseMessagePack>(packet, new ProductionPlanListProtocol.ProductionPlanListRequestMessagePack(), Viewer);
             Assert.AreEqual(PlanA, response.Plans.Single().ToJson().PlanGuid);
@@ -72,7 +72,7 @@ namespace Tests.CombinedTest.Server.PacketTest
             else plan.Targets = null;
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanDatastore"));
 
-            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateNew(plan);
             var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, request, Editor);
             Assert.AreEqual(ProductionPlanEditResult.Invalid, response.Result);
             Assert.IsFalse(viewerSink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
@@ -84,17 +84,39 @@ namespace Tests.CombinedTest.Server.PacketTest
             var (packet, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var sink = EventTestUtil.RegisterCaptureSink(services, Editor);
             var plan = ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
-            var add = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            var add = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateNew(plan);
             var delete = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateDelete(PlanA);
             Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, add, Editor).Result);
             Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, delete, Viewer).Result);
             sink.TakeAll();
 
-            var lateEdit = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("plan .* does not exist"));
+            var lateEdit = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpdate(plan);
             var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, lateEdit, Editor);
             Assert.AreEqual(ProductionPlanEditResult.NotFound, response.Result);
             Assert.IsEmpty(services.GetRequiredService<IProductionPlanLookup>().Plans);
             Assert.IsFalse(sink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
+        }
+
+        [Test]
+        public void 存在する計画を別々のプレイヤーが更新したら後着の内容を放送する()
+        {
+            var (packet, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            services.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
+            var sink = EventTestUtil.RegisterCaptureSink(services, Editor);
+            var first = ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄板", 60));
+            var last = ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄棒", 45));
+
+            var firstEdit = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpdate(first);
+            var lastEdit = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpdate(last);
+            Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, firstEdit, Editor).Result);
+            Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, lastEdit, Viewer).Result);
+
+            var events = sink.TakeAll().Where(e => e.Tag == ProductionPlanEventPacket.EventTag).ToArray();
+            Assert.AreEqual(2, events.Length);
+            var broadcast = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(events[1].Payload).Plans.Single();
+            Assert.AreEqual("鉄棒", broadcast.Name);
+            Assert.AreEqual(45d, broadcast.Targets.Single().PerMinute);
         }
 
         private static T Send<T>(global::Server.Protocol.PacketResponseCreator packet, object request, int playerId)

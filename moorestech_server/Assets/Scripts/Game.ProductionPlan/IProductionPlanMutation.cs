@@ -16,7 +16,8 @@ namespace Game.ProductionPlan
     /// </summary>
     public interface IProductionPlanMutation
     {
-        ProductionPlanEditResult Upsert(ProductionPlanJsonObject plan);
+        ProductionPlanEditResult Create(ProductionPlanJsonObject plan);
+        ProductionPlanEditResult Update(ProductionPlanJsonObject plan);
         ProductionPlanEditResult Delete(Guid planGuid);
     }
 }

@@ -53,7 +53,7 @@ namespace Game.SaveLoad.Json.WorldVersions
             List<string> backfilledFields,
             PlayersSaveJsonObject players,
             SpaceElevatorCablePoolSaveData spaceElevatorCablePool,
-            List<ProductionPlanJsonObject> productionPlans)
+            [JsonConverter(typeof(ProductionPlansSaveJsonConverter))] List<ProductionPlanJsonObject> productionPlans)
         {
             World = world;
             Inventory = inventory;

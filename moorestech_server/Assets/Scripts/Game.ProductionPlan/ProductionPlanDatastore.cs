@@ -17,16 +17,26 @@ namespace Game.ProductionPlan
         public IReadOnlyList<ProductionPlanJsonObject> Plans => _plans;
         public IObservable<Unit> OnPlansChanged => _onPlansChanged;
 
-        public ProductionPlanEditResult Upsert(ProductionPlanJsonObject plan)
+        public ProductionPlanEditResult Create(ProductionPlanJsonObject plan)
         {
-            // 形の悪い計画と件数超過は拒否し、理由をログに残す
-            // Reject malformed plans and overflow, logging the reason
+            if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return Reject(ProductionPlanEditResult.Invalid, reason);
+            if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return Reject(ProductionPlanEditResult.Invalid, $"plan {plan.PlanGuid} already exists");
+            if (ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
+
+            _plans.Add(plan);
+            _onPlansChanged.OnNext(Unit.Default);
+            return ProductionPlanEditResult.Success;
+        }
+
+        public ProductionPlanEditResult Update(ProductionPlanJsonObject plan)
+        {
+            // 他のプレイヤーが削除した計画を、遅れて届いた編集で復活させない
+            // A late edit must not recreate a plan deleted by another player
             if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return Reject(ProductionPlanEditResult.Invalid, reason);
             var index = _plans.FindIndex(p => p.PlanGuid == plan.PlanGuid);
-            if (index < 0 && ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
+            if (index < 0) return Reject(ProductionPlanEditResult.NotFound, $"plan {plan.PlanGuid} does not exist");
 
-            if (index < 0) _plans.Add(plan);
-            else _plans[index] = plan;
+            _plans[index] = plan;
             _onPlansChanged.OnNext(Unit.Default);
             return ProductionPlanEditResult.Success;
         }
@@ -62,6 +72,11 @@ namespace Game.ProductionPlan
                 if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid))
                 {
                     Debug.LogWarning($"[ProductionPlanDatastore] saved plan skipped: duplicated planGuid {plan.PlanGuidStr}");
+                    continue;
+                }
+                if (ProductionPlanValidator.MaxPlans <= _plans.Count)
+                {
+                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan {plan.PlanGuid} skipped: the world already has {_plans.Count} plans");
                     continue;
                 }
                 _plans.Add(plan);

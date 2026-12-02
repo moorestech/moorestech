@@ -25,16 +25,17 @@ namespace Server.Protocol.PacketResponse
         public ProtocolMessagePackBase GetResponse(byte[] payload, int requesterPlayerId)
         {
             var request = MessagePackSerializer.Deserialize<ProductionPlanEditRequestMessagePack>(payload);
-            // 計画の無い Upsert は壊れた要求として拒み、理由を残す
-            // An Upsert without a plan is a malformed request; refuse it and log why
-            if (request.Operation == ProductionPlanEditOperation.Upsert && request.Plan == null)
+            // 計画の無い作成・更新は壊れた要求として拒み、理由を残す
+            // A create or update without a plan is a malformed request; refuse it and log why
+            if ((request.Operation is ProductionPlanEditOperation.Create or ProductionPlanEditOperation.Update) && request.Plan == null)
             {
-                Debug.LogWarning($"[{ProtocolTag}] upsert without a plan from player {requesterPlayerId}; rejected");
+                Debug.LogWarning($"[{ProtocolTag}] {request.Operation} without a plan from player {requesterPlayerId}; rejected");
                 return new ProductionPlanEditResponseMessagePack(request.SequenceId, ProductionPlanEditResult.Invalid);
             }
             var result = request.Operation switch
             {
-                ProductionPlanEditOperation.Upsert => _mutation.Upsert(request.Plan.ToJson()),
+                ProductionPlanEditOperation.Create => _mutation.Create(request.Plan.ToJson()),
+                ProductionPlanEditOperation.Update => _mutation.Update(request.Plan.ToJson()),
                 ProductionPlanEditOperation.Delete => _mutation.Delete(Guid.TryParse(request.PlanGuidStr, out var guid) ? guid : Guid.Empty),
                 _ => RejectUnknownOperation(request, requesterPlayerId),
             };
@@ -49,8 +50,9 @@ namespace Server.Protocol.PacketResponse
 
         public enum ProductionPlanEditOperation
         {
-            Upsert = 0,
-            Delete = 1,
+            Create = 1,
+            Update = 2,
+            Delete = 3,
         }
 
         #region MessagePack
@@ -73,7 +75,8 @@ namespace Server.Protocol.PacketResponse
                 PlanGuidStr = planGuidStr;
             }
 
-            public static ProductionPlanEditRequestMessagePack CreateUpsert(ProductionPlanMessagePack plan) => new(ProductionPlanEditOperation.Upsert, plan, plan.PlanGuidStr);
+            public static ProductionPlanEditRequestMessagePack CreateNew(ProductionPlanMessagePack plan) => new(ProductionPlanEditOperation.Create, plan, null);
+            public static ProductionPlanEditRequestMessagePack CreateUpdate(ProductionPlanMessagePack plan) => new(ProductionPlanEditOperation.Update, plan, null);
             public static ProductionPlanEditRequestMessagePack CreateDelete(Guid planGuid) => new(ProductionPlanEditOperation.Delete, null, planGuid.ToString());
         }
 

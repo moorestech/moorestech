@@ -22,8 +22,8 @@ namespace Tests.UnitTest.Game.ProductionPlan
             var changes = 0;
             datastore.OnPlansChanged.Subscribe(_ => changes++);
 
-            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(Plan(PlanA, "鉄", 30)));
-            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(Plan(PlanA, "鉄板", 60)));
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Create(Plan(PlanA, "鉄", 30)));
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Update(Plan(PlanA, "鉄板", 60)));
             Assert.AreEqual(1, datastore.Plans.Count);
             Assert.AreEqual("鉄板", datastore.Plans[0].Name);
             Assert.AreEqual(60d, datastore.Plans[0].Targets[0].PerMinute);
@@ -51,7 +51,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
         {
             var datastore = new ProductionPlanDatastore();
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
-            Assert.AreEqual(ProductionPlanEditResult.Invalid, datastore.Upsert(Plan(PlanA, name, perMinute)));
+            Assert.AreEqual(ProductionPlanEditResult.Invalid, datastore.Create(Plan(PlanA, name, perMinute)));
             Assert.AreEqual(0, datastore.Plans.Count);
         }
 
@@ -59,9 +59,9 @@ namespace Tests.UnitTest.Game.ProductionPlan
         public void 上限を超える新しい計画は拒否する()
         {
             var datastore = new ProductionPlanDatastore();
-            for (var i = 0; i < ProductionPlanValidator.MaxPlans; i++) datastore.Upsert(Plan(Guid.NewGuid(), $"p{i}", 1));
+            for (var i = 0; i < ProductionPlanValidator.MaxPlans; i++) datastore.Create(Plan(Guid.NewGuid(), $"p{i}", 1));
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
-            Assert.AreEqual(ProductionPlanEditResult.TooManyPlans, datastore.Upsert(Plan(Guid.NewGuid(), "over", 1)));
+            Assert.AreEqual(ProductionPlanEditResult.TooManyPlans, datastore.Create(Plan(Guid.NewGuid(), "over", 1)));
         }
 
         [Test]
@@ -73,7 +73,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
             var plan = Plan(PlanA, "鉄", 30);
             var empty = Guid.Empty.ToString();
             plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, ItemA, PlanMachineModeJson.Auto, null, new List<string> { ItemA.ToString(), empty, empty, empty }, PlanEndpointJson.Produce));
-            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(plan));
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Create(plan));
             Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
         }
 
@@ -115,6 +115,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
             var datastore = new ProductionPlanDatastore();
             var plans = Enumerable.Range(0, 65).Select(i => Plan(Guid.NewGuid(), $"計画{i}", 30)).ToList();
 
+            LogAssert.Expect(LogType.Warning, new Regex("saved plan .* already has 64 plans"));
             datastore.LoadPlans(plans);
 
             CollectionAssert.AreEqual(plans.Take(64).Select(plan => plan.PlanGuid), datastore.Plans.Select(plan => plan.PlanGuid));

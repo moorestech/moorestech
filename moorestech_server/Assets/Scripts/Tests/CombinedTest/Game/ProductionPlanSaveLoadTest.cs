@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Newtonsoft.Json.Linq;
 using System.Linq;
+using Core.Update;
 using Server.Boot;
 using Tests.Module.TestMod;
 using Tests.UnitTest.Game.ProductionPlan;
@@ -18,18 +19,36 @@ namespace Tests.CombinedTest.Game
         public void JSONで名前を失った計画だけを取り除き正常な計画を復元する()
         {
             var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
-            source.GetRequiredService<IProductionPlanMutation>().Upsert(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
+            source.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
             var save = JObject.Parse(source.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
             var plans = (JArray)save["productionPlans"];
             var broken = (JObject)plans[0].DeepClone();
             broken.Remove("name");
             plans.Insert(0, broken);
+            save["currentTick"] = 103;
 
             var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var loader = (WorldLoaderFromJson)loaded.GetRequiredService<IWorldSaveDataLoader>();
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("saved plan .* Required property 'name'"));
             loader.Load(save.ToString());
 
             Assert.AreEqual("鉄", loaded.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
+            Assert.AreEqual(103UL, GameUpdater.CurrentTick);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 生産計画の必須節が無ければ復元前に停止する(bool explicitNull)
+        {
+            var (_, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var save = JObject.Parse(services.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            if (explicitNull) save["productionPlans"] = JValue.CreateNull();
+            else save.Remove("productionPlans");
+
+            var loader = (WorldLoaderFromJson)services.GetRequiredService<IWorldSaveDataLoader>();
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error, new System.Text.RegularExpressions.Regex("セーブに productionPlans がありません"));
+            var error = Assert.Throws<InvalidOperationException>(() => loader.Load(save.ToString()));
+            StringAssert.Contains("productionPlans", error.Message);
         }
 
         [Test]
@@ -40,7 +59,7 @@ namespace Tests.CombinedTest.Game
             var plan = ProductionPlanDatastoreTest.Plan(planGuid, "鉄", 30);
             plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Auto, null, new System.Collections.Generic.List<string>(), PlanEndpointJson.Supply));
             plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
-            serviceProvider.GetService<IProductionPlanMutation>().Upsert(plan);
+            serviceProvider.GetService<IProductionPlanMutation>().Create(plan);
             var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
             StringAssert.Contains("\"productionPlans\"", saveJson);
 
