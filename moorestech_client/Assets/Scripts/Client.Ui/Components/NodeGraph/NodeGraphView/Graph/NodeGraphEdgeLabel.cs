@@ -37,7 +37,6 @@ namespace Client.Ui.Components.NodeGraph
         private readonly List<Rect> _occupied = new();
         private readonly NodeGraphEdgeLayer _layer;
         private readonly IReadOnlyDictionary<string, Vector2> _points;
-
         private readonly IReadOnlyDictionary<string, VisualElement> _wrappers;
 
         public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer, IReadOnlyDictionary<string, Vector2> points, IReadOnlyDictionary<string, VisualElement> wrappers)
@@ -95,8 +94,6 @@ namespace Client.Ui.Components.NodeGraph
 
         internal void PlaceLabels()
         {
-            // 文字を測った矩形を順に置き、重なる間だけ下へ送る
-            // Place measured rectangles in route order, shifting downward until they clear
             if (_avoidingOverlap.Count == 0) return; // silent-ok: 回避対象がない / 通常の辺は Move が描く
             _occupied.Clear();
             foreach (var pair in _wrappers)
@@ -127,7 +124,7 @@ namespace Client.Ui.Components.NodeGraph
                     _occupied.Add(bounds);
                     center = bounds.center;
                 }
-                if (center != route.Center) route.Draw(_points, _lines, center);
+                route.Draw(_points, _lines, center);
             }
             _layer.MarkDirtyRepaint();
         }
@@ -138,7 +135,6 @@ namespace Client.Ui.Components.NodeGraph
             private readonly string _to;
             private readonly VisualElement _label;
             private readonly int _start;
-            internal Vector2 Center { get; private set; }
             internal Vector2 LabelSize => _label.layout.size;
             internal bool IsLoop => _from == _to;
             internal int SegmentCount => _label == null ? 1 : IsLoop ? 4 : 2;
@@ -182,9 +178,14 @@ namespace Client.Ui.Components.NodeGraph
                     Segment(from, center);
                     Segment(center, to);
                 }
-                Center = center;
-                _label.style.left = center.x;
-                _label.style.top = center.y;
+                // 退避は変形で表し、寸法通知からレイアウトを再帰させない
+                // Offset the label through its transform to avoid a recursive layout pass.
+                var anchor = Anchor(points);
+                _label.style.left = anchor.x;
+                _label.style.top = anchor.y;
+                var verticalShift = center.y - anchor.y;
+                _label.style.translate = new Translate(Length.Percent(-50),
+                    verticalShift == 0f ? Length.Percent(-50) : new Length(verticalShift - LabelSize.y * 0.5f));
 
                 #region Internal
 
