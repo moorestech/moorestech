@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
 using Client.Ui.State.Commands;
@@ -29,7 +30,11 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private readonly IUiStateTransitionRequester _requester;
         private readonly IUiCommandResultToaster _toaster;
 
-        private CancellationToken? _pendingLifetime;
+        private Guid _unconfirmedCreateGuid;
+        private Guid _lastItem;
+        private CancellationToken _lastLifetime;
+        private ulong _lastOperation;
+        private bool _hasPendingOperation;
 
         public ProductionPlannerEntryCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, IProductionCatalogLookup catalog, IUiStateTransitionRequester requester, IUiCommandResultToaster toaster)
         {
@@ -41,83 +46,110 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             _toaster = toaster;
         }
 
-        public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime)
+        public void AddTargetAndOpen(ItemId itemId, CancellationToken lifetime)
         {
-            var selection = _session.SelectionVersion;
+            var itemGuid = MasterHolder.ItemMaster.GetItemGuid(itemId);
+            // 同じ入口の連打だけをまとめる。別品目は順に受け、最後の操作だけが遷移を行う
+            // Coalesce repeated clicks on the same item. Queue distinct items and let only the last open the planner.
+            if (_hasPendingOperation && _lastItem == itemGuid && _lastLifetime == lifetime)
+            {
+                Debug.Log($"[{CommandName}] entry edit already pending for {itemGuid}");
+                return;
+            }
+            _lastItem = itemGuid;
+            _lastLifetime = lifetime;
+            _hasPendingOperation = true;
             Run().Forget();
 
             #region Internal
 
             async UniTaskVoid Run()
             {
-                // 選択中の計画へ足す。無ければ「計画 N」を作る。未解放・機械で作れない・目標の上限は画面内の一覧と同じ規則で弾く
-                // Add to the selected plan, or create "Plan N"; locked, not machine-made and the target limit use the same rule as the in-screen list
-                var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
-                if (cancelled || lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 入口は閉じられた / 現在の選択を保つ
-                if (!complete)
-                {
-                    ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
-                    return;
-                }
-                var isNew = _store.Plans.Value.Count == 0;
-                var plan = SelectedOrNew();
-                var itemGuid = MasterHolder.ItemMaster.GetItemGuid(itemId);
-                if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
-                {
-                    Debug.LogWarning($"[{CommandName}] item {itemId} refused: {reason}; not added");
-                    _toaster.Report(CommandName, UiCommandRejected.Of(reason));
-                    return;
-                }
-                if (_pendingLifetime == lifetime)
-                {
-                    Debug.LogWarning($"[{CommandName}] entry edit already pending for this screen");
-                    return;
-                }
-                if (edited == plan)
-                {
-                    Open(plan.PlanGuid);
-                    return;
-                }
-                // 表示期間ごとに、応答と放送の双方が揃うまで再送を止める
-                // Coalesce edits for this opening until both the response and the broadcast arrive
-                _pendingLifetime = lifetime;
-                using var target = _store.ObserveTarget(edited.PlanGuid, itemGuid);
+                var operation = ++_lastOperation;
+                var selection = _session.SelectionVersion;
+                ProductionPlannerSelection.TryResolve(_store.Plans.Value, _session, out var original);
                 try
                 {
-                    var outcome = await (isNew ? _sender.Create(edited, CancellationToken.None) : _sender.Update(edited, CancellationToken.None));
-                    if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 元の画面を離れた / 現在の選択を保つ
-                    if (outcome != ProductionPlanEditOutcome.Success)
+                    // 計画が未確定の入口も直列化する。作成を画面の寿命で取り消した扱いにしない
+                    // Serialize entry actions even before a plan exists. Closing the UI does not undo a sent create.
+                    using var entryTurn = await _store.EnterEdit(Guid.Empty);
+                    if (!StillAtOrigin()) return; // silent-ok: 元の入口を離れた / 現在の画面を保つ
+                    if (!await EnsureList(lifetime) || !StillAtOrigin()) return; // silent-ok: 一覧の失敗は通知済み / トースト
+                    var selected = original ?? ResolveCurrent();
+                    var planGuid = selected?.PlanGuid ?? PendingCreateGuid();
+                    using var planTurn = await _store.EnterEdit(planGuid);
+                    if (!StillAtOrigin()) return; // silent-ok: 元の入口を離れた / 現在の画面を保つ
+                    if (!await EnsureList(lifetime) || !StillAtOrigin()) return; // silent-ok: 一覧の失敗は通知済み / トースト
+                    var exists = _store.TryGetPlan(planGuid, out var plan);
+                    if (!exists && selected != null)
                     {
-                        ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
+                        ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.NotFound);
                         return;
                     }
-                    var confirmed = await target.Confirm(lifetime);
-                    if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 元の画面を離れた / 現在の選択を保つ
-                    if (confirmed) Open(edited.PlanGuid);
-                    else ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
+
+                    plan = exists ? plan : EmptyPlan(planGuid);
+                    var outcome = await AddTarget(plan, itemGuid, exists);
+                    if (!StillAtOrigin() || !outcome) return; // silent-ok: 失敗は通知済み・入口を離れた / トーストか現在の画面
+                    if (operation == _lastOperation) Open(planGuid);
                 }
                 finally
                 {
-                    if (_pendingLifetime == lifetime) _pendingLifetime = null;
+                    if (operation == _lastOperation) _hasPendingOperation = false;
                 }
-            }
 
-            void Open(Guid planGuid)
-            {
-                if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) _session.SelectPlan(planGuid);
-                else _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
-            }
-
-            Game.InGame.ProductionPlan.Model.ProductionPlanSnapshot SelectedOrNew()
-            {
-                // 選んでいる計画は画面と同じ導出（消えていたら先頭）。1 件も無いときだけ新しく作る
-                // The selected plan uses the screen's derivation (first when gone); only with no plans is a new one made
-                if (ProductionPlannerSelection.TryResolve(_store.Plans.Value, _session, out var selected)) return selected;
-                var name = Localize.GetFormatted(LocalizationKeys.Ui.ProductionPlanner.DefaultPlanName, new[] { new LocalizationTextParam("number", "1") });
-                return ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
+                bool StillAtOrigin() => !lifetime.IsCancellationRequested && selection == _session.SelectionVersion;
             }
 
             #endregion
+        }
+
+        private Guid PendingCreateGuid()
+        {
+            if (_unconfirmedCreateGuid == Guid.Empty) _unconfirmedCreateGuid = Guid.NewGuid();
+            return _unconfirmedCreateGuid;
+        }
+
+        private ProductionPlanSnapshot ResolveCurrent()
+        {
+            if (_unconfirmedCreateGuid != Guid.Empty && _store.TryGetPlan(_unconfirmedCreateGuid, out var pending)) return pending;
+            return ProductionPlannerSelection.TryResolve(_store.Plans.Value, _session, out var selected) ? selected : null;
+        }
+
+        private async UniTask<bool> EnsureList(CancellationToken lifetime)
+        {
+            var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
+            if (cancelled || lifetime.IsCancellationRequested) return false; // silent-ok: 元の入口を離れた / 現在の画面を保つ
+            return complete || ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
+        }
+
+        private async UniTask<bool> AddTarget(ProductionPlanSnapshot plan, Guid itemGuid, bool exists)
+        {
+            if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
+            {
+                Debug.LogWarning($"[{CommandName}] item {itemGuid} refused: {reason}; not added");
+                _toaster.Report(CommandName, UiCommandRejected.Of(reason));
+                return false;
+            }
+            if (exists && plan.PlanGuid == _unconfirmedCreateGuid) _unconfirmedCreateGuid = Guid.Empty;
+            if (edited == plan) return true;
+
+            var outcome = exists ? await _store.Update(_sender, edited) : await _store.Create(_sender, edited);
+            // 受理の有無が不明なら、次も同じ GUID を使う。違う入口を開いても二重に作らない
+            // Reuse the same GUID when acceptance is unknown, including when the entry UI is opened again.
+            if (!exists && outcome != ProductionPlanEditOutcome.RequestFailed) _unconfirmedCreateGuid = Guid.Empty;
+            return ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
+        }
+
+        private static ProductionPlanSnapshot EmptyPlan(Guid planGuid)
+        {
+            var name = Localize.GetFormatted(LocalizationKeys.Ui.ProductionPlanner.DefaultPlanName, new[] { new LocalizationTextParam("number", "1") });
+            return ProductionPlanEditing.CreateEmpty(planGuid, name);
+        }
+
+        private void Open(Guid planGuid)
+        {
+            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) _session.SelectPlan(planGuid);
+            else _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
         }
     }
 }

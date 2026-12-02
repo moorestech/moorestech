@@ -5,8 +5,6 @@ using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
-using Game.ProductionPlan;
-using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 {
@@ -53,56 +51,28 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 // 自動時は自動行だけを選択表示
                 // Only the Auto row is selected in automatic mode.
                 var isSelected = !isAuto && candidate.SameChoiceAs(current.Process);
-                var fitted = Fit(candidate);
-                rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), CountFor(candidate, fitted), fitted, candidate is RecipeProcess recipe && 1 < candidates.OfType<RecipeProcess>().Count(other => other.Recipe.Machine.BlockGuid == recipe.Recipe.Machine.BlockGuid)));
+                var (count, fitted) = Preview(candidate, ProductionPlanMachineEdit.ManualChoice(candidate));
+                rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), count, fitted, candidate is RecipeProcess recipe && 1 < candidates.OfType<RecipeProcess>().Count(other => other.Recipe.Machine.BlockGuid == recipe.Recipe.Machine.BlockGuid)));
             }
 
             // 表示する枠の数も、候補へ収める枠の数も同じ頭打ちの数（送った列がサーバーで拒否されない）
             // The displayed slot count and the count candidates are fitted to share one cap (the sent list is never rejected by the server)
             var hasMachine = ProcessMachineMath.TryGetMachine(current.Process, out var machine);
-            var slots = hasMachine ? CappedSlots(machine) : 0;
+            var slots = hasMachine ? ProductionPlanMachineEdit.CappedSlots(machine) : 0;
             var allowQuality = hasMachine && machine.AllowQualityModule;
-            settings = new ProcessSettingsViewModel(material, current.EquipmentOwner, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, Fit(autoPick), CountForAuto());
+            var (autoCount, autoFitted) = Preview(autoPick, AutoMachineChoice.Instance);
+            settings = new ProcessSettingsViewModel(material, current.EquipmentOwner, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
             return true;
 
             #region Internal
 
-            IReadOnlyList<Guid> Fit(ResolvedProcess candidate)
+            (double count, IReadOnlyList<Guid> modules) Preview(ResolvedProcess candidate, PlanMachineChoice choice)
             {
-                // 候補機の枠に合わせ、機械なしは空
-                // Fit modules to candidate slots. Machine-free choices have none.
-                return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(modules, CappedSlots(target), target.AllowQualityModule, context.Catalog) : Array.Empty<Guid>();
-            }
-
-            int CappedSlots(ProductionMachine target)
-            {
-                // 枠の数はサーバーの上限で頭打ち（超える機械はマスタ側の問題なのでログへ）
-                // Cap the slot count at the server limit (a machine above it is a master issue, so log it)
-                if (target.ModuleSlotCount <= ProductionPlanValidator.MaxModulesPerProcess) return target.ModuleSlotCount;
-                Debug.LogWarning($"[ProcessSettingsBuilder] machine {target.BlockGuid} has {target.ModuleSlotCount} module slots; capped at {ProductionPlanValidator.MaxModulesPerProcess} (server limit)");
-                return ProductionPlanValidator.MaxModulesPerProcess;
-            }
-
-            double CountFor(ResolvedProcess candidate, IReadOnlyList<Guid> fitted)
-            {
-                var choice = candidate switch
-                {
-                    RecipeProcess recipe => (PlanMachineChoice)new ManualRecipeChoice(recipe.Recipe.RecipeGuid),
-                    SourceProcess source => new ManualSourceChoice(source.Source.Machine.BlockGuid),
-                    _ => AutoMachineChoice.Instance,
-                };
-                return CountPlan(choice, fitted);
-            }
-
-            double CountForAuto() => CountPlan(AutoMachineChoice.Instance, Fit(autoPick));
-
-            double CountPlan(PlanMachineChoice choice, IReadOnlyList<Guid> fitted)
-            {
-                var preview = ProductionPlanEditing.SetProcessSetting(context.Plan, new PlanProcessSetting(material, choice, fitted, ProcessEndpoint.Produce));
+                var preview = ProductionPlanMachineEdit.Apply(context.Catalog, context.Plan, material, current, candidate, choice);
                 var result = ProductionPlanCalculator.Calculate(context.Catalog, preview);
-                // silent-ok: 候補へ切り替えて需要も産出も消えた素材には設備が要らない / 候補に0台と表示する
-                if (!result.TryGetProcess(material, out var output)) return 0d;
-                return output.MachineCount;
+                // silent-ok: 候補への切り替えで工程が消えた / 候補の台数は 0 と表示
+                if (!result.TryGetProcess(material, out var output)) return (0d, Array.Empty<Guid>());
+                return (output.MachineCount, preview.GetProcessSetting(output.EquipmentOwner).ModuleItemGuids);
             }
 
             #endregion

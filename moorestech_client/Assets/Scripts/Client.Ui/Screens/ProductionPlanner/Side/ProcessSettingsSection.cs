@@ -71,7 +71,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             var auto = new FormButton("production-planner-candidate-auto", new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoChoice), settings.IsAuto && !supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
             auto.Add(Label(ProductionNumberText.MachineCount(settings.AutoMachineCount, Client.Ui.State.ProductionPlanner.Calculation.ProcessMachineMath.Ceiling(settings.AutoMachineCount)), "plan-side__candidate-count"));
             auto.AddToClassList("plan-side__candidate");
-            _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseAuto(material, settings.AutoFittedModules)));
+            _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseAuto(material)));
             candidates.Add(auto);
             for (var i = 0; i < settings.Candidates.Count; i++)
             {
@@ -83,8 +83,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 // 替えた先の機械の枠に収めたモジュールの列を一緒に送る（枠の少ない機械へ替えたら切り詰める。裁定「5件とも直す」の③）
                 // Send the module list fitted to the new machine (trimmed for fewer slots; ruling item 3)
                 var candidate = row.Candidate;
-                var fitted = row.FittedModules;
-                _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.ChooseCandidate(material, candidate, fitted)));
+                _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.ChooseCandidate(material, candidate)));
                 candidates.Add(button);
             }
             _body.Add(candidates);

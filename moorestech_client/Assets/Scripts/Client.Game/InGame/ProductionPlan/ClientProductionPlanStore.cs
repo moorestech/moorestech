@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using Client.Game.InGame.Context;
 using Client.Game.InGame.ProductionPlan.Model;
 using Cysharp.Threading.Tasks;
 using Server.Event.EventReceive.ProductionPlan;
@@ -51,61 +50,66 @@ namespace Client.Game.InGame.ProductionPlan
             _plans.Value = converted;
         }
 
-        public TargetObservation ObserveTarget(Guid planGuid, Guid itemGuid) => new(this, planGuid, itemGuid);
+        private readonly ProductionPlanEditQueue _edits = new();
+        private readonly IProductionPlanListSource _source;
+        private readonly TimeSpan _confirmationTimeout;
 
-        public sealed class TargetObservation : IDisposable
+        public ClientProductionPlanStore() : this(new VanillaProductionPlanListSource(), Client.Network.API.PacketExchangeManager.ResponseTimeout)
         {
-            private readonly ClientProductionPlanStore _store;
-            private readonly Guid _planGuid;
-            private readonly Guid _itemGuid;
-            private readonly UniTaskCompletionSource _appeared = new();
-            private readonly IDisposable _subscription;
-            private bool _seen;
-            private bool _removed;
+        }
 
-            internal TargetObservation(ClientProductionPlanStore store, Guid planGuid, Guid itemGuid)
+        internal ClientProductionPlanStore(IProductionPlanListSource source, TimeSpan confirmationTimeout)
+        {
+            _source = source;
+            _confirmationTimeout = confirmationTimeout;
+        }
+
+        public UniTask<IDisposable> EnterEdit(Guid planGuid) => _edits.Enter(planGuid);
+
+        public async UniTask<ProductionPlanEditOutcome> Create(IProductionPlanEditSender sender, ProductionPlanSnapshot plan)
+        {
+            using var observation = new ProductionPlanEditObservation(this, plan.PlanGuid, plan);
+            return await Confirm(await sender.Create(plan, CancellationToken.None), observation);
+        }
+
+        public async UniTask<ProductionPlanEditOutcome> Update(IProductionPlanEditSender sender, ProductionPlanSnapshot plan)
+        {
+            using var observation = new ProductionPlanEditObservation(this, plan.PlanGuid, plan);
+            return await Confirm(await sender.Update(plan, CancellationToken.None), observation);
+        }
+
+        public async UniTask<ProductionPlanEditOutcome> Delete(IProductionPlanEditSender sender, Guid planGuid)
+        {
+            using var observation = new ProductionPlanEditObservation(this, planGuid, null);
+            return await Confirm(await sender.Delete(planGuid, CancellationToken.None), observation);
+        }
+
+        private async UniTask<ProductionPlanEditOutcome> Confirm(ProductionPlanEditOutcome outcome, ProductionPlanEditObservation observation)
+        {
+            // 送信後は元画面を閉じても反映を確認する。次の操作が古い計画を使わないようにする
+            // Finish confirmation even after the originating screen closes so the next edit cannot use stale state
+            if (outcome is ProductionPlanEditOutcome.RequestFailed or ProductionPlanEditOutcome.NotFound)
             {
-                _store = store;
-                _planGuid = planGuid;
-                _itemGuid = itemGuid;
-                _subscription = store.Plans.Subscribe(Observe);
+                _state = ListState.Incomplete;
             }
+            if (outcome != ProductionPlanEditOutcome.Success) return outcome;
 
-            private void Observe(IReadOnlyList<ProductionPlanSnapshot> plans)
-            {
-                if (!_store.HasCompleteList) return; // silent-ok: 不完全な放送は反映の証拠にならない / 一覧取得で再確認する
-                if (!ContainsTarget(plans))
-                {
-                    _removed |= _seen;
-                    return;
-                }
-                _seen = true;
-                _appeared.TrySetResult();
-            }
+            await observation.Wait(_confirmationTimeout);
+            if (observation.WasRemoved) return ProductionPlanEditOutcome.NotFound;
+            if (observation.WasApplied && HasCompleteList) return ProductionPlanEditOutcome.Success;
 
-            private bool ContainsTarget(IReadOnlyList<ProductionPlanSnapshot> plans) =>
-                plans.Any(plan => plan.PlanGuid == _planGuid && (_itemGuid == Guid.Empty || plan.Targets.Any(target => target.ItemGuid == _itemGuid)));
+            // 期限後は取得で確かめる。失敗時は古い一覧を編集に使わせない
+            // Reconcile after the deadline. A failed fetch keeps the old list unavailable for edits.
+            _state = ListState.Incomplete;
+            if (!await Fetch(CancellationToken.None)) return ProductionPlanEditOutcome.RequestFailed;
+            if (observation.WasRemoved) return ProductionPlanEditOutcome.NotFound;
+            return observation.MatchesCurrent ? ProductionPlanEditOutcome.Success : ProductionPlanEditOutcome.RequestFailed;
+        }
 
-            public async UniTask<bool> Confirm(CancellationToken lifetime)
-            {
-                // 送信前から観測し、放送欠落時だけ既存の通信期限で全量取得する
-                // Observe from before sending and refresh the full list on a missing echo using the network deadline
-                if (!_seen && !lifetime.IsCancellationRequested)
-                {
-                    using var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime);
-                    using var timer = deadline.CancelAfterSlim(Client.Network.API.PacketExchangeManager.ResponseTimeout, DelayType.Realtime);
-                    await _appeared.Task.AttachExternalCancellation(deadline.Token).SuppressCancellationThrow();
-                }
-                if (lifetime.IsCancellationRequested || _removed) return false;
-                if (!_seen || !_store.HasCompleteList)
-                {
-                    var (cancelled, complete) = await _store.Fetch(lifetime).SuppressCancellationThrow();
-                    if (cancelled || !complete) return false;
-                }
-                return !_removed && ContainsTarget(_store.Plans.Value);
-            }
-
-            public void Dispose() => _subscription.Dispose();
+        public bool TryGetPlan(Guid planGuid, out ProductionPlanSnapshot plan)
+        {
+            plan = Plans.Value.FirstOrDefault(value => value.PlanGuid == planGuid);
+            return plan != null;
         }
 
         public UniTask<bool> EnsureComplete(CancellationToken ct) =>
@@ -114,7 +118,7 @@ namespace Client.Game.InGame.ProductionPlan
         private async UniTask<bool> Fetch(CancellationToken ct)
         {
             var revision = _revision;
-            var plans = await ClientContext.VanillaApi.Response.ProductionPlan.GetAll(ct);
+            var plans = await _source.GetAll(ct);
             ct.ThrowIfCancellationRequested();
             // 取得中に受けた全量放送を古い応答で上書きしない
             // A newer broadcast takes precedence over an in-flight response

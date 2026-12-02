@@ -58,12 +58,10 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 return;
             }
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
-            using var target = _store.ObserveTarget(plan.PlanGuid, Guid.Empty);
-            if (!ProductionPlanEditReporter.Report(_toaster, CreateCommandName, await _sender.Create(plan, CancellationToken.None))) return;
-            var confirmed = await target.Confirm(lifetime);
+            using var turn = await _store.EnterEdit(plan.PlanGuid);
+            var outcome = await _store.Create(_sender, plan);
             if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 操作元の選択を離れた / 利用者の選択を保つ
-            if (confirmed) _session.SelectPlan(plan.PlanGuid);
-            else Reject(CreateCommandName, UiCommandRejectReason.ProductionPlanRequestFailed);
+            if (ProductionPlanEditReporter.Report(_toaster, CreateCommandName, outcome)) _session.SelectPlan(plan.PlanGuid);
         }
 
         internal async UniTaskVoid Rename()
@@ -71,9 +69,10 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             var lifetime = _session.ScreenLifetime;
             if (!TrySelected(out var plan)) return;
             if (!TryReadName(RenameCommandName, await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.RenamePlanTitle), plan.Name), out var name)) return;
+            using var turn = await _store.EnterEdit(plan.PlanGuid);
             plan = await Latest(RenameCommandName, plan.PlanGuid, lifetime);
             if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
-            ProductionPlanEditReporter.Report(_toaster, RenameCommandName, await _sender.Update(ProductionPlanEditing.Rename(plan, name), CancellationToken.None));
+            ProductionPlanEditReporter.Report(_toaster, RenameCommandName, await _store.Update(_sender, ProductionPlanEditing.Rename(plan, name)));
         }
 
         internal async UniTaskVoid Delete()
@@ -84,13 +83,15 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             var (result, _) = await request.Response;
             // silent-ok: 確認で取り消した / 利用者自身の操作なので知らせる相手はいない
             if (result != ModalResult.Confirm) return;
+            using var turn = await _store.EnterEdit(plan.PlanGuid);
             plan = await Latest(DeleteCommandName, plan.PlanGuid, lifetime);
             if (plan == null) return; // silent-ok: 取得失敗は Latest が通知済み / 入力元にトーストを表示
-            ProductionPlanEditReporter.Report(_toaster, DeleteCommandName, await _sender.Delete(plan.PlanGuid, CancellationToken.None));
+            ProductionPlanEditReporter.Report(_toaster, DeleteCommandName, await _store.Delete(_sender, plan.PlanGuid));
         }
 
         private async UniTask<bool> EnsureList(string command, CancellationToken lifetime)
         {
+            if (lifetime.IsCancellationRequested) return false; // silent-ok: 操作元の画面を閉じた / 送信を取り消す
             var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
             if (cancelled || lifetime.IsCancellationRequested) return false; // silent-ok: 操作元の画面を閉じた / 送信を取り消す
             if (!complete) Reject(command, UiCommandRejectReason.ProductionPlanRequestFailed);

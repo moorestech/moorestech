@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using UnityEngine;
@@ -23,10 +22,10 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         void RemoveTarget(Guid itemGuid);
         void AddTarget(Guid itemGuid);
 
-        // 工程・ベルト・箱の位置。機械を替える操作は、その機械の枠に収めたモジュールの列（FitModules の結果）を受ける
-        // Process, belt and box positions; machine switches take the module list fitted to that machine (FitModules)
-        void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules);
-        void ChooseAuto(MaterialKey material, IReadOnlyList<Guid> fittedModules);
+        // 工程・ベルト・箱の位置。装着列は機械を変更する時点で決める
+        // Process, belt and box positions. Fit modules when applying the machine change.
+        void ChooseCandidate(MaterialKey material, ResolvedProcess candidate);
+        void ChooseAuto(MaterialKey material);
         void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint);
         void CycleModule(MaterialKey material, int index);
         void SetBelt(PlanBeltChoice belt);
