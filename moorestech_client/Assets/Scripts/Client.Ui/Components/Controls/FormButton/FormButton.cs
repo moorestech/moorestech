@@ -59,6 +59,11 @@ namespace Client.Ui.Components.Controls
             _label.SetText(label);
         }
 
+        public void SetLabelWrapping(bool enabled)
+        {
+            EnableInClassList("form-button--label-wrap", enabled);
+        }
+
         public void SetLabelEllipsis(bool enabled)
         {
             EnableInClassList("form-button--label-ellipsis", enabled);

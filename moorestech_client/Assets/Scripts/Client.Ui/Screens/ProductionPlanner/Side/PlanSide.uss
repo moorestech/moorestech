@@ -52,12 +52,6 @@
     flex-shrink: 0;
 }
 
-.plan-side__belt .form-button__label {
-    min-width: 0;
-    white-space: normal;
-    flex-shrink: 1;
-}
-
 .plan-side__process {
     flex-grow: 1;
     min-height: 0;

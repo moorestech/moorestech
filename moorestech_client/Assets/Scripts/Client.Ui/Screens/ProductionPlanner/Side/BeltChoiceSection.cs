@@ -52,6 +52,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                     button.Insert(0, icon);
                 }
                 button.AddToClassList("plan-side__belt");
+                button.SetLabelWrapping(true);
                 PlanBeltChoice choice = isAutoRow ? AutoBeltChoice.Instance : new FixedBeltChoice(row.BlockGuid);
                 // 未解放の固定を押し直しても同じ記録なので、押下は受けない（押せない見た目にする）
                 // Re-pressing the locked fixed belt changes nothing, so it takes no press (shown as disabled)

@@ -74,6 +74,12 @@
     -unity-text-align: middle-center;
 }
 
+.form-button--label-wrap .form-button__label {
+    min-width: 0;
+    white-space: normal;
+    flex-shrink: 1;
+}
+
 .form-button--label-ellipsis .form-button__label {
     text-overflow: ellipsis;
 }
