@@ -39,6 +39,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public double MachineCount { get; }
         public ProcessPower Power { get; }
         public bool IsTarget { get; }
+        public bool IsAutoCycleFallback => Process is RecipeProcess { IsAutoCycleFallback: true };
 
         public ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)
         {

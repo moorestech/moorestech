@@ -9,7 +9,6 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     internal sealed class AutoProcessSelection
     {
         private readonly Dictionary<MaterialKey, ResolvedProcess> _selected = new();
-        private readonly HashSet<MaterialKey> _fallbacks = new();
 
         public AutoProcessSelection(ProductionCatalog catalog)
         {
@@ -24,18 +23,18 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
                 // 全候補が循環なら使用時に通知・記録
                 // Report all-cyclic candidates in the result and log when used.
-                if (chosen == null) _fallbacks.Add(material);
-                _selected.Add(material, chosen ?? candidates[0]);
+                _selected.Add(material, chosen ?? new RecipeProcess(material, ((RecipeProcess)candidates[0]).Recipe, true));
             }
         }
 
         public bool TryGet(MaterialKey material, out ResolvedProcess process)
         {
-            if (_fallbacks.Contains(material))
+            if (!_selected.TryGetValue(material, out process)) return false;
+            if (process is RecipeProcess { IsAutoCycleFallback: true })
             {
                 Debug.LogWarning($"[ProcessResolver] every candidate for {material} loops back through a process that consumes it; auto keeps the top candidate");
             }
-            return _selected.TryGetValue(material, out process);
+            return true;
         }
     }
 }

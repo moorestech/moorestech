@@ -26,7 +26,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             switch (setting.Machine)
             {
                 case ManualRecipeChoice manual:
-                    var recipe = catalog.RecipesProducing(material).FirstOrDefault(candidate => candidate.RecipeGuid == manual.RecipeGuid);
+                    var recipes = catalog.RecipesProducing(material);
+                    var recipe = recipes.FirstOrDefault(candidate => candidate.RecipeGuid == manual.RecipeGuid)
+                        ?? recipes.FirstOrDefault(candidate => candidate.BaseRecipeGuid == manual.RecipeGuid); // silent-ok: 旧セーブのマスタIDは対象素材で従来解決したレベルに対応 / 復元した工程に表示する
                     if (recipe != null) return new RecipeProcess(material, recipe);
                     return Unavailable($"manual recipe {manual.RecipeGuid}");
                 case ManualSourceChoice manual:
@@ -63,7 +65,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             // 機械の sortPriority が大きい順 → 1 台あたり毎分出力の多い順 → Guid 順
             // Larger machine sortPriority first, then higher per-machine output, then Guid order
             var candidates = new List<(ResolvedProcess process, int priority, double perMinute, string key)>();
-            foreach (var recipe in catalog.RecipesProducing(material)) candidates.Add((new RecipeProcess(material, recipe), recipe.Machine.SortPriority, recipe.PerMinutePerMachine(material), recipe.RecipeGuid.ToString()));
+            foreach (var recipe in catalog.RecipesProducing(material)) candidates.Add((new RecipeProcess(material, recipe), recipe.Machine.SortPriority, recipe.PerMinutePerMachine(material), recipe.BaseRecipeGuid.ToString()));
             foreach (var source in catalog.SourcesFor(material)) candidates.Add((new SourceProcess(source), source.Machine.SortPriority, source.PerMinutePerMachine, source.Machine.BlockGuid.ToString()));
             return candidates
                 .OrderByDescending(c => c.priority)

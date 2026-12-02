@@ -7,10 +7,6 @@ using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
-    /// <summary>
-    /// 目標から各素材の毎分の稼働量を不動点反復で解く。同じレシピに解決された素材は 1 つの稼働量を共有する
-    /// Solves per-minute run rates from the targets by fixed-point iteration; materials resolved to one recipe share one run rate
-    /// </summary>
     public static class DemandSolver
     {
         private const int MaxIterations = 200;
@@ -31,6 +27,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var totals = Accumulate(next);
                 if (!Finite(next) || !Finite(totals.Item1) || !Finite(totals.Item2) || !Finite(totals.Item3) || !Finite(totals.Item4) || !CanDisplay(next, totals.Item2))
                 {
+                    if (TryBalance(out var balanced)) return balanced;
                     Debug.LogWarning("[DemandSolver] demand exceeded finite precision; showing the last finite iteration");
                     return new DemandSolution(DemandSolveStatus.NotConverged, rate, gross, credit, Present(gross, credit));
                 }
@@ -40,6 +37,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (converged) return new DemandSolution(DemandSolveStatus.Converged, rate, gross, credit, Present(gross, credit));
             }
 
+            if (TryBalance(out var simultaneous)) return simultaneous;
             Debug.LogWarning($"[DemandSolver] demand did not converge in {MaxIterations} iterations (a recipe cycle needs more than it returns)");
             return new DemandSolution(DemandSolveStatus.NotConverged, rate, gross, credit, Present(gross, credit));
 
@@ -62,7 +60,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var modifiers = table.ModifiersOf(material);
                     foreach (var input in recipe.Recipe.Inputs)
                     {
-                        var amount = input.Amount * runRate;
+                        var amount = ProcessMachineMath.MultiplyFlow(runRate, input.Amount);
                         Add(gross, input.Material, amount);
                         if (UsesSameRecipe(input.Material, recipe)) Add(ownRecipeDemand, input.Material, amount);
                     }
@@ -77,6 +75,39 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 return (gross, credit, ownRecipeCredit, ownRecipeDemand);
             }
 
+            bool TryBalance(out DemandSolution solution)
+            {
+                solution = null;
+                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var balanced)) return false;
+                var (demand, byproducts, _, _) = Accumulate(balanced);
+                if (!Finite(demand) || !Finite(byproducts)) return false;
+
+                // 群の外にある採取・供給は実際の副産物を差し引き、加工の不足は許容誤差内で再確認する
+                // Assign non-recipe supply from the actual outputs and verify every recipe material balance.
+                var produced = new Dictionary<MaterialKey, double>();
+                foreach (var (material, runs) in balanced)
+                {
+                    var recipe = (RecipeProcess)table.Get(material);
+                    var yieldMultiplier = table.ModifiersOf(material).YieldOf(material);
+                    produced.Add(material, ProcessMachineMath.MultiplyFlow(runs, recipe.Recipe.OutputPerCraft(material) * yieldMultiplier));
+                }
+                foreach (var (material, amount) in demand)
+                {
+                    var remainder = amount - Value(byproducts, material);
+                    if (table.Get(material) is not RecipeProcess)
+                    {
+                        if (remainder > 0d) balanced.Add(material, remainder);
+                        continue;
+                    }
+                    var made = Value(produced, material);
+                    if (remainder - made > Epsilon * Math.Max(amount, made)) return false;
+                }
+                if (!Finite(balanced) || !CanDisplay(balanced, byproducts)) return false;
+                rate = balanced;
+                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, demand, byproducts, Present(demand, byproducts));
+                return true;
+            }
+
             bool CanDisplay(Dictionary<MaterialKey, double> rates, Dictionary<MaterialKey, double> credits)
             {
                 // 収支が有限でも設備・動力や主出力で桁あふれする反復は採用しない
@@ -87,7 +118,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var process = table.Get(material);
                     if (!ProcessMachineMath.TryGetMachine(process, out var machine)) continue;
                     var modifiers = table.ModifiersOf(material);
-                    var produced = process is RecipeProcess recipe ? runs * recipe.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material) : runs;
+                    var produced = process is RecipeProcess recipe ? ProcessMachineMath.MultiplyFlow(runs, recipe.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material)) : runs;
                     if (double.IsInfinity(produced + Value(credits, material))) return false;
                     var count = ProcessMachineMath.Ceiling(ProcessMachineMath.MachineCount(process, runs, modifiers));
                     var drive = machine.Power.ForMachines(count, modifiers.PowerMultiplier);

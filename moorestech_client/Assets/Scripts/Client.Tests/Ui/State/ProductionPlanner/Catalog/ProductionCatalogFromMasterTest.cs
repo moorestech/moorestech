@@ -1,6 +1,11 @@
 using System;
 using System.Linq;
+using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Game.ProductionPlan;
+using Newtonsoft.Json;
+using Server.Event.EventReceive.ProductionPlan;
 using Client.Tests.Ui.State.Recipe.Source;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using Core.Master;
@@ -48,8 +53,61 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             _services.GetService<ILevelInheritanceCraftCapUnlocker>().ApplyUnlockLevelInheritanceCraftLevelAction(MasterHolder.ResearchMaster.GetResearch(ForUnitTestLevelInheritanceIds.CraftCapResearchGuid).ClearedActions.items[0]);
             var catalog = BuildCatalog();
             Assert.IsTrue(catalog.CanBeTarget(target.Guid));
-            var recipe = catalog.RecipesProducing(target).Single(row => row.RecipeGuid == ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid);
+            var recipe = catalog.RecipesProducing(target).Single(row => row.InputPerCraft(input) > 0d);
             Assert.IsTrue(0d < recipe.InputPerCraft(input));
+            var legacy = new PlanProcessSetting(target, new ManualRecipeChoice(ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            Assert.AreEqual(recipe.RecipeGuid, ((RecipeProcess)ProcessResolver.Resolve(catalog, legacy)).Recipe.RecipeGuid);
+        }
+
+        [Test]
+        public void 継承レベルの共通副産物から上位を選んでも保存復元で切り替わらない()
+        {
+            _services.GetService<ILevelInheritanceCraftCapUnlocker>().ApplyUnlockLevelInheritanceCraftLevelAction(MasterHolder.ResearchMaster.GetResearch(ForUnitTestLevelInheritanceIds.CraftCapResearchGuid).ClearedActions.items[0]);
+            var catalog = BuildCatalog();
+            var levelOne = Variant(catalog, 1);
+            var levelTwo = Variant(catalog, 2);
+            Assert.AreEqual(ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid, levelOne.RecipeGuid);
+            Assert.AreNotEqual(levelOne.RecipeGuid, levelTwo.RecipeGuid);
+            var common = MaterialKey.Fluid(Item1);
+            var choices = WithCommonOutput(catalog, levelOne, levelTwo);
+            var candidates = ProcessResolver.ListCandidates(choices, common).Cast<RecipeProcess>().ToArray();
+            Assert.AreEqual(2, candidates.Length);
+            Assert.IsFalse(candidates[0].SameChoiceAs(candidates[1]));
+            var second = candidates.Single(candidate => candidate.Recipe.RecipeGuid == levelTwo.RecipeGuid);
+
+            var setting = new PlanProcessSetting(common, new ManualRecipeChoice(second.Recipe.RecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "test", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { setting }, Array.Empty<PlanNodePosition>());
+            var save = JsonConvert.SerializeObject(ProductionPlanWireWriter.ToWire(plan).ToJson());
+            var wire = ProductionPlanMessagePack.FromJson(JsonConvert.DeserializeObject<ProductionPlanJsonObject>(save));
+            var restored = ProductionPlanSnapshotConverter.FromWire(new[] { wire }).Single();
+            var rebuilt = BuildCatalog();
+            var resolved = (RecipeProcess)ProcessResolver.Resolve(WithCommonOutput(rebuilt, Variant(rebuilt, 1), Variant(rebuilt, 2)), restored.GetProcessSetting(common));
+            Assert.IsTrue(resolved.SameChoiceAs(second));
+            Assert.Greater(resolved.Recipe.InputPerCraft(InputAt(2)), 0d);
+            Assert.AreEqual(0d, resolved.Recipe.InputPerCraft(InputAt(1)));
+
+            #region Internal
+
+            ProductionRecipe Variant(ProductionCatalog source, int level)
+            {
+                var target = MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(ForUnitTestLevelInheritanceIds.CappedTarget(level)));
+                return source.RecipesProducing(target).Single(recipe => recipe.InputPerCraft(InputAt(level)) > 0d);
+            }
+
+            MaterialKey InputAt(int level) => MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(ForUnitTestLevelInheritanceIds.Source(level)));
+
+            ProductionCatalog WithCommonOutput(ProductionCatalog source, ProductionRecipe first, ProductionRecipe secondLevel)
+            {
+                // 実マスタから生成したレベル別IDを、副産物を共通にした2候補へ移す
+                // Use the level IDs generated from master data in two candidates with a shared by-product.
+                var recipes = new[] { WithOutput(first, 1), WithOutput(secondLevel, 2) };
+                return new ProductionCatalog(recipes, Array.Empty<ProductionSource>(), source.Belts, source.Modules, source.ModuleStackLimit, Array.Empty<Guid>());
+            }
+
+            ProductionRecipe WithOutput(ProductionRecipe recipe, int level) => new(recipe.RecipeGuid, recipe.Machine, recipe.Seconds,
+                new[] { new MaterialAmount(InputAt(level), 1d) }, new[] { new MaterialAmount(common, 1d) });
+
+            #endregion
         }
 
         [Test]
@@ -124,7 +182,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             Assert.IsFalse(catalog.TryGetBelt(BeltConveyorSplitter, out _), "分岐器は数えない");
             Assert.IsTrue(catalog.TryGetDefaultBelt(out var belt));
             Assert.AreEqual(FastBelt, belt.BlockGuid);
-            Assert.AreEqual(600d, belt.ItemsPerMinute, 1e-3);
+            Assert.AreEqual(600d, belt.ItemsPerMinute, 0d);
+            Assert.IsTrue(catalog.TryGetBelt(Guid.Parse("00000000-0000-0000-0000-000000000003"), out var slowBelt));
+            Assert.AreEqual(0.333333d * 60d, slowBelt.ItemsPerMinute, 1e-5d);
         }
 
         [Test]

@@ -53,7 +53,9 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                 if (kind is UnlockEventType.Block or UnlockEventType.MachineRecipe or UnlockEventType.Item) Rebuild();
             });
             _craftCap.OnCraftCapUnlocked.Subscribe(_ => Rebuild());
-            _itemStacks.OnStackLevelUnlocked.Subscribe(change =>
+            // ホストのスタック通知はゲームスレッドから来るため、確認・再構築・公開をメインスレッドに渡す
+            // Host stack notifications arrive on the game thread; inspect, rebuild, and publish on the main thread.
+            _itemStacks.OnStackLevelUnlocked.ObserveOnMainThread().Subscribe(change =>
             {
                 if (_current.Value.TryGetModule(change.itemGuid, out _)) Rebuild();
             });

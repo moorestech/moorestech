@@ -61,7 +61,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
                     void AddVariant(int? level)
                     {
-                        recipes.Add(new ProductionRecipe(recipe.MachineRecipeGuid, machine, recipe.Time, Inputs(level), Outputs(level)));
+                        recipes.Add(new ProductionRecipe(recipe.MachineRecipeGuid, level, machine, recipe.Time, Inputs(level), Outputs(level)));
                     }
 
                     List<MaterialAmount> Inputs(int? level)

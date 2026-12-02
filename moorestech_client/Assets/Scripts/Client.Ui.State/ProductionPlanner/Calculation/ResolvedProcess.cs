@@ -23,12 +23,19 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         public ProductionRecipe Recipe { get; }
 
-        internal RecipeProcess(MaterialKey material, ProductionRecipe recipe) : base(material)
+        internal bool IsAutoCycleFallback { get; }
+
+        internal RecipeProcess(MaterialKey material, ProductionRecipe recipe) : this(material, recipe, false)
         {
-            Recipe = recipe;
         }
 
-        public override bool SameChoiceAs(ResolvedProcess other) => other is RecipeProcess r && r.Recipe == Recipe;
+        internal RecipeProcess(MaterialKey material, ProductionRecipe recipe, bool isAutoCycleFallback) : base(material)
+        {
+            Recipe = recipe;
+            IsAutoCycleFallback = isAutoCycleFallback;
+        }
+
+        public override bool SameChoiceAs(ResolvedProcess other) => other is RecipeProcess r && r.Material.Equals(Material) && r.Recipe.RecipeGuid == Recipe.RecipeGuid;
     }
 
     public sealed class SourceProcess : ResolvedProcess

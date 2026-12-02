@@ -10,9 +10,28 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public static class ProcessMachineMath
     {
-        // 浮動小数の誤差（2.0000000001 → 3）を避けて切り上げる。台数とベルト本数で共用
-        // Round up while ignoring float noise (2.0000000001 must not become 3); shared by machine and belt counts
-        public static double Ceiling(double value) => 0d < value ? Math.Max(1d, Math.Ceiling(value - 1e-9)) : 0d;
+        public static double Ceiling(double value) => Math.Ceiling(value);
+
+        // 正の流れを除算・乗算のアンダーフローで消さない
+        // Preserve positive flows when division or multiplication underflows
+        internal static double DivideFlow(double amount, double divisor) => amount > 0d ? Math.Max(double.Epsilon, amount / divisor) : amount / divisor;
+
+        internal static double MultiplyFlow(double amount, double multiplier) => amount > 0d && multiplier > 0d
+            ? Math.Max(double.Epsilon, amount * multiplier) : amount * multiplier;
+
+        internal static double CapacityRatio(double amount, double capacity)
+        {
+            // 整数台分の能力を元の流量と比較し、割り算が整数境界を丸める場合だけ補正する
+            // Compare with integer-unit capacity in flow units to correct division at the integer boundary
+            var ratio = DivideFlow(amount, capacity);
+            var nearest = Math.Round(ratio);
+            if (nearest < 1d || double.IsInfinity(nearest)) return ratio;
+            var atCapacity = nearest * capacity;
+            if (amount == atCapacity) return nearest;
+            return amount > atCapacity && ratio == nearest
+                ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(nearest) + 1)
+                : ratio;
+        }
 
         public static bool TryGetMachine(ResolvedProcess process, out ProductionMachine machine)
         {
@@ -31,7 +50,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             if (process is not RecipeProcess r) return perMinute;
             var netPerCraft = r.Recipe.OutputPerCraft(process.Material) * modifiers.YieldOf(process.Material) - r.Recipe.InputPerCraft(process.Material);
-            return perMinute / netPerCraft;
+            return DivideFlow(perMinute, netPerCraft);
         }
 
         // レシピは 毎分の回数×秒×時間倍率÷60、取り方は 毎分量÷1 台の毎分量。供給・未解放は機械を数えない
@@ -40,15 +59,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             return process switch
             {
-                RecipeProcess r => runRate * r.Recipe.CycleSeconds(modifiers.TimeMultiplier) / 60d,
-                SourceProcess s => runRate / s.Source.PerMinutePerMachine,
+                RecipeProcess r => CapacityRatio(runRate, r.Recipe.CraftsPerMinute(modifiers.TimeMultiplier)),
+                SourceProcess s => CapacityRatio(runRate, s.Source.PerMinutePerMachine),
                 _ => 0d,
             };
         }
 
         // 出力 1 つの毎分量（追加出力はアイテムだけ）。需要の充当と矢印で共用
         // Per-minute amount of one output (extra output applies to items only); shared by crediting and arrows
-        internal static double OutputPerMinute(MaterialAmount output, ProcessModifiers modifiers, double runRate) => output.Amount * modifiers.YieldOf(output.Material) * runRate;
+        internal static double OutputPerMinute(MaterialAmount output, ProcessModifiers modifiers, double runRate) => MultiplyFlow(runRate, output.Amount * modifiers.YieldOf(output.Material));
 
         // 呼び手が渡す枠の数に収める。超えた分は切り、効かない品質は空の枠、全部空なら空の列（既定）
         // Fit to the caller's slot count: cut the excess, empty ineffective quality slots, and all empty becomes the empty list (default)

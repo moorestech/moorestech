@@ -1,8 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Core.BeltTransport;
 using Core.Update;
-using Game.Block.Blocks.BeltConveyor.Topology;
 using Client.Game.InGame.ProductionPlan.Model;
 using Core.Master;
 using Mooresmaster.Model.BlocksModule;
@@ -82,7 +80,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
             ProductionBelt CreateBelt(double beltSpeedPerSecond)
             {
-                return new ProductionBelt(block.BlockGuid, SortPriorityOf(block), 60d * BeltSpeedConversion.ToPerTick(beltSpeedPerSecond) * GameUpdater.TicksPerSecond / BeltConstants.ItemWidth);
+                return new ProductionBelt(block.BlockGuid, SortPriorityOf(block), 60d * beltSpeedPerSecond);
             }
 
             #endregion
