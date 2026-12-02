@@ -27,7 +27,6 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 
             var response = ReadSingleFailure(packet.GetPacketResponse(request, BoundPacketContext.Bind(1)));
 
-            Assert.AreEqual(RequestFailureResponseMessagePack.ProtocolTag, response.Tag);
             Assert.AreEqual(7, response.SequenceId);
             Assert.AreEqual(RequestFailureKind.Unknown, response.Kind);
         }
@@ -68,12 +67,22 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
         public void 本体だけ読めない要求は同じSequenceIdで失敗応答を返す()
         {
             var packet = CreatePacket();
-            // 配列のTagとSequenceIdは正常で、3番目のフィールドだけが無効
-            // The array has a valid Tag and SequenceId, but an invalid third field
-            var request = new byte[] { 0x93, 0xa1, (byte)'x', 42, 0xc1 };
+            var context = BoundPacketContext.Bind(1);
+            var request = MessagePackSerializer.Serialize(new GetChallengeInfoProtocol.RequestChallengeMessagePack { SequenceId = 42 });
+            var normal = packet.GetPacketResponse(request, context);
+            Assert.AreEqual(1, normal.Count);
+            var challenge = MessagePackSerializer.Deserialize<GetChallengeInfoProtocol.ResponseChallengeInfoMessagePack>(normal[0]);
+            Assert.AreEqual(GetChallengeInfoProtocol.ProtocolTag, challenge.Tag);
+            Assert.AreEqual(42, challenge.SequenceId);
+
+            // 本文を使わない登録済み処理でも、壊れた追加フィールドを拒否する
+            // Reject an invalid extra field even when the registered handler ignores the body
+            Array.Resize(ref request, request.Length + 1);
+            request[0] = MessagePackCode.MinFixArray + 3;
+            request[request.Length - 1] = MessagePackCode.NeverUsed;
             LogAssert.Expect(LogType.Error, new Regex("PacketResponseCreator Error"));
 
-            var response = ReadSingleFailure(packet.GetPacketResponse(request, BoundPacketContext.Bind(1)));
+            var response = ReadSingleFailure(packet.GetPacketResponse(request, context));
             Assert.AreEqual(42, response.SequenceId);
             Assert.AreEqual(RequestFailureKind.Unknown, response.Kind);
         }
@@ -97,7 +106,9 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
         private static RequestFailureResponseMessagePack ReadSingleFailure(List<byte[]> responses)
         {
             Assert.AreEqual(1, responses.Count);
-            return MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]);
+            var response = MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]);
+            Assert.AreEqual("va:requestFailure", response.Tag);
+            return response;
         }
     }
 }

@@ -100,28 +100,30 @@ namespace Server.Protocol
                 // 本体の検証より先に応答先を確定する
                 // Capture the response sequence ID before validating the payload body
                 var reader = new MessagePackReader(new ReadOnlyMemory<byte>(payload));
-                var fieldCount = reader.ReadArrayHeader();
-                if (fieldCount < 2) throw new MessagePackSerializationException("Request header is missing Tag or SequenceId.");
-                var tag = reader.ReadString();
-                sequenceId = reader.ReadInt32();
-                for (var i = 2; i < fieldCount; i++) reader.Skip();
+                if (!reader.TryReadArrayHeader(out var fieldCount) || fieldCount < 2)
+                    throw new MessagePackSerializationException("Request header is missing Tag or SequenceId.");
+                var hasStringTag = reader.NextMessagePackType == MessagePackType.String;
+                var tag = hasStringTag ? reader.ReadString() : null;
 
                 // 身元未確定の接続から届く操作は送り手を決められないため破棄する
                 // Drop operations before the connection identifies their sender
-                ProtocolMessagePackBase response;
-                if (tag == InitialHandshakeProtocol.ProtocolTag)
+                var isHandshake = tag == InitialHandshakeProtocol.ProtocolTag;
+                if (!isHandshake && !context.PlayerId.HasValue)
                 {
-                    response = _initialHandshake.GetResponse(payload, context);
-                }
-                else if (!context.PlayerId.HasValue)
-                {
-                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{tag}");
+                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{tag ?? "<invalid>"}");
                     return new List<byte[]>();
                 }
-                else
-                {
-                    response = _packetResponseDictionary[tag].GetResponse(payload, context.PlayerId.Value);
-                }
+
+                // Tagの型が不正でも、次のIDを読めれば失敗を返す
+                // Preserve the sequence ID when the tag has the wrong type
+                if (!hasStringTag) reader.Skip();
+                sequenceId = reader.ReadInt32();
+                if (!hasStringTag) throw new MessagePackSerializationException("Request Tag must be a string.");
+                for (var i = 2; i < fieldCount; i++) reader.Skip();
+
+                var response = isHandshake
+                    ? _initialHandshake.GetResponse(payload, context)
+                    : _packetResponseDictionary[tag].GetResponse(payload, context.PlayerId.Value);
 
                 // silent-ok: 通知型のプロトコルは応答を返す契約がない / 呼び出し元で通知として送信する
                 if (response == null) return new List<byte[]>();

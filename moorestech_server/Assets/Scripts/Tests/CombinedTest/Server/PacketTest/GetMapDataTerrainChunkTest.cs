@@ -156,14 +156,16 @@ namespace Tests.CombinedTest.Server.PacketTest
             return streamFilePaths;
         }
 
-        // 例外になった要求には種類Unknownの失敗応答が1件だけ返る
-        // A request that threw gets exactly one failure response of kind Unknown
         private static void AssertTerrainChunkRequestFailsWithUnknown(PacketResponseCreator packetResponseCreator, int chunkIndex)
         {
             var request = RequestMapDataMessagePack.CreateTerrainChunkRequest(chunkIndex);
+            request.SequenceId = 42;
             var responses = packetResponseCreator.GetPacketResponse(MessagePackSerializer.Serialize(request), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1));
             Assert.AreEqual(1, responses.Count);
-            Assert.AreEqual(RequestFailureKind.Unknown, MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]).Kind);
+            var failure = MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]);
+            Assert.AreEqual(RequestFailureResponseMessagePack.ProtocolTag, failure.Tag);
+            Assert.AreEqual(request.SequenceId, failure.SequenceId);
+            Assert.AreEqual(RequestFailureKind.Unknown, failure.Kind);
         }
 
         private static ResponseMapDataMessagePack RequestLayout(PacketResponseCreator packetResponseCreator)
@@ -182,10 +184,7 @@ namespace Tests.CombinedTest.Server.PacketTest
 
         private static PacketResponseCreator CreatePacketResponseCreator(WorldDataDirectory worldDataDirectory)
         {
-            var options = new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory)
-            {
-                worldDataDirectory = worldDataDirectory,
-            };
+            var options = new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory) { worldDataDirectory = worldDataDirectory };
             var (packetResponseCreator, _) = new MoorestechServerDIContainerGenerator().Create(options);
             return packetResponseCreator;
         }

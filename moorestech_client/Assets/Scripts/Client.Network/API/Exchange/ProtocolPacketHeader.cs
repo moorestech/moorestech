@@ -29,7 +29,8 @@ namespace Client.Network.API
             // ProtocolMessagePackBaseは配列形式で[0]=Tag, [1]=SequenceId
             // ProtocolMessagePackBase is array-encoded as [0]=Tag, [1]=SequenceId
             var reader = new MessagePackReader(new ReadOnlyMemory<byte>(data));
-            reader.ReadArrayHeader();
+            if (!reader.TryReadArrayHeader(out var fieldCount) || fieldCount < 2)
+                throw new MessagePackSerializationException("Response header is missing Tag or SequenceId.");
             var (isEventStream, isRequestFailure) = ReadTagKind(ref reader);
             var sequenceId = reader.ReadInt32();
             return new ProtocolPacketHeader(isEventStream, isRequestFailure, sequenceId);
