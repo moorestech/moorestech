@@ -9439,7 +9439,7 @@ Task 2 の確定契約: `ProcessMachineMath.RunRateFor` の毎分量は、同じ
   - `static class ModuleSlotCycle { static IReadOnlyList<Guid> Next(IReadOnlyList<Guid> current, int slotIndex, int slotCount, bool allowQualityModule, IReadOnlyList<ProductionModule> modules) }`（その枠を「空→モジュール 1→…→空」と 1 つ送る。品質を受けない機械では品質モジュールを飛ばす。全部空なら空の列＝既定）
   - `sealed class TargetPickerRow(Guid itemGuid, ItemId itemId)`・`static class TargetPickerRowsBuilder { static IReadOnlyList<TargetPickerRow> Build(PlanContext context, string query) }`（マスタの並び順で、`ProductionCatalog.CanBeTarget` を満たし、まだ目標でなく、名前に検索語を含む〈大文字小文字を区別しない〉品目）
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `ProcessSettingsBuilderTest.cs`（候補は「自動」の順位どおりで、先頭に自動で選ばれる印・各候補での台数。「自動」は候補とは別の行で、先頭の候補を押すと手動でそれに固定できる）:
 
@@ -9858,12 +9858,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `ProcessSettingsBuilder`・`TargetListSection` などが無いコンパイルエラー
 
-- [ ] **Step 3: 右の列の VM を書く**
+- [x] **Step 3: 右の列の VM を書く**
 
 `ProcessSettingsViewModel.cs`:
 
@@ -10118,7 +10118,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 }
 ```
 
-- [ ] **Step 4: 右の列を描く**
+- [x] **Step 4: 右の列を描く**
 
 `TargetListSection.cs`（目標の行: アイテムのアイコンと名前・毎分の入力・×。下に「＋目標を追加」。毎分は欄を離れたときと Enter で送る〈判断記録 D15〉。目標の並びが変わらなければ行を作り直さず、入力中でない欄の値だけ合わせる）:
 
@@ -10821,12 +10821,12 @@ ui.productionPlanner.beltLockedFixed,{name} (locked; calculating with auto),{nam
 
 `_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-8` に。
 
-- [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 5: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProcessSettingsBuilder|ModuleSlotCycle|TargetPickerRowsBuilder|ProductionPlannerCommands|ProductionPlannerSideColumn|ProductionPlanModule|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 6: コミットする**
+- [x] **Step 6: コミットする**
 
 ```bash
 git add moorestech_client "Localization/localization.csv"
