@@ -70,8 +70,8 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             var dicingRole = (DicingRecipeRole)role;
             Assert.AreEqual(3, dicingRole.DieLevelCount);
 
-            // 表の上限を超えたLv4も、同じ効果のLv3と同じ率を返す
-            // A tier-4 module yields the same rates as an equal tier-3 module
+            // 同じ効果ならLv3とLv4は同率
+            // Lv3 and Lv4 give identical rates at equal effect.
             var classYield = new CleanRoomClassYield(0, 1f, 0f, 0f);
             var atTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(3));
             var aboveTop = CleanRoomRoleRates.Dicing(dicingRole, classYield, EquipQualityModule(4));

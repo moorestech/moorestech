@@ -19,8 +19,8 @@ namespace Game.Block.Blocks.Machine.Module
         public readonly float ExtraOutputChance;
         public readonly float QualityShift;
 
-        // 最高装着Lv。0は品質モジュール無し。ダイシングの抽選記録で表の上限を適用する
-        // Highest equipped quality tier, or 0. Dicing caps it at the top table for draw records.
+        // 0は品質なし。抽選記録は表上限で丸める
+        // Zero means no quality modules. Dicing caps the recorded tier at the table limit.
         public readonly int HighestQualityModuleTier;
 
         // 装着順の品質効果（効果値×個数）

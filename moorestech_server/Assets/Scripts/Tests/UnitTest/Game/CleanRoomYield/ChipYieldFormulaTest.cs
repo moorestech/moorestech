@@ -93,20 +93,20 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         [Test]
         public void TierMixedFullModuleRatesSplitsByWeightGapsTest()
         {
-            // 上位の重み0なら最下位Lvの表そのもの、全0もモジュール無しとして最下位Lvの表
-            // With no upper weight it is the lowest tier table; all-zero weights also fall back to that table
+            // 上位だけ0でも全て0でもLv1表
+            // Both zero upper weight and all-zero weights yield the Lv1 table.
             AssertRates(TierMix(1.0, 0.0), 0.7, 0.1, 0.0, 0.2);
             AssertRates(TierMix(0.0, 0.0), 0.7, 0.1, 0.0, 0.2);
 
-            // w1=0.8・w2=0.4なら Lv1表とLv2表が半々
-            // With w1=0.8 and w2=0.4 the tier-1 and tier-2 tables split half and half
+            // w2がw1の半分なら等分
+            // Split the tables evenly when w2 is half of w1.
             AssertRates(TierMix(0.8, 0.4), 0.4, 0.4, 0.05, 0.15);
             AssertRates(TierMix(0.5, 0.5), 0.1, 0.7, 0.1, 0.1);
 
             #region Internal
 
-            // Lv1表とLv2表を混ぜ、最後に失敗率を並べる
-            // Mix tier-1 and tier-2 tables and append the failure rate
+            // 配列の末尾は失敗率
+            // The last array entry is the failure rate.
             static double[] TierMix(double tier1Weight, double tier2Weight)
             {
                 var tiers = new (IReadOnlyList<float>, float, double)[]

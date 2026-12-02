@@ -36,8 +36,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
                 classDieLossRate, maxLossReduction, weightedTiers[0].approachWeight, out dieLossRate, out failedRate);
         }
 
-        // Lvごとの近づき度の差で各Lvの表を混ぜ、十分入れた状態の表を算出
-        // Mix the per-tier tables by the gaps between at-or-above approach weights into the full-module table (index 0 is tier 1)
+        // 近づき度の差で表を混合（添字0はLv1）
+        // Mix tables by approach-weight gaps (index 0 is Lv1).
         internal static double[] TierMixedFullModuleRates(
             IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, double approachWeight)> weightedTiers, out double mixedFailedRate)
         {

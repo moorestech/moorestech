@@ -35,8 +35,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.OutputRewrite
             var qualityTier = Math.Min(moduleEffect.HighestQualityModuleTier, topTier);
             var noModuleTable = dieTables[0];
 
-            // Lvごとの表と、そのLv以上の品質効果を束ねる
-            // Pair each tier's table with the quality effect at or above that tier
+            // 各Lvの表と同Lv以上の効果を組に
+            // Pair each tier's table with the effect from that tier and above.
             var tiers = new (IReadOnlyList<float> levelRates, float failedRate, float qualityEffectSum)[topTier];
             for (var tier = 1; tier <= topTier; tier++)
             {

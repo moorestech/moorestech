@@ -126,8 +126,8 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         [Test]
         public void ReplacingLowerTierWithUpperRaisesUpperLevelWithShrinkingGainsTest()
         {
-            // クラスC・9枠で下位Lvを1個ずつ上位Lvへ替えると、上位Lvのチップは毎回増え、増分は縮む（Lv1→Lv2、Lv2→Lv3）
-            // In class C with nine slots, swapping lower-tier modules for upper ones raises the upper level every time with shrinking gains
+            // クラスCの9枠でLv1→2とLv2→3
+            // Class C, nine slots, with Lv1-to-Lv2 and Lv2-to-Lv3 swaps.
             foreach (var (lowerTier, upperTier) in new[] { (1, 2), (2, 3) })
             {
                 var previousShare = 0d;
