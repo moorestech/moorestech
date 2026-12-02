@@ -36,19 +36,23 @@ namespace Client.Tests.Ui.Components.NodeGraph
         }
 
         [Test]
-        public void 有効にすると箱だけが動き離すとツリー座標で流れる()
+        public void 保存が拒否された箱は確定位置に戻り次の要求も確定位置から測る()
         {
             _view.EnableNodeDrag();
             var before = _card.worldBound.center;
             PressAndDrag(before, new Vector2(20f, 10f));
 
             AssertViewport(0f, 0f, 1f, ReadViewport(_view));
-            Assert.AreEqual(before.x + 20f, _card.worldBound.center.x, Tolerance);
+            Assert.AreEqual(before.x, _card.worldBound.center.x, Tolerance);
+            Assert.AreEqual(before.y, _card.worldBound.center.y, Tolerance);
             Assert.AreEqual(1, _moves.Count);
             Assert.AreEqual("a", _moves[0].Key);
             // ツリー座標は Y が上向きなので画面で下へ 10 は -10
             // Tree coordinates are Y-up, so 10 down on screen is -10
             Assert.AreEqual(new Vector2(20f, -10f), _moves[0].TreePosition);
+            PressAndDrag(before, new Vector2(15f, 5f));
+            Assert.AreEqual(2, _moves.Count);
+            Assert.AreEqual(new Vector2(15f, -5f), _moves[1].TreePosition);
             CollectionAssert.IsEmpty(_taps);
         }
 
@@ -58,6 +62,13 @@ namespace Client.Tests.Ui.Components.NodeGraph
         {
             _view.EnableNodeDrag();
             WheelNotches(_view, _card.worldBound.center - ContentOrigin(_view), wheelNotches);
+            // 保存成功の通知が購読内で同期的に届く場合も、確定座標を上書きしない
+            // A synchronous successful save echo must survive the end of the gesture.
+            _view.OnNodeMoved.Subscribe(move =>
+            {
+                var position = move.TreePosition;
+                _view.SetGraph(new NodeGraphContent(new[] { Node("a", position.x, position.y, _card), Node("b", 100f, 0f, Card("card-b")) }, NodeGraphFocus.None));
+            });
             var start = _card.worldBound.center;
             var scale = ReadViewport(_view).Scale;
             simulate.MouseDown(start, MouseButton.LeftMouse);
@@ -105,10 +116,11 @@ namespace Client.Tests.Ui.Components.NodeGraph
             simulate.MouseMove(start + new Vector2(10f, 5f));
             _view.SetGraph(new NodeGraphContent(new[] { Node("a", 0f, 0f, Card("card-a3")), Node("b", 100f, 0f, Card("card-b3")) }, NodeGraphFocus.None));
             simulate.MouseMove(start + new Vector2(20f, 10f));
+            simulate.FrameUpdate();
+            Assert.AreEqual(start.x + 20f, _view.Q("card-a3").worldBound.center.x, Tolerance, "押下中は作り直した箱も指の位置にある");
             simulate.MouseUp(start + new Vector2(20f, 10f), MouseButton.LeftMouse);
             simulate.FrameUpdate();
-
-            Assert.AreEqual(start.x + 20f, _view.Q("card-a3").worldBound.center.x, Tolerance, "作り直した箱も指の位置にある");
+            Assert.AreEqual(start.x, _view.Q("card-a3").worldBound.center.x, Tolerance, "保存通知がない間は確定位置にある");
             Assert.AreEqual(1, _moves.Count);
             Assert.AreEqual(new Vector2(20f, -10f), _moves[0].TreePosition);
         }
