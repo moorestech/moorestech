@@ -44,7 +44,9 @@ return PlaytestRunner.Run("delete-ctrl-deselect-and-hold-tiers", new PlaytestRun
     // Step 1: box-select five chests
     p.Note("Step 1: Shift+クリック2点の箱で5件選ぶ");
     await Start(p, new Vector3Int(1, 200, 3));
-    await AimAtGround(p, new Vector3Int(11, 200, 5));
+    // 終点は手前に視線が遮られるので末尾チェストの上面を狙う（上面はy+1のセルになる）
+    // Aim at the last chest's top face because the sight line is blocked in front (top face resolves to y+1)
+    await p.AimAt(new Vector3(10.5f, 200.98f, 4.5f));
     await p.Until(() => ReadRequiredTooltipCount(LocalizationKeys.Ui.Tooltip.DeleteBoxTargetsInRange) == 5, 5f, $"Step1: 範囲内5件 実際:{TooltipText()}");
     await Click();
     await p.Until(() => ReadRequiredTooltipCount(LocalizationKeys.Ui.Tooltip.DeleteSelectedCount) == 5, 5f, $"Step1: 選択中5件 実際:{TooltipText()}");
