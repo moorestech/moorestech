@@ -30,6 +30,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private readonly IUiStateTransitionRequester _requester;
         private readonly IUiCommandResultToaster _toaster;
 
+        private bool _sending;
+
         public ProductionPlannerEntryCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, IProductionCatalogLookup catalog, IUiStateTransitionRequester requester, IUiCommandResultToaster toaster)
         {
             _store = store;
@@ -60,7 +62,23 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     return;
                 }
                 var edited = ProductionPlanEditing.AddTarget(plan, itemGuid, DefaultPerMinute);
-                var outcome = await (isNew ? _sender.Create(edited, CancellationToken.None) : _sender.Update(edited, CancellationToken.None));
+                // 最初の作成が返るまで、同じ入口から二つ目の計画を作らせない
+                // Coalesce repeated entry presses until the outstanding edit completes
+                if (_sending)
+                {
+                    Debug.Log($"[{CommandName}] entry edit already pending");
+                    return;
+                }
+                ProductionPlanEditOutcome outcome;
+                _sending = true;
+                try
+                {
+                    outcome = await (isNew ? _sender.Create(edited, CancellationToken.None) : _sender.Update(edited, CancellationToken.None));
+                }
+                finally
+                {
+                    _sending = false;
+                }
                 if (outcome != ProductionPlanEditOutcome.Success)
                 {
                     ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
