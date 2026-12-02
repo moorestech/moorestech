@@ -2411,3 +2411,1193 @@ git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calcu
 git commit -m "生産計画の計算エンジン（自動選定・需要の解・台数・動力・ベルト本数）を足す"
 ```
 
+### Task 3: サーバーの計画データストア・セーブ（版 12→13）・編集プロトコル・放送イベント
+
+計画をワールドに保存し、全員へ配る。`moorestech-save-migration` スキルの手順を先に読む。前例は `Game.Blueprint`（ワールド共有の名前付き一覧・`IBlueprintDatastore`）と `Game.Hotbar`（Lookup/Mutation 分離・イベントで返す）。
+
+**Files:**
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/Game.ProductionPlan.asmdef`（`Game.Blueprint.asmdef` を写し、references は `UniRx` と `Newtonsoft.Json` 相当の参照〈`Game.Blueprint.asmdef` で JSON 属性が通っている参照そのまま〉だけにする。`.meta` は Unity に作らせる）
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanJsonObject.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanPartsJsonObject.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanEnums.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/IProductionPlanLookup.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/IProductionPlanMutation.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanValidator.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanDatastore.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanMessagePack.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanPartsMessagePack.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanEventPacket.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/ProductionPlan/ProductionPlanEditProtocol.cs`
+- Create: `moorestech_server/Assets/Scripts/Server.Protocol/PacketResponse/ProductionPlan/ProductionPlanListProtocol.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.SaveLoad/Migration/Steps/V12ToV13/SaveMigrationStepV12ToV13.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.SaveLoad/Migration/Steps/V12ToV13/ProductionPlansFiller.cs`
+- Modify: `moorestech_server/Assets/Scripts/Server.Event/Server.Event.asmdef`・`Server.Protocol/Server.Protocol.asmdef`・`Game.SaveLoad/Game.SaveLoad.asmdef`・`Server.Boot/Server.Boot.asmdef`・`Tests/Server.Tests.asmdef`（references に `Game.ProductionPlan`）、`moorestech_client/Assets/Scripts/Client.Game/Client.Game.asmdef`・`Client.Network/Client.Network.asmdef`・`Client.Ui.State/Client.Ui.State.asmdef`・`Client.Tests/Client.Tests.asmdef`（同。実ファイル名は `git ls-files '*.asmdef' | grep <名前>` で確かめる）
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldVersions/WorldSaveAllInfo.cs`（`CurrentVersion = 13`、ctor 引数と `[JsonProperty("productionPlans")]`）
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/AssembleSaveJsonText.cs`（`IProductionPlanLookup` を受けて `Capture` で渡す）
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldSaveDataRestorer.cs`（`ProductionPlanDatastore.LoadPlans`。現在 192 行なので足すのは 5 行まで）
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldSaveRequiredFieldGuard.cs`（`productionPlans` の欠損で止める）
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Pruning/MissingMasterPruner.cs`（`SectionsWithoutMasterPruning` に `productionPlans`）
+- Modify: `moorestech_server/Assets/Scripts/Server.Boot/Composition/GameplayServiceRegistration.cs`・`SaveAndEventServiceRegistration.cs`・`moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs`
+- Modify（移行連鎖の配列に `new SaveMigrationStepV12ToV13()` を足す 5 か所）: `Server.Boot/Composition/SaveAndEventServiceRegistration.cs:127`・`Tests/CombinedTest/Game/SaveLoadPreparerTestFixture.cs:47`・`Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV7ToV8Test.cs:133`・`Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV8ToV9Test.cs:172`・`Tests/UnitTest/Game/SaveLoad/SaveMigrationChainTest.cs:147`
+- Test: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/ProductionPlan/ProductionPlanDatastoreTest.cs`
+- Test: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/V12ToV13/SaveMigrationStepV12ToV13Test.cs`
+- Test: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/ProductionPlanProtocolTest.cs`
+- Test: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/ProductionPlanSaveLoadTest.cs`
+
+**Interfaces:**
+- Consumes: `EventProtocolProvider.AddBroadcastEvent(string tag, byte[] payload)`、`IBootInitializable`（`Game.Context`）、`ISaveMigrationStep`・`ISaveMigrationPart`・`MigrationSaveJson.RunParts`／`IsAbsentOrNull`、`IPacketResponse.GetResponse(byte[] payload, int requesterPlayerId)`、`ProtocolMessagePackBase`
+- Produces（`Game.ProductionPlan`）:
+  - `enum PlanMaterialKindJson { Item = 0, Fluid = 1 }`・`enum PlanMachineModeJson { Auto = 0, Recipe = 1, Source = 2 }`・`enum PlanBeltModeJson { Auto = 0, Fixed = 1 }`・`enum PlanEndpointJson { Produce = 0, Supply = 1 }`
+  - `class ProductionPlanJsonObject`（`PlanGuidStr`・`Name`・`Targets`・`Belt`・`Processes`・`NodePositions`、`Guid PlanGuid`）と部品 `ProductionPlanTargetJsonObject`（`ItemGuidStr`・`PerMinute`）・`ProductionPlanBeltJsonObject`（`Mode`・`BlockGuidStr`）・`ProductionPlanProcessJsonObject`（`MaterialKind`・`MaterialGuidStr`・`MachineMode`・`ChoiceGuidStr`・`ModuleItemGuidStrs`・`Endpoint`）・`ProductionPlanNodePositionJsonObject`（`MaterialKind`・`MaterialGuidStr`・`X`・`Y`）
+  - `interface IProductionPlanLookup { IReadOnlyList<ProductionPlanJsonObject> Plans; IObservable<Unit> OnPlansChanged; }`
+  - `enum ProductionPlanEditResult { Success = 0, Invalid = 1, NotFound = 2, TooManyPlans = 3 }`、`interface IProductionPlanMutation { ProductionPlanEditResult Upsert(ProductionPlanJsonObject plan); ProductionPlanEditResult Delete(Guid planGuid); }`
+  - `static class ProductionPlanValidator { const int MaxPlans = 64; static bool TryValidate(ProductionPlanJsonObject plan, out string reason); }`
+  - `sealed class ProductionPlanDatastore : IProductionPlanLookup, IProductionPlanMutation`（`List<ProductionPlanJsonObject> GetSaveJsonObject()`・`void LoadPlans(List<ProductionPlanJsonObject> plans)`）
+- Produces（`Server.Event.EventReceive.ProductionPlan`）: `ProductionPlanMessagePack`（`static FromJson(ProductionPlanJsonObject)`・`ProductionPlanJsonObject ToJson()`）と部品 4 種、`ProductionPlanListMessagePack`（`List<ProductionPlanMessagePack> Plans`）、`ProductionPlanEventPacket : IBootInitializable`（`const string EventTag = "va:event:productionPlans"`）
+- Produces（`Server.Protocol.PacketResponse`）: `ProductionPlanEditProtocol`（`ProtocolTag = "va:productionPlanEdit"`、要求 `ProductionPlanEditRequestMessagePack.CreateUpsert(ProductionPlanMessagePack)`／`CreateDelete(Guid)`、応答 `ProductionPlanEditResponseMessagePack`〈`ProductionPlanEditResult Result`〉）、`ProductionPlanListProtocol`（`ProtocolTag = "va:productionPlanList"`、要求 `ProductionPlanListRequestMessagePack`、応答 `ProductionPlanListResponseMessagePack`〈`List<ProductionPlanMessagePack> Plans`〉）
+- セーブ: 節 `productionPlans`（配列。`WorldSaveAllInfo.CurrentVersion = 13`）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`ProductionPlanDatastoreTest.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using Game.ProductionPlan;
+using NUnit.Framework;
+using UniRx;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Tests.UnitTest.Game.ProductionPlan
+{
+    public class ProductionPlanDatastoreTest
+    {
+        private static readonly Guid PlanA = Guid.Parse("10000000-0000-4000-8000-000000000001");
+        private static readonly Guid ItemA = Guid.Parse("00000000-0000-0000-1234-000000000001");
+
+        [Test]
+        public void 追加と同じGuidでの上書きと削除が一覧と通知に出る()
+        {
+            var datastore = new ProductionPlanDatastore();
+            var changes = 0;
+            datastore.OnPlansChanged.Subscribe(_ => changes++);
+
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(Plan(PlanA, "鉄", 30)));
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Upsert(Plan(PlanA, "鉄板", 60)));
+            Assert.AreEqual(1, datastore.Plans.Count);
+            Assert.AreEqual("鉄板", datastore.Plans[0].Name);
+            Assert.AreEqual(60d, datastore.Plans[0].Targets[0].PerMinute);
+
+            Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Delete(PlanA));
+            Assert.AreEqual(0, datastore.Plans.Count);
+            Assert.AreEqual(3, changes);
+        }
+
+        [Test]
+        public void 無いGuidの削除はNotFoundで通知しない()
+        {
+            var datastore = new ProductionPlanDatastore();
+            var changes = 0;
+            datastore.OnPlansChanged.Subscribe(_ => changes++);
+            LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            Assert.AreEqual(ProductionPlanEditResult.NotFound, datastore.Delete(PlanA));
+            Assert.AreEqual(0, changes);
+        }
+
+        [TestCase("", 30d)]
+        [TestCase("名前", 0d)]
+        [TestCase("名前", double.NaN)]
+        public void 形の悪い計画は拒否して理由をログに出す(string name, double perMinute)
+        {
+            var datastore = new ProductionPlanDatastore();
+            LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            Assert.AreEqual(ProductionPlanEditResult.Invalid, datastore.Upsert(Plan(PlanA, name, perMinute)));
+            Assert.AreEqual(0, datastore.Plans.Count);
+        }
+
+        [Test]
+        public void 上限を超える新しい計画は拒否する()
+        {
+            var datastore = new ProductionPlanDatastore();
+            for (var i = 0; i < ProductionPlanValidator.MaxPlans; i++) datastore.Upsert(Plan(Guid.NewGuid(), $"p{i}", 1));
+            LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            Assert.AreEqual(ProductionPlanEditResult.TooManyPlans, datastore.Upsert(Plan(Guid.NewGuid(), "over", 1)));
+        }
+
+        [Test]
+        public void ロードは形の悪い計画だけを捨ててログに出す()
+        {
+            var datastore = new ProductionPlanDatastore();
+            LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanDatastore"));
+            datastore.LoadPlans(new List<ProductionPlanJsonObject> { Plan(PlanA, "鉄", 30), Plan(Guid.NewGuid(), "", 30) });
+            Assert.AreEqual(1, datastore.Plans.Count);
+        }
+
+        public static ProductionPlanJsonObject Plan(Guid planGuid, string name, double perMinute)
+        {
+            return new ProductionPlanJsonObject(planGuid, name,
+                new List<ProductionPlanTargetJsonObject> { new(ItemA, perMinute) },
+                ProductionPlanBeltJsonObject.Auto(),
+                new List<ProductionPlanProcessJsonObject>(),
+                new List<ProductionPlanNodePositionJsonObject>());
+        }
+    }
+}
+```
+
+`SaveMigrationStepV12ToV13Test.cs`:
+
+```csharp
+using System.Text.RegularExpressions;
+using Game.SaveLoad.Migration.Steps.V12ToV13;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Tests.UnitTest.Game.SaveLoad.Migration.V12ToV13
+{
+    public class SaveMigrationStepV12ToV13Test
+    {
+        [Test]
+        public void 節が無ければ空の配列で足すTest()
+        {
+            var result = new SaveMigrationStepV12ToV13().Migrate(JObject.Parse("{\"worldVersion\":12,\"world\":[]}"));
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.AreEqual(0, ((JArray)result.Save["productionPlans"]).Count);
+        }
+
+        [Test]
+        public void 明示nullも空の配列で足すTest()
+        {
+            var result = new SaveMigrationStepV12ToV13().Migrate(JObject.Parse("{\"worldVersion\":12,\"productionPlans\":null}"));
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.AreEqual(0, ((JArray)result.Save["productionPlans"]).Count);
+        }
+
+        [Test]
+        public void 配列があれば素通しするTest()
+        {
+            var result = new SaveMigrationStepV12ToV13().Migrate(JObject.Parse("{\"worldVersion\":12,\"productionPlans\":[{\"name\":\"x\"}]}"));
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.AreEqual("x", result.Save["productionPlans"][0]["name"].Value<string>());
+        }
+
+        [Test]
+        public void 配列でない節は変換を拒むTest()
+        {
+            var save = JObject.Parse("{\"worldVersion\":12,\"productionPlans\":5}");
+            var original = save.DeepClone();
+            LogAssert.Expect(LogType.Warning, new Regex("版12から版13へ変換できません"));
+            var result = new SaveMigrationStepV12ToV13().Migrate(save);
+            Assert.IsFalse(result.IsConverted);
+            StringAssert.Contains("productionPlans", result.FailureReason);
+            Assert.IsTrue(JToken.DeepEquals(original, save));
+        }
+
+        [Test]
+        public void FromVersionは12Test()
+        {
+            Assert.AreEqual(12, new SaveMigrationStepV12ToV13().FromVersion);
+        }
+    }
+}
+```
+
+拒否時の警告文の書式（「版12から版13へ変換できません」）は `MigrationSaveJson.RunParts` が出す実際の文言に合わせる（V7ToV8 のテストが「版7から版8へ変換できません」で通っている形）。
+
+`ProductionPlanProtocolTest.cs`（2 人に届くこと・応答の結果・一覧取得）:
+
+```csharp
+using System;
+using System.Linq;
+using Game.ProductionPlan;
+using MessagePack;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Server.Boot;
+using Server.Event.EventReceive.ProductionPlan;
+using Server.Protocol.PacketResponse;
+using Tests.CombinedTest.Server.PacketTest.Event;
+using Tests.Module.TestMod;
+using Tests.UnitTest.Game.ProductionPlan;
+
+namespace Tests.CombinedTest.Server.PacketTest
+{
+    public class ProductionPlanProtocolTest
+    {
+        private const int Editor = 1;
+        private const int Viewer = 2;
+        private static readonly Guid PlanA = Guid.Parse("10000000-0000-4000-8000-000000000001");
+
+        [Test]
+        public void 追加すると応答は成功で全員へ一覧の放送が届く()
+        {
+            var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var editorSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Editor);
+            var viewerSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Viewer);
+
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30)));
+            var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, request, Editor);
+            Assert.AreEqual(ProductionPlanEditResult.Success, response.Result);
+
+            foreach (var sink in new[] { editorSink, viewerSink })
+            {
+                var events = sink.TakeAll().Where(e => e.Tag == ProductionPlanEventPacket.EventTag).ToList();
+                Assert.AreEqual(1, events.Count);
+                var list = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(events[0].Payload);
+                Assert.AreEqual("鉄", list.Plans.Single().Name);
+            }
+        }
+
+        [Test]
+        public void 拒否された編集は応答で理由の種類を返し放送しない()
+        {
+            var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var viewerSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Viewer);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanDatastore"));
+
+            var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateDelete(PlanA), Editor);
+            Assert.AreEqual(ProductionPlanEditResult.NotFound, response.Result);
+            Assert.IsFalse(viewerSink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
+        }
+
+        [Test]
+        public void 一覧取得は保持している計画を全部返す()
+        {
+            var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            serviceProvider.GetService<IProductionPlanMutation>().Upsert(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
+
+            var response = Send<ProductionPlanListProtocol.ProductionPlanListResponseMessagePack>(packet, new ProductionPlanListProtocol.ProductionPlanListRequestMessagePack(), Viewer);
+            Assert.AreEqual(PlanA, response.Plans.Single().ToJson().PlanGuid);
+        }
+
+        private static T Send<T>(global::Server.Protocol.PacketResponseCreator packet, object request, int playerId)
+        {
+            var payload = MessagePackSerializer.Serialize(request);
+            var responses = packet.GetPacketResponse(payload, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(playerId));
+            return MessagePackSerializer.Deserialize<T>(responses.Single());
+        }
+    }
+}
+```
+
+`Send` の `request` は具象型で直列化される必要があるので、呼び出し側で `MessagePackSerializer.Serialize(request)` が `object` のまま動かなければ `Send` をジェネリック `Send<TRequest, TResponse>(…, TRequest request, …)` にする（`HotbarProtocolTest.SendHotbar` は具象型で渡している）。プレイヤー 2 人の登録が `RegisterCaptureSink` の前に要るなら `PlayerIdentityTestHelper.Register` を先に呼ぶ（`HotbarSaveLoadTest` の形）。
+
+`ProductionPlanSaveLoadTest.cs`（セーブ→ロードの往復。前例 `HotbarSaveLoadTest`）:
+
+```csharp
+using System;
+using Game.ProductionPlan;
+using Game.SaveLoad.Interface;
+using Game.SaveLoad.Json;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+using Tests.UnitTest.Game.ProductionPlan;
+
+namespace Tests.CombinedTest.Game
+{
+    public class ProductionPlanSaveLoadTest
+    {
+        [Test]
+        public void セーブとロードで計画が戻る()
+        {
+            var planGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
+            var (_, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var plan = ProductionPlanDatastoreTest.Plan(planGuid, "鉄", 30);
+            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Auto, null, new System.Collections.Generic.List<string>(), PlanEndpointJson.Supply));
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
+            serviceProvider.GetService<IProductionPlanMutation>().Upsert(plan);
+            var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
+            StringAssert.Contains("\"productionPlans\"", saveJson);
+
+            var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            (loaded.GetService<IWorldSaveDataLoader>() as WorldLoaderFromJson).Load(saveJson);
+
+            var restored = loaded.GetService<IProductionPlanLookup>().Plans;
+            Assert.AreEqual(1, restored.Count);
+            Assert.AreEqual("鉄", restored[0].Name);
+            Assert.AreEqual(PlanEndpointJson.Supply, restored[0].Processes[0].Endpoint);
+            Assert.AreEqual(12.5f, restored[0].NodePositions[0].X);
+        }
+    }
+}
+```
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `Game.ProductionPlan` が無いコンパイルエラー
+
+- [ ] **Step 3: 保存形と列挙を書く**
+
+`ProductionPlanEnums.cs`:
+
+```csharp
+namespace Game.ProductionPlan
+{
+    // セーブと通信で数値として持つ。並びを変えない（数値がセーブに残る）
+    // Stored as numbers in saves and packets; never reorder (the numbers persist in saves)
+    public enum PlanMaterialKindJson { Item = 0, Fluid = 1 }
+
+    public enum PlanMachineModeJson { Auto = 0, Recipe = 1, Source = 2 }
+
+    public enum PlanBeltModeJson { Auto = 0, Fixed = 1 }
+
+    public enum PlanEndpointJson { Produce = 0, Supply = 1 }
+}
+```
+
+`ProductionPlanJsonObject.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+namespace Game.ProductionPlan
+{
+    /// <summary>
+    /// セーブに書く計画1件。計算結果は持たず、目標と工程ごとの手動設定・箱の位置・ベルトだけを持つ
+    /// One plan as saved; holds only targets, per-process manual settings, box positions and the belt, never results
+    /// </summary>
+    public class ProductionPlanJsonObject
+    {
+        [JsonProperty("planGuid", Required = Required.Always)] public string PlanGuidStr;
+        [JsonProperty("name", Required = Required.Always)] public string Name;
+        [JsonProperty("targets", Required = Required.Always)] public List<ProductionPlanTargetJsonObject> Targets;
+        [JsonProperty("belt", Required = Required.Always)] public ProductionPlanBeltJsonObject Belt;
+        [JsonProperty("processes", Required = Required.Always)] public List<ProductionPlanProcessJsonObject> Processes;
+        [JsonProperty("nodePositions", Required = Required.Always)] public List<ProductionPlanNodePositionJsonObject> NodePositions;
+
+        // 検証済みの計画でだけ読む（検証は Guid の形を確かめる）
+        // Read only on validated plans (validation checks the Guid shape)
+        [JsonIgnore] public Guid PlanGuid => Guid.Parse(PlanGuidStr);
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanJsonObject()
+        {
+        }
+
+        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt, List<ProductionPlanProcessJsonObject> processes, List<ProductionPlanNodePositionJsonObject> nodePositions)
+        {
+            PlanGuidStr = planGuid.ToString();
+            Name = name;
+            Targets = targets;
+            Belt = belt;
+            Processes = processes;
+            NodePositions = nodePositions;
+        }
+    }
+}
+```
+
+`ProductionPlanPartsJsonObject.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+namespace Game.ProductionPlan
+{
+    public class ProductionPlanTargetJsonObject
+    {
+        [JsonProperty("itemGuid", Required = Required.Always)] public string ItemGuidStr;
+        [JsonProperty("perMinute", Required = Required.Always)] public double PerMinute;
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanTargetJsonObject()
+        {
+        }
+
+        public ProductionPlanTargetJsonObject(Guid itemGuid, double perMinute)
+        {
+            ItemGuidStr = itemGuid.ToString();
+            PerMinute = perMinute;
+        }
+    }
+
+    public class ProductionPlanBeltJsonObject
+    {
+        [JsonProperty("mode", Required = Required.Always)] public PlanBeltModeJson Mode;
+        // 自動のときは null
+        // Null when the mode is auto
+        [JsonProperty("blockGuid")] public string BlockGuidStr;
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanBeltJsonObject()
+        {
+        }
+
+        private ProductionPlanBeltJsonObject(PlanBeltModeJson mode, string blockGuidStr)
+        {
+            Mode = mode;
+            BlockGuidStr = blockGuidStr;
+        }
+
+        public static ProductionPlanBeltJsonObject Auto() => new(PlanBeltModeJson.Auto, null);
+        public static ProductionPlanBeltJsonObject Fixed(Guid blockGuid) => new(PlanBeltModeJson.Fixed, blockGuid.ToString());
+    }
+
+    public class ProductionPlanProcessJsonObject
+    {
+        [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
+        [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
+        [JsonProperty("machineMode", Required = Required.Always)] public PlanMachineModeJson MachineMode;
+        // 自動のときは null、レシピ選択はレシピ Guid、取り方選択はブロック Guid
+        // Null for auto, the recipe Guid for a recipe pick, the block Guid for a source pick
+        [JsonProperty("choiceGuid")] public string ChoiceGuidStr;
+        [JsonProperty("moduleItemGuids", Required = Required.Always)] public List<string> ModuleItemGuidStrs;
+        [JsonProperty("endpoint", Required = Required.Always)] public PlanEndpointJson Endpoint;
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanProcessJsonObject()
+        {
+        }
+
+        public ProductionPlanProcessJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, PlanMachineModeJson machineMode, string choiceGuidStr, List<string> moduleItemGuidStrs, PlanEndpointJson endpoint)
+        {
+            MaterialKind = materialKind;
+            MaterialGuidStr = materialGuid.ToString();
+            MachineMode = machineMode;
+            ChoiceGuidStr = choiceGuidStr;
+            ModuleItemGuidStrs = moduleItemGuidStrs;
+            Endpoint = endpoint;
+        }
+    }
+
+    public class ProductionPlanNodePositionJsonObject
+    {
+        [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
+        [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
+        [JsonProperty("x", Required = Required.Always)] public float X;
+        [JsonProperty("y", Required = Required.Always)] public float Y;
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanNodePositionJsonObject()
+        {
+        }
+
+        public ProductionPlanNodePositionJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, float x, float y)
+        {
+            MaterialKind = materialKind;
+            MaterialGuidStr = materialGuid.ToString();
+            X = x;
+            Y = y;
+        }
+    }
+}
+```
+
+`[Obsolete]` 付き ctor を `new()` で呼ぶテストは無い（テストは引数付き ctor だけを使う）。Newtonsoft が引数なし ctor を使えることは `BlueprintJsonObject` と同じ。
+
+`IProductionPlanLookup.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UniRx;
+
+namespace Game.ProductionPlan
+{
+    /// <summary>
+    /// ワールドの計画一覧の読み口
+    /// Read side of the world's production plan list
+    /// </summary>
+    public interface IProductionPlanLookup
+    {
+        IReadOnlyList<ProductionPlanJsonObject> Plans { get; }
+        IObservable<Unit> OnPlansChanged { get; }
+    }
+}
+```
+
+`IProductionPlanMutation.cs`:
+
+```csharp
+using System;
+
+namespace Game.ProductionPlan
+{
+    public enum ProductionPlanEditResult
+    {
+        Success = 0,
+        Invalid = 1,
+        NotFound = 2,
+        TooManyPlans = 3,
+    }
+
+    /// <summary>
+    /// ワールドの計画一覧の書き口。計画は丸ごと置き換える（後から届いた編集が勝つ）
+    /// Write side of the world's plan list; a plan is replaced as a whole (the later edit wins)
+    /// </summary>
+    public interface IProductionPlanMutation
+    {
+        ProductionPlanEditResult Upsert(ProductionPlanJsonObject plan);
+        ProductionPlanEditResult Delete(Guid planGuid);
+    }
+}
+```
+
+`ProductionPlanValidator.cs`（マスタの存在は見ない。マスタから消えた Guid はクライアントが「解決できない素材」として見せる。判断記録 D9）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+namespace Game.ProductionPlan
+{
+    /// <summary>
+    /// 計画の形の検証（Guid の形・数の範囲・件数の上限・重複）
+    /// Shape validation of a plan (Guid shape, numeric ranges, size limits, duplicates)
+    /// </summary>
+    public static class ProductionPlanValidator
+    {
+        public const int MaxPlans = 64;
+        public const int MaxNameLength = 40;
+        public const int MaxTargets = 32;
+        public const int MaxProcesses = 512;
+        public const int MaxModulesPerProcess = 16;
+        public const double MaxPerMinute = 1_000_000d;
+
+        public static bool TryValidate(ProductionPlanJsonObject plan, out string reason)
+        {
+            reason = Check();
+            return reason == null;
+
+            #region Internal
+
+            string Check()
+            {
+                if (plan == null) return "plan is null";
+                if (!IsGuid(plan.PlanGuidStr)) return $"planGuid '{plan.PlanGuidStr}' is not a Guid";
+                if (string.IsNullOrWhiteSpace(plan.Name) || MaxNameLength < plan.Name.Length) return $"name must be 1..{MaxNameLength} characters";
+                if (plan.Targets == null || MaxTargets < plan.Targets.Count) return $"targets must be 0..{MaxTargets}";
+                if (plan.Belt == null) return "belt is null";
+                if (plan.Processes == null || MaxProcesses < plan.Processes.Count) return $"processes must be 0..{MaxProcesses}";
+                if (plan.NodePositions == null || MaxProcesses < plan.NodePositions.Count) return $"nodePositions must be 0..{MaxProcesses}";
+                return CheckTargets() ?? CheckBelt() ?? CheckProcesses() ?? CheckNodes();
+            }
+
+            string CheckTargets()
+            {
+                var seen = new HashSet<string>();
+                foreach (var target in plan.Targets)
+                {
+                    if (target == null || !IsGuid(target.ItemGuidStr)) return "target itemGuid is not a Guid";
+                    if (!seen.Add(target.ItemGuidStr)) return $"target {target.ItemGuidStr} is duplicated";
+                    if (double.IsNaN(target.PerMinute) || target.PerMinute <= 0d || MaxPerMinute < target.PerMinute) return $"target perMinute {target.PerMinute} is out of range";
+                }
+                return null;
+            }
+
+            string CheckBelt()
+            {
+                if (!Enum.IsDefined(typeof(PlanBeltModeJson), plan.Belt.Mode)) return $"belt mode {plan.Belt.Mode} is unknown";
+                if (plan.Belt.Mode == PlanBeltModeJson.Fixed && !IsGuid(plan.Belt.BlockGuidStr)) return "fixed belt has no block Guid";
+                return null;
+            }
+
+            string CheckProcesses()
+            {
+                var seen = new HashSet<(PlanMaterialKindJson, string)>();
+                foreach (var process in plan.Processes)
+                {
+                    if (process == null || !Enum.IsDefined(typeof(PlanMaterialKindJson), process.MaterialKind) || !IsGuid(process.MaterialGuidStr)) return "process material is malformed";
+                    if (!seen.Add((process.MaterialKind, process.MaterialGuidStr))) return $"process {process.MaterialGuidStr} is duplicated";
+                    if (!Enum.IsDefined(typeof(PlanMachineModeJson), process.MachineMode) || !Enum.IsDefined(typeof(PlanEndpointJson), process.Endpoint)) return "process mode is unknown";
+                    if (process.MachineMode != PlanMachineModeJson.Auto && !IsGuid(process.ChoiceGuidStr)) return "manual process has no choice Guid";
+                    if (process.ModuleItemGuidStrs == null || MaxModulesPerProcess < process.ModuleItemGuidStrs.Count) return $"modules must be 0..{MaxModulesPerProcess}";
+                    foreach (var module in process.ModuleItemGuidStrs) if (!IsGuid(module)) return "module item Guid is malformed";
+                }
+                return null;
+            }
+
+            string CheckNodes()
+            {
+                foreach (var node in plan.NodePositions)
+                {
+                    if (node == null || !IsGuid(node.MaterialGuidStr) || !Enum.IsDefined(typeof(PlanMaterialKindJson), node.MaterialKind)) return "node position material is malformed";
+                    if (!float.IsFinite(node.X) || !float.IsFinite(node.Y)) return "node position is not finite";
+                }
+                return null;
+            }
+
+            #endregion
+        }
+
+        private static bool IsGuid(string value) => Guid.TryParse(value, out var guid) && guid != Guid.Empty;
+    }
+}
+```
+
+`ProductionPlanDatastore.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UniRx;
+using UnityEngine;
+
+namespace Game.ProductionPlan
+{
+    /// <summary>
+    /// ワールドで共有する生産計画の一覧。セーブの節 productionPlans の持ち主
+    /// World-shared list of production plans; owner of the save section productionPlans
+    /// </summary>
+    public sealed class ProductionPlanDatastore : IProductionPlanLookup, IProductionPlanMutation
+    {
+        private readonly List<ProductionPlanJsonObject> _plans = new();
+        private readonly Subject<Unit> _onPlansChanged = new();
+
+        public IReadOnlyList<ProductionPlanJsonObject> Plans => _plans;
+        public IObservable<Unit> OnPlansChanged => _onPlansChanged;
+
+        public ProductionPlanEditResult Upsert(ProductionPlanJsonObject plan)
+        {
+            // 形の悪い計画と件数超過は拒否し、理由をログに残す
+            // Reject malformed plans and overflow, logging the reason
+            if (!ProductionPlanValidator.TryValidate(plan, out var reason)) return Reject(ProductionPlanEditResult.Invalid, reason);
+            var index = _plans.FindIndex(p => p.PlanGuid == plan.PlanGuid);
+            if (index < 0 && ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
+
+            if (index < 0) _plans.Add(plan);
+            else _plans[index] = plan;
+            _onPlansChanged.OnNext(Unit.Default);
+            return ProductionPlanEditResult.Success;
+        }
+
+        public ProductionPlanEditResult Delete(Guid planGuid)
+        {
+            var index = _plans.FindIndex(p => p.PlanGuid == planGuid);
+            if (index < 0) return Reject(ProductionPlanEditResult.NotFound, $"plan {planGuid} does not exist");
+            _plans.RemoveAt(index);
+            _onPlansChanged.OnNext(Unit.Default);
+            return ProductionPlanEditResult.Success;
+        }
+
+        public List<ProductionPlanJsonObject> GetSaveJsonObject()
+        {
+            // 計画は編集のたびに丸ごと差し替わるので、リストの写しで保存像になる
+            // Plans are replaced wholesale on edit, so a list copy is a stable save image
+            return new List<ProductionPlanJsonObject>(_plans);
+        }
+
+        public void LoadPlans(List<ProductionPlanJsonObject> plans)
+        {
+            // 手編集で壊れた計画だけを捨て、残りは読む
+            // Drop only plans broken by hand edits and keep the rest
+            _plans.Clear();
+            foreach (var plan in plans)
+            {
+                if (!ProductionPlanValidator.TryValidate(plan, out var reason))
+                {
+                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan skipped: {reason}");
+                    continue;
+                }
+                if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid))
+                {
+                    Debug.LogWarning($"[ProductionPlanDatastore] saved plan skipped: duplicated planGuid {plan.PlanGuidStr}");
+                    continue;
+                }
+                _plans.Add(plan);
+            }
+        }
+
+        private static ProductionPlanEditResult Reject(ProductionPlanEditResult result, string reason)
+        {
+            Debug.LogWarning($"[ProductionPlanDatastore] edit rejected ({result}): {reason}");
+            return result;
+        }
+    }
+}
+```
+
+- [ ] **Step 4: 転送 DTO と放送イベントを書く**
+
+`ProductionPlanMessagePack.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Game.ProductionPlan;
+using MessagePack;
+
+namespace Server.Event.EventReceive.ProductionPlan
+{
+    /// <summary>
+    /// 計画1件の転送形。セーブ形（ProductionPlanJsonObject）と1対1
+    /// Wire form of one plan; maps 1:1 to the saved form (ProductionPlanJsonObject)
+    /// </summary>
+    [MessagePackObject]
+    public class ProductionPlanMessagePack
+    {
+        [Key(0)] public string PlanGuidStr { get; set; }
+        [Key(1)] public string Name { get; set; }
+        [Key(2)] public List<ProductionPlanTargetMessagePack> Targets { get; set; }
+        [Key(3)] public ProductionPlanBeltMessagePack Belt { get; set; }
+        [Key(4)] public List<ProductionPlanProcessMessagePack> Processes { get; set; }
+        [Key(5)] public List<ProductionPlanNodePositionMessagePack> NodePositions { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanMessagePack()
+        {
+        }
+
+        public static ProductionPlanMessagePack FromJson(ProductionPlanJsonObject plan)
+        {
+#pragma warning disable CS0618
+            return new ProductionPlanMessagePack
+            {
+                PlanGuidStr = plan.PlanGuidStr,
+                Name = plan.Name,
+                Targets = plan.Targets.Select(ProductionPlanTargetMessagePack.FromJson).ToList(),
+                Belt = ProductionPlanBeltMessagePack.FromJson(plan.Belt),
+                Processes = plan.Processes.Select(ProductionPlanProcessMessagePack.FromJson).ToList(),
+                NodePositions = plan.NodePositions.Select(ProductionPlanNodePositionMessagePack.FromJson).ToList(),
+            };
+#pragma warning restore CS0618
+        }
+
+        // 受信側の検証は ProductionPlanDatastore が行う。ここは形を写すだけ
+        // ProductionPlanDatastore validates on receipt; this only copies the shape
+        public ProductionPlanJsonObject ToJson()
+        {
+            return new ProductionPlanJsonObject(Guid.TryParse(PlanGuidStr, out var guid) ? guid : Guid.Empty, Name,
+                (Targets ?? new List<ProductionPlanTargetMessagePack>()).Select(t => t.ToJson()).ToList(),
+                Belt?.ToJson(),
+                (Processes ?? new List<ProductionPlanProcessMessagePack>()).Select(p => p.ToJson()).ToList(),
+                (NodePositions ?? new List<ProductionPlanNodePositionMessagePack>()).Select(n => n.ToJson()).ToList());
+        }
+    }
+
+    [MessagePackObject]
+    public class ProductionPlanListMessagePack
+    {
+        [Key(0)] public List<ProductionPlanMessagePack> Plans { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanListMessagePack()
+        {
+        }
+
+        public ProductionPlanListMessagePack(IReadOnlyList<ProductionPlanJsonObject> plans)
+        {
+            Plans = plans.Select(ProductionPlanMessagePack.FromJson).ToList();
+        }
+    }
+}
+```
+
+`ToJson` の `?? new List` と `Guid.Empty` は外部入力（通信）の境界で、空の Guid は `ProductionPlanValidator` が拒否してログに出す（気づく経路はサーバーの警告ログと応答の `Invalid`）。
+
+`ProductionPlanPartsMessagePack.cs`（4 部品。どれも `[Obsolete]` の引数なし ctor・`static FromJson`・`ToJson` を持つ）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Game.ProductionPlan;
+using MessagePack;
+
+namespace Server.Event.EventReceive.ProductionPlan
+{
+#pragma warning disable CS0618
+    [MessagePackObject]
+    public class ProductionPlanTargetMessagePack
+    {
+        [Key(0)] public string ItemGuidStr { get; set; }
+        [Key(1)] public double PerMinute { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanTargetMessagePack() { }
+
+        public static ProductionPlanTargetMessagePack FromJson(ProductionPlanTargetJsonObject t) => new() { ItemGuidStr = t.ItemGuidStr, PerMinute = t.PerMinute };
+        public ProductionPlanTargetJsonObject ToJson() => new() { ItemGuidStr = ItemGuidStr, PerMinute = PerMinute };
+    }
+
+    [MessagePackObject]
+    public class ProductionPlanBeltMessagePack
+    {
+        [Key(0)] public int Mode { get; set; }
+        [Key(1)] public string BlockGuidStr { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanBeltMessagePack() { }
+
+        public static ProductionPlanBeltMessagePack FromJson(ProductionPlanBeltJsonObject b) => new() { Mode = (int)b.Mode, BlockGuidStr = b.BlockGuidStr };
+        public ProductionPlanBeltJsonObject ToJson() => new() { Mode = (PlanBeltModeJson)Mode, BlockGuidStr = BlockGuidStr };
+    }
+
+    [MessagePackObject]
+    public class ProductionPlanProcessMessagePack
+    {
+        [Key(0)] public int MaterialKind { get; set; }
+        [Key(1)] public string MaterialGuidStr { get; set; }
+        [Key(2)] public int MachineMode { get; set; }
+        [Key(3)] public string ChoiceGuidStr { get; set; }
+        [Key(4)] public List<string> ModuleItemGuidStrs { get; set; }
+        [Key(5)] public int Endpoint { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanProcessMessagePack() { }
+
+        public static ProductionPlanProcessMessagePack FromJson(ProductionPlanProcessJsonObject p) => new()
+        {
+            MaterialKind = (int)p.MaterialKind, MaterialGuidStr = p.MaterialGuidStr, MachineMode = (int)p.MachineMode,
+            ChoiceGuidStr = p.ChoiceGuidStr, ModuleItemGuidStrs = new List<string>(p.ModuleItemGuidStrs), Endpoint = (int)p.Endpoint,
+        };
+
+        public ProductionPlanProcessJsonObject ToJson() => new()
+        {
+            MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, MachineMode = (PlanMachineModeJson)MachineMode,
+            ChoiceGuidStr = ChoiceGuidStr, ModuleItemGuidStrs = ModuleItemGuidStrs, Endpoint = (PlanEndpointJson)Endpoint,
+        };
+    }
+
+    [MessagePackObject]
+    public class ProductionPlanNodePositionMessagePack
+    {
+        [Key(0)] public int MaterialKind { get; set; }
+        [Key(1)] public string MaterialGuidStr { get; set; }
+        [Key(2)] public float X { get; set; }
+        [Key(3)] public float Y { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanNodePositionMessagePack() { }
+
+        public static ProductionPlanNodePositionMessagePack FromJson(ProductionPlanNodePositionJsonObject n) => new() { MaterialKind = (int)n.MaterialKind, MaterialGuidStr = n.MaterialGuidStr, X = n.X, Y = n.Y };
+        public ProductionPlanNodePositionJsonObject ToJson() => new() { MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, X = X, Y = Y };
+    }
+#pragma warning restore CS0618
+}
+```
+
+未知の数値の列挙（`(PlanMachineModeJson)7` など）は `ProductionPlanValidator` の `Enum.IsDefined` が拒否する。
+
+`ProductionPlanEventPacket.cs`（前例 `UnlockedEventPacket`。変化のたびに一覧を丸ごと全員へ）:
+
+```csharp
+using Game.Context;
+using Game.ProductionPlan;
+using MessagePack;
+using UniRx;
+
+namespace Server.Event.EventReceive.ProductionPlan
+{
+    /// <summary>
+    /// 計画一覧が変わるたびに、一覧全体を全プレイヤーへ放送する
+    /// Broadcasts the whole plan list to every player whenever it changes
+    /// </summary>
+    public class ProductionPlanEventPacket : IBootInitializable
+    {
+        public const string EventTag = "va:event:productionPlans";
+
+        private readonly EventProtocolProvider _eventProtocolProvider;
+        private readonly IProductionPlanLookup _lookup;
+
+        public ProductionPlanEventPacket(EventProtocolProvider eventProtocolProvider, IProductionPlanLookup lookup)
+        {
+            _eventProtocolProvider = eventProtocolProvider;
+            _lookup = lookup;
+        }
+
+        public void Load()
+        {
+            _lookup.OnPlansChanged.Subscribe(_ =>
+            {
+                var payload = MessagePackSerializer.Serialize(new ProductionPlanListMessagePack(_lookup.Plans));
+                _eventProtocolProvider.AddBroadcastEvent(EventTag, payload);
+            });
+        }
+    }
+}
+```
+
+- [ ] **Step 5: 編集と一覧のプロトコルを書く**
+
+`ProductionPlanEditProtocol.cs`（前例 `HotbarProtocol`。結果の種類だけを応答で返し、一覧はイベントで届く）:
+
+```csharp
+using System;
+using Game.ProductionPlan;
+using MessagePack;
+using Microsoft.Extensions.DependencyInjection;
+using Server.Event.EventReceive.ProductionPlan;
+
+namespace Server.Protocol.PacketResponse
+{
+    /// <summary>
+    /// 計画の追加・上書き・削除。応答は結果の種類だけで、一覧は放送イベントで全員へ届く
+    /// Adds, overwrites or deletes a plan; the response carries only the result kind, the list arrives to everyone by broadcast
+    /// </summary>
+    public class ProductionPlanEditProtocol : IPacketResponse
+    {
+        public const string ProtocolTag = "va:productionPlanEdit";
+
+        private readonly IProductionPlanMutation _mutation;
+
+        public ProductionPlanEditProtocol(ServiceProvider serviceProvider)
+        {
+            _mutation = serviceProvider.GetService<IProductionPlanMutation>();
+        }
+
+        public ProtocolMessagePackBase GetResponse(byte[] payload, int requesterPlayerId)
+        {
+            var request = MessagePackSerializer.Deserialize<ProductionPlanEditRequestMessagePack>(payload);
+            var result = request.Operation switch
+            {
+                ProductionPlanEditOperation.Upsert => _mutation.Upsert(request.Plan.ToJson()),
+                ProductionPlanEditOperation.Delete => _mutation.Delete(Guid.TryParse(request.PlanGuidStr, out var guid) ? guid : Guid.Empty),
+                _ => ProductionPlanEditResult.Invalid,
+            };
+            return new ProductionPlanEditResponseMessagePack(request.SequenceId, result);
+        }
+
+        public enum ProductionPlanEditOperation
+        {
+            Upsert = 0,
+            Delete = 1,
+        }
+
+        #region MessagePack
+
+        [MessagePackObject]
+        public class ProductionPlanEditRequestMessagePack : ProtocolMessagePackBase
+        {
+            [Key(2)] public ProductionPlanEditOperation Operation { get; set; }
+            [Key(3)] public ProductionPlanMessagePack Plan { get; set; }
+            [Key(4)] public string PlanGuidStr { get; set; }
+
+            [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+            public ProductionPlanEditRequestMessagePack() { Tag = ProtocolTag; }
+
+            private ProductionPlanEditRequestMessagePack(ProductionPlanEditOperation operation, ProductionPlanMessagePack plan, string planGuidStr)
+            {
+                Tag = ProtocolTag;
+                Operation = operation;
+                Plan = plan;
+                PlanGuidStr = planGuidStr;
+            }
+
+            public static ProductionPlanEditRequestMessagePack CreateUpsert(ProductionPlanMessagePack plan) => new(ProductionPlanEditOperation.Upsert, plan, plan.PlanGuidStr);
+            public static ProductionPlanEditRequestMessagePack CreateDelete(Guid planGuid) => new(ProductionPlanEditOperation.Delete, null, planGuid.ToString());
+        }
+
+        [MessagePackObject]
+        public class ProductionPlanEditResponseMessagePack : ProtocolMessagePackBase
+        {
+            [Key(2)] public ProductionPlanEditResult Result { get; set; }
+
+            [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+            public ProductionPlanEditResponseMessagePack() { Tag = ProtocolTag; }
+
+            public ProductionPlanEditResponseMessagePack(int sequenceId, ProductionPlanEditResult result)
+            {
+                Tag = ProtocolTag;
+                SequenceId = sequenceId;
+                Result = result;
+            }
+        }
+
+        #endregion
+    }
+}
+```
+
+`ProtocolMessagePackBase` の Key 番号（`Tag`=0・`SequenceId`=1）と、応答が要求の `SequenceId` を写す書き方は、応答を返す既存プロトコル（`BlueprintProtocol.cs`）に合わせる。`HotbarProtocol` は Key(3) から使っているので、実ファイルで 2 が空いていなければ 3 から振る。`Upsert` の `request.Plan` が null の要求は `ToJson` 前に `ProductionPlanEditResult.Invalid` を返し `Debug.LogWarning` に出す分岐を `switch` の前に置く。
+
+`ProductionPlanListProtocol.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Game.ProductionPlan;
+using MessagePack;
+using Microsoft.Extensions.DependencyInjection;
+using Server.Event.EventReceive.ProductionPlan;
+
+namespace Server.Protocol.PacketResponse
+{
+    /// <summary>
+    /// ログイン時の初期データとして計画一覧を返す
+    /// Returns the plan list as initial data at login
+    /// </summary>
+    public class ProductionPlanListProtocol : IPacketResponse
+    {
+        public const string ProtocolTag = "va:productionPlanList";
+
+        private readonly IProductionPlanLookup _lookup;
+
+        public ProductionPlanListProtocol(ServiceProvider serviceProvider)
+        {
+            _lookup = serviceProvider.GetService<IProductionPlanLookup>();
+        }
+
+        public ProtocolMessagePackBase GetResponse(byte[] payload, int requesterPlayerId)
+        {
+            var request = MessagePackSerializer.Deserialize<ProductionPlanListRequestMessagePack>(payload);
+            return new ProductionPlanListResponseMessagePack(request.SequenceId, _lookup.Plans.Select(ProductionPlanMessagePack.FromJson).ToList());
+        }
+
+        #region MessagePack
+
+        [MessagePackObject]
+        public class ProductionPlanListRequestMessagePack : ProtocolMessagePackBase
+        {
+            public ProductionPlanListRequestMessagePack() { Tag = ProtocolTag; }
+        }
+
+        [MessagePackObject]
+        public class ProductionPlanListResponseMessagePack : ProtocolMessagePackBase
+        {
+            [Key(2)] public List<ProductionPlanMessagePack> Plans { get; set; }
+
+            [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+            public ProductionPlanListResponseMessagePack() { Tag = ProtocolTag; }
+
+            public ProductionPlanListResponseMessagePack(int sequenceId, List<ProductionPlanMessagePack> plans)
+            {
+                Tag = ProtocolTag;
+                SequenceId = sequenceId;
+                Plans = plans;
+            }
+        }
+
+        #endregion
+    }
+}
+```
+
+- [ ] **Step 6: セーブへつなぎ、版を 13 に上げる**
+
+`WorldSaveAllInfo.cs`: `public const int CurrentVersion = 13;`。ctor の最後の引数の後に `List<ProductionPlanJsonObject> productionPlans` を足し、本体に `ProductionPlans = productionPlans;`（`??` で補わない。欠損は `WorldSaveRequiredFieldGuard` が止める）、プロパティ `[JsonProperty("productionPlans")] public List<ProductionPlanJsonObject> ProductionPlans { get; }` を足す（`using Game.ProductionPlan;`）。
+
+`AssembleSaveJsonText.cs`: ctor 引数 `IProductionPlanLookup productionPlanLookup` とフィールドを足し、`Capture` の `new WorldSaveAllInfo(` の最後の引数として `new List<ProductionPlanJsonObject>(_productionPlanLookup.Plans)` を渡す。
+
+`WorldSaveDataRestorer.cs`: ctor 引数 `ProductionPlanDatastore productionPlanDatastore`（既存の `SpaceElevatorCablePool spaceElevatorCablePool` の後）・フィールド・代入を足し、`_blueprintDatastore.LoadBlueprints(load.Blueprints);` の直後に 1 行 `_productionPlanDatastore.LoadPlans(load.ProductionPlans);`（コメント無し。200 行に収めるため。`LoadPlans` 自身がコメントを持つ）。
+
+`WorldSaveRequiredFieldGuard.cs`: `if (load.ProductionPlans == null) missing.Add("productionPlans");` を `spaceElevatorCablePool` の行の後に足す。
+
+`MissingMasterPruner.cs` の `SectionsWithoutMasterPruning` の末尾に 2 行コメントと 1 行を足す:
+
+```csharp
+            // productionPlans: ロードは一覧を保持するだけ。マスタに無い素材・機械はクライアントが「解決できない」行として出す
+            // productionPlans: load only keeps the list; the client shows materials and machines missing from the master as unresolved rows
+            "productionPlans",
+```
+
+`ProductionPlansFiller.cs`（前例 `V7ToV8/SpaceElevatorCablePoolFiller.cs`）:
+
+```csharp
+using Game.SaveLoad.Migration.Steps.Shared;
+using Newtonsoft.Json.Linq;
+
+namespace Game.SaveLoad.Migration.Steps.V12ToV13
+{
+    /// <summary>
+    /// 生産計画の節を空の配列で足す（冪等）。版12まで計画は存在せず、空が実値である
+    /// Add the production plan section as an empty array (idempotent); no plans existed up to version 12, so empty is the real value
+    /// </summary>
+    public sealed class ProductionPlansFiller : ISaveMigrationPart
+    {
+        private const string PlansKey = "productionPlans";
+
+        private JObject _fillTarget;
+
+        public bool TryPrepare(JObject save, out string failureReason)
+        {
+            failureReason = null;
+            var existing = save[PlansKey];
+
+            // 欠損と明示nullは空の配列で補う
+            // Fill both absence and an explicit null with an empty array
+            if (MigrationSaveJson.IsAbsentOrNull(existing))
+            {
+                _fillTarget = save;
+                return true;
+            }
+
+            // 配列なら中身はロード時の検証に任せて素通しする
+            // An array passes through; its contents are checked at load
+            if (existing is JArray) return true;
+            failureReason = $"{PlansKey} が配列ではありません。 value={existing}";
+            return false;
+        }
+
+        public string ApplyAndSummarize()
+        {
+            if (_fillTarget == null) return "生産計画=既存の節を保持";
+            _fillTarget[PlansKey] = new JArray();
+            return "生産計画=空の配列で追加";
+        }
+    }
+}
+```
+
+`SaveMigrationStepV12ToV13.cs`:
+
+```csharp
+using Game.SaveLoad.Migration.Steps.Shared;
+using Newtonsoft.Json.Linq;
+
+namespace Game.SaveLoad.Migration.Steps.V12ToV13
+{
+    // V12→V13: 生産計画の節を空で足す
+    // V12->V13: add the production plan section as empty
+    public sealed class SaveMigrationStepV12ToV13 : ISaveMigrationStep
+    {
+        public int FromVersion => 12;
+
+        public SaveMigrationStepResult Migrate(JObject save)
+        {
+            var parts = new ISaveMigrationPart[]
+            {
+                new ProductionPlansFiller(),
+            };
+            return MigrationSaveJson.RunParts(FromVersion, parts, save);
+        }
+    }
+}
+```
+
+連鎖の配列 5 か所（Files の Modify 一覧）の末尾 `new SaveMigrationStepV11ToV12() }` を `new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13() }` に変え、`using Game.SaveLoad.Migration.Steps.V12ToV13;` を足す。
+
+- [ ] **Step 7: DI とプロトコルを登録する**
+
+`GameplayServiceRegistration.cs`（Hotbar の 3 行の直後。前例どおり具象を 1 つ作り 2 つの口へ流す）:
+
+```csharp
+            services.AddSingleton<ProductionPlanDatastore>();
+            services.AddSingleton<IProductionPlanLookup>(provider => provider.GetRequiredService<ProductionPlanDatastore>());
+            services.AddSingleton<IProductionPlanMutation>(provider => provider.GetRequiredService<ProductionPlanDatastore>());
+```
+
+`SaveAndEventServiceRegistration.cs`（`services.AddSingleton<HotbarUpdateEventPacket>();` の直後）: `services.AddSingleton<ProductionPlanEventPacket>();`（`IBootInitializable` への転送登録は同ファイル 183 行付近の既存処理が拾う）。
+
+`PacketResponseCreator.cs`（Hotbar の行の直後）:
+
+```csharp
+            _packetResponseDictionary.Add(ProductionPlanEditProtocol.ProtocolTag, new ProductionPlanEditProtocol(serviceProvider));
+            _packetResponseDictionary.Add(ProductionPlanListProtocol.ProtocolTag, new ProductionPlanListProtocol(serviceProvider));
+```
+
+- [ ] **Step 8: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlan|SaveMigration|SaveLoad|MissingMaster|WorldSaveRequiredField|Hotbar"`
+Expected: ErrorCount 0 / 全 PASS。`MissingMasterSectionCoverageTest` は新しい節の記帳漏れを落とすので、落ちたら `SectionsWithoutMasterPruning` を見直す。`Tier9` の黄金セーブ（版 7）と `SpaceElevatorUpstreamMigrationSaveLoadTest`（版 6/7 で書く）は連鎖が `productionPlans` を足すので変更不要の見込み。落ちたら版 13 の節を期待値に足す（期待値の数を緩めない）。
+
+- [ ] **Step 9: コミットする**
+
+```bash
+git add moorestech_server/Assets/Scripts moorestech_client/Assets/Scripts/*/*.asmdef
+git commit -m "生産計画をワールドに保存し全員へ配るサーバー側（データストア・版13への移行・編集と一覧のプロトコル・放送イベント）を足す"
+```
+
