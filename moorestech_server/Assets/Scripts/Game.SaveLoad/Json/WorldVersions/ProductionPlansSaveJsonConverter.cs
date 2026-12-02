@@ -22,7 +22,11 @@ namespace Game.SaveLoad.Json.WorldVersions
             // ワールドの必須節として配列を要求する。null は復元前の必須項目検査に渡す
             // Require an array for this world section; let the pre-restore check report null
             if (reader.TokenType == JsonToken.Null) return null;
-            var entries = JArray.Load(reader);
+            // 保存木から読む場合は、生JSON読取時の重複名注釈を保持する
+            // Keep raw-reader duplicate-name annotations when decoding from the save tree
+            var entries = (reader as JTokenReader)?.CurrentToken as JArray;
+            if (entries == null) entries = JArray.Load(reader);
+            else reader.Skip();
             var plans = new DecodedProductionPlans();
             foreach (var entry in entries)
             {
@@ -34,9 +38,11 @@ namespace Game.SaveLoad.Json.WorldVersions
                     // Match the DTO's name field before conversion so an alias cannot overwrite it
                     var names = (entry as JObject)?.Properties()
                         .Where(property => string.Equals(property.Name, "name", StringComparison.OrdinalIgnoreCase)).ToArray();
-                    if (names == null || names.Length != 1 || names[0].Value.Type != JTokenType.String)
+                    if (entry.Annotation<SaveJsonObjectReader.DuplicatePlanName>() != null || names == null || names.Length != 1 || names[0].Value.Type != JTokenType.String)
                     {
-                        var reason = names != null && 1 < names.Length
+                        var reason = entry.Annotation<SaveJsonObjectReader.DuplicatePlanName>() != null
+                            ? "Required property 'name' occurs more than once"
+                            : names != null && 1 < names.Length
                             ? $"Required property 'name' occurs more than once ({string.Join(", ", names.Select(property => property.Path))})"
                             : "Required property 'name' must be a string";
                         plans.Errors.Add(plans.Count, reason);

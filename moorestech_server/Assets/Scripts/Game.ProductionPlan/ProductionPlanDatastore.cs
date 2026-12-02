@@ -23,7 +23,7 @@ namespace Game.ProductionPlan
             if (_plans.Exists(p => p.PlanGuid == plan.PlanGuid)) return Reject(ProductionPlanEditResult.Invalid, $"plan {plan.PlanGuid} already exists");
             if (ProductionPlanValidator.MaxPlans <= _plans.Count) return Reject(ProductionPlanEditResult.TooManyPlans, $"the world already has {_plans.Count} plans");
 
-            _plans.Add(plan.Copy());
+            _plans.Add(CopyWithActiveChoices(plan));
             _onPlansChanged.OnNext(Unit.Default);
             return ProductionPlanEditResult.Success;
         }
@@ -36,7 +36,7 @@ namespace Game.ProductionPlan
             var index = _plans.FindIndex(p => p.PlanGuid == plan.PlanGuid);
             if (index < 0) return Reject(ProductionPlanEditResult.NotFound, $"plan {plan.PlanGuid} does not exist");
 
-            _plans[index] = plan.Copy();
+            _plans[index] = CopyWithActiveChoices(plan);
             _onPlansChanged.OnNext(Unit.Default);
             return ProductionPlanEditResult.Success;
         }
@@ -62,7 +62,7 @@ namespace Game.ProductionPlan
                 if (!decodingErrors.TryGetValue(index, out var reason)) reason = Rejection(plan);
                 if (reason == null)
                 {
-                    _plans.Add(plan.Copy());
+                    _plans.Add(CopyWithActiveChoices(plan));
                     continue;
                 }
                 var issue = $"saved plan productionPlans[{index}] skipped: {reason}";
@@ -82,6 +82,25 @@ namespace Game.ProductionPlan
             }
 
             #endregion
+        }
+
+        private static ProductionPlanJsonObject CopyWithActiveChoices(ProductionPlanJsonObject plan)
+        {
+            // 受信時とロード時に、自動選定で参照しないIDだけを写しから除く
+            // Discard unused automatic-choice IDs on the stored copy for both requests and loads
+            var copy = plan.Copy();
+            if (copy.Belt.Mode == PlanBeltModeJson.Auto && copy.Belt.BlockGuidStr != null)
+            {
+                Debug.LogWarning($"[ProductionPlanDatastore] plan {copy.PlanGuid} discarded blockGuid from automatic belt choice");
+                copy.Belt.BlockGuidStr = null;
+            }
+            foreach (var process in copy.Processes)
+            {
+                if (process.MachineMode != PlanMachineModeJson.Auto || process.ChoiceGuidStr == null) continue;
+                Debug.LogWarning($"[ProductionPlanDatastore] plan {copy.PlanGuid} discarded choiceGuid for automatic process {process.MaterialGuidStr}");
+                process.ChoiceGuidStr = null;
+            }
+            return copy;
         }
 
         private static ProductionPlanEditResult Reject(ProductionPlanEditResult result, string reason)

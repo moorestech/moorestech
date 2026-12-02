@@ -43,6 +43,58 @@ namespace Tests.CombinedTest.Game
             Assert.AreEqual(103UL, GameUpdater.CurrentTick);
         }
 
+        [Test]
+        public void 生JSONで名前が重複した計画だけを除外する()
+        {
+            var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            source.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
+            var save = JObject.Parse(source.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            save["currentTick"] = 103;
+            var plans = save["productionPlans"].ToString(Newtonsoft.Json.Formatting.None);
+            var valid = save["productionPlans"][0].ToString(Newtonsoft.Json.Formatting.None);
+            var broken = valid.Replace("\"name\":", "\"name\":23,\"name\":");
+            var raw = save.ToString(Newtonsoft.Json.Formatting.None).Replace(plans, $"[{broken},{valid}]");
+
+            var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var loader = (WorldLoaderFromJson)loaded.GetRequiredService<IWorldSaveDataLoader>();
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlans.*Required property 'name' occurs more than once"));
+            StringAssert.Contains("productionPlans[0]", loader.Load(raw).Single());
+            Assert.AreEqual("鉄", loaded.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
+            Assert.AreEqual(103UL, GameUpdater.CurrentTick);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 自動選定に添えられたIDだけを保存から除く(bool load)
+        {
+            var id = Guid.NewGuid();
+            var (_, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var plan = ProductionPlanDatastoreTest.Plan(id, "鉄", 30);
+            plan.Belt.BlockGuidStr = "unused belt";
+            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, id, PlanMachineModeJson.Auto, "unused choice", new System.Collections.Generic.List<string> { Guid.Empty.ToString() }, PlanEndpointJson.Supply));
+
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("discarded blockGuid from automatic belt"));
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("discarded choiceGuid for automatic process"));
+            if (load)
+            {
+                var save = JObject.Parse(services.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+                save["productionPlans"] = new JArray(JToken.FromObject(plan));
+                ((WorldLoaderFromJson)services.GetRequiredService<IWorldSaveDataLoader>()).Load(save.ToString());
+            }
+            else
+            {
+                Assert.AreEqual(ProductionPlanEditResult.Success, services.GetRequiredService<IProductionPlanMutation>().Create(plan));
+            }
+
+            var result = services.GetRequiredService<IProductionPlanLookup>().Plans.Single();
+            Assert.IsNull(result.Belt.BlockGuidStr);
+            Assert.IsNull(result.Processes.Single().ChoiceGuidStr);
+            Assert.AreEqual(30d, result.Targets.Single().PerMinute);
+            Assert.AreEqual(PlanEndpointJson.Supply, result.Processes.Single().Endpoint);
+            Assert.AreEqual(Guid.Empty.ToString(), result.Processes.Single().ModuleItemGuidStrs.Single());
+            Assert.AreEqual("unused choice", plan.Processes.Single().ChoiceGuidStr);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void 生産計画の必須節が無ければ復元前に停止する(bool explicitNull)
