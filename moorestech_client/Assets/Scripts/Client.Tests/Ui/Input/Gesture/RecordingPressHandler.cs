@@ -13,6 +13,8 @@ namespace Client.Tests.Ui.Input.Gesture
     {
         public readonly List<string> Calls = new();
 
+        internal VisualElement DetachOnMove;
+
         public void OnPressStarted(Vector2 panelPosition)
         {
             Calls.Add("start");
@@ -21,6 +23,7 @@ namespace Client.Tests.Ui.Input.Gesture
         public void OnDragMoved(UiPressMove move)
         {
             Calls.Add($"move:{move.FromStart.x:0.#},{move.FromStart.y:0.#}|{move.SinceLast.x:0.#},{move.SinceLast.y:0.#}");
+            DetachOnMove?.RemoveFromHierarchy();
         }
 
         public void OnDragEnded(Vector2 panelPosition)
