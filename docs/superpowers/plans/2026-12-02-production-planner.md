@@ -9354,7 +9354,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     var target = MaterialKey.Item(plan.Targets[0].ItemGuid);
     await p.UntilUiElement($"plan-node-{target.ToNodeKey()}", 10f);
     p.Assert(!(await PlaytestUiElementOps.FindUi("inventory-panel")).Visible, "持ち物パネルは出ない");
-    p.Assert(1 < p.CountUiByClass("plan-node-card"), "目標の箱と、その材料の箱が出る（機械のレシピで作れる品目）");
+    p.Assert(1 < NodeCards().Count, "目標の箱と、その材料の箱が出る（機械のレシピで作れる品目）");
     await p.Screenshot("01-graph");
 
     // 2. 目標の箱を左ドラッグで右へ動かす → 位置がサーバーへ保存される
@@ -9370,7 +9370,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     // 3. 材料の箱を押して設定を開き「ここで止める」
     // 3. Tap an input box to open its settings and press "stop here"
     p.Note("材料の工程をここで止める");
-    var input = store.Plans.Value[0].Targets.Count == 1 ? FirstInputKey() : null;
+    var input = FirstInputKey();
     p.Assert(input != null, "目標の材料の箱がある");
     await p.ClickUi($"plan-node-{input}");
     await p.UntilUiElement("production-planner-stop-here", 10f);
@@ -9417,18 +9417,17 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 
     // 目標の箱へ入る矢印の出どころ（材料）のキー
     // Key of the source (input) of an arrow entering the target box
-    string FirstInputKey()
-    {
-        var root = Client.Ui.Foundation.Root.GameUiRoot.Instance.GetRootElement();
-        var cards = root.Query(className: "plan-node-card").ToList();
-        return cards.Select(c => c.name.Substring("plan-node-".Length)).FirstOrDefault(key => key != target.ToNodeKey());
-    }
+    string FirstInputKey() => NodeCards().Select(c => c.name.Substring("plan-node-".Length)).FirstOrDefault(key => key != target.ToNodeKey());
+
+    // 画面に出ている工程の箱
+    // Process boxes currently on screen
+    System.Collections.Generic.List<UnityEngine.UIElements.VisualElement> NodeCards() => UnityEngine.UIElements.UQueryExtensions.Query(Client.Ui.Foundation.Root.GameUiRoot.Instance.GetRootElement(), className: "plan-node-card").ToList();
 
     #endregion
 });
 ```
 
-`p.CountUiByClass` が DSL に無ければ、`FirstInputKey` と同じく `GameUiRoot.Instance.GetRootElement().Query(className: "plan-node-card").ToList().Count` で数える（DSL へ足さない）。`RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。`砕いた石材` がピン先マスタで開始時に未解放、または機械のレシピで作れない場合は、`PlaytestEnvironmentConfig` の既定で解放済みの、機械で作る品目へ替える（`p.Assert(1 < …)` が落ちてそれを知らせる）。
+`RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。`砕いた石材` がピン先マスタで開始時に未解放、または機械のレシピで作れない場合は、`PlaytestEnvironmentConfig` の既定で解放済みの、機械で作る品目へ替える（`p.Assert(1 < …)` が落ちてそれを知らせる）。
 
 - [ ] **Step 2: マスタのピン worktree を用意して流す**
 
