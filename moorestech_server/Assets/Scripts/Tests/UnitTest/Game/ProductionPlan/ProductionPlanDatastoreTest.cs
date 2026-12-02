@@ -85,6 +85,29 @@ namespace Tests.UnitTest.Game.ProductionPlan
             Assert.AreEqual(1, datastore.Plans.Count);
         }
 
+        [Test]
+        public void 表記だけが違う同一素材への目標は拒否する()
+        {
+            var plan = Plan(PlanA, "鉄", 30);
+            var duplicate = new ProductionPlanTargetJsonObject(ItemA, 60);
+            duplicate.ItemGuidStr = ItemA.ToString("N");
+            plan.Targets.Add(duplicate);
+
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out var reason));
+            StringAssert.Contains("duplicated", reason);
+        }
+
+        [Test]
+        public void 同一素材の箱位置を二重に設定できない()
+        {
+            var plan = Plan(PlanA, "鉄", 30);
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 1f, 2f));
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 3f, 4f));
+
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out var reason));
+            StringAssert.Contains("duplicated", reason);
+        }
+
         public static ProductionPlanJsonObject Plan(Guid planGuid, string name, double perMinute)
         {
             return new ProductionPlanJsonObject(planGuid, name,

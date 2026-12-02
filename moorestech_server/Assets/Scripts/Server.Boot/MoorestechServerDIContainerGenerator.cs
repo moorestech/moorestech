@@ -64,6 +64,7 @@ namespace Server.Boot
             GameplayServiceRegistration.Register(services, initializerProvider, itemStackLevelDataStore);
             MachineUpgradeServiceRegistration.Register(services);
             OrbitServiceRegistration.Register(services);
+            ProductionPlanServiceRegistration.Register(services);
             SpaceElevatorServiceRegistration.Register(services);
             SaveAndEventServiceRegistration.Register(services, modResource, serverDataDirectory, options.worldDataDirectory);
 

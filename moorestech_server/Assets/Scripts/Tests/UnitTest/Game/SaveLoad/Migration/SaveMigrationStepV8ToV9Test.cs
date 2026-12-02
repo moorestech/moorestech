@@ -13,25 +13,17 @@ using Game.SaveLoad.Migration.Steps.V8ToV9;
 using Game.SaveLoad.Migration.Steps.V9ToV10;
 using Game.SaveLoad.Migration.Steps.V10ToV11;
 using Game.SaveLoad.Migration.Steps.V11ToV12;
+using Game.SaveLoad.Migration.Steps.V12ToV13;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
+using static Tests.UnitTest.Game.SaveLoad.Migration.SaveMigrationV8Fixture;
 
 namespace Tests.UnitTest.Game.SaveLoad.Migration
 {
     public class SaveMigrationStepV8ToV9Test
     {
-        private const string VanillaKey = "Game.Block.Blocks.Machine.VanillaMachineSaveComponent";
-        private const string CleanRoomKey = "Game.Block.Blocks.CleanRoom.Machine.CleanRoomMachineProcessorComponent";
-
-        // v8 マスタの GUID（トランジスタ設置済みウェハG1/G3・ダイシング・パッケージング）
-        // v8 master GUIDs (transistor-placed wafer G1/G3, dicing, packaging)
-        private const string TransistorWaferG1 = "019e3c14-b270-716f-84e5-c0b06a97592b";
-        private const string TransistorWaferG3 = "01a17356-2aff-701f-9a1c-173e586a97c8";
-        private const string DicingRecipe = "01a17363-05b5-72d8-8a5d-a0c5f18cd451";
-        private const string PackagingRecipe = "01a17363-05b5-72d8-8a5d-a0c6e92df431";
-
         [Test]
         public void グレード付きウェハはG1へ寄り個数を保つTest()
         {
@@ -169,46 +161,11 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration
         [Test]
         public void 版8のセーブは連鎖で現在版まで変換されるTest()
         {
-            var result = SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12() }).Migrate(MasterV8Save());
+            var result = SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13() }).Migrate(MasterV8Save());
 
             Assert.IsTrue(result.CanLoad, result.BlockedReason);
             Assert.AreEqual(WorldSaveAllInfo.CurrentVersion, result.Save["worldVersion"].Value<int>());
             Assert.AreEqual(JTokenType.Null, Pending(result.Save)["drawRecord"].Type);
         }
-
-        #region TestHelper
-
-        // master版8の実形: G3 ウェハを出力に持つ機械・ダイシング待機中の清浄室機械・パッケージング中の清浄室機械・G1/G3 の解放状態
-        // The real master version-8 shape: a machine holding G3 wafers, a clean-room machine waiting on dicing, one packaging, and G1/G3 unlock states
-        private static JObject MasterV8Save()
-        {
-            var dicing = JObject.Parse($"{{\"cycleCount\":3,\"state\":0,\"recipeGuid\":\"{DicingRecipe}\",\"inheritedLevel\":2,\"consumedInputItemGuids\":[\"{TransistorWaferG3}\"]," +
-                                       $"\"pendingRealization\":{{\"recipeGuid\":\"{DicingRecipe}\",\"inheritedLevel\":2,\"outputs\":[],\"totalTicks\":20,\"powerMultiplier\":1.0,\"drawRecord\":{{\"kind\":\"dicing\",\"dieLossRate\":0.15}}}}}}");
-            var packaging = JObject.Parse($"{{\"cycleCount\":1,\"state\":0,\"recipeGuid\":\"{PackagingRecipe}\",\"inheritedLevel\":2," +
-                                          $"\"pendingRealization\":{{\"recipeGuid\":\"{PackagingRecipe}\",\"inheritedLevel\":2,\"outputs\":[],\"totalTicks\":20,\"powerMultiplier\":1.0,\"drawRecord\":null}}}}");
-            return new JObject
-            {
-                ["worldVersion"] = 8,
-                ["world"] = new JArray(
-                    PlacedBlock(0, new JObject { [VanillaKey] = JObject.Parse($"{{\"outputSlot\":[{{\"itemGuid\":\"{TransistorWaferG3}\",\"count\":5}}]}}") }),
-                    PlacedBlock(1, new JObject { [CleanRoomKey] = dicing }),
-                    PlacedBlock(2, new JObject { [CleanRoomKey] = packaging })),
-                ["gameUnlockState"] = JObject.Parse($"{{\"itemUnlockStateInfos\":[{{\"guid\":\"{TransistorWaferG1}\",\"isUnlocked\":true}},{{\"guid\":\"{TransistorWaferG3}\",\"isUnlocked\":false}}]}}"),
-            };
-        }
-
-        // 水平北・座標・guidを持つ最小ブロック（guidは架空）
-        // Minimal block with flat north, position, guid (guid is fictional)
-        private static JObject PlacedBlock(int x, JObject state)
-        {
-            return new JObject { ["blockGuid"] = $"00000000-0000-0000-0000-00000000000{x}", ["instanceId"] = x, ["X"] = x, ["Y"] = 0, ["Z"] = 0, ["direction"] = 4, ["state"] = state };
-        }
-
-        private static JObject Pending(JObject save)
-        {
-            return (JObject)save["world"][1]["state"][CleanRoomKey]["pendingRealization"];
-        }
-
-        #endregion
     }
 }

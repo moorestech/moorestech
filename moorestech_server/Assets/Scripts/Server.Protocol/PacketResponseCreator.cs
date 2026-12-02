@@ -87,6 +87,8 @@ namespace Server.Protocol
             _packetResponseDictionary.Add(ConnectSpaceElevatorProtocol.ProtocolTag, new ConnectSpaceElevatorProtocol(serviceProvider));
             _packetResponseDictionary.Add(BlueprintProtocol.ProtocolTag, new BlueprintProtocol(serviceProvider));
             _packetResponseDictionary.Add(HotbarProtocol.ProtocolTag, new HotbarProtocol(serviceProvider));
+            _packetResponseDictionary.Add(ProductionPlanEditProtocol.ProtocolTag, new ProductionPlanEditProtocol(serviceProvider));
+            _packetResponseDictionary.Add(ProductionPlanListProtocol.ProtocolTag, new ProductionPlanListProtocol(serviceProvider));
         }
         
         public List<byte[]> GetPacketResponse(byte[] payload, PacketResponseContext context)

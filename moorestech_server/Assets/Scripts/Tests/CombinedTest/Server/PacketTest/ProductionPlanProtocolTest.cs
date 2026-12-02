@@ -61,6 +61,23 @@ namespace Tests.CombinedTest.Server.PacketTest
             Assert.AreEqual(PlanA, response.Plans.Single().ToJson().PlanGuid);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 目標の列または列内の要素が欠けた編集は拒否を返す(bool missingElement)
+        {
+            var (packet, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var viewerSink = EventTestUtil.RegisterCaptureSink(serviceProvider, Viewer);
+            var plan = ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
+            if (missingElement) plan.Targets[0] = null;
+            else plan.Targets = null;
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanDatastore"));
+
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, request, Editor);
+            Assert.AreEqual(ProductionPlanEditResult.Invalid, response.Result);
+            Assert.IsFalse(viewerSink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
+        }
+
         private static T Send<T>(global::Server.Protocol.PacketResponseCreator packet, object request, int playerId)
         {
             var payload = MessagePackSerializer.Serialize(request);
