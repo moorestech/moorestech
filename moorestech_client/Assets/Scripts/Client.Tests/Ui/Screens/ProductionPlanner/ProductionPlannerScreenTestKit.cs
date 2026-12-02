@@ -50,7 +50,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
                 Fixture.BuildRecipe(Fixture.CrushRecipe, crusher, 4, new[] { Fixture.Amount(ore, 1) }, new[] { Fixture.Amount(dust, 2) }),
                 Fixture.BuildRecipe(Fixture.SmeltRecipe, furnace, 8, new[] { Fixture.Amount(dust, 1) }, new[] { Fixture.Amount(ingot, 2) }),
             };
-            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(miner, ore, 60) }, new[] { Fixture.Belt(1, 0, 120) }, Array.Empty<ProductionModule>(), 1, new System.Collections.Generic.HashSet<Guid> { ore.Guid, dust.Guid, ingot.Guid });
+            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(miner, ore, 60) }, new[] { new ProductionBelt(blocks[0], MasterHolder.BlockMaster.GetBlockId(blocks[0]), 0, 120) }, Array.Empty<ProductionModule>(), 1, new System.Collections.Generic.HashSet<Guid> { ore.Guid, dust.Guid, ingot.Guid });
             var plan = new ProductionPlanSnapshot(PlanGuid, "Iron", new[] { new PlanTarget(ingot.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectTarget, ingot, showPower);
             return new ProductionPlannerViewModel(new[] { new PlanListEntry(PlanGuid, "Iron", true) }, new PlanReadyState(context), tab);

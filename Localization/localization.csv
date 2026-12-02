@@ -592,3 +592,14 @@ ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rp
 ui.productionPlanner.treeTruncated,Only the first {count} rows are shown,Only the first {count} rows are shown,先頭 {count} 行まで表示しています,Nur die ersten {count} Zeilen werden angezeigt,처음 {count}개 행만 표시합니다
 ui.productionPlanner.receivedByproductPerMinute,{value}/min from by-products,{value}/min from by-products,副産物から {value}/分,{value}/min aus Nebenprodukten,부산물에서 {value}/분
 ui.productionPlanner.byproductSource,By-product source,By-product source,副産物の供給元,Nebenproduktquelle,부산물 공급원
+ui.productionPlanner.targets,Targets (per minute),Targets (per minute),目標（毎分）,Ziele (pro Minute),목표(분당)
+ui.productionPlanner.addTarget,+ Add target,+ Add target,＋目標を追加,+ Ziel hinzufügen,+ 목표 추가
+ui.productionPlanner.beltType,Belt type,Belt type,ベルトの種類,Bandtyp,벨트 종류
+ui.productionPlanner.beltAuto,Auto ({name}),Auto ({name}),自動（{name}）,Automatisch ({name}),자동({name})
+ui.productionPlanner.processSettings,Selected process,Selected process,押した工程の設定,Ausgewählter Prozess,선택한 공정
+ui.productionPlanner.stopHere,Stop here (supplied by another line),Stop here (supplied by another line),ここで止める（別ラインから供給）,Hier stoppen (von anderer Linie geliefert),여기서 멈춤(다른 라인에서 공급)
+ui.productionPlanner.autoBadge,Auto pick,Auto pick,自動で選ばれる,Automatische Wahl,자동 선택
+ui.productionPlanner.autoChoice,Auto (newest unlocked),Auto (newest unlocked),自動（解放済みで最新）,Automatisch (neueste freigeschaltete),자동(해금된 최신)
+ui.productionPlanner.targetSearchPlaceholder,Search items,Search items,品目を検索,Gegenstände suchen,아이템 검색
+ui.productionPlanner.targetPickerEmpty,No items can be added,No items can be added,追加できる品目はありません,Keine Gegenstände hinzufügbar,추가할 수 있는 아이템이 없습니다
+ui.productionPlanner.beltLockedFixed,{name} (locked; calculating with auto),{name} (locked; calculating with auto),{name}（未解放・自動で計算中）,{name} (gesperrt; automatisch berechnet),{name}(미해금·자동으로 계산 중)

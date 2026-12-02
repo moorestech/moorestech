@@ -3,6 +3,7 @@ using Client.Tests.Ui.TestDoubles;
 using Client.Tests.Ui.Screens.GrabOverlay;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layers;
+using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Side;
 using Client.Ui.State.ProductionPlanner;

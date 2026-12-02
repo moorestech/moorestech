@@ -49,6 +49,13 @@ namespace Client.Ui.Screens.ProductionPlanner
 
         public UiText MachineName(ProductionMachine machine) => BlockName(machine.BlockGuid);
 
+        public bool TryBlockIcon(Guid blockGuid, out UiIcon icon)
+        {
+            var id = MasterHolder.BlockMaster.GetBlockIdOrNull(blockGuid);
+            icon = id.HasValue ? _content.Block(id.Value) : null;
+            return icon != null;
+        }
+
         public UiText BlockName(Guid blockGuid) => UiText.FromContent(ContentLocalizationKeys.BlockName(blockGuid));
 
         public UiIcon ItemIcon(ItemId itemId) => _content.Item(itemId);
