@@ -12,7 +12,7 @@
 
 出所は `docs/adr/0108-production-planner-screen.md`（以下 ADR）・`docs/adr/0108-production-planner-mock.html`（画面案 第3版）・`.decisions/2026-12-02-生産計画*`（9 件）・`CONTEXT.md` の「### 生産計画」節。
 
-- R1 入口: インベントリのレシピビューアでアイテムを選ぶと、見出しの下に「生産計画に追加」ボタンが出る（品目一覧は解放済みのアイテムだけなので、選べるのは解放済み）。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。未解放のアイテムで押されたら足さずにトーストで知らせる。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
+- R1 入口: インベントリのレシピビューアでアイテムを選ぶと、見出しの下に「生産計画に追加」ボタンが出る（品目一覧は「解放済みで、解放済みのクラフトか機械のレシピがある」アイテムだけ〈`ItemRecipeViewerDataContainer.EvaluateVisibility`〉なので、選べるのは解放済み）。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。未解放のアイテムで押されたら足さずにトーストで知らせる。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
 - R2 閉じ方: 生産計画画面で Esc か右短押し（画面のどこでも）を押すとインベントリへ戻る。受け入れ: L3 `ProductionPlannerScreenOpenCloseTest`（遷移の許可表）・`UiStateTransitionRulesTest`・録画テスト（Esc と右短押しの実入力）。
 - R3 画面の形: 舞台（1280×720）いっぱいの半透明 `GamePanel`。上の帯に題「生産計画」・計画の選択・タブ「グラフ／合算一覧／ツリー／原料表」・閉じる案内。左の大部分がタブの中身、右の列に「目標（毎分）」の行リスト・「＋目標を追加」・ベルトの種類・押した工程の設定。グラフタブの下の帯は必要電力と歯車動力だけ（採掘量は出さない）。持ち物・ホットバー・装備 HUD は出さない。受け入れ: L1 `ProductionPlannerViewLayoutTest`・録画テストのスクショ。
 - R4 目標: 複数品目（アイテム＋毎分量）。毎分量は入力欄で変え、行の × で外す。未解放アイテムは目標に足せない。共通の中間素材は 1 工程に合算する。受け入れ: `ProductionPlanEditingTest`・`ProductionPlanCalculatorTest` の合算ケース。
@@ -4184,6 +4184,12 @@ git commit -m "生産計画の一覧をログイン時に取り、放送で差�
   - `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Hotbar/HotbarViewModelFactoryTest.cs`
   - `moorestech_client/Assets/Scripts/Client.Tests/Ui/Routing/UiScreenTraitsStageLeftPaddingTest.cs`
   - `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/Inventory/InventoryScreenVisibilityTest.cs`
+  - `moorestech_client/Assets/Scripts/Client.Tests/UIState/Control/UIStateKeyHintCatalogTest.cs`
+  - `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Inventory/Equipment/EquipmentWheelGateTest.cs`
+  - `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Inventory/Grab/GrabOverlayViewModelFactoryTest.cs`
+  - `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Tutorial/KeyControlHintModelTest.cs`（`UIStateDictionary` の引数）
+  - `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/Inventory/Support/UiRoutingStateTestFactory.cs`（同上）
+  - `moorestech_client/Assets/Scripts/Client.Tests/UIState/NestedPause/UIStateNestedPauseMovementLockTest.cs`（同上）
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlanEditingTest.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlannerEntryCommandsTest.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/FakeProductionPlanEditSender.cs`
@@ -4691,6 +4697,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
                 await UniTask.WaitUntil(() => !IsShown("production-planner-panel") && IsShown("inventory-panel")).Timeout(System.TimeSpan.FromSeconds(5));
 
+                #region Internal
+
                 // 祖先まで display が Flex で、幅がある
                 // Display is Flex up the ancestors and the element has width
                 bool IsShown(string testid)
@@ -4703,6 +4711,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                     }
                     return true;
                 }
+
+                #endregion
             }
 
             #endregion
@@ -4779,16 +4789,21 @@ namespace Client.Game.InGame.UI.UIState.State
     {
         public static readonly IReadOnlyList<KeyHint> Hints = new[]
         {
-            new KeyHint(LocalizationKeys.Ui.KeyHint.Key.Esc, LocalizationKeys.Ui.KeyHint.Text.Close),
             new KeyHint(LocalizationKeys.Ui.KeyHint.Key.RightClick, LocalizationKeys.Ui.KeyHint.Text.Close),
         };
     }
 }
 ```
 
-キー表示の `Esc` は既存の表（`ui.keyHint.key.*`）に無いので、Step 9 の CSV で `ui.keyHint.key.esc` を足す（`RightClick`・`Text.Close` は既存）。右ボタンのドラッグでグラフをパンしないこと（`UiPressGesture` は左ボタンだけを受ける）は Task 9 の録画テストで確かめる。
+キー表示は「右クリックで閉じる」の 1 つだけ（Esc は ADR-0032 の裁定で出さない。`UIStateKeyHintCatalogTest` の許可リストが Esc を落とす）。右ボタンのドラッグでグラフをパンしないこと（`UiPressGesture` は左ボタンだけを受ける）は Task 9 の録画テストで確かめる。
 
-`UIStateDictionary.cs`: ctor 引数の最後に `ProductionPlannerState productionPlannerState` を足し、`_stateDictionary.Add(UIStateEnum.ProductionPlanner, productionPlannerState);`。
+`UIStateDictionary.cs`: ctor の引数の最後（`BuildMenuState buildMenuState` の後）に `ProductionPlannerState productionPlannerState` を足し、`_stateDictionary.Add(UIStateEnum.BuildMenu, buildMenuState);` の直後に足す:
+
+```csharp
+            _stateDictionary.Add(UIStateEnum.ProductionPlanner, productionPlannerState);
+```
+
+ctor を null で呼ぶテスト 3 か所の引数を 12 個から 13 個にする（`new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null)`）: `Client.Tests/Ui/State/Tutorial/KeyControlHintModelTest.cs:59`・`Client.Tests/Ui/Screens/Inventory/Support/UiRoutingStateTestFactory.cs:41`・`Client.Tests/UIState/NestedPause/UIStateNestedPauseMovementLockTest.cs:74`（Files に足す）。
 
 `UiScreen.cs`: 末尾に `ProductionPlanner,`。`UiScreenRouting.cs`: `case UIStateEnum.ProductionPlanner: return UiScreen.ProductionPlanner;`（ResearchTree の行の直後）。`UiScreenTraits.cs` の表（ResearchTree の行の直後。研究と同じく全面を覆い、常時 HUD を出さない）:
 
@@ -4805,7 +4820,24 @@ namespace Client.Game.InGame.UI.UIState.State
                 UIStateEnum.ProductionPlanner => requested == UIStateEnum.PlayerInventory,
 ```
 
-宣言漏れを落とすテスト（Files の Modify 一覧）を ResearchTree の行を写して直す。`UiStateTransitionRulesTest` は `AllowedPairs` に 2 組を足す。
+宣言漏れを落とすテストに足す行（どれも ResearchTree の行の直後。値は上の traits〈grab=false・backdrop=true・alwaysOnHud=false・trainHud=false・collapsesStageLeftPadding=true・coversGameLayer=true〉から決まる）:
+
+| ファイル（`moorestech_client/Assets/Scripts/Client.Tests/` から） | 足す行 |
+|---|---|
+| `UIState/Control/UIStateMovementLockDeclarationTest.cs` | `{ typeof(ProductionPlannerState), false },` |
+| `UIState/Sprint/UIStateSprintToggleDeclarationTest.cs` | `{ typeof(ProductionPlannerState), false },` |
+| `UIState/Control/UIStateKeyHintCatalogTest.cs` | `EveryScreenHintCountMatchesAdr` に `Assert.AreEqual(1, ProductionPlannerStateHints.Hints.Count);`、`EachStateReturnsItsOwnHintTable` に `Assert.AreSame(ProductionPlannerStateHints.Hints, new ProductionPlannerState(null).GetKeyHints());` |
+| `Ui/State/Routing/UiStateTransitionRulesTest.cs` | `AllowedPairs` に `(UIStateEnum.PlayerInventory, UIStateEnum.ProductionPlanner),` と `(UIStateEnum.ProductionPlanner, UIStateEnum.PlayerInventory),`。直前のコメントの「七つ」を「九つ」（英語も seven→nine）に |
+| `Ui/Routing/UiScreenRoutingTest.cs` | 状態の表に `{ UIStateEnum.ProductionPlanner, UiScreen.ProductionPlanner },`、`ExpectedTraits` に `{ UiScreen.ProductionPlanner, new[] { false, false, true, true, false, false } },`、145 行目の条件を `screen != UiScreen.ResearchTree && screen != UiScreen.ProductionPlanner` に |
+| `Ui/Routing/UiScreenTraitsStageLeftPaddingTest.cs` | `[TestCase(UiScreen.ProductionPlanner, true)]` |
+| `Ui/State/Routing/UiActiveLayerTest.cs` | `[TestCase(UiScreen.ProductionPlanner)]`（ゲームの層を覆う画面） |
+| `Ui/Screens/Shell/ScreenBackdropViewTest.cs` | `{ UiScreen.ProductionPlanner, true },` |
+| `Ui/State/Hotbar/HotbarViewModelFactoryTest.cs` | `Assert.IsFalse(Create(UiScreen.ProductionPlanner, false).Visible);` |
+| `Ui/Screens/Inventory/InventoryScreenVisibilityTest.cs` | 持ち物パネルに `[TestCase(UIStateEnum.ProductionPlanner, false)]`、装備 HUD に `[TestCase(UIStateEnum.ProductionPlanner, false)]` |
+| `Ui/State/Inventory/Equipment/EquipmentWheelGateTest.cs` | `[TestCase(UiScreen.ProductionPlanner)]`（前面の層がゲームでない画面） |
+| `Ui/State/Inventory/Grab/GrabOverlayViewModelFactoryTest.cs` | `[TestCase(UiScreen.ProductionPlanner, false)]` |
+
+`TrainRidingHudViewModelTest` は全画面を列挙して traits と比べるので変えない。
 
 - [ ] **Step 4: セッションと見え方の判定を書く**
 
@@ -6215,7 +6247,6 @@ namespace Client.Ui.Screens.ProductionPlanner
 `Localization/localization.csv` の末尾に足す（列 `key,Source,english,japanese,german,korean`）:
 
 ```csv
-ui.keyHint.key.esc,Esc,Esc,Esc,Esc,Esc
 ui.productionPlanner.title,Production plan,Production plan,生産計画,Produktionsplan,생산 계획
 ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
 ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
@@ -6628,7 +6659,45 @@ namespace Client.Ui.Components.NodeGraph
 }
 ```
 
-`NodeGraphContent.cs`: フィールド `public IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels { get; }` と ctor `NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)` を足し、既存の `NodeGraphContent(nodes, initialFocus)` は `: this(nodes, Array.Empty<NodeGraphEdgeLabel>(), initialFocus)` にする（研究・チャレンジの呼び出しは変えない）。`HasSameShapeAs` の末尾に「ラベルの数と各ラベルの `FromKey`・`ToKey`・`Label` の参照が同じ」を足す（研究・チャレンジは常に空なので結果は変わらない）。
+`NodeGraphContent.cs`（研究・チャレンジの呼び出しは変えない。ラベルは常に空なので形の比較の結果も変わらない）。プロパティと ctor を次に替える（`using System;` を足す）:
+
+```csharp
+        public IReadOnlyList<NodeGraphNode> Nodes { get; }
+        public IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels { get; }
+        public NodeGraphFocus InitialFocus { get; }
+
+        public NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, NodeGraphFocus initialFocus) : this(nodes, Array.Empty<NodeGraphEdgeLabel>(), initialFocus)
+        {
+        }
+
+        public NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)
+        {
+            Nodes = nodes;
+            EdgeLabels = edgeLabels;
+            InitialFocus = initialFocus;
+        }
+```
+
+`HasSameShapeAs` の注目点の比較（`return hasFocus == otherHasFocus && focus == otherFocus;`）を次に替え、`#region Internal` の中に `HasSameLabel` を足す:
+
+```csharp
+            if (hasFocus != otherHasFocus || focus != otherFocus) return false;
+            // 矢印のラベルも並び・両端・要素の同一性まで見る
+            // Edge labels are compared by order, endpoints and element identity too
+            if (EdgeLabels.Count != other.EdgeLabels.Count) return false;
+            for (var i = 0; i < EdgeLabels.Count; i++)
+            {
+                if (!HasSameLabel(EdgeLabels[i], other.EdgeLabels[i])) return false;
+            }
+            return true;
+```
+
+```csharp
+            bool HasSameLabel(NodeGraphEdgeLabel label, NodeGraphEdgeLabel otherLabel)
+            {
+                return label.FromKey == otherLabel.FromKey && label.ToKey == otherLabel.ToKey && ReferenceEquals(label.Label, otherLabel.Label);
+            }
+```
 
 `NodeGraphScene.cs`（`Rebuild` を「点の表→線とラベル」の形に組み直し、ドラッグ中の移動を足す。全文）:
 
@@ -6922,15 +6991,64 @@ namespace Client.Ui.Components.NodeGraph
 }
 ```
 
-`NodeGraphPanController.cs`: ctor に `NodeGraphNodeDragger dragger` を足して `_dragger` に持ち、`private bool _draggingNode;` を足す。
+`NodeGraphPanController.cs`（98 行→125 行。全文。`OnTapped` は変えない＝閾値未満の解放は箱の上でもタップ）:
 
 ```csharp
+using Client.Ui.Foundation.Input.Gesture;
+using Client.Ui.Foundation.Motion.Playback;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Components.NodeGraph
+{
+    /// <summary>
+    /// ビューポートの押下を分類してパン・タップ・滑走・箱の移動にする。web: web@6248097123/src/shared/treeView/useTreePanGesture.ts と viewport/usePanInertia.ts
+    /// Classifies viewport presses into pan, tap, glide and node move; web: useTreePanGesture.ts and viewport/usePanInertia.ts
+    /// </summary>
+    /// <remarks>
+    /// UiPressMove は時刻を持たないので、ポインタ事象の時刻を UiPressGesture より先に登録した受け手で記録して速度に使う（A-116）
+    /// UiPressMove carries no time, so pointer event timestamps are recorded by callbacks registered before UiPressGesture and used for velocity (A-116)
+    /// </remarks>
+    internal sealed class NodeGraphPanController : IUiPressGestureHandler
+    {
+        private readonly NodeGraphView _view;
+        private readonly NodeGraphPointerFeedback _pointerFeedback;
+        private readonly NodeGraphNodeDragger _dragger;
+        private readonly NodeGraphPanInertiaTracker _tracker = new();
+        private UiMotionHandle _glide;
+        private long _lastPointerTimestamp;
+        private VisualElement _lastPointerDownTarget;
+        private string _pressedNodeKey;
+        private bool _draggingNode;
+
+        public NodeGraphPanController(NodeGraphView view, NodeGraphPointerFeedback pointerFeedback, NodeGraphNodeDragger dragger)
+        {
+            _view = view;
+            _pointerFeedback = pointerFeedback;
+            _dragger = dragger;
+
+            // 同じ要素の同じ相の受け手は登録順に走るので、記録と滑走の停止を先に登録する
+            // Callbacks on the same element and phase run in registration order, so recording and glide stop go first
+            view.RegisterCallback<PointerDownEvent>(OnAnyPointerDown);
+            view.RegisterCallback<PointerMoveEvent>(evt => _lastPointerTimestamp = evt.timestamp);
+            view.RegisterCallback<PointerUpEvent>(evt => _lastPointerTimestamp = evt.timestamp);
+            new UiPressGesture(view, this);
+        }
+
+        public void CancelGlide()
+        {
+            // silent-ok: 滑走していなければ止めるものが無い / 正常系で知らせる相手はいない
+            if (_glide == null) return;
+            _glide.Cancel();
+            _glide = null;
+        }
+
         public void OnPressStarted(Vector2 panelPosition)
         {
+            // 押した時点でノードのキーを覚える。箱を動かせる View で箱を押したら、この押下は箱の移動になる
+            // Remember the node key at press time; on node-draggable views a press on a node becomes a node move
             _tracker.Reset();
             _pressedNodeKey = _view.FindNodeKey(_lastPointerDownTarget);
-            // 有効な View で箱を押したら、この押下は箱の移動になる
-            // On views that enable it, a press on a node becomes a node move
             _draggingNode = _dragger.CanDrag(_pressedNodeKey);
         }
 
@@ -6941,7 +7059,15 @@ namespace Client.Ui.Components.NodeGraph
                 _dragger.DragBy(_pressedNodeKey, move.SinceLast, _view.ViewportScale);
                 return;
             }
-            // （既存のパンの処理はそのまま）
+
+            // パン中は握った手のカーソルとクラスにする（Web の :active の grabbing）
+            // Show the grabbing cursor and class while panning (the Web :active grabbing)
+            _pointerFeedback.StartPanning();
+
+            // 座標はパネル px（＝ビューポートの局所の px）なので、そのまま速度とパンに使う
+            // Coordinates are panel px (= viewport-local px), so they feed velocity and pan as-is
+            _tracker.TrackMove(move.SinceLast, _lastPointerTimestamp);
+            _view.PanBy(move.SinceLast);
         }
 
         public void OnDragEnded(Vector2 panelPosition)
@@ -6952,40 +7078,66 @@ namespace Client.Ui.Components.NodeGraph
                 _dragger.End(_pressedNodeKey);
                 return;
             }
-            // （既存の滑走の処理はそのまま）
+            _pointerFeedback.EndPanning(panelPosition);
+            // silent-ok: 止まってから離した・遅い回は Web と同じく滑走しない / 正常系で知らせる相手はいない
+            if (!_tracker.TryStartFling(_lastPointerTimestamp, out var velocity)) return;
+            _glide = UiMotionPlayer.Play(_view, NodeGraphPanVelocity.CreateGlide(velocity.magnitude, new NodeGraphGlideStep(_view, velocity.normalized)));
+        }
+
+        public void OnTapped(VisualElement pressTarget)
+        {
+            _draggingNode = false;
+            _view.TapNode(_pressedNodeKey);
         }
 
         public void OnAborted(bool dragged)
         {
+            // 取消・捕捉の喪失はドラッグ済みでも滑走させず、握った手を戻す。箱の移動中なら元の位置へ戻す
+            // A cancel or lost capture never glides, drops the grabbing cursor, and puts a dragged node back
             if (_draggingNode)
             {
                 _draggingNode = false;
                 _dragger.Cancel(_pressedNodeKey);
             }
-            // （既存の取消の処理はそのまま）
+            _pointerFeedback.AbortPanning();
+            _tracker.Reset();
+            CancelGlide();
         }
+
+        private void OnAnyPointerDown(PointerDownEvent evt)
+        {
+            // 押下は受理の可否（右ボタン・第 2 ポインタ）によらず滑走を止める（Web の onPointerDown の包み）
+            // Any press stops the glide whether or not it is accepted (right button, second pointer), like the Web onPointerDown wrapper
+            _lastPointerTimestamp = evt.timestamp;
+            _lastPointerDownTarget = evt.target as VisualElement;
+            CancelGlide();
+        }
+    }
+}
 ```
 
-`OnTapped` は変えない（閾値未満の解放はドラッグ中でもタップ）。
+`NodeGraphView.cs`（今 177 行→193 行）。足すのは次の 5 か所。
 
-`NodeGraphView.cs`（今 177 行。足すのは次の 4 か所・12 行ほどで 190 行前後）:
+① フィールド `private readonly NodeGraphPanController _pan;` の直後:
 
 ```csharp
         private readonly NodeGraphNodeDragger _dragger;
-
-        public IObservable<NodeGraphNodeMove> OnNodeMoved => _dragger.OnNodeMoved;
-
-        // ctor: _scene の直後に作り、パンへ渡す
-        // ctor: create right after _scene and hand it to the pan controller
-        _dragger = new NodeGraphNodeDragger(_scene);
-        _pan = new NodeGraphPanController(this, _pointerFeedback, _dragger);
-
-        public void EnableNodeDrag() => _dragger.Enable();
-
-        internal float ViewportScale => _viewport.Scale;
 ```
 
-`SetGraph` は `_scene.Rebuild(content.Nodes)` を次に替える:
+② `public IObservable<string> OnNodeTapped => _onNodeTapped;` の直後:
+
+```csharp
+        public IObservable<NodeGraphNodeMove> OnNodeMoved => _dragger.OnNodeMoved;
+```
+
+③ ctor の `_pan = new NodeGraphPanController(this, _pointerFeedback);` を次の 2 行に替える:
+
+```csharp
+            _dragger = new NodeGraphNodeDragger(_scene);
+            _pan = new NodeGraphPanController(this, _pointerFeedback, _dragger);
+```
+
+④ `SetGraph` の `_scene.Rebuild(content.Nodes);` を次に替える（`SetGraph` は境界が変わっても中央へ寄せ直さない。寄せるのは初回の `CenterOnInitialFocusOnce` だけ）:
 
 ```csharp
             // 箱を動かせる View では、境界の広がりで画面上の絵が動かないよう視点で打ち消す
@@ -6994,6 +7146,16 @@ namespace Client.Ui.Components.NodeGraph
             _scene.Rebuild(content.Nodes, content.EdgeLabels);
             var shift = originBefore - _scene.ToCanvasPoint(Vector2.zero);
             if (_dragger.IsEnabled && shift != Vector2.zero) PanBy(shift * _viewport.Scale);
+```
+
+⑤ `internal void PanBy(Vector2 delta)` の直前:
+
+```csharp
+        // 箱のドラッグを有効にする（研究・チャレンジは呼ばない）
+        // Enable node dragging (research and challenges never call this)
+        public void EnableNodeDrag() => _dragger.Enable();
+
+        internal float ViewportScale => _viewport.Scale;
 ```
 
 - [ ] **Step 5: グラフの VM と自動配置を書く**
@@ -9046,8 +9208,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
         private static void SyncField(GameTextField field, double perMinute)
         {
-            // silent-ok: 入力中の欄は上書きしない / 欄を離れた時点で利用者の値が送られる
-            if (field.Field.focusController?.focusedElement == field.Field) return;
+            // silent-ok: 入力中の欄（GameTextField がフォーカス中の印を付けている）は上書きしない / 欄を離れた時点で利用者の値が送られる
+            if (field.ClassListContains(GameTextField.FocusedUssClassName)) return;
             field.SetValueWithoutNotify(ProductionNumberText.Decimal(perMinute));
         }
 
@@ -9567,6 +9729,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     // 6. もう一度開き、Esc でインベントリへ（同じ品目は目標を増やさない）
     // 6. Open again and press Esc (the same item does not add another target)
     p.Note("Esc で閉じる");
+    await p.ClickUi($"item-list-cell-{itemId.AsPrimitive()}");
     await p.ClickUi("recipe-viewer-add-to-plan");
     await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
     p.Assert(store.Plans.Value[0].Targets.Count == 1, "同じ品目は目標を増やさない");
