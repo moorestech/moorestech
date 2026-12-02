@@ -1036,7 +1036,7 @@ Expected: `"Success": true`、全アサーション合格、`recording.mp4` と 
 
 ## Task 7: PR 作成
 
-- [ ] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<N>/report/` の h1（Mac mini の環境ローカル規約）。Task 5 の録画とスクショを載せる。
+- [x] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<N>/report/` の h1（Mac mini の環境ローカル規約）。Task 5 の録画とスクショを載せる。
 
 ## 判断記録（ADR）
 
