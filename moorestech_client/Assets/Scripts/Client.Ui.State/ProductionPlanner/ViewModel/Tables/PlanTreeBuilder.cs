@@ -51,17 +51,17 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     return;
                 }
 
-                // 需要の枝には外部へ回せる副産物を優先し、残りだけを直接生産とする
-                // Allocate external by-products before assigning the balance to direct production.
-                var primaryRecycled = RecycledFlow(material, material, Ratio.FromDouble(process.ProducedPerMinute));
-                var netOutput = Positive(Ratio.FromDouble(process.ProducedPerMinute) - primaryRecycled);
+                // 計算結果の丸め前の流量で副産物と直接生産の取り分を求める
+                // Allocate by-products and direct production using the solver's unrounded flows.
+                var primaryRecycled = RecycledFlow(material, material, process.ExactProducedPerMinute);
+                var netOutput = Positive(process.ExactProducedPerMinute - primaryRecycled);
                 var supplies = byproducts.EdgesTo(material).Select(edge =>
                 {
-                    var produced = Ratio.FromDouble(edge.PerMinute);
+                    var produced = edge.ExactPerMinute;
                     var recycled = RecycledFlow(edge.From, material, produced);
                     return (edge.From, recycled, available: Positive(produced - recycled));
                 }).ToArray();
-                var externalDemand = Positive(Ratio.FromDouble(process.DemandPerMinute) - primaryRecycled
+                var externalDemand = Positive(process.ExactDemandPerMinute - primaryRecycled
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
                 var available = supplies.Aggregate(default(Ratio), (total, supply) => total + supply.available);
                 var direct = Minimum(netOutput, Positive(externalDemand - available));
@@ -102,7 +102,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             Ratio RecycledFlow(MaterialKey producer, MaterialKey material, Ratio output)
             {
                 var input = inputsByConsumer[producer].Where(edge => edge.From.Equals(material))
-                    .Aggregate(default(Ratio), (total, edge) => total + Ratio.FromDouble(edge.PerMinute));
+                    .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
                 return Minimum(input, output);
             }
 
