@@ -12,22 +12,22 @@
 
 出所は `docs/adr/0108-production-planner-screen.md`（以下 ADR）・`docs/adr/0108-production-planner-mock.html`（画面案 第3版）・`.decisions/2026-12-02-生産計画*`（9 件）・`CONTEXT.md` の「### 生産計画」節。
 
-- R1 入口: インベントリのレシピビューアで、選んだアイテムが解放済みのとき見出しの下に「生産計画に追加」ボタンが出る。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
-- R2 閉じ方: 生産計画画面で Esc か右短押し（画面のどこでも）を押すとインベントリへ戻る。受け入れ: `ProductionPlannerStateTest`・L3・録画テスト。
+- R1 入口: インベントリのレシピビューアでアイテムを選ぶと、見出しの下に「生産計画に追加」ボタンが出る（品目一覧は解放済みのアイテムだけなので、選べるのは解放済み）。押すと選択中の計画（無ければ新しく作る計画）の目標にそのアイテムを毎分 10 で足し、生産計画画面へ移る。未解放のアイテムで押されたら足さずにトーストで知らせる。専用キーは足さない。受け入れ: `ProductionPlannerEntryCommandsTest`・L3 `ProductionPlannerScreenOpenCloseTest`・録画テスト。
+- R2 閉じ方: 生産計画画面で Esc か右短押し（画面のどこでも）を押すとインベントリへ戻る。受け入れ: L3 `ProductionPlannerScreenOpenCloseTest`（遷移の許可表）・`UiStateTransitionRulesTest`・録画テスト（Esc と右短押しの実入力）。
 - R3 画面の形: 舞台（1280×720）いっぱいの半透明 `GamePanel`。上の帯に題「生産計画」・計画の選択・タブ「グラフ／合算一覧／ツリー／原料表」・閉じる案内。左の大部分がタブの中身、右の列に「目標（毎分）」の行リスト・「＋目標を追加」・ベルトの種類・押した工程の設定。グラフタブの下の帯は必要電力と歯車動力だけ（採掘量は出さない）。持ち物・ホットバー・装備 HUD は出さない。受け入れ: L1 `ProductionPlannerViewLayoutTest`・録画テストのスクショ。
 - R4 目標: 複数品目（アイテム＋毎分量）。毎分量は入力欄で変え、行の × で外す。未解放アイテムは目標に足せない。共通の中間素材は 1 工程に合算する。受け入れ: `ProductionPlanEditingTest`・`ProductionPlanCalculatorTest` の合算ケース。
 - R5 単位は毎分（入力・表示とも）。
 - R6 自動選定: 工程の機械は、その素材を作れる解放済み機械のうち `sortPriority` 最大。同じ機械に同素材のレシピが複数あれば 1 台あたり毎分出力の多い方。受け入れ: `ProcessResolverTest`。
-- R7 差し替え: 工程を押すと右の列に候補が「機械＋レシピ」単位で並び（機械アイコン・名前・その候補での台数）、選ぶと手動選定になる。「自動」の候補を選ぶと自動へ戻る。手動の工程は新しい機械が解放されても維持し、自動の工程は計画を開くたびに最新へ付け替わる（自動は保存せず毎回選び直すことで満たす）。受け入れ: `ProcessResolverTest`・`ProductionPlannerCommandsTest`。
+- R7 差し替え: 工程を押すと右の列に候補が「機械＋レシピ」単位で並び（機械アイコン・名前・その候補での台数）、選ぶと手動選定になる。「自動」の候補を選ぶと自動へ戻る。手動の工程は新しい機械が解放されても維持し、自動の工程は計画を開くたびに最新へ付け替わる（自動は保存せず毎回選び直すことで満たす）。受け入れ: `ProcessResolverTest`・`ProcessSettingsBuilderTest`・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`。
 - R8 定格前提: 歯車機械は `baseRpm`・`baseTorque`、電気機械は `requiredPower` の定格稼働。工程ごとに解放済みモジュールをスロットへ指定でき、処理時間・電力（歯車はトルク）にモジュールの倍率を掛ける。受け入れ: `ProductionPlanCalculatorTest` のモジュールケース。
 - R9 副産物: 計画内の同素材の需要へ先に充当し、余りを「余剰 N/分」と出す。受け入れ: `DemandSolverTest` の副産物ケース。
-- R10 台数: 「3台（2.4）」と切り上げと小数を併記。受け入れ: `MachineCountTextTest`。
-- R11 終点: 既定は採掘機・液体源（ポンプ）まで遡る。工程ごとに「ここで止める（別ラインから供給）」に切り替えるとその先を展開せず「供給 N/分」と出す。文言は未決なので仮の文言で実装し、`Localization/localization.csv` の 1 行で差し替えられるようにする。受け入れ: `ProductionPlanCalculatorTest` の供給ケース・CSV のキー `ui.productionPlanner.stopHere`。
+- R10 台数: 「3台（2.4）」と切り上げと小数を併記。受け入れ: `ProductionNumberTextTest`。
+- R11 終点: 既定は採掘機・液体源（ポンプ）まで遡る。工程ごとに「ここで止める（別ラインから供給）」に切り替えるとその先を展開せず「供給 N/分」と出す。文言は未決なので仮の文言で実装し、`Localization/localization.csv` の 1 行で差し替えられるようにする。受け入れ: `ProductionPlanCalculatorTest` の供給ケース・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`・CSV のキー `ui.productionPlanner.stopHere`。
 - R12 未解放: 解放済みの作り方も取り方も無い素材はそこで止めて「未解放」と出す。受け入れ: `ProcessResolverTest`。
 - R13 動力: 電力と歯車動力（回転数ごとのトルクと、トルク×回転数の合計）を工程ごと・計画全体で出す。モジュールの増減を反映する。受け入れ: `ProductionPlanCalculatorTest`・下の帯の L1。
 - R14 ベルト: グラフの矢印ごとに必要ベルト本数だけを出す（警告色・上限なし）。計算に使うベルトは解放済み最新（直進の 1 出口ベルトのうち `sortPriority` 最大）を既定に、計画ごとに 1 種へ変えられる。歯車ベルトは定格回転を仮定（`beltSpeedPerSecond` をそのまま使う）。液体の矢印には本数を出さない。受け入れ: `ProductionCatalogFromMasterTest`・`ProductionPlanCalculatorTest`。
 - R15 グラフ: 素材ごとに 1 箱（機械アイコン・台数を大きく・機械名・素材名）。自動配置＋パン・ズーム＋箱のドラッグ移動。矢印ラベルは「N/分」と「ベルト N本」。箱を押すとその工程の設定が右の列に開く。工程の追加・削除・接続変更は図ではできない。受け入れ: `NodeGraphViewNodeDragTest`・`NodeGraphViewEdgeLabelTest`・録画テスト。
-- R16 合算一覧タブ: 素材名と台数を大きく、毎分は小さく、機械はアイコンだけ。右上の「電力も表示」を入れたときだけ電力の列が出る。末尾に合計台数。受け入れ: L1 `ProductionPlannerTablesTest`。
+- R16 合算一覧タブ: 素材名と台数を大きく、毎分は小さく、機械はアイコンだけ。右上の「電力も表示」を入れたときだけ電力の列が出る。末尾に合計台数。受け入れ: `MergedListRowsBuilderTest`・L1 `ProductionPlannerTablesTest`。
 - R17 ツリータブ: L 字の線と字下げで目標から原料までたどり、同じ素材も使い先ごとに行を分け、その使い先の分の台数を出す。受け入れ: `PlanTreeBuilderTest`・L1。
 - R18 原料表タブ: 採掘・液体源・供給・未解放の素材を「原料・毎分・取り方（機械アイコンと台数、または供給／未解放）」で並べる。受け入れ: `RawMaterialRowsTest`・L1。
 - R19 保存: 計画は名前付きで複数、ワールドのセーブ（新しい節 `productionPlans`）に保存し、ワールド全員が同じ一覧を見て編集する。他者の編集は放送イベントで届く。新規・名前変更・削除ができる。受け入れ: `ProductionPlanProtocolTest`（2 人に届く）・`ProductionPlanDatastoreTest`・`SaveMigrationStepV12ToV13Test`・セーブ→ロードの往復テスト。
@@ -62,7 +62,7 @@
 | 置くもの | 置き場（asmdef） | 前例（役割で選んだもの） |
 |---|---|---|
 | 計画の保持・セーブ・編集 | 新設 `moorestech_server/Assets/Scripts/Game.ProductionPlan/`（`Game.ProductionPlan`） | `Game.Blueprint/BlueprintDatastore.cs`（ワールドで共有する名前付きの一覧）、読み書きの分離は `Game.Hotbar/HotbarAssignmentDatastore.cs`（`IHotbarAssignmentLookup`/`IHotbarAssignmentMutation`） |
-| 編集要求 | `Server.Protocol/PacketResponse/ProductionPlanProtocol.cs` | `HotbarProtocol.cs`（結果は応答でなくイベントで返す）、一覧取得の応答は `BlueprintProtocol.cs` |
+| 編集要求・一覧取得 | `Server.Protocol/PacketResponse/ProductionPlan/ProductionPlanEditProtocol.cs`・`ProductionPlanListProtocol.cs` | `HotbarProtocol.cs`（変更後の状態はイベントで全員へ）、結果コードと一覧取得の応答は `BlueprintProtocol.cs`（編集の応答は成否だけを返し、拒否をトーストに出すため。判断記録 D8） |
 | 放送イベント・転送 DTO | `Server.Event/EventReceive/ProductionPlan/` | `HotbarUpdateEventPacket.cs`（形）・`UnlockedEventPacket.cs`（`AddBroadcastEvent`） |
 | 初期データ | `Client.Starter/Initialization/MainGameInitializationFinalizer.cs` で `InitializeDispatch` 前に一覧を取得 | `ClientBlueprintLibrary.Refresh`（同じ場所） |
 | クライアントの計画の保持と購読 | `Client.Game/InGame/ProductionPlan/` | `Client.Game/InGame/Hotbar/ClientHotbarDatastore.cs`・`HotbarNetworkEventHandler.cs`（楽観更新なし・エコーで反映） |
@@ -77,7 +77,7 @@
 データの流れ:
 
 ```
-（レシピビューアのボタン・画面の操作）→ ProductionPlannerCommands → IProductionPlanEditSender → va:productionPlan
+（レシピビューアのボタン・画面の操作）→ ProductionPlannerCommands → IProductionPlanEditSender → va:productionPlanEdit
 → ProductionPlanDatastore（保持・セーブ）→ OnPlansChanged → ProductionPlanEventPacket（全員へ放送）
 → ProductionPlanNetworkEventHandler → ClientProductionPlanStore［共有モデル］
 → ProductionPlannerModel（＋ ProductionCatalogSource・ProductionPlannerSession）→ ProductionPlanCalculator → ViewModel → View
@@ -6201,7 +6201,7 @@ git commit -m "生産計画画面の骨組み（UI状態・経路・計画の新
 **Interfaces:**
 - Consumes: Task 2 の `ProductionPlanResult`・`ProcessResult`・`PlanEdge`・`EdgeBeltLoad` 系・`PowerTotals`、Task 5 の `PlanContext`・`IProductionPlannerSection`・`ProductionMaterialPresenter`・`ProductionNumberText`・`MaterialRefResolver`・`IProductionPlannerCommands.SelectProcess/MoveNode`
 - Produces（共有部品）: `sealed class NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)`、`NodeGraphContent(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> edgeLabels, NodeGraphFocus initialFocus)`（`IReadOnlyList<NodeGraphEdgeLabel> EdgeLabels`）、`readonly struct NodeGraphNodeMove(string key, Vector2 treePosition)`、`NodeGraphView.EnableNodeDrag()`・`IObservable<NodeGraphNodeMove> NodeGraphView.OnNodeMoved`
-- Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, MaterialRef display, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)`（`string Key`）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
+- Produces（State）: `sealed class PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)`（`string Key`）、`sealed class PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)`、`sealed class PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)`、`static class PlanGraphBuilder { static PlanGraphViewModel Build(PlanContext context) }`、`static class PlanGraphAutoLayout { const float ColumnWidth = 280f; const float RowHeight = 150f; static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets) }`
 
 - [ ] **Step 1: 失敗するテストを書く**
 
@@ -6393,7 +6393,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-`MaterialRefResolver` がマスタに無い Guid（fixture の素材）で警告を出すので、このテストは `[SetUp]` でテスト mod を読み、`LogAssert.ignoreFailingMessages = true` にするか、`PlanGraphBuilder` が `MaterialRef` の解決を受け取る形にする。ここでは前者を採らず、`PlanGraphBuilder.Build` は `MaterialRef` を作らず `MaterialKey` だけを持ち、`MaterialRefResolver.Resolve` は View 側（`PlanGraphTabView`）で呼ぶ。上の Interfaces の `PlanGraphNodeViewModel` から `MaterialRef display` を外す（判断記録 D13。L0 をマスタから切り離すため）。
+`MaterialRefResolver` がマスタに無い Guid（fixture の素材）で警告を出すので、このテストは `[SetUp]` でテスト mod を読み、`LogAssert.ignoreFailingMessages = true` にするか、`PlanGraphBuilder` が `MaterialRef` の解決を受け取る形にする。ここでは前者を採らず、`PlanGraphBuilder.Build` は `MaterialRef` を作らず `MaterialKey` だけを持ち、`MaterialRefResolver.Resolve` は View 側（`PlanGraphTabView`）で呼ぶ。（判断記録 D13。L0 をマスタから切り離すため）
 
 `PlanGraphTabViewTest.cs`（L1。台数と素材名が箱に出る・箱を押すと工程を選ぶ・下の帯に電力）:
 
@@ -9288,3 +9288,208 @@ git add moorestech_client "Localization/localization.csv"
 git commit -m "生産計画の右の列（目標・ベルトの種類・工程の候補とモジュールとここで止める）を足す"
 ```
 
+### Task 9: unityプレイ録画テスト（レシピビューアから開く・箱を動かす・ここで止める・4 つのタブ・Esc と右短押しで閉じる）
+
+L1・L3 では実入力（Tab・クリック・左ドラッグ・右短押し・右ドラッグ・Esc）と、全員へ放送が戻って画面に出るまでの通しが確かめられない。プレイテスト DSL で通す。
+
+**Files:**
+- Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs`
+
+**Interfaces:**
+- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`HoverUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`RightShortClick`・`RightDrag`・`Note`・`Assert`）、`SemanticInput.MouseButtonDown/MouseGlideTo/MouseButtonUp/CurrentMousePosition`、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、Task 4 の `ClientProductionPlanStore`、Task 5〜8 の testid
+- Produces: 録画・スクショ 7 枚・`result.json`
+
+- [ ] **Step 1: シナリオを書く**
+
+```csharp
+// 生産計画: レシピビューアから開く→箱を動かす→ここで止める→4つのタブ→右ドラッグは閉じない→右短押しとEscでインベントリへ
+// Production planner: open from the recipe viewer -> move a box -> stop here -> four tabs -> right drag keeps it open -> right short press and Esc return to the inventory
+// run-scenario.sh ./moorestech_client <このファイル> で流す
+// Run with run-scenario.sh ./moorestech_client <this file>
+using System.Linq;
+using Client.Game.InGame.Context;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Game.InGame.UI.UIState;
+using Client.Playtest;
+using Client.Playtest.Input;
+using Client.Playtest.Operations;
+using Client.Playtest.Operations.Ui;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using VContainer;
+
+// 計画の目標にする品目（機械のレシピで作れ、開始時に解放済みのもの）
+// Target item (made by a machine recipe and unlocked at the start)
+const string TargetItemName = "砕いた石材";
+
+var options = new PlaytestRunOptions { Record = true };
+return PlaytestRunner.Run("uitk-production-planner", options, async p =>
+{
+    // 背景Editorでも注入入力が届くよう焦点無視へ切り替える（前例 uitk-research-train）
+    // Ignore focus so injected input reaches a background Editor (precedent uitk-research-train)
+    InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+    InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+    SemanticInput.EnsureDevices();
+    InputSystem.EnableDevice(Keyboard.current);
+    InputSystem.EnableDevice(Mouse.current);
+    PlaytestGameViewOps.BringToFront();
+    await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
+    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
+    await p.SkipOpeningSkitUntilLeftStory();
+    await p.ExitToGameScreen();
+    var store = ClientDIContext.DIContainer.DIContainerResolver.Resolve<ClientProductionPlanStore>();
+
+    // 1. インベントリ→レシピビューアで品目を選び「生産計画に追加」
+    // 1. Inventory -> pick the item in the recipe viewer -> "Add to production plan"
+    p.Note("レシピビューアから生産計画を開く");
+    var itemId = PlaytestItemOps.ResolveItemId(TargetItemName);
+    await p.PressKey(Key.Tab);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 15f);
+    await p.ClickUi($"item-list-cell-{itemId.AsPrimitive()}");
+    await p.ClickUi("recipe-viewer-add-to-plan");
+    await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
+    await p.Until(() => store.Plans.Value.Count == 1 && store.Plans.Value[0].Targets.Count == 1, 10f, "サーバーから計画が 1 件戻る");
+    var plan = store.Plans.Value[0];
+    var target = MaterialKey.Item(plan.Targets[0].ItemGuid);
+    await p.UntilUiElement($"plan-node-{target.ToNodeKey()}", 10f);
+    p.Assert(!(await PlaytestUiElementOps.FindUi("inventory-panel")).Visible, "持ち物パネルは出ない");
+    p.Assert(1 < p.CountUiByClass("plan-node-card"), "目標の箱と、その材料の箱が出る（機械のレシピで作れる品目）");
+    await p.Screenshot("01-graph");
+
+    // 2. 目標の箱を左ドラッグで右へ動かす → 位置がサーバーへ保存される
+    // 2. Left-drag the target box to the right -> the position is saved on the server
+    p.Note("箱をドラッグで動かす");
+    await p.HoverUi($"plan-node-{target.ToNodeKey()}");
+    SemanticInput.MouseButtonDown(0);
+    await SemanticInput.MouseGlideTo(SemanticInput.CurrentMousePosition() + new Vector2(160f, 0f), 0.5f);
+    SemanticInput.MouseButtonUp(0);
+    await p.Until(() => store.Plans.Value[0].TryGetNodePosition(target, out _), 10f, "箱の位置が計画に保存される");
+    await p.Screenshot("02-moved");
+
+    // 3. 材料の箱を押して設定を開き「ここで止める」
+    // 3. Tap an input box to open its settings and press "stop here"
+    p.Note("材料の工程をここで止める");
+    var input = store.Plans.Value[0].Targets.Count == 1 ? FirstInputKey() : null;
+    p.Assert(input != null, "目標の材料の箱がある");
+    await p.ClickUi($"plan-node-{input}");
+    await p.UntilUiElement("production-planner-stop-here", 10f);
+    await p.Screenshot("03-process-settings");
+    await p.ClickUi("production-planner-stop-here");
+    await p.Until(() => store.Plans.Value[0].Processes.Any(s => s.Endpoint == ProcessEndpoint.Supply), 10f, "工程が供給になる");
+    await p.Screenshot("04-stopped");
+
+    // 4. 合算一覧（電力も表示）・ツリー・原料表
+    // 4. Merged list (with power), tree and raw-material tabs
+    p.Note("4 つのタブ");
+    await p.ClickUi("production-planner-tab-merged");
+    await p.UntilUiElement("production-planner-merged-total", 5f);
+    await p.ClickUi("production-planner-show-power");
+    await p.Screenshot("05-merged-with-power");
+    await p.ClickUi("production-planner-tab-tree");
+    await p.UntilUiElement("production-planner-tree-rows", 5f);
+    await p.Screenshot("06-tree");
+    await p.ClickUi("production-planner-tab-raw");
+    await p.UntilUiElement("production-planner-raw-rows", 5f);
+    await p.Screenshot("07-raw");
+
+    // 5. グラフで右ドラッグしても閉じない／右短押しでインベントリへ
+    // 5. A right drag on the graph does not close it; a right short press returns to the inventory
+    p.Note("右ドラッグは閉じず、右短押しで閉じる");
+    await p.ClickUi("production-planner-tab-graph");
+    await p.HoverUi("production-planner-viewport");
+    await p.RightDrag(new Vector2(80f, 0f));
+    await p.WaitSeconds(0.5f);
+    p.Assert(ClientDIContext.DIContainer.DIContainerResolver.Resolve<UIStateControl>().CurrentState == UIStateEnum.ProductionPlanner, "右ドラッグでは閉じない");
+    await p.RightShortClick();
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
+
+    // 6. もう一度開き、Esc でインベントリへ（同じ品目は目標を増やさない）
+    // 6. Open again and press Esc (the same item does not add another target)
+    p.Note("Esc で閉じる");
+    await p.ClickUi("recipe-viewer-add-to-plan");
+    await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
+    p.Assert(store.Plans.Value[0].Targets.Count == 1, "同じ品目は目標を増やさない");
+    await p.PressKey(Key.Escape);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
+
+    #region Internal
+
+    // 目標の箱へ入る矢印の出どころ（材料）のキー
+    // Key of the source (input) of an arrow entering the target box
+    string FirstInputKey()
+    {
+        var root = Client.Ui.Foundation.Root.GameUiRoot.Instance.GetRootElement();
+        var cards = root.Query(className: "plan-node-card").ToList();
+        return cards.Select(c => c.name.Substring("plan-node-".Length)).FirstOrDefault(key => key != target.ToNodeKey());
+    }
+
+    #endregion
+});
+```
+
+`p.CountUiByClass` が DSL に無ければ、`FirstInputKey` と同じく `GameUiRoot.Instance.GetRootElement().Query(className: "plan-node-card").ToList().Count` で数える（DSL へ足さない）。`RightDrag` が押す位置はその時のマウス位置なので、直前の `HoverUi("production-planner-viewport")` で グラフの上に置く（`NodeGraphView` の根の `name` は `<prefix>-viewport`）。`砕いた石材` がピン先マスタで開始時に未解放、または機械のレシピで作れない場合は、`PlaytestEnvironmentConfig` の既定で解放済みの、機械で作る品目へ替える（`p.Assert(1 < …)` が落ちてそれを知らせる）。
+
+- [ ] **Step 2: マスタのピン worktree を用意して流す**
+
+Run:
+
+```bash
+git -C /Users/sakastudio/hermes-agent/data/repos/moorestech_master worktree add /Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-09e983db 09e983dbbef429db7a35765fa11b2bdf9b317baa
+SKILL=.agents/skills/unity-playmode-recorded-playtest
+SCRATCH="$PWD/moorestech_client/PlaytestResults/scratch"
+mkdir -p "$SCRATCH" && cp "$SKILL/scenarios/uitk/production-planner/uitk-production-planner.cs" "$SCRATCH/"
+uloop control-play-mode --project-path ./moorestech_client --action stop
+"$SKILL/scripts/run-scenario.sh" ./moorestech_client "$SCRATCH/uitk-production-planner.cs"
+```
+
+Expected: `result.json` が成功、スクショ 7 枚と録画ができる。録画を見て、①持ち物・ホットバーが出ていない、②箱は機械のアイコン・台数と素材名が大きく毎分が小さい、③矢印に「N/分」と「ベルト N本」、④合算一覧で機械がアイコンだけ・電力の列は「電力も表示」の後だけ、⑤ツリーが L 字と字下げ、⑥ドラッグした箱が離した位置に残る、を目で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/production-planner .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
+
+- [ ] **Step 3: コミットする**
+
+```bash
+git add .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs
+git commit -m "生産計画画面のunityプレイ録画テストのシナリオを足す"
+```
+
+### Task 10: 全ブランチレビュー
+
+- [ ] 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）
+- [ ] レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 9 の unityプレイ録画テストを反映後のバイナリで再実施してから完了とする（ユニットテスト通過・ログ無音は代替にならない）
+
+### Task 11: PR 作成
+
+- [ ] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。全実装タスク完了＝完了ではない。PR未作成のまま終わるのはplan未完了である。
+- [ ] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 9 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
+
+---
+
+## 判断記録（ADR）
+
+ユーザーの裁定は `docs/adr/0108-production-planner-screen.md` と `.decisions/2026-12-02-生産計画*` が正本。ここに書くのは、それを実装へ落とすときに plan 側で決めたこと。
+
+ユーザーの原文（依頼）:
+- 「recipe-chain-machine-count やhttps://satisfactory-calculator.com/ja/planners/productionこういうのをゲーム内で行える画面が欲しい。使用する機械はデフォルトでは解禁されてる中で最も新しい機会を自動で選定してつかう」
+- 「あそれと、ベルト/コンベア律速も表示したい」
+- 画面案への赤入れ: 「タブでいろんなビューで見れるようにして」「これいらない」「機械にもアイコンを出して、機械の方はアイコンのみ」「電力は表示するときだけ表示」「毎分は小さく」「台数とアイテム名が大事だからそこを大きくして」「L + インデントビューも欲しい」「ここで止める　以外の文言を考えたい / 意味分からん」
+- 画面案 第3版に: 「いったんそれでok」
+
+- **D1 「ここで止める」の文言は未決のまま仮の文言で出す（ユーザーに聞く分岐）。** 原文「ここで止める　以外の文言を考えたい / 意味分からん」に対し最終の文言は決まっていない。仮に「ここで止める（別ラインから供給）」で実装し、`Localization/localization.csv` の `ui.productionPlanner.stopHere` の 1 行（日英独韓）だけで差し替えられるようにした。工程の箱に出る「供給 N/分」（`ui.productionPlanner.supplied`）と合算一覧の「供給」（`suppliedShort`）も同じ言い方に揃える必要があるため、差し替えのときはこの 3 行を一緒に見る。PR 本文の「決めてほしいこと」に載せる。
+- **D2 目標の追加はレシピビューアからだけにする（ユーザーに聞く分岐）。** 画面の中に品目の選択（検索つきの一覧）を作ると部品が 1 つ増える。既存のレシピビューアに「生産計画に追加」を足し、画面の「＋目標を追加」はインベントリへ戻るだけにした。却下: 画面内の品目ピッカー（レシピビューアの複製になり、未解放の絞り込みを 2 か所で持つ）。ユーザーが画面内での追加を望むなら Task 8 の `AddTargetFromInventory` を差し替える。
+- **D3 持ち物を出さず舞台いっぱいにする（ユーザーに聞く分岐。visual-vocabulary §1 の例外）。** 画面案 第3版（「いったんそれでok」）は舞台いっぱいの 1 枚で、グラフと右の列を同時に見るために持ち物の列を置かない。全画面の UI は研究だけという §1 の規則に対する例外として `visual-vocabulary.md` に 1 行記帳する。却下: 研究と同じく持ち物を出す（グラフの幅が半分になる）。
+- **D4 グラフは共有部品 `NodeGraphView` に opt-in で足す。** 箱のドラッグ（`EnableNodeDrag()`・`OnNodeMoved`）と矢印の中点のラベル（`NodeGraphEdgeLabel`）は、呼んだ View だけが使う。研究・チャレンジは呼ばないので振る舞いは変わらず、既存の L1 が通ることで確かめる。却下: 生産計画専用のグラフ部品（パン・ズーム・慣性を複製することになる）。矢じりは描かない（既存の線の描き方を変えず、向きは「左が材料・右が使う側」の配置で読む）。
+- **D5 自動選定は保存しない。** 原文「デフォルトでは解禁されてる中で最も新しい機会を自動で選定」。自動の工程は計画に何も書かず、開くたびに今の解放状態で選び直す。手動で選んだ工程だけ `ManualRecipeChoice`／`ManualSourceChoice` として保存する。候補の先頭（自動が選ぶもの）を押すと「自動へ戻す」になる。
+- **D6 電力は切り上げた台数 × 定格で出す（ユーザーに聞く分岐）。** 2.4 台の工程は 3 台置くので、電力・トルクは 3 台分（`ceil(count) × 定格 × モジュールの倍率`）。却下: 小数の台数 × 定格（実際に置く台数とずれる）。実機の稼働率（端数の台が止まっている時間）は計算しない。
+- **D7 ベルトは「直進・出口 1 つ」のうち `sortPriority` 最大を既定、計画ごとに 1 種で固定できる。** 固定したベルトが未解放に戻ったら既定へ落としてログを出す。歯車ベルトは定格回転を仮定。
+- **D8 編集の応答は成否だけ、一覧は放送で届ける。** 拒否（名前が長い・計画が多すぎる・消された計画）をトーストに出すため、編集プロトコルは結果コードを返す。変更後の一覧は送り手を含む全員へ放送し、クライアントの写しはエコーだけが書く（楽観更新しない）。
+- **D9 サーバーはマスタの Guid を検証しない。** 計画に入る Guid がマスタから消えても計画は残し、クライアントが「解決できない素材」と出してログに残す。ステップ・検証で `MasterHolder` を引かない（セーブ移行の規約と同じ理由）。
+- **D10 同時編集は後勝ち。** 2 人が同じ計画を同時に編集したら、後に届いた計画全体で上書きする。版の番号による衝突検知はしない（計画は数件・編集は手で行う頻度のため）。
+- **D11 編集の 1 本道に private delegate を使う。** `ProductionPlannerCommands` の「今の計画→編集した計画→送る」に、クラスの中に閉じた private delegate（`PlanEdit`・`ProcessSettingEdit`）を使う。`Func<>` 禁止の規則は外へ述語を渡す設計を戒めるもので、ここは外へ出ない。レビューで差し戻されたら、各メソッドで `ProductionPlanEditing` を呼んでから送る形に展開する。
+- **D12 入口のボタンはアイテムを選んでいれば常に出し、未解放はコマンドがトーストで止める。** レシピビューアの品目一覧は解放済みだけを並べるので、実際には未解放は選べない。View で解放を判定して出し分けると、解放状態の購読を View に持ち込むことになるため、判定はコマンドの 1 か所に置いた。
+- **D13 グラフの VM（State）は素材をマスタで引かない。** `PlanGraphBuilder` は `MaterialKey` だけを持ち、画像と名前の引き当て（`MaterialRefResolver`）は View で行う。L0 のテストをマスタから切り離すため。
+- **D14 同じ 2 つの箱の間に入力と副産物の矢印が両方あるとき、線は 1 本でラベルは重なる。** v8 マスタにその形は無い。出てきたらラベルをずらす。
+- **D15 目標の毎分は入力欄を離れたとき・Enter で送る。** 打鍵ごとに送ると計画全体を何度も全員へ放送し、エコーで欄が作り直されて入力中のカーソルが飛ぶため。
+- **D16 「電力も表示」は保存しない画面の選択。** タブ・選んだ計画・押した工程・電力の表示は `ProductionPlannerSession` だけが持ち、セーブにもサーバーにも載せない（全員で共有するのは計画の中身だけ）。
+- **D17 モジュールは枠を押すたびに「空→解放済みモジュール→…→空」と送る。** 1 枠に積める数はスタック上限いっぱいとして計算する（Task 2）。保存は枠の数だけの Guid の列で、空の枠は `Guid.Empty`。却下: 枠ごとのドロップダウン（共有部品に無く、v8 のモジュールは数種のため送りで足りる）。
+- **D18 ツリーの台数は使い先の取り分。** 同じ素材を 2 か所で使えば行を分け、行の台数は「その使い先へ流れる毎分 ÷ その工程の総生産 × 工程の台数」。循環はたどりかけた素材で止めて「（循環）」と出し、400 行で打ち切ってログを出す。
+- **D19 閉じ方は研究と同じ形、閉じ先はインベントリ。** Esc と右短押し（画面全体が UI なので UI の上でも閉じる）。右ドラッグ・左ドラッグはグラフのパン・箱の移動に使い、閉じない（Task 9 で確かめる）。
