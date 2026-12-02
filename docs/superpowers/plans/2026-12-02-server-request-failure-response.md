@@ -16,7 +16,7 @@
 - R4 クライアントは失敗応答を受けたら、待っている要求を `RequestFailed` で即座に完了し、失敗の種類を呼び出し側へ渡す。期限なしの待ち（`GetFinalPacketResponse`）も同じく完了する。受入: 見出しの判定テスト・待ちの完了テスト。
 - R5 削除ツールの撤去 5 種（ブロック・レール・電線・歯車チェーン・列車車両）は失敗応答を受けたら `Rejected` で完了し、理由は種類ごとの翻訳文（`ItemStackCountExceedsMaxStack` → `ui.delete.itemStackLimitExceeded`、`Unknown` → 既存 `ui.delete.unknownError`）。保留（Pending/Unconfirmed）に残らない。受入: 5 種それぞれのテスト。
 - R6 撤去の途中で失敗した場合も拒否として扱うだけ（Undo に載せない・途中の変更は戻さない）。受入: R5 の Rejected で Undo 予約が完成しない既存挙動のまま（新規コード無し）。
-- R7 削除ツール以外の操作は、失敗応答を受けると今のタイムアウトと同じく null／失敗扱いになるだけで、文言は変えない。`SpecialBlockResponseCodes.FromWait` は `RequestFailed` を既存の invalidResponseCode に写す（例外にしない）。受入: 既存テスト＋FromWait の追加ケース。
+- R7 削除ツール以外の操作は、失敗応答を受けると今のタイムアウトと同じく null／失敗扱いになるだけで、文言は変えない。`SpecialBlockResponseCodes.FromWait` は `RequestFailed` を既存の timeoutCode に写す（変更前はサーバー例外が 10 秒後の期限切れになり期限切れの文言が出ていたので、文言を変えない。例外にしない）。受入: 既存テスト＋FromWait の追加ケース。
 - R8 通信が切れた等で応答が届かない場合の保留は変えない（ADR 0079 の期限なしの待ちはそのまま）。受入: `LateRemovalResponseTest` が通る。
 - R9 実ゲームで、例外が起きる撤去を削除ツールで行うと理由が出て確認中で止まらない。受入: unityプレイ録画テスト（Task 5）。
 - やらないこと: 撤去処理の巻き戻し（トランザクション化）／例外の説明文の画面表示／削除ツール以外の画面の文言追加／通信断の期限付け／セーブ形式の変更。
@@ -30,8 +30,8 @@
 
 ## 設計検査記録
 
-- 配置検査（spec-architecture-review Phase 1〜2.5）: 未実施
-- Phase 2.6（型閉包・重複・ADR矛盾）: 未実施
+- 配置検査（spec-architecture-review Phase 1〜2.5）: 実施済み / 違反1件・修正1件 / 見出し判定のテストを既存 ProtocolPacketHeaderTest へ寄せた（注目点の例外型の置き場所も Core.Item.Interface へ移した）。死活表で使えなくなる操作なし
+- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強4・弱2・第3バケツ0 / 結果型を生成メソッド＋TryGetServerFailure に閉じ、特殊ブロックの失敗文言を ADR どおり期限切れと同じにした。残りは agent前提として判断記録へ（プレイヤーに見える差が無いため質問せず）
 
 ---
 
@@ -39,7 +39,7 @@
 
 | # | 項目 | 配置先 | 機構 / 前例 |
 |---|---|---|---|
-| 1 | `ItemStackCountExceedsMaxStackException` | `moorestech_server/Assets/Scripts/Core.Item/ItemStackCountExceedsMaxStackException.cs`（Core.Item） | `ItemStack` の上限検査が投げる。`ArgumentOutOfRangeException` を継承し既存の `Assert.Throws<ArgumentOutOfRangeException>` 系の前提を壊さない |
+| 1 | `ItemStackCountExceedsMaxStackException` | `moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs`（Core.Item.Interface。外のアセンブリが型で見分ける公開契約なので、Server.Protocol が既に参照する Interface 側に置き参照を増やさない。前例 `ItemProcessResult`） | `ItemStack` の上限検査が投げる。`ArgumentOutOfRangeException` を継承し既存の `Assert.Throws<ArgumentOutOfRangeException>` 系の前提を壊さない |
 | 2 | `RequestFailureKind` / `RequestFailureResponseMessagePack` / `RequestFailureClassifier` | `moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure/`（Server.Protocol） | 前例 `Server.Protocol/EventStreamMessagePack.cs`（応答と並ぶ専用 Tag の envelope、`va:event`）。新 Tag `va:requestFailure` |
 | 3 | `PacketResponseCreator.GetPacketResponse` の catch | 既存 | 例外時に失敗応答を組む |
 | 4 | `ProtocolPacketHeader.IsRequestFailure` | 既存 `Client.Network/API/Exchange/ProtocolPacketHeader.cs` | 前例 `IsEventStream`（同じ Tag 比較） |
@@ -50,7 +50,7 @@
 ## Task 1: サーバーが失敗の種類つき応答を返す
 
 **Files:**
-- Create: `moorestech_server/Assets/Scripts/Core.Item/ItemStackCountExceedsMaxStackException.cs`
+- Create: `moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs`
 - Modify: `moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs:22-23`
 - Create: `moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure/RequestFailureKind.cs`
 - Create: `moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure/RequestFailureResponseMessagePack.cs`
@@ -60,7 +60,7 @@
 
 **Interfaces:**
 - Produces:
-  - `namespace Core.Item { public class ItemStackCountExceedsMaxStackException : System.ArgumentOutOfRangeException { public ItemStackCountExceedsMaxStackException(string message) } }`
+  - `namespace Core.Item.Interface { public class ItemStackCountExceedsMaxStackException : System.ArgumentOutOfRangeException { public ItemStackCountExceedsMaxStackException(string message) } }`
   - `namespace Server.Protocol.RequestFailure { public enum RequestFailureKind { Unknown = 0, ItemStackCountExceedsMaxStack = 1 } }`
   - `namespace Server.Protocol.RequestFailure { [MessagePackObject] public class RequestFailureResponseMessagePack : ProtocolMessagePackBase { public const string ProtocolTag = "va:requestFailure"; [Key(2)] public RequestFailureKind Kind { get; set; } public RequestFailureResponseMessagePack(RequestFailureKind kind, int sequenceId) } }`
   - `namespace Server.Protocol.RequestFailure { public static class RequestFailureClassifier { public static RequestFailureKind Classify(System.Exception exception) } }`
@@ -70,7 +70,7 @@
 ```csharp
 using System;
 using System.Linq;
-using Core.Item;
+using Core.Item.Interface;
 using Core.Master;
 using Game.Context;
 using MessagePack;
@@ -157,7 +157,7 @@ namespace Tests.CombinedTest.Server.PacketTest.RequestFailure
 ```csharp
 using System;
 
-namespace Core.Item
+namespace Core.Item.Interface
 {
     // スタック上限を超える個数でItemStackを作ろうとしたことを表す
     // Signals an attempt to build an ItemStack whose count exceeds the max stack
@@ -228,7 +228,7 @@ namespace Server.Protocol.RequestFailure
 
 ```csharp
 using System;
-using Core.Item;
+using Core.Item.Interface;
 
 namespace Server.Protocol.RequestFailure
 {
@@ -248,7 +248,7 @@ namespace Server.Protocol.RequestFailure
 }
 ```
 
-`Server.Protocol.asmdef` が `Core.Item` を参照していなければ参照に足す（前例: 同 asmdef の既存参照の並び）。
+`Server.Protocol.asmdef` は既に `Core.Item.Interface` を参照しているので asmdef は変えない。`ItemStack.cs` に `using Core.Item.Interface;` が無ければ足す。
 
 - [ ] **Step 4: PacketResponseCreator の catch で失敗応答を組む**
 
@@ -287,7 +287,7 @@ Expected: ErrorCount 0 / 全 PASS
 - [ ] **Step 6: コミットする**
 
 ```bash
-git add moorestech_server/Assets/Scripts/Core.Item/ItemStackCountExceedsMaxStackException.cs moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs moorestech_server/Assets/Scripts/Server.Protocol/Server.Protocol.asmdef moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure
+git add moorestech_server/Assets/Scripts/Core.Item.Interface/ItemStackCountExceedsMaxStackException.cs moorestech_server/Assets/Scripts/Core.Item/Implementation/ItemStack.cs moorestech_server/Assets/Scripts/Server.Protocol/RequestFailure moorestech_server/Assets/Scripts/Server.Protocol/PacketResponseCreator.cs moorestech_server/Assets/Scripts/Tests/CombinedTest/Server/PacketTest/RequestFailure
 git commit -m "サーバーは要求の処理中に例外が出たら失敗の種類つきの応答を同じSequenceIdで返す"
 ```
 
@@ -302,7 +302,8 @@ git commit -m "サーバーは要求の処理中に例外が出たら失敗の�
 - Create: `moorestech_client/Assets/Scripts/Client.Network/API/Exchange/PacketWaitResultDecoder.cs`
 - Modify: `moorestech_client/Assets/Scripts/Client.Network/API/PacketExchangeManager.cs`
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/BlockInventory/Special/Commands/SpecialBlockResponseCodes.cs:17-24`
-- Test: `moorestech_client/Assets/Scripts/Client.Tests/Network/RequestFailure/RequestFailureWaitTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Network/RequestFailureWaitTest.cs`
+- Test（ケース追加）: `moorestech_client/Assets/Scripts/Client.Tests/Network/ProtocolPacketHeaderTest.cs`
 - Test（ケース追加）: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/BlockInventory/Special/Commands/SpecialBlockResponseCodesTest.cs`
 
 **Interfaces:**
@@ -310,7 +311,7 @@ git commit -m "サーバーは要求の処理中に例外が出たら失敗の�
 - Produces:
   - `PacketWaitCompletionReason.RequestFailed`（enum 末尾に追加）
   - `ProtocolPacketHeader.IsRequestFailure`（`public readonly bool`）
-  - `namespace Client.Network.API { public readonly struct PacketExchangeResult<TResponse> where TResponse : ProtocolMessagePackBase { public readonly TResponse Response; public readonly PacketWaitCompletionReason Reason; public readonly RequestFailureKind FailureKind; public PacketExchangeResult(TResponse response, PacketWaitCompletionReason reason, RequestFailureKind failureKind) } }`（`FailureKind` は `Reason == RequestFailed` のときだけ意味を持ち、それ以外は `Unknown`）
+  - `namespace Client.Network.API { public readonly struct PacketExchangeResult<TResponse> where TResponse : ProtocolMessagePackBase { public readonly TResponse Response; public readonly PacketWaitCompletionReason Reason; public static PacketExchangeResult<TResponse> Received(TResponse response); public static PacketExchangeResult<TResponse> NotReceived(PacketWaitCompletionReason reason); public static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind); public bool TryGetServerFailure(out RequestFailureKind kind) } }`（コンストラクタは private。失敗の種類は `ServerFailed` で作った結果からだけ `TryGetServerFailure` で取り出せる。`NotReceived` に `Received`・`RequestFailed` を渡したら `ArgumentOutOfRangeException`）
   - `namespace Client.Network.API { internal static class PacketWaitResultDecoder { internal static PacketExchangeResult<TResponse> Decode<TResponse>(string requestTag, byte[] data, PacketWaitCompletionReason reason) } }`
   - `PacketExchangeManager.GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct)` の戻り値を `UniTask<PacketExchangeResult<TResponse>>` に変える
   - `PacketExchangeManager.GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct)` → `UniTask<PacketExchangeResult<TResponse>>`（共通の 10 秒期限）
@@ -318,7 +319,32 @@ git commit -m "サーバーは要求の処理中に例外が出たら失敗の�
 
 - [ ] **Step 1: テストを書く**
 
-`RequestFailureWaitTest.cs`（`Client.Tests` の既存 asmdef 配下。`Client.Tests/Network/` が無ければ作る）:
+既存 `moorestech_client/Assets/Scripts/Client.Tests/Network/ProtocolPacketHeaderTest.cs`（見出し判定の専用テスト）の末尾に 2 件足す（using に `using Server.Protocol.PacketResponse;` と `using Server.Protocol.RequestFailure;` を足す）:
+
+```csharp
+        [Test]
+        public void 失敗応答は失敗応答と判定されSequenceIdを読む()
+        {
+            var data = MessagePackSerializer.Serialize(new RequestFailureResponseMessagePack(RequestFailureKind.ItemStackCountExceedsMaxStack, 12));
+            var header = ProtocolPacketHeader.Read(data);
+
+            Assert.IsTrue(header.IsRequestFailure);
+            Assert.IsFalse(header.IsEventStream);
+            Assert.AreEqual(12, header.SequenceId);
+        }
+
+        [Test]
+        public void 通常の応答とイベントは失敗応答と判定されない()
+        {
+            var response = MessagePackSerializer.Serialize(new RemoveBlockProtocol.RemoveBlockResponseMessagePack(true, RemoveBlockProtocol.RemoveBlockFailureReason.InventoryFull));
+            var eventPush = MessagePackSerializer.Serialize(new EventStreamMessagePack(new EventMessagePack("va:event:test", new byte[] { 1 })));
+
+            Assert.IsFalse(ProtocolPacketHeader.Read(response).IsRequestFailure);
+            Assert.IsFalse(ProtocolPacketHeader.Read(eventPush).IsRequestFailure);
+        }
+```
+
+`RequestFailureWaitTest.cs`（既存の `Client.Tests/Network/` に置く。復号だけを見る）:
 
 ```csharp
 using Client.Network.API;
@@ -329,7 +355,7 @@ using Server.Protocol.PacketResponse;
 using Server.Protocol.RequestFailure;
 using Tests.Module.TestMod;
 
-namespace Client.Tests.Network.RequestFailure
+namespace Client.Tests.Network
 {
     public class RequestFailureWaitTest
     {
@@ -342,30 +368,14 @@ namespace Client.Tests.Network.RequestFailure
         }
 
         [Test]
-        public void 失敗応答は見出しで見分けSequenceIdを読む()
-        {
-            var data = MessagePackSerializer.Serialize(new RequestFailureResponseMessagePack(RequestFailureKind.ItemStackCountExceedsMaxStack, 12));
-            var header = ProtocolPacketHeader.Read(data);
-            Assert.IsTrue(header.IsRequestFailure);
-            Assert.IsFalse(header.IsEventStream);
-            Assert.AreEqual(12, header.SequenceId);
-        }
-
-        [Test]
-        public void 通常の応答は失敗応答と見なさない()
-        {
-            var data = MessagePackSerializer.Serialize(new RemoveBlockProtocol.RemoveBlockResponseMessagePack(true, RemoveBlockProtocol.RemoveBlockFailureReason.InventoryFull));
-            Assert.IsFalse(ProtocolPacketHeader.Read(data).IsRequestFailure);
-        }
-
-        [Test]
         public void 失敗応答の復号は応答なし_RequestFailed_種類を返す()
         {
             var data = MessagePackSerializer.Serialize(new RequestFailureResponseMessagePack(RequestFailureKind.ItemStackCountExceedsMaxStack, 3));
             var result = PacketWaitResultDecoder.Decode<RemoveBlockProtocol.RemoveBlockResponseMessagePack>("va:removeBlock", data, PacketWaitCompletionReason.RequestFailed);
             Assert.IsNull(result.Response);
             Assert.AreEqual(PacketWaitCompletionReason.RequestFailed, result.Reason);
-            Assert.AreEqual(RequestFailureKind.ItemStackCountExceedsMaxStack, result.FailureKind);
+            Assert.IsTrue(result.TryGetServerFailure(out var kind));
+            Assert.AreEqual(RequestFailureKind.ItemStackCountExceedsMaxStack, kind);
         }
 
         [Test]
@@ -375,6 +385,7 @@ namespace Client.Tests.Network.RequestFailure
             var result = PacketWaitResultDecoder.Decode<RemoveBlockProtocol.RemoveBlockResponseMessagePack>("va:removeBlock", data, PacketWaitCompletionReason.Received);
             Assert.IsTrue(result.Response.Success);
             Assert.AreEqual(PacketWaitCompletionReason.Received, result.Reason);
+            Assert.IsFalse(result.TryGetServerFailure(out _));
         }
     }
 }
@@ -383,10 +394,10 @@ namespace Client.Tests.Network.RequestFailure
 `SpecialBlockResponseCodesTest.cs` に 1 行足す（既存の Timeout/DeserializeFailed の Assert の直後、同じ引数の形で）:
 
 ```csharp
-            Assert.AreEqual("connect_invalid_response", SpecialBlockResponseCodes.FromWait(PacketWaitCompletionReason.RequestFailed, "connect_timeout", "connect_invalid_response").Code);
+            Assert.AreEqual("connect_timeout", SpecialBlockResponseCodes.FromWait(PacketWaitCompletionReason.RequestFailed, "connect_timeout", "connect_invalid_response").WireCode);
 ```
 
-（`.Code` は既存の 2 行と同じ取り出し方に合わせる）
+
 
 - [ ] **Step 2: 理由・見出し・結果型・復号器を実装する**
 
@@ -455,24 +466,51 @@ namespace Client.Network.API
 `PacketExchangeResult.cs`:
 
 ```csharp
+using System;
 using Server.Protocol;
 using Server.Protocol.RequestFailure;
 
 namespace Client.Network.API
 {
-    // 応答待ちの結果。FailureKindはReasonがRequestFailedのときだけ意味を持つ
-    // The outcome of a response wait; FailureKind is meaningful only when Reason is RequestFailed
+    // 応答待ちの結果。受信・非受信・サーバー失敗の3通りを生成メソッドで作り分ける
+    // The outcome of a response wait; factories build the received, not-received and server-failed cases
     public readonly struct PacketExchangeResult<TResponse> where TResponse : ProtocolMessagePackBase
     {
         public readonly TResponse Response;
         public readonly PacketWaitCompletionReason Reason;
-        public readonly RequestFailureKind FailureKind;
+        private readonly RequestFailureKind _serverFailureKind;
 
-        public PacketExchangeResult(TResponse response, PacketWaitCompletionReason reason, RequestFailureKind failureKind)
+        private PacketExchangeResult(TResponse response, PacketWaitCompletionReason reason, RequestFailureKind serverFailureKind)
         {
             Response = response;
             Reason = reason;
-            FailureKind = failureKind;
+            _serverFailureKind = serverFailureKind;
+        }
+
+        public static PacketExchangeResult<TResponse> Received(TResponse response)
+        {
+            return new PacketExchangeResult<TResponse>(response, PacketWaitCompletionReason.Received, default);
+        }
+
+        public static PacketExchangeResult<TResponse> NotReceived(PacketWaitCompletionReason reason)
+        {
+            // 受信とサーバー失敗は専用の生成メソッドでだけ作る
+            // Received and server-failed results are built only through their own factories
+            if (reason == PacketWaitCompletionReason.Received || reason == PacketWaitCompletionReason.RequestFailed) throw new ArgumentOutOfRangeException(nameof(reason), reason, "受信・サーバー失敗は専用の生成メソッドを使う");
+            return new PacketExchangeResult<TResponse>(null, reason, default);
+        }
+
+        public static PacketExchangeResult<TResponse> ServerFailed(RequestFailureKind kind)
+        {
+            return PacketExchangeResult<TResponse>.ServerFailed(kind);
+        }
+
+        // サーバーが処理に失敗した結果のときだけ種類を渡す
+        // Hand out the kind only when the server failed the request
+        public bool TryGetServerFailure(out RequestFailureKind kind)
+        {
+            kind = _serverFailureKind;
+            return Reason == PacketWaitCompletionReason.RequestFailed;
         }
     }
 }
@@ -500,7 +538,7 @@ namespace Client.Network.API
                 // サーバーが指定秒数以内に応答しなかった
                 // The server did not respond within the requested timeout window
                 Debug.Log($"Packet timed out. Tag:{requestTag}");
-                return new PacketExchangeResult<TResponse>(null, reason, RequestFailureKind.Unknown);
+                return PacketExchangeResult<TResponse>.NotReceived(reason);
             }
 
             // サーバーが処理に失敗した要求は失敗の種類だけを返す
@@ -509,7 +547,7 @@ namespace Client.Network.API
 
             // 非受信理由を復号せず呼出元へ返す
             // Preserve non-receipt reasons for callers without decoding the payload
-            if (reason != PacketWaitCompletionReason.Received) return new PacketExchangeResult<TResponse>(null, reason, RequestFailureKind.Unknown);
+            if (reason != PacketWaitCompletionReason.Received) return PacketExchangeResult<TResponse>.NotReceived(reason);
 
             return DecodeResponse();
 
@@ -517,6 +555,8 @@ namespace Client.Network.API
 
             PacketExchangeResult<TResponse> DecodeFailure()
             {
+                // 失敗応答自体が読めなくても、サーバーが失敗したことは見出しで確定しているので原因不明として返す
+                // Even if the failure body is unreadable, the header already proves the server failed, so report an unknown cause
                 var failure = Deserialize<RequestFailureResponseMessagePack>();
                 var kind = failure == null ? RequestFailureKind.Unknown : failure.Kind;
                 Debug.LogWarning($"[PacketExchange] server failed the request. Tag:{requestTag} Kind:{kind}");
@@ -526,8 +566,7 @@ namespace Client.Network.API
             PacketExchangeResult<TResponse> DecodeResponse()
             {
                 var deserialized = Deserialize<TResponse>();
-                var decodedReason = deserialized == null ? PacketWaitCompletionReason.DeserializeFailed : PacketWaitCompletionReason.Received;
-                return new PacketExchangeResult<TResponse>(deserialized, decodedReason, RequestFailureKind.Unknown);
+                return deserialized == null ? PacketExchangeResult<TResponse>.NotReceived(PacketWaitCompletionReason.DeserializeFailed) : PacketExchangeResult<TResponse>.Received(deserialized);
             }
 
             T Deserialize<T>() where T : class
@@ -623,14 +662,16 @@ namespace Client.Network.API
 `Timeout`・`DeserializeFailed` の行の直後に足す:
 
 ```csharp
-                PacketWaitCompletionReason.RequestFailed => SpecialBlockRequestOutcome.Failed(invalidResponseCode),
+                // サーバー失敗は従来どおり期限切れと同じ文言にする（ADR 0110 agent前提7）
+                // A server failure keeps the same wording as a timeout, as before (ADR 0110 agent premise 7)
+                PacketWaitCompletionReason.RequestFailed => SpecialBlockRequestOutcome.Failed(timeoutCode),
 ```
 
 - [ ] **Step 5: コンパイルしテストを実行して通ることを確認する**
 
 この時点では Task 3 の呼び出し側（`GetFinalPacketResponse` の戻り値変更）が未追従でコンパイルが通らない。Task 3 と同じコミット単位にせず、Task 3 を終えてから Step 5〜6 をまとめて実行する（実装者は Task 2 → Task 3 を続けて行う）。
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureWaitTest|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailureWaitTest|ProtocolPacketHeaderTest|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
 Expected: ErrorCount 0 / 全 PASS
 
 - [ ] **Step 6: コミットする**（Task 3 の Step 5 の後）
@@ -742,10 +783,10 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
             // サーバーが処理に失敗したら種類ごとの理由で拒否し、保留に残さない
             // When the server failed the request, deny with the kind's reason instead of leaving it pending
-            if (result.Reason == PacketWaitCompletionReason.RequestFailed)
+            if (result.TryGetServerFailure(out var failureKind))
             {
-                var failedReason = RequestFailureDeleteReason.ToLocalizationKey(result.FailureKind);
-                Debug.LogWarning($"[Delete] server failed the removal ({result.FailureKind}): {key}");
+                var failedReason = RequestFailureDeleteReason.ToLocalizationKey(failureKind);
+                Debug.LogWarning($"[Delete] server failed the removal ({failureKind}): {key}");
                 _removeDeniedReason = failedReason;
                 _removeDeniedReasonUntil = Time.time + RemoveDeniedReasonDisplaySeconds;
                 _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, failedReason));
@@ -770,9 +811,9 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
             var response = result.Response;
             // サーバーが処理に失敗したら種類ごとの理由で拒否し、保留に残さない
             // When the server failed the request, deny with the kind's reason instead of leaving it pending
-            var serverFailed = result.Reason == PacketWaitCompletionReason.RequestFailed;
+            var serverFailed = result.TryGetServerFailure(out var failureKind);
             var kind = serverFailed ? DeleteCompletionKind.Rejected : response == null ? DeleteCompletionKind.Unconfirmed : response.Success ? DeleteCompletionKind.Succeeded : DeleteCompletionKind.Rejected;
-            LocalizationKey? reason = kind == DeleteCompletionKind.Succeeded ? null : serverFailed ? RequestFailureDeleteReason.ToLocalizationKey(result.FailureKind) : LocalizationKeys.Ui.Delete.UnknownError;
+            LocalizationKey? reason = kind == DeleteCompletionKind.Succeeded ? null : serverFailed ? RequestFailureDeleteReason.ToLocalizationKey(failureKind) : LocalizationKeys.Ui.Delete.UnknownError;
             if (!serverFailed && response != null && !response.Success)
             {
                 // 既存の switch（118-122 行）をそのまま残す
@@ -785,7 +826,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
             var result = await ClientContext.VanillaApi.Response.Removal.DisconnectElectricWire(posA, posB, Application.exitCancellationToken);
             // サーバーが処理に失敗したら種類ごとの理由で拒否し、保留に残さない
             // When the server failed the request, deny with the kind's reason instead of leaving it pending
-            if (result.Reason == PacketWaitCompletionReason.RequestFailed) return new DeleteCompletion(key, DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(result.FailureKind));
+            if (result.TryGetServerFailure(out var failureKind)) return new DeleteCompletion(key, DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(failureKind));
             var response = result.Response;
             if (response == null) return new DeleteCompletion(key, DeleteCompletionKind.Unconfirmed, LocalizationKeys.Ui.Delete.UnknownError);
 ```
@@ -800,10 +841,10 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
                 // サーバーが処理に失敗したら種類ごとの理由で拒否する
                 // When the server failed the request, deny with the kind's reason
-                if (result.Reason == PacketWaitCompletionReason.RequestFailed)
+                if (result.TryGetServerFailure(out var failureKind))
                 {
-                    Debug.LogWarning($"[TrainDelete] server failed the removal ({result.FailureKind}): {id}");
-                    Complete(DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(result.FailureKind));
+                    Debug.LogWarning($"[TrainDelete] server failed the removal ({failureKind}): {id}");
+                    Complete(DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(failureKind));
                     return;
                 }
 
@@ -823,7 +864,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
 `LateRemovalResponseTest.Send` の 4 行を `.Response.Success` / `.Response.IsSuccess` に変える（例: `(await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(...)).Response.Success`）。
 
-`TrainCarRemovalRequestsTest`: `Sender` の `_responses` を `UniTaskCompletionSource<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>` に、`RemoveTrain` の戻り値を `UniTask<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>` に、`Respond` の引数を `PacketExchangeResult<RemoveTrainCarResponseMessagePack>` に変える。`Response(...)` ヘルパーは `new PacketExchangeResult<RemoveTrainCarResponseMessagePack>(new RemoveTrainCarResponseMessagePack(isSuccess, reason), PacketWaitCompletionReason.Received, RequestFailureKind.Unknown)` を返す。56 行の `sender.Respond(0, (null, PacketWaitCompletionReason.Timeout));` の応答は `new PacketExchangeResult<RemoveTrainCarResponseMessagePack>(null, PacketWaitCompletionReason.Timeout, RequestFailureKind.Unknown)`。さらに 1 ケース足す（既存の Timeout ケースと同じ組み立てで、応答だけを差し替える）:
+`TrainCarRemovalRequestsTest`: `Sender` の `_responses` を `UniTaskCompletionSource<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>` に、`RemoveTrain` の戻り値を `UniTask<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>` に、`Respond` の引数を `PacketExchangeResult<RemoveTrainCarResponseMessagePack>` に変える。`Response(...)` ヘルパーは `PacketExchangeResult<RemoveTrainCarResponseMessagePack>.Received(new RemoveTrainCarResponseMessagePack(isSuccess, reason))` を返す。56 行の `sender.Respond(0, (null, PacketWaitCompletionReason.Timeout));` の応答は `PacketExchangeResult<RemoveTrainCarResponseMessagePack>.NotReceived(PacketWaitCompletionReason.Timeout)`。さらに 1 ケース足す（既存の Timeout ケースと同じ組み立てで、応答だけを差し替える）:
 
 ```csharp
         [Test]
@@ -834,7 +875,7 @@ namespace Client.Game.InGame.UI.UIState.State.DragDelete.Completion
 
             // サーバーが処理に失敗した撤去は、失敗の種類の理由で拒否として閉じる
             // A removal the server failed closes as a denial carrying the failure kind's reason
-            sender.Respond(0, new PacketExchangeResult<RemoveTrainCarResponseMessagePack>(null, PacketWaitCompletionReason.RequestFailed, RequestFailureKind.ItemStackCountExceedsMaxStack));
+            sender.Respond(0, PacketExchangeResult<RemoveTrainCarResponseMessagePack>.ServerFailed(RequestFailureKind.ItemStackCountExceedsMaxStack));
             AssertFinal(results, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.ItemStackLimitExceeded);
         }
 ```
@@ -895,10 +936,10 @@ namespace Client.Tests.UIState.DragDelete.Completion
             // Exercise all four production request APIs
             switch (kind)
             {
-                case 0: { var r = await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(Vector3Int.zero, new BlockInstanceId(1), CancellationToken.None); return (r.Reason, r.FailureKind); }
-                case 1: { var r = await api.Response.Removal.DisconnectRail(0, Guid.NewGuid(), 1, Guid.NewGuid(), CancellationToken.None); return (r.Reason, r.FailureKind); }
-                case 2: { var r = await api.Response.Removal.DisconnectElectricWire(Vector3Int.zero, Vector3Int.one, CancellationToken.None); return (r.Reason, r.FailureKind); }
-                case 3: { var r = await api.Response.Removal.DisconnectGearChain(Vector3Int.zero, Vector3Int.one, CancellationToken.None); return (r.Reason, r.FailureKind); }
+                case 0: { var r = await api.Response.Block.BlockRemoveIfInstanceAwaitFinal(Vector3Int.zero, new BlockInstanceId(1), CancellationToken.None); r.TryGetServerFailure(out var k); return (r.Reason, k); }
+                case 1: { var r = await api.Response.Removal.DisconnectRail(0, Guid.NewGuid(), 1, Guid.NewGuid(), CancellationToken.None); r.TryGetServerFailure(out var k); return (r.Reason, k); }
+                case 2: { var r = await api.Response.Removal.DisconnectElectricWire(Vector3Int.zero, Vector3Int.one, CancellationToken.None); r.TryGetServerFailure(out var k); return (r.Reason, k); }
+                case 3: { var r = await api.Response.Removal.DisconnectGearChain(Vector3Int.zero, Vector3Int.one, CancellationToken.None); r.TryGetServerFailure(out var k); return (r.Reason, k); }
                 default: throw new ArgumentOutOfRangeException(nameof(kind));
             }
         }
@@ -910,7 +951,7 @@ namespace Client.Tests.UIState.DragDelete.Completion
 
 - [ ] **Step 6: コンパイルしテストを実行して通ることを確認する**（ここで Task 2 の Step 5 も合わせて実行する）
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailure|LateRemoval|TrainCarRemovalRequestsTest|PendingBoxTarget|LateRemovalUndo|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RequestFailure|ProtocolPacketHeaderTest|LateRemoval|TrainCarRemovalRequestsTest|PendingBoxTarget|LateRemovalUndo|SpecialBlockResponseCodesTest|SpaceElevatorConnectResponseDecodeTest|VanillaSpecialBlockRequestSender|TrainPlatformEditModelTest"`
 Expected: ErrorCount 0 / 全 PASS
 
 - [ ] **Step 7: コミットする**（Task 2 のコミットの後に）
@@ -980,7 +1021,25 @@ Expected: `"Success": true`、全アサーション合格、`recording.mp4` と 
 - planning 中の判断（agent前提）:
   - 撤去 5 種のうち列車車両も対象に含める（ADR の「削除ツールはそれを拒否として扱う」「原因の種類ごとに翻訳文」を削除ツールの全撤去に字義どおり適用）。列車は応答待ちが期限付きの別経路なので `GetPacketResult` を足して種類を受け取る。
   - `GetPacketResponse`/`GetPacketResponseWithReason` の公開形は変えず、期限なしの `GetFinalPacketResponse` だけ戻り値を結果型へ変える（呼び出し元は撤去 4 種だけ）。
-  - `SpecialBlockResponseCodes.FromWait` は `RequestFailed` を既存の invalidResponseCode に写す（ADR agent前提 7: 削除ツール以外の文言は変えない。新しい理由値で `switch` が例外になるのを防ぐ）。
+  - `SpecialBlockResponseCodes.FromWait` は `RequestFailed` を既存の timeoutCode に写す（ADR agent前提 7「今のタイムアウトと同じ」: 変更前はサーバー例外が期限切れとして期限切れの文言を出していたため。新しい理由値で `switch` が例外になるのも防ぐ。型の検査 7-1 で invalidResponseCode から修正）。
   - `InventoryQueryApi` は非受信を `DeserializeFailed` に畳んでいる既存挙動のまま（文言を変えない範囲。`RequestFailed` もそこへ入る）。
   - 録画シナリオは土台に PR #1724 が無いことに依存する一回限りの証拠なのでコミットしない。
-  - `Client.Tests/Network/` を新設する（既存 `Client.Tests` 直下の分類に通信層の置き場が無いため）。
+  - 見出し判定のテストは既存 `Client.Tests/Network/ProtocolPacketHeaderTest.cs` に足し、復号のテストだけ同じディレクトリの `RequestFailureWaitTest.cs` に置く（配置検査 V1 で修正）。
+  - `ItemStackCountExceedsMaxStackException` は `Core.Item.Interface` に置く（外のアセンブリが型で見分ける公開契約。Server.Protocol の asmdef 参照を増やさない。配置検査の注目点を採用）。
+- 対象ファイルごとの判断（agent前提。根拠は ADR 0110 の agent前提 1〜8）:
+  - `RequestFailureKind.cs`: 失敗の種類は Unknown と ItemStackCountExceedsMaxStack の 2 値から始める（実際に起きた原因だけを種類にする）。
+  - `RequestFailureResponseMessagePack.cs`: 失敗応答は専用 Tag `va:requestFailure` の 1 種で返し、各プロトコルの応答型は変えない（前例 `EventStreamMessagePack` の専用 Tag envelope）。
+  - `RequestFailureClassifier.cs`: 例外の型で種類を決め、想定外は Unknown（例外の説明文は画面へ出さない裁定）。
+  - `PacketResponseCreator.cs`: catch で要求が読めていれば同じ SequenceId で失敗応答を返し、読めなければ今どおりログのみ。LogError は残す。
+  - `PacketWaitCompletionReason.cs`: 非受信理由に RequestFailed を足す（Timeout・DeserializeFailed と並べる）。
+  - `ProtocolPacketHeader.cs`: 失敗応答の判定を IsEventStream と同じ Tag 比較で足す。
+  - `PacketExchangeResult.cs`: 応答・理由・失敗の種類を 1 つの結果型に束ね、削除ツールへ種類を渡す。
+  - `PacketWaitResultDecoder.cs`: 復号を PacketExchangeManager から外へ出す（200 行制限と、失敗応答の分岐を 1 か所にまとめるため）。
+  - `PacketExchangeManager.cs`: 受信の振り分けで失敗応答を RequestFailed にし、期限なしの待ちも同じく完了させる。GetPacketResponse / GetPacketResponseWithReason の公開形は変えない。
+  - `BlockRequestApi.cs` / `RemovalRequestApi.cs` / `ITrainCarRemovalSender.cs`: 撤去 5 種の要求口の戻り値を結果型へ変え、削除ツールが失敗の種類を受け取れるようにする（呼び出し元は削除ツールとテストだけ）。
+- 設計検査（Phase 2.6）への対応（agent前提。いずれもプレイヤーに見える差が無いので質問していない）:
+  - 5-A/5-B（結果型に null と「意味を持たない欄」が同居）: `PacketExchangeResult` を private コンストラクタ＋`Received`/`NotReceived`/`ServerFailed` の生成メソッドにし、失敗の種類は `TryGetServerFailure` でだけ取り出す形へ直した。失敗応答の本体が読めないときも見出しでサーバー失敗は確定しているので `ServerFailed(Unknown)`（原因不明）にする（読めない＝DeserializeFailed にすると削除ツールが保留に戻り、今回の不具合を再発させるため）。
+  - 5-G（クライアントも使う契約型を Server.Protocol に置く）: 問いの Yes（Interface 層へ移す）は採らない。クライアントが受け取る応答型はすべて Server.Protocol に置かれ、クライアントがそれを参照する作り（前例 `EventStreamMessagePack` と全プロトコルの応答型）で、1 種だけ別の層へ置くと前例から外れるため。
+  - 検査7-1（ADR agent前提7「今のタイムアウトと同じ」との食い違い）: `FromWait` は timeoutCode に写すよう直した（文言が変更前と同じになる）。`WorldQueryApi.GetMapData` は `RequestFailed` で再送しない（同じ要求を送り直しても同じ例外になるため。読み込みは今のタイムアウト時の最終結果と同じく null で終わる）。`InventoryQueryApi` は `DeserializeFailed` に畳まれるが、画面は Success 以外を同じに扱うので文言は変わらない。ADR の「タイムアウトと同じ」はこの範囲（文言・null を受け取ること）を指すと読む。
+  - 検査6（撤去 5 か所に同じ判定と翻訳キー変換が並ぶ）: 共通化しない。各撤去は既に自分の応答型ごとの null・拒否の分岐を持ち、失敗の種類→翻訳キーの対応は `RequestFailureDeleteReason` 1 か所にまとめてあるため。
+  - 検査7-2（`[Key(2)] Kind { get; set; }` が単純プロパティ禁止と食い違う）: MessagePack の復号に setter が要り、全プロトコルの MessagePack 型が同じ形（前例 `EventStreamMessagePack`）なので、この形のままにする。
