@@ -105,7 +105,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             #endregion
         }
 
-        internal static bool ExceedsBalanceTolerance(double required, double available)
+        private static bool ExceedsBalanceTolerance(double required, double available)
             => required - available > BalanceTolerance * Math.Max(Math.Abs(required), Math.Abs(available));
 
         private static bool MeetsDemand(double[][] netOutputs, double[] required, double[] runs)

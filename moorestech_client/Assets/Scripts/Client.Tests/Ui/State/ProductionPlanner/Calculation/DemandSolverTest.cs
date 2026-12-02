@@ -1,6 +1,7 @@
 using System;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using NUnit.Framework;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 
@@ -8,6 +9,33 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 {
     public class DemandSolverTest
     {
+        [TestCase(0.1d, 400d, 400d, 1d)]
+        [TestCase(0.1d, 400d, 400.0000001d, 2d)]
+        [TestCase(0.95d, 60d, 60d, 1d)]
+        [TestCase(0.95d, 60d, 60.00000001d, 2d)]
+        public void 相互群で他工程を賄う追加稼働が定格を跨げば設備と電力が増える(double seconds, double rated, double slagDemand, double expected)
+        {
+            var outputs = new[] { Amount(Dust, 1), Amount(Slag, 1) };
+            var recipes = new[]
+            {
+                BuildRecipe(CrushRecipe, Crusher, seconds, new[] { Amount(Ore, 1) }, outputs),
+                BuildRecipe(SmeltRecipe, Furnace, 1d, new[] { Amount(Ore, 1) }, outputs),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
+            var plan = Plan(new[] { Target(Dust, rated), Target(Slag, slagDemand) }, new[]
+            {
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            });
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Dust, out var dust));
+            Assert.AreEqual(slagDemand, dust.ProducedPerMinute);
+            Assert.AreEqual(expected, dust.MachineCountCeiling);
+            Assert.AreEqual(expected * 40d, dust.Power.ElectricWatts);
+        }
+
         [Test]
         public void 鉱石チェーンは目標から毎分の需要を逆算する()
         {

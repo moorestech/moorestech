@@ -40,7 +40,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var process = table.Get(material);
                 // 素材制約で決まった稼働を回数へ丸め直さない。相互群で他工程のための余分な稼働だけを数える
                 // Keep the material-based count when it determines the run; count extra work required by other recipes in the component.
-                if (process is RecipeProcess && !NonnegativeMaterialBalance.ExceedsBalanceTolerance(runs, Value(minimumRuns, material))) continue;
+                // 収支の許容誤差を超えなくても、追加稼働が定格を跨げば設備が増える
+                // Extra solved work can cross a capacity boundary even within material balance tolerance.
+                if (process is RecipeProcess && runs <= Value(minimumRuns, material)) continue;
                 var actual = ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
                 equipment[material] = Math.Max(Value(equipment, material), actual);
             }
