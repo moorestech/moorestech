@@ -78,6 +78,25 @@ namespace Tests.CombinedTest.Server.PacketTest
             Assert.IsFalse(viewerSink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
         }
 
+        [Test]
+        public void 削除済みの計画を更新しても復活させず放送しない()
+        {
+            var (packet, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var sink = EventTestUtil.RegisterCaptureSink(services, Editor);
+            var plan = ProductionPlanMessagePack.FromJson(ProductionPlanDatastoreTest.Plan(PlanA, "鉄", 30));
+            var add = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            var delete = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateDelete(PlanA);
+            Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, add, Editor).Result);
+            Assert.AreEqual(ProductionPlanEditResult.Success, Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, delete, Viewer).Result);
+            sink.TakeAll();
+
+            var lateEdit = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(plan);
+            var response = Send<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(packet, lateEdit, Editor);
+            Assert.AreEqual(ProductionPlanEditResult.NotFound, response.Result);
+            Assert.IsEmpty(services.GetRequiredService<IProductionPlanLookup>().Plans);
+            Assert.IsFalse(sink.TakeAll().Any(e => e.Tag == ProductionPlanEventPacket.EventTag));
+        }
+
         private static T Send<T>(global::Server.Protocol.PacketResponseCreator packet, object request, int playerId)
         {
             var payload = MessagePackSerializer.Serialize(request);

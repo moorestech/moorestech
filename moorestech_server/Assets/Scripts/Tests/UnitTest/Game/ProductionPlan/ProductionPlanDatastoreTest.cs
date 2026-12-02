@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Game.ProductionPlan;
 using NUnit.Framework;
@@ -106,6 +107,17 @@ namespace Tests.UnitTest.Game.ProductionPlan
 
             Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out var reason));
             StringAssert.Contains("duplicated", reason);
+        }
+
+        [Test]
+        public void 異なる有効な65件をロードしても先頭64件を保持する()
+        {
+            var datastore = new ProductionPlanDatastore();
+            var plans = Enumerable.Range(0, 65).Select(i => Plan(Guid.NewGuid(), $"計画{i}", 30)).ToList();
+
+            datastore.LoadPlans(plans);
+
+            CollectionAssert.AreEqual(plans.Take(64).Select(plan => plan.PlanGuid), datastore.Plans.Select(plan => plan.PlanGuid));
         }
 
         public static ProductionPlanJsonObject Plan(Guid planGuid, string name, double perMinute)

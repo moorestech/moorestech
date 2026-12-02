@@ -4,6 +4,8 @@ using Game.SaveLoad.Interface;
 using Game.SaveLoad.Json;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
+using Newtonsoft.Json.Linq;
+using System.Linq;
 using Server.Boot;
 using Tests.Module.TestMod;
 using Tests.UnitTest.Game.ProductionPlan;
@@ -12,6 +14,24 @@ namespace Tests.CombinedTest.Game
 {
     public class ProductionPlanSaveLoadTest
     {
+        [Test]
+        public void JSONで名前を失った計画だけを取り除き正常な計画を復元する()
+        {
+            var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            source.GetRequiredService<IProductionPlanMutation>().Upsert(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
+            var save = JObject.Parse(source.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            var plans = (JArray)save["productionPlans"];
+            var broken = (JObject)plans[0].DeepClone();
+            broken.Remove("name");
+            plans.Insert(0, broken);
+
+            var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var loader = (WorldLoaderFromJson)loaded.GetRequiredService<IWorldSaveDataLoader>();
+            loader.Load(save.ToString());
+
+            Assert.AreEqual("鉄", loaded.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
+        }
+
         [Test]
         public void セーブとロードで計画が戻る()
         {
