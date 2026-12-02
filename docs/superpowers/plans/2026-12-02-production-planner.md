@@ -4180,7 +4180,7 @@ Task 3 で確定した通信契約: 下の Upsert の見本は、`ProductionPlan
   - `enum ProductionPlanEditOutcome { Success, Invalid, NotFound, TooManyPlans, RequestFailed }`、`interface IProductionPlanEditSender { UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct); UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct); }`
   - `sealed class VanillaProductionPlanEditSender : IProductionPlanEditSender`
 
-- [ ] **Step 1: 失敗するテストを書く**
+- [x] **Step 1: 失敗するテストを書く**
 
 `ProductionPlanSnapshotConverterTest.cs`（往復で同じ値に戻ること、既定の工程は書かないこと、壊れた計画は捨てること）:
 
@@ -4282,12 +4282,12 @@ namespace Client.Tests.ProductionPlan
 }
 ```
 
-- [ ] **Step 2: テストが失敗することを確かめる**
+- [x] **Step 2: テストが失敗することを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `ProductionPlanSnapshotConverter` などが無いコンパイルエラー
 
-- [ ] **Step 3: 通信の口を書く**
+- [x] **Step 3: 通信の口を書く**
 
 `ProductionPlanRequestApi.cs`:
 
@@ -4329,7 +4329,7 @@ namespace Client.Network.API.Requests
 
 `VanillaApiWithResponse.cs`: `public ProductionPlanRequestApi ProductionPlan { get; }` を足し、ctor で `ProductionPlan = new ProductionPlanRequestApi(packetExchangeManager);`。
 
-- [ ] **Step 4: 転送形と計画モデルの変換を書く**
+- [x] **Step 4: 転送形と計画モデルの変換を書く**
 
 `ProductionPlanSnapshotConverter.cs`:
 
@@ -4455,7 +4455,7 @@ namespace Client.Game.InGame.ProductionPlan
 }
 ```
 
-- [ ] **Step 5: 保持・購読・送信を書く**
+- [x] **Step 5: 保持・購読・送信を書く**
 
 `ClientProductionPlanStore.cs`（共有モデル。書き手はサーバーの応答とエコーだけ）:
 
@@ -4631,7 +4631,7 @@ namespace Client.Game.InGame.ProductionPlan
 }
 ```
 
-- [ ] **Step 6: 登録と初期データの取得をつなぐ**
+- [x] **Step 6: 登録と初期データの取得をつなぐ**
 
 `MainGameModelRegistration.cs`（`builder.RegisterEntryPoint<HotbarNetworkEventHandler>();` の直後）:
 
@@ -4649,12 +4649,12 @@ namespace Client.Game.InGame.ProductionPlan
             await resolver.Resolve<ClientProductionPlanStore>().Refresh(default);
 ```
 
-- [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.ProductionPlan\."`
 Expected: ErrorCount 0 / 全 PASS
 
-- [ ] **Step 8: コミットする**
+- [x] **Step 8: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Starter moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan
