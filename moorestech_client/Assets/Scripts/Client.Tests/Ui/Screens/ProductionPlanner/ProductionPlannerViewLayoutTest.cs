@@ -78,7 +78,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var last = plans.Last();
             var button = list.Q<FormButton>($"production-planner-plan-{last.PlanGuid}");
             Assert.IsTrue(list.Q<FormButton>($"production-planner-plan-{plans[0].PlanGuid}").ClassListContains(FormButton.FilledUssClassName));
-            list.SetScrollOffset(list.verticalScroller.highValue);
+            simulate.ScrollWheel(new Vector2(0f, plans.Length * WheelEvent.scrollDeltaPerTick), list.contentViewport.worldBound.center);
             simulate.FrameUpdate();
             Assert.IsTrue(list.contentViewport.worldBound.Contains(button.worldBound.center));
             simulate.Click(button.worldBound.center);

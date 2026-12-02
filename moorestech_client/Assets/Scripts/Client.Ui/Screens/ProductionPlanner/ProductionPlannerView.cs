@@ -38,6 +38,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             panel.SetTitle(new UiText(LocalizationKeys.Ui.ProductionPlanner.Title));
             _topBar = new ProductionPlannerTopBar(commands, osCursor);
             panel.Add(_topBar);
+            panel.Add(_topBar.PlanList);
 
             // 計画が無いときの案内
             // Guidance when there is no plan
@@ -93,6 +94,7 @@ namespace Client.Ui.Screens.ProductionPlanner
 
         public void SetShown(bool shown)
         {
+            if (!shown) _topBar.ClosePlanList();
             UiDisplay.SetShown(this, shown);
         }
     }

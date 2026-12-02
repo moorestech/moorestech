@@ -20,10 +20,28 @@
     margin-bottom: var(--mantine-spacing-sm);
 }
 
-.production-planner__plans {
+.production-planner__plan-selector {
+    max-width: 220px;
     flex-direction: row;
-    flex-shrink: 1;
+    align-items: center;
+}
+
+.production-planner__plan-selector .form-button__label {
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.production-planner__plans {
+    max-height: 180px;
+    width: 480px;
+    max-width: 100%;
+    flex-grow: 0;
+    align-self: flex-start;
+}
+
+.production-planner__plans .form-button {
+    flex-shrink: 0;
 }
 
 .production-planner__plan-actions {
