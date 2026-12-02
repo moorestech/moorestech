@@ -24,28 +24,36 @@ namespace Client.Tests.Ui.Components.NodeGraph
         }
 
         [Test]
-        public void 中点の合流と分離で包みを保ったままラベルの場所を譲る()
+        public void 中点が1pxずれてもドラッグ中と確定後にラベルは重ならない()
         {
-            var view = MountView(MountHost(600f, 600f));
+            var view = MountView(MountHost(700f, 700f));
+            view.EnableNodeDrag();
             var a = Card("a");
             var b = Card("b");
             var c = Card("c");
             var d = Card("d");
             var first = new Label("1/min");
             var second = new Label("2/min");
-            var labels = new[] { new NodeGraphEdgeLabel("a", "b", first), new NodeGraphEdgeLabel("c", "d", second) };
-            Draw(220f);
-            var cardHolder = d.parent;
+            var labels = new[] { new NodeGraphEdgeLabel("a", "b", first, true), new NodeGraphEdgeLabel("c", "d", second, true) };
+            Draw(320f);
+            var dHolder = d.parent;
             var labelHolder = second.parent;
+            var start = d.worldBound.center;
+            var near = start + new Vector2(-118f, 0f);
 
-            // 移動した箱の辺が先に置いた辺へ合流し、次のレーンを使う
-            // The moved edge joins an earlier edge at its midpoint and takes the next lane.
-            Draw(200f);
-            Assert.AreSame(cardHolder, d.parent);
+            simulate.MouseDown(start, MouseButton.LeftMouse);
+            simulate.MouseMove(near);
+            simulate.FrameUpdate();
+            Assert.IsFalse(first.worldBound.Overlaps(second.worldBound), "ドラッグ中");
+            simulate.MouseUp(near, MouseButton.LeftMouse);
+            Draw(202f);
+            Assert.AreSame(dHolder, d.parent);
             Assert.AreSame(labelHolder, second.parent);
-            Assert.Greater(Vector2.Distance(first.worldBound.center, second.worldBound.center), 50f);
-            Draw(220f);
-            Assert.AreEqual(10f, Vector2.Distance(first.worldBound.center, second.worldBound.center), 1f);
+            Assert.IsFalse(first.worldBound.Overlaps(second.worldBound), "確定後");
+            Assert.AreEqual(1f, second.worldBound.center.x - first.worldBound.center.x, 1f);
+
+            Draw(320f);
+            Assert.AreEqual(60f, Vector2.Distance(first.worldBound.center, second.worldBound.center), 1f);
 
             #region Internal
 
@@ -60,6 +68,27 @@ namespace Client.Tests.Ui.Components.NodeGraph
             }
 
             #endregion
+        }
+
+        [Test]
+        public void 自己辺と複数の搬送は矢じり無しで各流量を表示する()
+        {
+            var view = MountView(MountHost(700f, 400f));
+            var first = new Label("1/min");
+            var second = new Label("2/min");
+            var loop = new Label("3/min");
+            view.SetGraph(new NodeGraphContent(
+                new[] { Node("a", 0f, 0f, Card("a"), "a"), Node("b", 400f, 0f, Card("b"), "a") },
+                new[] { new NodeGraphEdgeLabel("a", "b", first, true), new NodeGraphEdgeLabel("a", "b", second, true), new NodeGraphEdgeLabel("a", "a", loop, true) },
+                NodeGraphFocus.None));
+            simulate.FrameUpdate();
+
+            var segments = ((NodeGraphEdgeLayer)CanvasOf(view)[0]).Lines;
+            Assert.AreEqual(8, segments.Count);
+            foreach (var segment in segments) Assert.Greater(segment.Length, 0f);
+            Assert.IsFalse(first.worldBound.Overlaps(second.worldBound));
+            Assert.IsFalse(loop.worldBound.Overlaps(second.worldBound));
+            CollectionAssert.AreEqual(new[] { "1/min", "2/min", "3/min" }, new[] { first.text, second.text, loop.text });
         }
 
         [Test]

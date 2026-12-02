@@ -603,3 +603,4 @@ ui.productionPlanner.autoChoice,Auto (newest unlocked),Auto (newest unlocked),�
 ui.productionPlanner.targetSearchPlaceholder,Search items,Search items,品目を検索,Gegenstände suchen,아이템 검색
 ui.productionPlanner.targetPickerEmpty,No items can be added,No items can be added,追加できる品目はありません,Keine Gegenstände hinzufügbar,추가할 수 있는 아이템이 없습니다
 ui.productionPlanner.beltLockedFixed,{name} (locked; calculating with auto),{name} (locked; calculating with auto),{name}（未解放・自動で計算中）,{name} (gesperrt; automatisch berechnet),{name}(미해금·자동으로 계산 중)
+ui.productionPlanner.automaticCycleFallback,Auto used a looping recipe,Auto used a looping recipe,自動選択で循環するレシピを使用,Automatik nutzt zyklisches Rezept,자동 선택이 순환 레시피를 사용함

@@ -28,6 +28,8 @@ namespace Client.Ui.State.Tutorial.Overlay
 
             // 生産計画を開くと非表示にし、閉じると現在の進行状態から復元する
             // Hide during planning and restore the latest progress on return
+            // 画面状態の初回通知で、初期化より前にストアへ入ったガイドも表示する
+            // The initial routing emission also renders guides added to the store before initialization
             _routing.Current.Select(snapshot => snapshot.Screen == UiScreen.ProductionPlanner).DistinctUntilChanged().Subscribe(_ => Rebuild());
 
             #region Internal

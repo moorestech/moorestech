@@ -135,6 +135,27 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         }
 
         [Test]
+        public void 位置だけの確定では工程と搬送の表示を使い回す()
+        {
+            var viewport = _view.Q("production-planner-viewport");
+            var target = PlanGraphBuilder.Build(_context).Nodes.Single(node => node.Result.IsTarget);
+            var card = viewport.Q($"plan-node-{target.Key}");
+            var edge = viewport.Q(className: "plan-graph__edge-label");
+            var before = card.worldBound.center;
+            var plan = _context.Plan;
+            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes,
+                new[] { new PlanNodePosition(target.Material, target.TreePosition + new Vector2(-20f, 0f)) });
+            var context = new PlanContext(saved, _context.Result, _context.Catalog, false, default, false);
+
+            _view.Render(new ProductionPlannerViewModel(new[] { new PlanListEntry(plan.PlanGuid, plan.Name, true) }, context, ProductionPlannerTab.Graph));
+            simulate.FrameUpdate();
+
+            Assert.AreSame(card, viewport.Q(card.name));
+            Assert.AreSame(edge, viewport.Q(className: "plan-graph__edge-label"));
+            Assert.AreEqual(before.x - 20f, card.worldBound.center.x, 1f);
+        }
+
+        [Test]
         public void 下の帯に必要電力が出る()
         {
             var footer = _view.GraphFooter.Query<Label>().ToList().Select(l => l.text).ToList();

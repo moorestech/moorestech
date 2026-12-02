@@ -63,7 +63,7 @@ namespace Client.Ui.Components.NodeGraph
 
             bool HasSameLabel(NodeGraphEdgeLabel label, NodeGraphEdgeLabel otherLabel)
             {
-                return label.FromKey == otherLabel.FromKey && label.ToKey == otherLabel.ToKey && ReferenceEquals(label.Label, otherLabel.Label);
+                return label.FromKey == otherLabel.FromKey && label.ToKey == otherLabel.ToKey && label.AvoidOverlap == otherLabel.AvoidOverlap && ReferenceEquals(label.Label, otherLabel.Label);
             }
 
             #endregion

@@ -29,6 +29,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
         private readonly NodeGraphView _graph;
         private System.Guid? _shownPlan;
         private ProductionPlanResult _shownResult;
+        private PlanGraphViewModel _shownGraph;
         private NodeGraphContent _shownContent;
         private readonly ProductionMaterialPresenter _materials;
         private readonly Dictionary<string, MaterialKey> _materialsByNodeKey = new();
@@ -70,8 +71,13 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
         {
             // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
             if (tab != ProductionPlannerTab.Graph) return;
+            if (_shownPlan == context.Plan.PlanGuid && _shownResult == context.Result)
+            {
+                UpdateRetainedNodes(context);
+                return;
+            }
+
             var graph = PlanGraphBuilder.Build(context);
-            var reuseElements = _shownPlan == context.Plan.PlanGuid && _shownResult == context.Result;
             if (_shownPlan != context.Plan.PlanGuid)
             {
                 _shownPlan = context.Plan.PlanGuid;
@@ -87,17 +93,15 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             {
                 var key = Key(node.Key);
                 _materialsByNodeKey.Add(key, node.Material);
-                var previous = reuseElements ? _shownContent.Nodes[nodes.Count] : null;
-                var card = reuseElements ? previous.Card : PlanNodeCard.Create(node, _materials);
-                if (reuseElements) card.EnableInClassList("plan-node-card--selected", node.IsSelected);
-                nodes.Add(new NodeGraphNode(key, node.TreePosition, previous?.PreviousKeys ?? node.PreviousKeys.Select(Key).ToArray(), card));
+                var card = PlanNodeCard.Create(node, _materials);
+                nodes.Add(new NodeGraphNode(key, node.TreePosition, node.PreviousKeys.Select(Key).ToArray(), card));
             }
             var labels = new List<NodeGraphEdgeLabel>();
-            if (!reuseElements)
-                foreach (var edge in graph.Edges) labels.Add(new NodeGraphEdgeLabel(Key(edge.FromKey), Key(edge.ToKey), EdgeLabel(edge)));
+            foreach (var edge in graph.Edges) labels.Add(new NodeGraphEdgeLabel(Key(edge.FromKey), Key(edge.ToKey), EdgeLabel(edge), true));
             var focus = 0 < graph.Nodes.Count ? NodeGraphFocus.At(graph.Nodes[0].TreePosition) : NodeGraphFocus.None;
-            _shownContent = new NodeGraphContent(nodes, reuseElements ? _shownContent.EdgeLabels : labels, focus);
             _shownResult = context.Result;
+            _shownGraph = graph;
+            _shownContent = new NodeGraphContent(nodes, labels, focus);
             _graph.SetGraph(_shownContent);
 
             #region Internal
@@ -127,5 +131,29 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             #endregion
         }
 
+        private void UpdateRetainedNodes(PlanContext context)
+        {
+            var selected = PlanGraphBuilder.SelectedMaterial(context);
+            var savedPositions = context.Plan.NodePositions.ToDictionary(node => node.Material, node => node.Position);
+            NodeGraphNode[] moved = null;
+            for (var i = 0; i < _shownContent.Nodes.Count; i++)
+            {
+                var node = _shownContent.Nodes[i];
+                var model = _shownGraph.Nodes[i];
+                node.Card.EnableInClassList("plan-node-card--selected", selected.HasValue && selected.Value.Equals(model.Material));
+
+                // 位置確定では自動配置と経路を共有し、変わった箱だけを新しい座標へ置く
+                // Reuse auto layout and routes on position confirmations and replace only moved nodes
+                var position = savedPositions.TryGetValue(model.Material, out var saved) ? saved : model.AutomaticTreePosition;
+                if (node.TreePosition == position) continue;
+                moved ??= _shownContent.Nodes.ToArray();
+                moved[i] = new NodeGraphNode(node.Key, position, node.PreviousKeys, node.Card);
+            }
+
+            // silent-ok: 位置が同じなら確定を再描画しない / 現在の箱と選択表示が正しい
+            if (moved == null) return;
+            _shownContent = new NodeGraphContent(moved, _shownContent.EdgeLabels, NodeGraphFocus.At(moved[0].TreePosition));
+            _graph.SetGraph(_shownContent);
+        }
     }
 }

@@ -24,7 +24,7 @@ namespace Client.Ui.Components.NodeGraph
         public NodeGraphScene(VisualElement canvas)
         {
             _canvas = canvas;
-            _routes = new NodeGraphEdgeRoutes(_edgeLayer);
+            _routes = new NodeGraphEdgeRoutes(_edgeLayer, _pointByKey);
             _canvas.Add(_edgeLayer);
             _labelLayer.AddToClassList("node-graph__label-layer");
             _canvas.Add(_labelLayer);
@@ -90,7 +90,7 @@ namespace Client.Ui.Components.NodeGraph
                 {
                     if (_pointByKey.ContainsKey(previousKey))
                     {
-                        if (!labeled.Contains((previousKey, node.Key))) _routes.Add(node.Key, previousKey, null, _pointByKey);
+                        if (!labeled.Contains((previousKey, node.Key))) _routes.Add(node.Key, previousKey, null, false);
                         continue;
                     }
                     Debug.LogError($"[NodeGraphView] node '{node.Key}' refers to missing previous key '{previousKey}'; the line is not drawn");
@@ -120,7 +120,7 @@ namespace Client.Ui.Components.NodeGraph
                 IgnorePicking(label.Label);
                 holder.Add(label.Label);
                 _labelLayer.Add(holder);
-                _routes.Add(label.FromKey, label.ToKey, holder, _pointByKey);
+                _routes.Add(label.FromKey, label.ToKey, holder, label.AvoidOverlap);
             }
 
             void IgnorePicking(VisualElement element)
@@ -138,7 +138,7 @@ namespace Client.Ui.Components.NodeGraph
             var point = ToCanvasPoint(treePosition);
             _pointByKey[key] = point;
             SetPosition(wrapper, point);
-            _routes.Move(key, _pointByKey);
+            _routes.Move(key);
             return true;
         }
 

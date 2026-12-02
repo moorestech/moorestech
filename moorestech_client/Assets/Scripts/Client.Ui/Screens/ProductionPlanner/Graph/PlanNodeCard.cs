@@ -56,6 +56,10 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
                 card.Add(Text(ProductionNumberText.ReceivedByproductPerMinute(node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
             }
             if (0d < node.Result.SurplusPerMinute) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Surplus, new[] { new Client.Localization.LocalizationTextParam("value", ProductionNumberText.Decimal(node.Result.SurplusPerMinute)) }), "plan-node-card__surplus"));
+            if (node.Result.IsAutoCycleFallback)
+            {
+                card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutomaticCycleFallback), "plan-node-card__cycle"));
+            }
             return card;
 
             #region Internal

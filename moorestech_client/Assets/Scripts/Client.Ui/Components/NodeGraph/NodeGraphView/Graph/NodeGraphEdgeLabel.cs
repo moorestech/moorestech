@@ -13,47 +13,61 @@ namespace Client.Ui.Components.NodeGraph
         public string FromKey { get; }
         public string ToKey { get; }
         public VisualElement Label { get; }
+        internal bool AvoidOverlap { get; }
 
-        public NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label)
+        public NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label) : this(fromKey, toKey, label, false)
+        {
+        }
+
+        public NodeGraphEdgeLabel(string fromKey, string toKey, VisualElement label, bool avoidOverlap)
         {
             FromKey = fromKey;
             ToKey = toKey;
             Label = label;
+            AvoidOverlap = avoidOverlap;
         }
     }
 
-    // 各搬送とラベルは同じ経路を使い、箱の移動時は両端の索引から更新する
-    // Each flow and label share a route, indexed by endpoint for drag updates.
     internal sealed class NodeGraphEdgeRoutes
     {
+        private const float LabelGap = 4f;
         private readonly List<NodeGraphLine> _lines = new();
         private readonly Dictionary<string, List<Route>> _routesByNode = new();
-        private readonly Dictionary<Vector2Int, List<Route>> _lanes = new();
+        private readonly List<Route> _avoidingOverlap = new();
+        private readonly List<Rect> _occupied = new();
         private readonly NodeGraphEdgeLayer _layer;
+        private readonly IReadOnlyDictionary<string, Vector2> _points;
 
-        public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer) => _layer = layer;
+        public NodeGraphEdgeRoutes(NodeGraphEdgeLayer layer, IReadOnlyDictionary<string, Vector2> points)
+        {
+            _layer = layer;
+            _points = points;
+        }
 
         public void Clear()
         {
             _lines.Clear();
             _routesByNode.Clear();
-            _lanes.Clear();
+            _avoidingOverlap.Clear();
         }
 
-        public void Add(string from, string to, VisualElement label, IReadOnlyDictionary<string, Vector2> points)
+        public void Add(string from, string to, VisualElement label, bool avoidOverlap)
         {
             var route = new Route(from, to, label, _lines.Count);
-            if (label != null)
+            if (avoidOverlap)
             {
-                var midpoint = route.Midpoint(points);
-                var group = GetGroup(midpoint);
-                route.SetLane(midpoint, group.Count);
-                group.Add(route);
+                _avoidingOverlap.Add(route);
+                label.RegisterCallback<GeometryChangedEvent>(evt =>
+                {
+                    // 位置だけの変更では同じ配置を再計算しない
+                    // A position-only geometry event does not alter collision bounds
+                    if (evt.oldRect.size != evt.newRect.size) PlaceLabels();
+                });
             }
             for (var i = 0; i < route.SegmentCount; i++) _lines.Add(default);
             Index(from);
             if (from != to) Index(to);
-            route.Update(points, _lines);
+            route.Draw(_points, _lines, route.Anchor(_points));
 
             #region Internal
 
@@ -68,46 +82,44 @@ namespace Client.Ui.Components.NodeGraph
 
         public void Publish() => _layer.SetLines(_lines);
 
-        public void Move(string node, IReadOnlyDictionary<string, Vector2> points)
+        public void Move(string node)
         {
             // silent-ok: 独立した箱には引き直す辺がない / 箱の位置は呼び出し元が反映する
             if (!_routesByNode.TryGetValue(node, out var routes)) return;
-            var changed = new HashSet<Vector2Int>();
-            foreach (var route in routes)
-            {
-                var next = route.Midpoint(points);
-                if (!route.HasLabel || route.Group == next)
-                {
-                    route.Update(points, _lines);
-                    continue;
-                }
-
-                // 移動元と移動先の両方で空き順を詰め直す
-                // Reassign lanes at both the departed and the newly occupied midpoint.
-                changed.Add(route.Group);
-                changed.Add(next);
-                _lanes[route.Group].Remove(route);
-                GetGroup(next).Add(route);
-                route.SetLane(next, 0);
-            }
-            foreach (var midpoint in changed)
-            {
-                var group = _lanes[midpoint];
-                group.Sort((left, right) => left.Order.CompareTo(right.Order));
-                for (var lane = 0; lane < group.Count; lane++)
-                {
-                    group[lane].SetLane(midpoint, lane);
-                    group[lane].Update(points, _lines);
-                }
-                if (group.Count == 0) _lanes.Remove(midpoint);
-            }
+            foreach (var route in routes) route.Draw(_points, _lines, route.Anchor(_points));
+            PlaceLabels();
             _layer.MarkDirtyRepaint();
         }
 
-        private List<Route> GetGroup(Vector2Int midpoint)
+        private void PlaceLabels()
         {
-            if (!_lanes.TryGetValue(midpoint, out var group)) _lanes.Add(midpoint, group = new List<Route>());
-            return group;
+            // 文字を測った矩形を順に置き、重なる間だけ下へ送る
+            // Place measured rectangles in route order, shifting downward until they clear
+            _occupied.Clear();
+            foreach (var route in _avoidingOverlap)
+            {
+                var center = route.Anchor(_points);
+                var size = route.LabelSize;
+                if (0f < size.x && 0f < size.y)
+                {
+                    var bounds = new Rect(center - size * 0.5f, size);
+                    for (var i = 0; i < _occupied.Count; i++)
+                    {
+                        var previous = _occupied[i];
+                        if (bounds.xMin >= previous.xMax || previous.xMin >= bounds.xMax ||
+                            bounds.yMin >= previous.yMax + LabelGap || previous.yMin >= bounds.yMax + LabelGap) continue;
+
+                        // 自己辺は上へ逃がして箱を一周する形を保つ
+                        // Shift self-loop labels upward to keep their route around the card
+                        bounds.y = route.IsLoop ? previous.yMin - size.y - LabelGap : previous.yMax + LabelGap;
+                        i = -1;
+                    }
+                    _occupied.Add(bounds);
+                    center = bounds.center;
+                }
+                if (center != route.Center) route.Draw(_points, _lines, center);
+            }
+            _layer.MarkDirtyRepaint();
         }
 
         private sealed class Route
@@ -115,12 +127,11 @@ namespace Client.Ui.Components.NodeGraph
             private readonly string _from;
             private readonly string _to;
             private readonly VisualElement _label;
-            private int _lane;
-            internal Vector2Int Group { get; private set; }
-            internal bool HasLabel => _label != null;
-            internal int Order => _start;
             private readonly int _start;
-            internal int SegmentCount => _label == null ? 1 : _from == _to ? 6 : 4;
+            internal Vector2 Center { get; private set; }
+            internal Vector2 LabelSize => _label.layout.size;
+            internal bool IsLoop => _from == _to;
+            internal int SegmentCount => _label == null ? 1 : IsLoop ? 4 : 2;
 
             internal Route(string from, string to, VisualElement label, int start)
             {
@@ -130,16 +141,12 @@ namespace Client.Ui.Components.NodeGraph
                 _start = start;
             }
 
-            internal Vector2Int Midpoint(IReadOnlyDictionary<string, Vector2> points) =>
-                Vector2Int.RoundToInt((points[_from] + points[_to]) * 0.5f);
-
-            internal void SetLane(Vector2Int midpoint, int lane)
+            internal Vector2 Anchor(IReadOnlyDictionary<string, Vector2> points)
             {
-                Group = midpoint;
-                _lane = lane;
+                return _from == _to ? points[_from] + new Vector2(140f, -90f) : (points[_from] + points[_to]) * 0.5f;
             }
 
-            internal void Update(IReadOnlyDictionary<string, Vector2> points, List<NodeGraphLine> lines)
+            internal void Draw(IReadOnlyDictionary<string, Vector2> points, List<NodeGraphLine> lines, Vector2 center)
             {
                 var from = points[_from];
                 var to = points[_to];
@@ -150,36 +157,24 @@ namespace Client.Ui.Components.NodeGraph
                     return;
                 }
 
-                Vector2 middle, direction;
+                // 自己辺は箱の外を回し、他の線はそれぞれの流量ラベルを経由する
+                // Draw self loops outside the card and run every other edge through its own flow label
                 if (_from == _to)
                 {
-                    var corner = from + new Vector2(140f + _lane * 70f, 0f);
-                    middle = corner - new Vector2(0f, 90f);
-                    var top = new Vector2(from.x, middle.y);
+                    var corner = new Vector2(center.x, from.y);
                     Segment(from, corner);
-                    Segment(corner, middle);
-                    Segment(middle, top);
-                    Segment(top, from);
-                    direction = Vector2.left;
+                    Segment(corner, center);
+                    Segment(center, new Vector2(from.x, center.y));
+                    Segment(new Vector2(from.x, center.y), from);
                 }
                 else
                 {
-                    var axis = (to - from).normalized;
-                    // 同じ中点を通る線は安定した向きの法線上で分け、反対向きでも重ならないようにする
-                    // Use a canonical normal so crossing and antiparallel routes have distinct badge positions.
-                    var normal = new Vector2(-axis.y, axis.x);
-                    if (normal.y < 0 || normal.y == 0 && normal.x < 0) normal = -normal;
-                    middle = (from + to) * 0.5f + normal * (_lane * 62f);
-                    Segment(from, middle);
-                    Segment(middle, to);
-                    direction = (to - middle).normalized;
+                    Segment(from, center);
+                    Segment(center, to);
                 }
-                _label.style.left = middle.x;
-                _label.style.top = middle.y;
-                var tip = middle + direction * 39f;
-                var side = new Vector2(-direction.y, direction.x) * 6f;
-                Segment(tip - direction * 10f + side, tip);
-                Segment(tip - direction * 10f - side, tip);
+                Center = center;
+                _label.style.left = center.x;
+                _label.style.top = center.y;
 
                 #region Internal
 
