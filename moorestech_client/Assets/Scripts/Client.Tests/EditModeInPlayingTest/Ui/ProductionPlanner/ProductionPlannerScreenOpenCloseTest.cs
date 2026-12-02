@@ -57,6 +57,7 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await new UnlockTarget(unlocked).ExecuteAsync();
                 var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>();
                 await UniTask.WaitUntil(() => catalog.GetCurrent().CanBeTarget(guid)).Timeout(System.TimeSpan.FromSeconds(10));
+                using var backgroundInput = EditorBackgroundInputScope.Open();
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
                 await OpenFromRecipe(unlocked, uiStateControl);
                 await UniTask.WaitUntil(() => IsShown(root, "production-planner-panel")).Timeout(System.TimeSpan.FromSeconds(5));
