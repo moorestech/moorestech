@@ -6,6 +6,7 @@ using Game.Train.Unit;
 using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
 using Server.Protocol.PacketResponse;
+using Server.Protocol.RequestFailure;
 using UnityEngine;
 
 namespace Server.Protocol
@@ -91,40 +92,57 @@ namespace Server.Protocol
         
         public List<byte[]> GetPacketResponse(byte[] payload, PacketResponseContext context)
         {
-            ProtocolMessagePackBase request = null;
-            ProtocolMessagePackBase response = null;
+            int? sequenceId = null;
+            // 通信境界で要求の復号・実行と応答のシリアライズを隔離する
+            // Isolate request decoding, execution and response serialization at the network boundary
             try
             {
-                request = MessagePackSerializer.Deserialize<ProtocolMessagePackBase>(payload);
+                // 本体の検証より先に応答先を確定する
+                // Capture the response sequence ID before validating the payload body
+                var reader = new MessagePackReader(new ReadOnlyMemory<byte>(payload));
+                var fieldCount = reader.ReadArrayHeader();
+                if (fieldCount < 2) throw new MessagePackSerializationException("Request header is missing Tag or SequenceId.");
+                var tag = reader.ReadString();
+                sequenceId = reader.ReadInt32();
+                for (var i = 2; i < fieldCount; i++) reader.Skip();
+
                 // 身元未確定の接続から届く操作は送り手を決められないため破棄する
                 // Drop operations before the connection identifies their sender
-                if (request.Tag == InitialHandshakeProtocol.ProtocolTag)
+                ProtocolMessagePackBase response;
+                if (tag == InitialHandshakeProtocol.ProtocolTag)
                 {
                     response = _initialHandshake.GetResponse(payload, context);
                 }
                 else if (!context.PlayerId.HasValue)
                 {
-                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{request.Tag}");
+                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{tag}");
                     return new List<byte[]>();
                 }
                 else
                 {
-                    response = _packetResponseDictionary[request.Tag].GetResponse(payload, context.PlayerId.Value);
+                    response = _packetResponseDictionary[tag].GetResponse(payload, context.PlayerId.Value);
                 }
+
+                // silent-ok: 通知型のプロトコルは応答を返す契約がない / 呼び出し元で通知として送信する
+                if (response == null) return new List<byte[]>();
+
+                response.SequenceId = sequenceId.Value;
+                var responseBytes = MessagePackSerializer.Serialize(Convert.ChangeType(response, response.GetType()));
+                return new List<byte[]> { responseBytes };
             }
             catch (Exception e)
             {
                 // TODO ログ基盤
                 // TODO logging infrastructure
                 Debug.LogError($"PacketResponseCreator Error:{e.Message}\n{e.StackTrace}");
+
+                // 復号できたSequenceIdで失敗を通知し、要求の待機を解除する
+                // Report the failure with the decoded sequence ID to complete the request
+                // silent-ok: SequenceIdが無ければ応答先を特定できない / 直上のLogErrorで開発者が気づく
+                if (!sequenceId.HasValue) return new List<byte[]>();
+                var failure = new RequestFailureResponseMessagePack(RequestFailureClassifier.Classify(e), sequenceId.Value);
+                return new List<byte[]> { MessagePackSerializer.Serialize(failure) };
             }
-
-            if (response == null) return new List<byte[]>();
-
-            response.SequenceId = request.SequenceId;
-            var responseBytes = MessagePackSerializer.Serialize(Convert.ChangeType(response, response.GetType()));
-
-            return new List<byte[]> { responseBytes };
         }
     }
 }

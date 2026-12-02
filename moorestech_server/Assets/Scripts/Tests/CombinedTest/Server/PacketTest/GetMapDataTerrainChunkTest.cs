@@ -9,6 +9,7 @@ using MessagePack;
 using NUnit.Framework;
 using Server.Boot;
 using Server.Protocol;
+using Server.Protocol.RequestFailure;
 using Server.Protocol.PacketResponse.MapData;
 using Tests.Module;
 using Tests.Module.TestMod;
@@ -117,11 +118,11 @@ namespace Tests.CombinedTest.Server.PacketTest
             var packetResponseCreator = CreatePacketResponseCreator(worldDataDirectory);
             var chunkTotal = RequestLayout(packetResponseCreator).TerrainMeta.TerrainChunkTotal;
 
-            // 範囲外要求はプロトコルが例外にし、パケット層はエラーログを出して応答を返さない
-            // An out-of-range request throws in the protocol; the packet layer logs the error and returns no response
+            // パケット層は範囲外要求の例外をログに出し、種類Unknownの失敗応答を返す
+            // The packet layer logs an out-of-range request exception and returns a failure of kind Unknown
             LogAssert.Expect(LogType.Error, new Regex($"[\\s\\S]*ChunkIndex {chunkTotal} is out of range[\\s\\S]*"));
 
-            Assert.AreEqual(0, SendTerrainChunkRequest(packetResponseCreator, chunkTotal));
+            AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, chunkTotal);
         }
 
         [Test]
@@ -130,11 +131,11 @@ namespace Tests.CombinedTest.Server.PacketTest
             var worldDataDirectory = _testScope.ProvisionTemplateWorld(42);
             var packetResponseCreator = CreatePacketResponseCreator(worldDataDirectory);
 
-            // 地形なしワールドへの要求も範囲外と同じくプロトコルが例外にする。応答0件はクライアントには届かないことを意味する
-            // A terrain-less world throws in the protocol just like an out-of-range index; zero responses means the client gets nothing
+            // 地形なしワールドへの要求も同じく種類Unknownの失敗応答を返す
+            // A request for a world without terrain also returns a failure of kind Unknown
             LogAssert.Expect(LogType.Error, new Regex("[\\s\\S]*owns no terrain chunk to read[\\s\\S]*"));
 
-            Assert.AreEqual(0, SendTerrainChunkRequest(packetResponseCreator, 0));
+            AssertTerrainChunkRequestFailsWithUnknown(packetResponseCreator, 0);
         }
 
         // 生成マスタは正方格子なのでgridSizeXだけを返す。Zとの一致はWorldProvisionerTestが持つ
@@ -155,10 +156,14 @@ namespace Tests.CombinedTest.Server.PacketTest
             return streamFilePaths;
         }
 
-        private static int SendTerrainChunkRequest(PacketResponseCreator packetResponseCreator, int chunkIndex)
+        // 例外になった要求には種類Unknownの失敗応答が1件だけ返る
+        // A request that threw gets exactly one failure response of kind Unknown
+        private static void AssertTerrainChunkRequestFailsWithUnknown(PacketResponseCreator packetResponseCreator, int chunkIndex)
         {
             var request = RequestMapDataMessagePack.CreateTerrainChunkRequest(chunkIndex);
-            return packetResponseCreator.GetPacketResponse(MessagePackSerializer.Serialize(request), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1)).Count;
+            var responses = packetResponseCreator.GetPacketResponse(MessagePackSerializer.Serialize(request), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(1));
+            Assert.AreEqual(1, responses.Count);
+            Assert.AreEqual(RequestFailureKind.Unknown, MessagePackSerializer.Deserialize<RequestFailureResponseMessagePack>(responses[0]).Kind);
         }
 
         private static ResponseMapDataMessagePack RequestLayout(PacketResponseCreator packetResponseCreator)
