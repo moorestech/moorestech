@@ -4449,7 +4449,45 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
 `ProductionCatalogFixture` の機械は `new BlockId(1..5)` を持つ。テスト mod に BlockId 1..5 のブロックが無い場合は、`MasterHolder.BlockMaster.Blocks.Data` の先頭 5 件の `BlockId` を使う版 `ProductionCatalogFixture.MachinesFromMaster()` を足して置き換える（画像の引き当てで落ちないように）。
 
-`RecordingProductionPlannerCommands.cs`（`IProductionPlannerCommands` の全メソッドを `Record("<名前>:<引数>")` で記録する。前例 `RecordingResearchTreeCommands`。メソッドは Step 6 の interface と同じ並び）。
+`RecordingProductionPlannerCommands.cs`（前例 `RecordingResearchTreeCommands`。`MaterialKey` は `ToNodeKey()` の形で記録する）:
+
+```csharp
+using System;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Commands;
+using UnityEngine;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画画面の操作を記録する偽
+    /// Fake recording production planner operations
+    /// </summary>
+    internal sealed class RecordingProductionPlannerCommands : CommandRecorder<string>, IProductionPlannerCommands
+    {
+        public void SelectPlan(Guid planGuid) => Record($"selectPlan:{planGuid}");
+        public void CreatePlan() => Record("createPlan");
+        public void RenameSelectedPlan() => Record("renamePlan");
+        public void DeleteSelectedPlan() => Record("deletePlan");
+        public void SelectTab(ProductionPlannerTab tab) => Record($"selectTab:{tab}");
+        public void SetShowPower(bool showPower) => Record($"setShowPower:{showPower}");
+        public void SelectProcess(MaterialKey material) => Record($"selectProcess:{material.ToNodeKey()}");
+        public void ClearProcessSelection() => Record("clearProcess");
+        public void SetTargetPerMinute(Guid itemGuid, double perMinute) => Record($"setTarget:{itemGuid}:{perMinute}");
+        public void RemoveTarget(Guid itemGuid) => Record($"removeTarget:{itemGuid}");
+        public void AddTargetFromInventory() => Record("addTargetFromInventory");
+        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
+        public void ChooseAuto(MaterialKey material) => Record($"chooseAuto:{material.ToNodeKey()}");
+        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
+        public void SetModules(MaterialKey material, Guid[] moduleItemGuids) => Record($"modules:{material.ToNodeKey()}:{string.Join(",", moduleItemGuids)}");
+        public void SetBelt(PlanBeltChoice belt) => Record($"belt:{belt.GetType().Name}");
+        public void MoveNode(MaterialKey material, Vector2 treePosition) => Record($"move:{material.ToNodeKey()}:{treePosition}");
+    }
+}
+```
 
 `ProductionPlannerViewLayoutTest.cs`（舞台いっぱい・上の帯・4 つのタブ・右の列・持ち物が出ないこと）:
 
@@ -4511,7 +4549,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void タブを押すとコマンドへ渡る()
         {
             ClickTab("production-planner-tab-tree");
-            CollectionAssert.Contains(_commands.Recorded.ToList(), "selectTab:Tree");
+            CollectionAssert.Contains(_commands.Issued.ToList(), "selectTab:Tree");
         }
 
         private void ClickTab(string testid)
@@ -4528,7 +4566,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 }
 ```
 
-タブを押す手段は、既存の `ModeSwitch` の L1（`git grep -l "ModeSwitch" moorestech_client/Assets/Scripts/Client.Tests/Ui`）が使う押し方に合わせる（上の `ClickTab` はその形が無い場合の既定）。`CommandRecorder<T>` の記録の読み口（`Recorded`）は `Client.Tests/Ui/TestDoubles/CommandRecorder.cs` の実名に合わせる。
+タブを押す手段は、既存の `ModeSwitch` の L1（`git grep -l "ModeSwitch" moorestech_client/Assets/Scripts/Client.Tests/Ui`）が使う押し方に合わせる（上の `ClickTab` はその形が無い場合の既定）。`RecordingProductionPlannerCommands` は `CommandRecorder<string>` を継ぎ、記録は `Issued` で読む（`Client.Tests/Ui/TestDoubles/CommandRecorder.cs`）。
 
 `ProductionPlannerScreenOpenCloseTest.cs`（L3。前例 `Stage4ScreenSetGameUiTest` の前段と同じ）:
 
@@ -6421,7 +6459,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             simulate.MouseDown(center, MouseButton.LeftMouse);
             simulate.MouseUp(center, MouseButton.LeftMouse);
             simulate.FrameUpdate();
-            Assert.IsTrue(_commands.Recorded.Any(r => r.StartsWith("selectProcess:")));
+            Assert.IsTrue(_commands.Issued.Any(r => r.StartsWith("selectProcess:")));
         }
 
         [Test]
@@ -7571,7 +7609,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
             using var click = new NavigationSubmitEvent { target = _view.Q("production-planner-show-power") };
             _view.Q("production-planner-show-power").SendEvent(click);
-            CollectionAssert.Contains(_commands.Recorded.ToList(), "setShowPower:False");
+            CollectionAssert.Contains(_commands.Issued.ToList(), "setShowPower:False");
         }
 
         [Test]
@@ -8259,5 +8297,994 @@ Expected: ErrorCount 0 / 全 PASS
 ```bash
 git add moorestech_client "Localization/localization.csv"
 git commit -m "生産計画の合算一覧・ツリー・原料表タブと「電力も表示」を足す"
+```
+
+### Task 8: 右の列（目標・ベルトの種類・押した工程の設定〈候補・モジュール・ここで止める〉）
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Side/ProcessSettingsViewModel.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Side/ProcessSettingsBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Side/BeltChoiceRowsBuilder.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Side/ModuleSlotCycle.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Side/TargetListSection.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Side/BeltChoiceSection.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Side/ProcessSettingsSection.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Side/ProcessCandidateButton.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Side/PlanSide.uss`（tss に 1 行 `@import`）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerPresenter.cs`（区画を 3 つ登録）
+- Modify: `Localization/localization.csv`・`_CompileRequester.cs`（`PP-2026-12-02-8`）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/ProcessSettingsBuilderTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/ModuleSlotCycleTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlannerCommandsTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerSideColumnTest.cs`
+
+**Interfaces:**
+- Consumes: Task 2 の `ProcessResolver.ListCandidates`・`ProcessResolver.Resolve`・`ResolvedProcess.SameChoiceAs`・`ProcessTable`、Task 5 の `PlanContext`・`IProductionPlannerCommands`・`ProductionPlannerCommands`・`ProductionPlanWireWriter.ToWire`（テストで store に計画を入れる）
+- Produces（`Client.Ui.State.ProductionPlanner.ViewModel.Side`）:
+  - `sealed class ProcessCandidateRow(ResolvedProcess candidate, bool isSelected, bool isAutoPick, double machineCount)`
+  - `sealed class ProcessSettingsViewModel(MaterialKey material, ProcessResult current, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, IReadOnlyList<Guid> moduleItemGuids)`
+  - `static class ProcessSettingsBuilder { static bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings) }`（工程を押していない・計画から消えた工程なら false）
+  - `sealed class BeltChoiceRow(bool isAuto, ProductionBelt belt, bool isSelected)`・`static class BeltChoiceRowsBuilder { static IReadOnlyList<BeltChoiceRow> Build(PlanContext context) }`（先頭が「自動」、続いて解放済みのベルト）
+  - `static class ModuleSlotCycle { static Guid[] Next(IReadOnlyList<Guid> current, int slotIndex, int slotCount, IReadOnlyList<ProductionModule> modules) }`（その枠を「空→モジュール 1→…→空」と 1 つ送る）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`ProcessSettingsBuilderTest.cs`（候補は「自動」の順位どおりで、先頭に自動で選ばれる印・各候補での台数・選んだ候補の印）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class ProcessSettingsBuilderTest
+    {
+        [Test]
+        public void 候補は自動の順で並び先頭に印があり各候補での台数を出す()
+        {
+            var context = Context(Array.Empty<PlanProcessSetting>(), true);
+            Assert.IsTrue(ProcessSettingsBuilder.TryBuild(context, out var settings));
+            Assert.IsTrue(settings.IsAuto);
+            // 新しい炉の速いレシピ（3 秒）→ 遅いレシピ（6 秒）→ 古い炉（8 秒）
+            // New furnace fast (3 s) → slow (6 s) → old furnace (8 s)
+            var recipes = settings.Candidates.Select(c => ((RecipeProcess)c.Candidate).Recipe.RecipeGuid).ToArray();
+            CollectionAssert.AreEqual(new[] { NewSmeltFastRecipe, NewSmeltRecipe, SmeltRecipe }, recipes);
+            Assert.IsTrue(settings.Candidates[0].IsAutoPick);
+            Assert.IsTrue(settings.Candidates[0].IsSelected);
+            // インゴット 30/分: 速いレシピは 1 台 40/分 → 0.75 台、古い炉は 15/分 → 2 台
+            // Ingot 30/min: fast recipe makes 40/min per machine → 0.75; old furnace 15/min → 2
+            Assert.AreEqual(0.75d, settings.Candidates[0].MachineCount, 1e-9);
+            Assert.AreEqual(2d, settings.Candidates[2].MachineCount, 1e-9);
+            Assert.AreEqual(2, settings.ModuleSlotCount);
+        }
+
+        [Test]
+        public void 手動で選んだ候補に印が付き自動ではない()
+        {
+            var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            Assert.IsTrue(ProcessSettingsBuilder.TryBuild(Context(new[] { manual }, true), out var settings));
+            Assert.IsFalse(settings.IsAuto);
+            Assert.AreEqual(SmeltRecipe, ((RecipeProcess)settings.Candidates.Single(c => c.IsSelected).Candidate).Recipe.RecipeGuid);
+        }
+
+        [Test]
+        public void 工程を押していなければ作らない()
+        {
+            Assert.IsFalse(ProcessSettingsBuilder.TryBuild(Context(Array.Empty<PlanProcessSetting>(), false), out _));
+        }
+
+        private static PlanContext Context(PlanProcessSetting[] processes, bool selectIngot)
+        {
+            var catalog = OreChainWithNewFurnace();
+            var plan = Plan(new[] { Target(Ingot, 30) }, processes);
+            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectIngot, Ingot, false);
+        }
+    }
+}
+```
+
+`ModuleSlotCycleTest.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
+using NUnit.Framework;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class ModuleSlotCycleTest
+    {
+        private static readonly Guid Speed = Guid.Parse("00000000-0000-0000-0000-0000000f0001");
+        private static readonly Guid Yield = Guid.Parse("00000000-0000-0000-0000-0000000f0002");
+
+        [Test]
+        public void 枠は空からモジュールの順に送り最後は空へ戻る()
+        {
+            var modules = Modules();
+            var slots = ModuleSlotCycle.Next(Array.Empty<Guid>(), 1, 2, modules);
+            CollectionAssert.AreEqual(new[] { Guid.Empty, Speed }, slots);
+            slots = ModuleSlotCycle.Next(slots, 1, 2, modules);
+            CollectionAssert.AreEqual(new[] { Guid.Empty, Yield }, slots);
+            slots = ModuleSlotCycle.Next(slots, 1, 2, modules);
+            CollectionAssert.AreEqual(new[] { Guid.Empty, Guid.Empty }, slots);
+        }
+
+        // ModuleMasterElement は引き当てに使わないので null で足りる（Guid だけを見る）
+        // ModuleMasterElement is not consulted here, so null is enough (only the Guid matters)
+        private static IReadOnlyList<ProductionModule> Modules() => new[]
+        {
+            new ProductionModule(Speed, default, null),
+            new ProductionModule(Yield, default, null),
+        };
+    }
+}
+```
+
+保存する形は「枠の数だけの Guid の列。空の枠は `Guid.Empty`」。計算側（Task 2 の `ProcessModifiers.From`）は `Guid.Empty` を「空の枠」として飛ばす（`catalog.TryGetModule(Guid.Empty, …)` が false になり、Task 2 の「引けないモジュールはログを出して無視」の経路に入る）。空の枠で毎回ログが出ないよう、Task 2 の `ProcessModifiers.From` の先頭で `if (guid == Guid.Empty) continue;` を足す（Task 8 の Step 3 で直す。サーバーの `ProductionPlanValidator` は Guid の中身を見ないので `Guid.Empty` を通す）。
+
+`ProductionPlannerCommandsTest.cs`（R7: 候補を選ぶと手動、自動を選ぶと設定が消える。終点の切り替え。0 以下の毎分は送らない）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.Screens;
+using Client.Tests.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Commands;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    public class ProductionPlannerCommandsTest : ScreenTestHost
+    {
+        private FakeProductionPlanEditSender _sender;
+        private ProductionPlannerCommands _commands;
+        private ProductionPlanSnapshot _plan;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _plan = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(ProductionCatalogFixture.Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            var store = new ClientProductionPlanStore();
+            store.Apply(new[] { ProductionPlanWireWriter.ToWire(_plan) });
+            var session = new ProductionPlannerSession();
+            session.SelectPlan(_plan.PlanGuid);
+            _sender = new FakeProductionPlanEditSender();
+            _commands = new ProductionPlannerCommands(store, session, _sender, null, null, Toaster);
+        }
+
+        [Test]
+        public void 候補を選ぶと手動になり自動を選ぶと設定が消える()
+        {
+            var catalog = ProductionCatalogFixture.OreChainWithNewFurnace();
+            var oldFurnace = ProcessResolver.ListCandidates(catalog, ProductionCatalogFixture.Ingot).Last();
+            _commands.ChooseCandidate(ProductionCatalogFixture.Ingot, oldFurnace);
+            var choice = (ManualRecipeChoice)_sender.Upserts.Last().GetProcessSetting(ProductionCatalogFixture.Ingot).Machine;
+            Assert.AreEqual(ProductionCatalogFixture.SmeltRecipe, choice.RecipeGuid);
+
+            _commands.ChooseAuto(ProductionCatalogFixture.Ingot);
+            Assert.AreEqual(0, _sender.Upserts.Last().Processes.Count);
+        }
+
+        [Test]
+        public void ここで止めると終点が供給になる()
+        {
+            _commands.SetEndpoint(ProductionCatalogFixture.Dust, ProcessEndpoint.Supply);
+            Assert.AreEqual(ProcessEndpoint.Supply, _sender.Upserts.Single().GetProcessSetting(ProductionCatalogFixture.Dust).Endpoint);
+        }
+
+        [Test]
+        public void 毎分が0以下なら送らずログに出す()
+        {
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner.edit"));
+            _commands.SetTargetPerMinute(ProductionCatalogFixture.Ingot.Guid, 0);
+            Assert.AreEqual(0, _sender.Upserts.Count);
+        }
+
+        [Test]
+        public void 送信に失敗したらトーストを出す()
+        {
+            _sender.SetNextOutcome(ProductionPlanEditOutcome.Invalid);
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner.edit"));
+            _commands.RemoveTarget(ProductionCatalogFixture.Ingot.Guid);
+            Assert.AreEqual(1, ShownToasts.Count);
+        }
+    }
+}
+```
+
+この 4 件の経路は `ProductionPlannerPlanListCommands`・`IUiStateTransitionRequester` を通らないので、ctor の該当引数は null を渡す（AGENTS.md の null 前提に反しない。テストが触らない依存だけ）。`ClientProductionPlanStore` の ctor 引数が Task 4 で増えていれば、Task 4 の `ClientProductionPlanStoreTest` の作り方に合わせる。
+
+`ProductionPlannerSideColumnTest.cs`（L1。目標の行・入力・×・＋目標を追加・ベルトの選択・工程を押すと候補が出て選べる・ここで止める）:
+
+```csharp
+using System.Linq;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.Screens.ProductionPlanner.Side;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    public class ProductionPlannerSideColumnTest : ScreenTestHost
+    {
+        private Texture2D _texture;
+        private RecordingProductionPlannerCommands _commands;
+        private ProductionPlannerView _view;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
+            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
+            _commands = new RecordingProductionPlannerCommands();
+            _view = new ProductionPlannerView(_commands, materials, cursor);
+            _view.AddSection(new TargetListSection(_view.SideColumn, _commands, materials, cursor));
+            _view.AddSection(new BeltChoiceSection(_view.SideColumn, _commands, materials));
+            _view.AddSection(new ProcessSettingsSection(_view.SideColumn, _commands, materials, cursor));
+            _view.SetShown(true);
+            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_texture);
+        }
+
+        [Test]
+        public void 目標の行に入力と外すボタンがあり追加はインベントリへ戻る()
+        {
+            Render(Kit.OreChainPlan(ProductionPlannerTab.Graph, false));
+            Assert.AreEqual(1, _view.Query(className: "plan-side__target-row").ToList().Count);
+            Submit("production-planner-target-add");
+            CollectionAssert.Contains(_commands.Issued.ToList(), "addTargetFromInventory");
+            Submit(_view.Q(className: "plan-side__target-remove").name);
+            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("removeTarget:")));
+        }
+
+        [Test]
+        public void 工程を押していなければ設定は出ず押すと候補と止める切り替えが出る()
+        {
+            Render(Kit.OreChainPlan(ProductionPlannerTab.Graph, false));
+            Assert.AreEqual(DisplayStyle.None, _view.Q("production-planner-process").resolvedStyle.display);
+
+            Render(Kit.OreChainPlanWithSelectedTarget());
+            Assert.AreEqual(DisplayStyle.Flex, _view.Q("production-planner-process").resolvedStyle.display);
+            var candidates = _view.Query(className: "plan-side__candidate").ToList();
+            Assert.GreaterOrEqual(candidates.Count, 2, "自動＋候補 1 つ以上");
+            Assert.IsNotNull(candidates[0].Q(className: "plan-side__candidate-icon"), "候補に機械のアイコン");
+            Submit("production-planner-stop-here");
+            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("endpoint:") && c.EndsWith(":Supply")));
+        }
+
+        private void Render(ProductionPlannerViewModel vm)
+        {
+            _view.Render(vm);
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+        }
+
+        private void Submit(string testid)
+        {
+            var target = _view.Q(testid);
+            using var submit = new NavigationSubmitEvent { target = target };
+            target.SendEvent(submit);
+        }
+    }
+}
+```
+
+`ProductionPlannerScreenTestKit` に `OreChainPlanWithSelectedTarget()`（`OreChainPlan` と同じ計画で `PlanContext` の `hasSelectedProcess` を true・選んだ工程をインゴット）を足す。`OreChainPlan` の本体を `Build(ProductionPlannerTab tab, bool showPower, bool selectTarget)` の private 関数へ移し、2 つの public から呼ぶ。
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `ProcessSettingsBuilder`・`TargetListSection` などが無いコンパイルエラー
+
+- [ ] **Step 3: 右の列の VM を書く**
+
+`ProcessSettingsViewModel.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
+{
+    public sealed class ProcessCandidateRow
+    {
+        public ResolvedProcess Candidate { get; }
+        public bool IsSelected { get; }
+        public bool IsAutoPick { get; }
+        public double MachineCount { get; }
+
+        public ProcessCandidateRow(ResolvedProcess candidate, bool isSelected, bool isAutoPick, double machineCount)
+        {
+            Candidate = candidate;
+            IsSelected = isSelected;
+            IsAutoPick = isAutoPick;
+            MachineCount = machineCount;
+        }
+    }
+
+    /// <summary>
+    /// 押した工程の設定（候補・自動か・終点・モジュールの枠）
+    /// Settings of the selected process (candidates, auto or not, endpoint, module slots)
+    /// </summary>
+    public sealed class ProcessSettingsViewModel
+    {
+        public MaterialKey Material { get; }
+        public ProcessResult Current { get; }
+        public bool IsAuto { get; }
+        public IReadOnlyList<ProcessCandidateRow> Candidates { get; }
+        public ProcessEndpoint Endpoint { get; }
+        public int ModuleSlotCount { get; }
+        public IReadOnlyList<Guid> ModuleItemGuids { get; }
+
+        public ProcessSettingsViewModel(MaterialKey material, ProcessResult current, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, IReadOnlyList<Guid> moduleItemGuids)
+        {
+            Material = material;
+            Current = current;
+            IsAuto = isAuto;
+            Candidates = candidates;
+            Endpoint = endpoint;
+            ModuleSlotCount = moduleSlotCount;
+            ModuleItemGuids = moduleItemGuids;
+        }
+    }
+}
+```
+
+`ProcessSettingsBuilder.cs`（候補ごとの台数はモジュール無しの毎分で割る。手動に切り替える前の見積もり）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
+{
+    /// <summary>
+    /// 押した工程の設定の VM を組む
+    /// Builds the VM for the selected process's settings
+    /// </summary>
+    public static class ProcessSettingsBuilder
+    {
+        public static bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings)
+        {
+            settings = null;
+            // silent-ok: 工程を押していない・計画の再計算で消えた / 右の列は設定の区画を隠すだけ
+            if (!context.TryGetSelectedProcess(out var material) || !context.Result.TryGetProcess(material, out var current)) return false;
+
+            var setting = context.Plan.GetProcessSetting(material);
+            var isAuto = setting.Machine is AutoMachineChoice;
+            var candidates = ProcessResolver.ListCandidates(context.Catalog, material);
+            var rows = new List<ProcessCandidateRow>();
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                // 自動のときは先頭（自動が選ぶもの）、手動のときは同じ選択の候補に印
+                // Mark the first (auto's pick) when auto, otherwise the candidate with the same choice
+                var isSelected = isAuto ? i == 0 : candidates[i].SameChoiceAs(current.Process);
+                rows.Add(new ProcessCandidateRow(candidates[i], isSelected, i == 0, CountFor(candidates[i])));
+            }
+            var slots = current.Process is RecipeProcess recipe ? recipe.Recipe.Machine.ModuleSlotCount : 0;
+            settings = new ProcessSettingsViewModel(material, current, isAuto, rows, setting.Endpoint, slots, setting.ModuleItemGuids);
+            return true;
+
+            #region Internal
+
+            double CountFor(ResolvedProcess candidate)
+            {
+                var perMachine = candidate switch
+                {
+                    RecipeProcess r => r.Recipe.PerMinutePerMachine(material),
+                    SourceProcess s => s.Source.PerMinutePerMachine,
+                    _ => 0d,
+                };
+                return 0d < perMachine ? current.ProducedPerMinute / perMachine : 0d;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProducedPerMinute` が 0 になるのは「供給」の工程（作らない）で、そのとき候補の台数は 0 と出る。供給に切り替えた工程では候補の一覧を薄く出す（View 側。Step 4）。
+
+`BeltChoiceRowsBuilder.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
+{
+    public sealed class BeltChoiceRow
+    {
+        public bool IsAuto { get; }
+        public ProductionBelt Belt { get; }
+        public bool IsSelected { get; }
+
+        public BeltChoiceRow(bool isAuto, ProductionBelt belt, bool isSelected)
+        {
+            IsAuto = isAuto;
+            Belt = belt;
+            IsSelected = isSelected;
+        }
+    }
+
+    /// <summary>
+    /// ベルトの種類の選択肢（先頭が自動〈解放済み最新〉、続いて解放済みのベルト）
+    /// Belt choices (auto = newest unlocked first, then each unlocked belt)
+    /// </summary>
+    public static class BeltChoiceRowsBuilder
+    {
+        public static IReadOnlyList<BeltChoiceRow> Build(PlanContext context)
+        {
+            // 自動の行にも今使っているベルトを載せ、名前と画像を出せるようにする
+            // The auto row also carries the belt in use so its name and icon can be shown
+            var summary = context.Result.Belt;
+            var rows = new List<BeltChoiceRow> { new(true, summary.HasBelt ? summary.Belt : null, summary.IsAuto) };
+            foreach (var belt in context.Catalog.Belts)
+            {
+                var isSelected = context.Plan.Belt is FixedBeltChoice fixedBelt && fixedBelt.BlockGuid == belt.BlockGuid && !summary.IsAuto;
+                rows.Add(new BeltChoiceRow(false, belt, isSelected));
+            }
+            return rows;
+        }
+    }
+}
+```
+
+（固定したベルトが未解放に戻り、計算が既定へ落ちた場合は `summary.IsAuto` が true になり、自動の行に印が付く。Task 2 の `ProcessTable.TryGetBelt` がそのときログを出す。）
+
+`ModuleSlotCycle.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
+{
+    /// <summary>
+    /// モジュールの枠を 1 つ送る（空→解放済みモジュールの順→空）
+    /// Advances one module slot (empty → each unlocked module → empty)
+    /// </summary>
+    public static class ModuleSlotCycle
+    {
+        public static Guid[] Next(IReadOnlyList<Guid> current, int slotIndex, int slotCount, IReadOnlyList<ProductionModule> modules)
+        {
+            // 枠の数に揃え、足りない枠は空
+            // Pad to the slot count; missing slots are empty
+            var slots = new Guid[slotCount];
+            for (var i = 0; i < slotCount; i++) slots[i] = i < current.Count ? current[i] : Guid.Empty;
+
+            var index = -1;
+            for (var i = 0; i < modules.Count; i++)
+            {
+                if (modules[i].ItemGuid == slots[slotIndex]) index = i;
+            }
+            slots[slotIndex] = index + 1 < modules.Count ? modules[index + 1].ItemGuid : Guid.Empty;
+            return slots;
+        }
+    }
+}
+```
+
+Task 2 の `ProcessModifiers.From` の Guid の繰り返しの先頭に足す:
+
+```csharp
+                // 空の枠は飛ばす（保存の形は枠の数だけの Guid の列）
+                // Skip empty slots (saved as one Guid per slot)
+                if (guid == Guid.Empty) continue;
+```
+
+（Task 2 の `ProductionPlanModuleTest` に「空の枠はログを出さず効果も無い」のケースを 1 つ足す: `SetModules` に `new[] { Guid.Empty, TestSpeedModuleGuid }` を入れた計画が速度モジュール 1 つと同じ台数になる。）
+
+- [ ] **Step 4: 右の列を描く**
+
+`TargetListSection.cs`（目標の行: アイテムのアイコンと名前・毎分の入力・×。下に「＋目標を追加」）:
+
+```csharp
+using System.Globalization;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Side
+{
+    /// <summary>
+    /// 右の列の「目標（毎分）」
+    /// Side column "targets (per minute)"
+    /// </summary>
+    public sealed class TargetListSection : IProductionPlannerSection
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly IUiOsCursor _osCursor;
+        private readonly VisualElement _rows;
+        private readonly CompositeDisposable _rowSubscriptions = new();
+
+        public TargetListSection(VisualElement side, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
+        {
+            _commands = commands;
+            _materials = materials;
+            _osCursor = osCursor;
+            side.Add(Heading(LocalizationKeys.Ui.ProductionPlanner.Targets));
+            _rows = new VisualElement { name = "production-planner-targets" };
+            side.Add(_rows);
+            var add = new FormButton("production-planner-target-add", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddTarget), FormButtonVariant.Subtle);
+            add.OnClicked.Subscribe(_ => commands.AddTargetFromInventory());
+            side.Add(add);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            // 入力中の欄を消さないよう、目標の並びが変わったときだけ作り直す
+            // Rebuild only when the target list changes so a field being typed in is not destroyed
+            _rowSubscriptions.Clear();
+            _rows.Clear();
+            foreach (var target in context.Plan.Targets) _rows.Add(CreateRow(target));
+
+            #region Internal
+
+            VisualElement CreateRow(PlanTarget target)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("plan-side__target-row");
+                var display = MaterialRefResolver.Resolve(MaterialKey.Item(target.ItemGuid));
+                if (_materials.TryIcon(display, out var icon))
+                {
+                    var iconElement = new GameIcon();
+                    iconElement.AddToClassList("plan-side__icon");
+                    iconElement.SetIcon(icon, GameIconFallback.IdText);
+                    row.Add(iconElement);
+                }
+                var name = new LocalizedLabel(_materials.Name(display));
+                name.AddToClassList("plan-side__target-name");
+                row.Add(name);
+
+                // 毎分の入力。数として読めない値は送らない（コマンド側でも 0 以下を弾く）
+                // Per-minute field; unparsable values are not sent (the command also refuses non-positive ones)
+                var field = new GameTextField($"production-planner-target-{target.ItemGuid}", false, GameTextFieldLook.MantineInput);
+                field.AddToClassList("plan-side__target-field");
+                field.SetValueWithoutNotify(ProductionNumberText.Decimal(target.PerMinute));
+                var itemGuid = target.ItemGuid;
+                _rowSubscriptions.Add(field.OnValueChanged.Subscribe(text =>
+                {
+                    if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) _commands.SetTargetPerMinute(itemGuid, value);
+                }));
+                row.Add(field);
+
+                var remove = new IconButton($"production-planner-target-remove-{target.ItemGuid}", IconButtonGlyph.Close, _osCursor);
+                remove.AddToClassList("plan-side__target-remove");
+                _rowSubscriptions.Add(remove.OnClicked.Subscribe(_ => _commands.RemoveTarget(itemGuid)));
+                row.Add(remove);
+                return row;
+            }
+
+            #endregion
+        }
+
+        public static LocalizedLabel Heading(Client.Localization.LocalizationKey key)
+        {
+            var heading = new LocalizedLabel(new UiText(key));
+            heading.AddToClassList(UiTypographyClass.TextSm);
+            heading.AddToClassList(UiTypographyClass.TextBold);
+            heading.AddToClassList("plan-side__heading");
+            return heading;
+        }
+    }
+}
+```
+
+入力のたびに送ると、サーバーのエコーで `Render` が走って欄が作り直され、入力中のカーソルが飛ぶ。これを避けるため、`Render` は「目標の Guid の並びが前回と同じなら行を作り直さず、フォーカスの無い欄だけ `SetValueWithoutNotify` で値を合わせる」形にする（`_lastTargetGuids` を持って比べる。上の Render の冒頭の 3 行をこの比較で包む）。`OnValueChanged` は打鍵ごとに流れるので、送るのは `FocusOutEvent` と Enter のときにする（`field.Field.RegisterCallback<FocusOutEvent>` と `KeyDownEvent` の `KeyCode.Return`）。打鍵ごとに送らない理由は、1 秒に何回も計画全体を送り、全員へ放送するため（判断記録 D15）。`IconButtonGlyph.Close` の実際の名前は `IconButton` の glyph の enum に合わせる。
+
+`BeltChoiceSection.cs`（自動＋解放済みのベルト。ベルトのアイコンと名前）:
+
+```csharp
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.Components.Controls;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Side
+{
+    /// <summary>
+    /// 右の列の「ベルトの種類」（計画ごとに 1 種）
+    /// Side column "belt type" (one per plan)
+    /// </summary>
+    public sealed class BeltChoiceSection : IProductionPlannerSection
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly VisualElement _choices;
+        private readonly CompositeDisposable _subscriptions = new();
+
+        public BeltChoiceSection(VisualElement side, IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
+        {
+            _commands = commands;
+            _materials = materials;
+            side.Add(TargetListSection.Heading(LocalizationKeys.Ui.ProductionPlanner.BeltType));
+            _choices = new VisualElement { name = "production-planner-belts" };
+            _choices.AddToClassList("plan-side__belts");
+            side.Add(_choices);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            _subscriptions.Clear();
+            _choices.Clear();
+            foreach (var row in BeltChoiceRowsBuilder.Build(context))
+            {
+                // 自動は「自動（いま使っているベルト名）」、固定はベルト名
+                // Auto shows "Auto (belt in use)", fixed shows the belt name
+                var label = row.IsAuto ? AutoLabel(row) : _materials.BlockName(row.Belt.BlockGuid);
+                var testid = row.IsAuto ? "production-planner-belt-auto" : $"production-planner-belt-{row.Belt.BlockGuid}";
+                var button = new FormButton(testid, label, row.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+                PlanBeltChoice choice = row.IsAuto ? AutoBeltChoice.Instance : new FixedBeltChoice(row.Belt.BlockGuid);
+                _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SetBelt(choice)));
+                _choices.Add(button);
+            }
+
+            #region Internal
+
+            UiText AutoLabel(BeltChoiceRow row)
+            {
+                if (row.Belt == null) return new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt);
+                return new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltAuto, new[] { new Client.Localization.LocalizationTextParam("name", _materials.BlockName(row.Belt.BlockGuid).Resolve()) });
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProductionMaterialPresenter` に `UiText BlockName(Guid blockGuid) => UiText.FromContent(ContentLocalizationKeys.BlockName(blockGuid));` を足し、`MachineName` はそれを呼ぶ形にする。`UiText` を文字列に解く口（ここでは `Resolve()`）は Task 5 の `ProductionNumberTextTest` で確かめた名前に揃える。文言の中に別の文言を入れる形が `UiText` に用意されていれば（入れ子の引数）、そちらを使う（言語の切り替えで追従するため）。
+
+`ProcessCandidateButton.cs`（候補 1 つ: 機械のアイコン・機械名・その候補での台数・「自動」の印）:
+
+```csharp
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Side
+{
+    /// <summary>
+    /// 工程の候補 1 つの見た目（押下は ProcessSettingsSection が FormButton で受ける）
+    /// Look of one process candidate (presses are taken by the FormButton in ProcessSettingsSection)
+    /// </summary>
+    public static class ProcessCandidateButton
+    {
+        public static VisualElement Content(ProcessCandidateRow row, ProductionMaterialPresenter materials)
+        {
+            var content = new VisualElement { pickingMode = PickingMode.Ignore };
+            content.AddToClassList("plan-side__candidate-content");
+            var machine = row.Candidate switch
+            {
+                RecipeProcess recipe => recipe.Recipe.Machine,
+                SourceProcess source => source.Source.Machine,
+                _ => null,
+            };
+            if (machine != null)
+            {
+                var icon = new GameIcon { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("plan-side__candidate-icon");
+                icon.SetIcon(materials.MachineIcon(machine), GameIconFallback.IdText);
+                content.Add(icon);
+                content.Add(Text(materials.MachineName(machine), "plan-side__candidate-name"));
+            }
+            var ceiling = (int)System.Math.Ceiling(row.MachineCount - 1e-9);
+            content.Add(Text(ProductionNumberText.MachineCount(row.MachineCount, ceiling), "plan-side__candidate-count"));
+            if (row.IsAutoPick) content.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoBadge), "plan-side__auto-badge"));
+            return content;
+        }
+
+        private static LocalizedLabel Text(UiText text, string className)
+        {
+            var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
+            label.AddToClassList(className);
+            return label;
+        }
+    }
+}
+```
+
+`ProcessSettingsSection.cs`（押した工程の題・「自動に戻す」・候補・モジュールの枠・「ここで止める」）:
+
+```csharp
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner.Side
+{
+    /// <summary>
+    /// 右の列の「押した工程の設定」
+    /// Side column "settings of the selected process"
+    /// </summary>
+    public sealed class ProcessSettingsSection : IProductionPlannerSection
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly ProductionMaterialPresenter _materials;
+        private readonly IUiOsCursor _osCursor;
+        private readonly VisualElement _root;
+        private readonly VisualElement _body;
+        private readonly CompositeDisposable _subscriptions = new();
+
+        public ProcessSettingsSection(VisualElement side, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
+        {
+            _commands = commands;
+            _materials = materials;
+            _osCursor = osCursor;
+            _root = new VisualElement { name = "production-planner-process" };
+            _root.AddToClassList("plan-side__process");
+            _body = new GameScrollView("production-planner-process-scroll", GameScrollAxis.Vertical);
+            _root.Add(TargetListSection.Heading(LocalizationKeys.Ui.ProductionPlanner.ProcessSettings));
+            _root.Add(_body);
+            side.Add(_root);
+        }
+
+        public void Render(PlanContext context, ProductionPlannerTab tab)
+        {
+            _subscriptions.Clear();
+            _body.Clear();
+            var shown = ProcessSettingsBuilder.TryBuild(context, out var settings);
+            UiDisplay.SetShown(_root, shown);
+            // silent-ok: 工程を押していない / 区画を隠したのが見えている
+            if (!shown) return;
+
+            // 素材の名前と、ここで止める（別ラインから供給）の切り替え
+            // Material name and the "stop here (supplied by another line)" toggle
+            var material = settings.Material;
+            _body.Add(Label(_materials.Name(MaterialRefResolver.Resolve(material)), "plan-side__process-title"));
+            var supplied = settings.Endpoint == ProcessEndpoint.Supply;
+            var stopHere = new FormButton("production-planner-stop-here", new UiText(LocalizationKeys.Ui.ProductionPlanner.StopHere), supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+            _subscriptions.Add(stopHere.OnClicked.Subscribe(_ => _commands.SetEndpoint(material, supplied ? ProcessEndpoint.Produce : ProcessEndpoint.Supply)));
+            _body.Add(stopHere);
+
+            // 候補（供給にしている間は薄く出し、押せば作る側へ戻して選ぶ）
+            // Candidates (dimmed while supplied; picking one switches back to producing)
+            var candidates = new VisualElement();
+            candidates.AddToClassList("plan-side__candidates");
+            candidates.EnableInClassList("plan-side__candidates--dimmed", supplied);
+            for (var i = 0; i < settings.Candidates.Count; i++)
+            {
+                var row = settings.Candidates[i];
+                var button = new FormButton($"production-planner-candidate-{i}", UiText.Empty, row.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+                button.AddToClassList("plan-side__candidate");
+                button.Add(ProcessCandidateButton.Content(row, _materials));
+                // 先頭（自動が選ぶもの）は「自動」へ戻す。それ以外は手動で固定する
+                // The first (auto's pick) returns to auto; the others pin a manual choice
+                var candidate = row.Candidate;
+                var isAutoPick = row.IsAutoPick;
+                _subscriptions.Add(button.OnClicked.Subscribe(_ =>
+                {
+                    if (isAutoPick) _commands.ChooseAuto(material);
+                    else _commands.ChooseCandidate(material, candidate);
+                }));
+                candidates.Add(button);
+            }
+            _body.Add(candidates);
+
+            // モジュールの枠（押すたびに 空→モジュール→…→空）
+            // Module slots (each press cycles empty → modules → empty)
+            if (0 < settings.ModuleSlotCount) _body.Add(ModuleSlots());
+
+            #region Internal
+
+            VisualElement ModuleSlots()
+            {
+                var slots = new VisualElement();
+                slots.AddToClassList("plan-side__module-slots");
+                for (var slot = 0; slot < settings.ModuleSlotCount; slot++)
+                {
+                    var guid = slot < settings.ModuleItemGuids.Count ? settings.ModuleItemGuids[slot] : System.Guid.Empty;
+                    var button = new FormButton($"production-planner-module-{slot}", UiText.Empty, FormButtonVariant.Subtle);
+                    button.AddToClassList("plan-side__module-slot");
+                    if (context.Catalog.TryGetModule(guid, out var module))
+                    {
+                        var icon = new GameIcon { pickingMode = PickingMode.Ignore };
+                        icon.AddToClassList("plan-side__icon");
+                        icon.SetIcon(_materials.ItemIcon(module.ItemId), GameIconFallback.IdText);
+                        button.Add(icon);
+                    }
+                    var index = slot;
+                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SetModules(material, ModuleSlotCycle.Next(settings.ModuleItemGuids, index, settings.ModuleSlotCount, context.Catalog.Modules))));
+                    slots.Add(button);
+                }
+                return slots;
+            }
+
+            #endregion
+        }
+
+        private static LocalizedLabel Label(UiText text, string className)
+        {
+            var label = new LocalizedLabel(text);
+            label.AddToClassList(className);
+            return label;
+        }
+    }
+}
+```
+
+`ProductionMaterialPresenter` に `UiIcon ItemIcon(ItemId itemId) => _content.Item(itemId);` を足す。`ProcessSettingsSection.cs` は 150 行前後。200 行を超えたら `ModuleSlots` を `Side/ModuleSlotsView.cs` の static 関数へ出す。供給の工程で候補を押したら、`ChooseCandidate`／`ChooseAuto` は終点を `Produce` に戻す（Task 5 の `ProductionPlannerCommands.ChooseCandidate`・`ChooseAuto` が `ProcessEndpoint.Produce` を入れている）。
+
+`PlanSide.uss`:
+
+```css
+/* 右の列: 見出し・目標の行・ベルト・工程の設定 */
+/* Side column: headings, target rows, belts, process settings */
+.plan-side__heading {
+    margin-top: var(--mantine-spacing-sm);
+    margin-bottom: var(--mantine-spacing-xs);
+}
+
+.plan-side__target-row,
+.plan-side__candidate-content,
+.plan-side__module-slots {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-side__target-row {
+    margin-bottom: var(--mantine-spacing-xs);
+}
+
+.plan-side__icon,
+.plan-side__candidate-icon {
+    width: 24px;
+    height: 24px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-side__target-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+}
+
+.plan-side__target-field {
+    width: 72px;
+}
+
+.plan-side__belts {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.plan-side__process {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.plan-side__process-title {
+    font-size: var(--mantine-font-size-lg);
+    -unity-font-style: bold;
+}
+
+.plan-side__candidate {
+    margin-top: var(--mantine-spacing-xs);
+}
+
+.plan-side__candidates--dimmed {
+    opacity: 0.5;
+}
+
+.plan-side__candidate-name {
+    flex-grow: 1;
+}
+
+.plan-side__candidate-count {
+    -unity-font-style: bold;
+}
+
+.plan-side__auto-badge {
+    margin-left: var(--mantine-spacing-xs);
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-side__module-slot {
+    width: 40px;
+    height: 40px;
+    margin-right: var(--mantine-spacing-xs);
+}
+```
+
+`ProductionPlannerPresenter.Initialize` に 3 行:
+
+```csharp
+            view.AddSection(new Side.TargetListSection(view.SideColumn, _commands, materials, _osCursor));
+            view.AddSection(new Side.BeltChoiceSection(view.SideColumn, _commands, materials));
+            view.AddSection(new Side.ProcessSettingsSection(view.SideColumn, _commands, materials, _osCursor));
+```
+
+文言（CSV の末尾。`stopHere` は仮の文言。最終の文言は未決で、この 1 行の差し替えで済む。判断記録 D1）:
+
+```csv
+ui.productionPlanner.targets,Targets (per minute),Targets (per minute),目標（毎分）,Ziele (pro Minute),목표(분당)
+ui.productionPlanner.addTarget,+ Add target,+ Add target,＋目標を追加,+ Ziel hinzufügen,+ 목표 추가
+ui.productionPlanner.beltType,Belt type,Belt type,ベルトの種類,Bandtyp,벨트 종류
+ui.productionPlanner.beltAuto,Auto ({name}),Auto ({name}),自動（{name}）,Automatisch ({name}),자동({name})
+ui.productionPlanner.processSettings,Selected process,Selected process,押した工程の設定,Ausgewählter Prozess,선택한 공정
+ui.productionPlanner.stopHere,Stop here (supplied by another line),Stop here (supplied by another line),ここで止める（別ラインから供給）,Hier stoppen (von anderer Linie geliefert),여기서 멈춤(다른 라인에서 공급)
+ui.productionPlanner.autoBadge,Auto,Auto,自動,Auto,자동
+```
+
+`_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-8` に。
+
+- [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProcessSettingsBuilder|ModuleSlotCycle|ProductionPlannerCommands|ProductionPlannerSideColumn|ProductionPlanModule|ProductionPlanner|UiThemeImportBundle"`
+Expected: ErrorCount 0 / 全 PASS
+
+- [ ] **Step 6: コミットする**
+
+```bash
+git add moorestech_client "Localization/localization.csv"
+git commit -m "生産計画の右の列（目標・ベルトの種類・工程の候補とモジュールとここで止める）を足す"
 ```
 
