@@ -73,13 +73,19 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     // 計画が未確定の入口も直列化する。作成を画面の寿命で取り消した扱いにしない
                     // Serialize entry actions even before a plan exists. Closing the UI does not undo a sent create.
                     using var entryTurn = await _store.EnterEdit(Guid.Empty);
-                    if (!StillAtOrigin()) return; // silent-ok: 元の入口を離れた / 現在の画面を保つ
-                    if (!await EnsureList(lifetime) || !StillAtOrigin()) return; // silent-ok: 一覧の失敗は通知済み / トースト
-                    var selected = original ?? ResolveCurrent();
+                    var selected = original;
+                    if (selected == null)
+                    {
+                        if (!StillAtOrigin() || !await EnsureList(lifetime) || !StillAtOrigin()) return; // silent-ok: 対象決定前の離脱か一覧取得失敗 / 現在の画面かトースト
+                        selected = ResolveCurrent();
+                    }
                     var planGuid = selected?.PlanGuid ?? PendingCreateGuid();
                     using var planTurn = await _store.EnterEdit(planGuid);
-                    if (!StillAtOrigin()) return; // silent-ok: 元の入口を離れた / 現在の画面を保つ
-                    if (!await EnsureList(lifetime) || !StillAtOrigin()) return; // silent-ok: 一覧の失敗は通知済み / トースト
+                    // 確定した既存計画の編集は、入口を閉じても最新の一覧で再確認して送る
+                    // Revalidate a confirmed existing plan and send its edit even after leaving the entry screen.
+                    if (selected == null && !StillAtOrigin()) return; // silent-ok: 新規作成前に入口を離れた / 現在の画面を保つ
+                    if (!await EnsureList(selected == null ? lifetime : CancellationToken.None)) return; // silent-ok: 一覧取得失敗か新規作成前の離脱 / トーストか現在の画面
+                    if (selected == null && !StillAtOrigin()) return; // silent-ok: 一覧取得中に入口を離れた / 現在の画面を保つ
                     var exists = _store.TryGetPlan(planGuid, out var plan);
                     if (!exists && selected != null)
                     {

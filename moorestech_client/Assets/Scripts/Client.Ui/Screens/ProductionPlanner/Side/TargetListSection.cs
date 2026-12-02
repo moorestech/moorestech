@@ -135,14 +135,14 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 state.Editing = false;
                 state.Pending = true;
                 var version = state.Version;
-                var accepted = false;
                 if (double.TryParse(state.Field.Field.value, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
-                    accepted = await _commands.TrySetTargetPerMinute(owner, itemGuid, value);
+                    await _commands.TrySetTargetPerMinute(owner, itemGuid, value);
                 else Debug.LogWarning($"[productionPlanner.edit] invalid target rate '{state.Field.Field.value}' for {itemGuid}");
 
                 if (!IsActive(owner, itemGuid, state) || version != state.Version) return; // silent-ok: 新しい入力を優先 / 入力欄に表示済み
                 state.Pending = false;
-                if (accepted) return;
+                // 応答待ちに受けた他プレイヤーの更新も表示する
+                // Include updates received from other players while awaiting the response.
                 var saved = _latestPlan.Targets.First(entry => entry.ItemGuid == itemGuid);
                 state.Field.SetValueWithoutNotify(EditableRate(saved.PerMinute));
             }
