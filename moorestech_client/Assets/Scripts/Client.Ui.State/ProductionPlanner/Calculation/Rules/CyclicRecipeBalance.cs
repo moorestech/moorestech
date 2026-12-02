@@ -12,11 +12,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal static class CyclicRecipeBalance
     {
-        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, double> rates, out Dictionary<MaterialKey, double> independentCounts)
+        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, double> rates, out Dictionary<MaterialKey, double> recipeCounts)
         {
             rates = new Dictionary<MaterialKey, double>();
             var componentCounts = new Dictionary<MaterialKey, double>();
-            independentCounts = componentCounts;
+            recipeCounts = componentCounts;
             var demands = targets.GroupBy(target => MaterialKey.Item(target.ItemGuid)).ToDictionary(group => group.Key, group => group.Sum(target => target.PerMinute));
             var materials = CollectDemands();
             var groups = materials.Where(material => table.Get(material) is RecipeProcess)
@@ -76,7 +76,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
                 var net = rows.Select(material => columns.Select(group => group.NetOutput(material)).ToArray()).ToArray();
                 if (!NonnegativeMaterialBalance.TrySolve(net, required, out var local)) return false;
-                for (var column = 0; column < component.Length; column++) amounts[component[column]] = local[column];
+                for (var column = 0; column < component.Length; column++)
+                {
+                    var owner = columns[column].Materials[0];
+                    var ticks = ((RecipeProcess)table.Get(owner)).Recipe.CycleTicks(table.ModifiersOf(owner).TimeMultiplier);
+                    amounts[component[column]] = local[column].Runs;
+                    componentCounts[owner] = local[column].MachineCount(ticks);
+                }
                 return true;
             }
 

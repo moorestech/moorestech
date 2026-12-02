@@ -6,10 +6,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     internal static class NonnegativeMaterialBalance
     {
         private const double CoefficientTolerance = 1e-12;
-        private const double BalanceTolerance = 1e-9;
         private const int MaxPivots = 10000;
 
-        internal static bool TrySolve(double[][] netOutputs, double[] required, out double[] runs)
+        internal static bool TrySolve(double[][] netOutputs, double[] required, out MaterialRunRatio[] runs)
         {
             // phase I: 素材ごとの不足を人工変数に置き、非負／不足ゼロの実行可能解を探す
             // Phase I: introduce shortage variables and find a nonnegative solution with no shortages.
@@ -19,7 +18,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var basis = new int[rows];
             var tableau = new double[rows, variables + 1];
             var costs = new double[variables];
-            runs = new double[recipes];
+            runs = Array.Empty<MaterialRunRatio>();
             for (var row = 0; row < rows; row++)
             {
                 if (double.IsNaN(required[row]) || double.IsInfinity(required[row])) return false;
@@ -47,11 +46,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var entering = FindEntering();
                 if (entering < 0)
                 {
-                    for (var row = 0; row < rows; row++)
-                    {
-                        if (basis[row] < recipes) runs[basis[row]] = tableau[row, variables];
-                    }
-                    return MeetsDemand(netOutputs, required, runs);
+                    return MaterialBalanceBasis.TryResolve(netOutputs, required, basis, out runs);
                 }
 
                 var leaving = FindLeaving(entering);
@@ -105,26 +100,5 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             #endregion
         }
 
-        private static bool MeetsDemand(double[][] netOutputs, double[] required, double[] runs)
-        {
-            if (runs.Any(rate => rate < 0d || double.IsNaN(rate) || double.IsInfinity(rate))) return false;
-            for (var row = 0; row < required.Length; row++)
-            {
-                var actual = 0d;
-                // 相殺前の流量を基準に、浮動小数点の加算誤差を許容する
-                // Measure cancellation roundoff against the contributing flows.
-                var scale = 0d;
-                for (var column = 0; column < runs.Length; column++)
-                {
-                    var flow = netOutputs[row][column] * runs[column];
-                    scale = Math.Max(scale, Math.Abs(flow));
-                    actual += flow;
-                }
-                const double unitRoundoff = 1.1102230246251565e-16;
-                var tolerance = Math.Max(BalanceTolerance * Math.Max(Math.Abs(required[row]), Math.Abs(actual)), scale * (runs.Length * 2d * unitRoundoff));
-                if (!double.IsFinite(actual) || tolerance < required[row] - actual) return false;
-            }
-            return true;
-        }
     }
 }

@@ -57,8 +57,23 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             Assert.IsTrue(NonnegativeMaterialBalance.TrySolve(new[] { new[] { 2d, -1d }, new[] { -29d, 15d } },
                 new[] { 10d, 0d }, out var rates));
-            Assert.AreEqual(150d, rates[0], 1e-8);
-            Assert.AreEqual(290d, rates[1], 1e-8);
+            Assert.AreEqual(150d, rates[0].Runs, 1e-8);
+            Assert.AreEqual(290d, rates[1].Runs, 1e-8);
+        }
+
+        [Test]
+        public void 相殺で隠れる正の不足は未収束になる()
+        {
+            var net = new[] { new[] { 1e9, -1e9 }, new[] { -1e9, 1e9 }, new[] { 1d, 0d } };
+            Assert.IsFalse(NonnegativeMaterialBalance.TrySolve(net, new[] { 0.00002d, 0d, 60d }, out _));
+        }
+
+        [Test]
+        public void 複数出力の整数境界を元の素材収支で確かめる()
+        {
+            var net = new[] { new[] { 2d, 1d }, new[] { 3d, 5d } };
+            Assert.IsTrue(NonnegativeMaterialBalance.TrySolve(net, new[] { 180d, 480d }, out var rates));
+            Assert.AreEqual(70d, 40d * Math.Ceiling(rates[0].MachineCount(20d)) + 30d * Math.Ceiling(rates[1].MachineCount(20d)));
         }
 
         [TestCase(0.1d, 400d, 400d, 1d)]

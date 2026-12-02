@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
@@ -12,39 +10,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             => demand - Value(ownDemand, material) - (Value(credits, material) - Value(ownCredits, material));
 
         internal static Dictionary<MaterialKey, double> CountsForBalance(ProcessTable table, IReadOnlyDictionary<MaterialKey, double> rates,
-            IReadOnlyDictionary<MaterialKey, double> independentCounts, IReadOnlyDictionary<MaterialKey, double> demand, IReadOnlyDictionary<MaterialKey, double> credits,
-            IReadOnlyDictionary<MaterialKey, double> ownCredits, IReadOnlyDictionary<MaterialKey, double> ownDemand)
+            IReadOnlyDictionary<MaterialKey, double> recipeCounts)
         {
             var equipment = new Dictionary<MaterialKey, double>();
-            var owners = rates.Keys.Where(material => table.Get(material) is RecipeProcess)
-                .ToDictionary(material => ((RecipeProcess)table.Get(material)).Recipe);
-            var minimumRuns = new Dictionary<MaterialKey, double>();
-            foreach (var (material, quantity) in demand)
-            {
-                if (table.Get(material) is not RecipeProcess recipe || !owners.TryGetValue(recipe.Recipe, out var owner) || independentCounts.ContainsKey(owner)) continue;
-                var needed = NetDemand(material, quantity, credits, ownCredits, ownDemand);
-                if (needed <= 0d) continue;
-                var modifiers = table.ModifiersOf(owner);
-                equipment[owner] = Math.Max(Value(equipment, owner), ProcessMachineMath.CountForDemand(recipe, needed, modifiers));
-                minimumRuns[owner] = Math.Max(Value(minimumRuns, owner), ProcessMachineMath.RunRateFor(recipe, needed, modifiers));
-            }
-
             foreach (var (material, runs) in rates)
             {
-                if (independentCounts.TryGetValue(material, out var independent))
-                {
-                    equipment[material] = independent;
-                    continue;
-                }
-
                 var process = table.Get(material);
-                // 素材制約で決まった稼働を回数へ丸め直さない。相互群で他工程のための余分な稼働だけを数える
-                // Keep the material-based count when it determines the run; count extra work required by other recipes in the component.
-                // 収支の許容誤差を超えなくても、追加稼働が定格を跨げば設備が増える
-                // Extra solved work can cross a capacity boundary even within material balance tolerance.
-                if (process is RecipeProcess && runs <= Value(minimumRuns, material)) continue;
-                var actual = ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
-                equipment[material] = Math.Max(Value(equipment, material), actual);
+                equipment[material] = process is RecipeProcess ? recipeCounts[material]
+                    : ProcessMachineMath.MachineCount(process, runs, table.ModifiersOf(material));
             }
             return equipment;
         }
