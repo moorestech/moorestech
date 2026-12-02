@@ -94,7 +94,9 @@ namespace Game.SpaceElevator
             _isApplyingConnectionChange = true;
             if (!_pool.TryTake(required))
             {
-                FinishConnectionChange();
+                // 不足ならプールは変わらないので配り直さない
+                // Nothing changed on refusal, so skip the push
+                _isApplyingConnectionChange = false;
                 return Refuse(SpaceElevatorConnectResult.InsufficientCable, $" pool={_pool.Amount} required={required}");
             }
             tracked.Base.MarkConnected();
