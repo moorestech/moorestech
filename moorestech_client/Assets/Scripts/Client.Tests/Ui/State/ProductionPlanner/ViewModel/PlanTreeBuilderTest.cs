@@ -43,6 +43,25 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         }
 
         [Test]
+        public void 自工程の副産物で足りない再投入だけ外部の採掘に頼る()
+        {
+            var recipe = BuildRecipe(SplitRecipe, Crusher, 1, new[] { Amount(Slag, 2) }, new[] { Amount(Dust, 1), Amount(Slag, 1) });
+            var sources = new[] { new ProductionSource(Miner, Slag, 1) };
+            var settings = new[]
+            {
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(SplitRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Slag, new ManualSourceChoice(Miner.BlockGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            };
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, settings);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(BuildCatalog(new[] { recipe }, sources), plan), plan.Targets, out _);
+            var inputs = rows.Where(row => row.Depth == 1 && row.Material.Equals(Slag)).ToArray();
+            Assert.AreEqual(10d, inputs.Single(row => row.IsRecycled).PerMinute);
+            Assert.AreEqual(0d, inputs.Single(row => row.IsRecycled).MachineCount);
+            Assert.AreEqual(10d, inputs.Single(row => !row.IsRecycled).PerMinute);
+            Assert.AreEqual(10d, inputs.Single(row => !row.IsRecycled).MachineCount);
+        }
+
+        [Test]
         public void 最小正量でも液体の原料とポンプ一台を表示する()
         {
             var recipe = BuildRecipe(SmeltRecipe, Furnace, 1, new[] { Amount(Water, 0.25d) }, new[] { Amount(Ingot, 1) });
