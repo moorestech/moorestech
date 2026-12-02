@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Catalog;
@@ -10,7 +11,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public static class RecyclingRecipeFilter
     {
+        private static readonly IReadOnlyDictionary<MaterialKey, ResolvedProcess> NoSelections = new Dictionary<MaterialKey, ResolvedProcess>();
+
         public static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        {
+            return FeedsWithoutConsuming(catalog, recipe, material, NoSelections);
+        }
+
+        internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
         {
             // 入力から遡れる素材を集め、その素材を食わずに得られるものを不動点で広げる
             // Collect materials reachable from the inputs, then grow the set obtainable without consuming the material to a fixed point
@@ -50,7 +58,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                         continue;
                     }
                     if (!found.Add(next)) continue;
-                    foreach (var producer in catalog.RecipesProducing(next))
+                    foreach (var producer in RecipesFor(next))
                     {
                         foreach (var input in producer.Inputs) queue.Enqueue(input.Material);
                     }
@@ -62,12 +70,21 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // 採掘・ポンプか入力が全部得られるレシピがある。作り方の無い素材は数えない（数えると自動が別の経路を選んだときにループを見逃す）
                 // Has a miner/pump or a fully fed recipe; no-way materials do not count (counting them misses loops when auto picks another route)
-                if (0 < catalog.SourcesFor(candidate).Count) return true;
-                foreach (var producer in catalog.RecipesProducing(candidate))
+                var hasSource = selected.TryGetValue(candidate, out var process) ? process is SourceProcess : 0 < catalog.SourcesFor(candidate).Count;
+                if (hasSource) return true;
+                foreach (var producer in RecipesFor(candidate))
                 {
                     if (AllInputsIn(producer)) return true;
                 }
                 return false;
+            }
+
+            IReadOnlyList<ProductionRecipe> RecipesFor(MaterialKey candidate)
+            {
+                // 確定した工程はその枝だけを辿り、まだ決まっていない素材は全候補を調べる
+                // Traverse only the selected branch for decided materials, and every candidate for undecided materials
+                if (!selected.TryGetValue(candidate, out var process)) return catalog.RecipesProducing(candidate);
+                return process is RecipeProcess producer ? new[] { producer.Recipe } : Array.Empty<ProductionRecipe>();
             }
 
             bool AllInputsIn(ProductionRecipe target)

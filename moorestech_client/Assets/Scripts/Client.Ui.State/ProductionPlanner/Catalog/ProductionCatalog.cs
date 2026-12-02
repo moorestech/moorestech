@@ -21,6 +21,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         public IReadOnlyList<ProductionBelt> Belts { get; }
         public IReadOnlyList<ProductionModule> Modules { get; }
         public int ModuleStackLimit { get; }
+        internal IEnumerable<MaterialKey> RecipeMaterials => _recipesByOutput.Keys;
 
         public ProductionCatalog(IReadOnlyList<ProductionRecipe> recipes, IReadOnlyList<ProductionSource> sources, IReadOnlyList<ProductionBelt> belts, IReadOnlyList<ProductionModule> modules, int moduleStackLimit, IReadOnlyCollection<Guid> unlockedItemGuids)
         {

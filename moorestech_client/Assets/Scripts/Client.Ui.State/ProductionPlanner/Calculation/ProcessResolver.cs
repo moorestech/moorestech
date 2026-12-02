@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using UnityEngine;
@@ -13,6 +14,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public static class ProcessResolver
     {
+        private static readonly ConditionalWeakTable<ProductionCatalog, AutoProcessSelection> AutoSelections = new();
+
         public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)
         {
             // 「ここで止める」は機械の選択より優先する
@@ -48,19 +51,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         public static ResolvedProcess ResolveAuto(ProductionCatalog catalog, MaterialKey material)
         {
-            // 順位どおりに見て、採ると循環する（入力がこの素材を食う工程でしか賄えない）レシピは飛ばす。手動なら選べる
-            // Walk in rank order and skip recipes that would loop (an input only obtainable by consuming this material); manual picks still allow them
-            var candidates = ListCandidates(catalog, material);
-            if (candidates.Count == 0) return new LockedProcess(material);
-            foreach (var candidate in candidates)
-            {
-                if (candidate is not RecipeProcess recipe || RecyclingRecipeFilter.FeedsWithoutConsuming(catalog, recipe.Recipe, material)) return candidate;
-            }
-
-            // 全候補が循環する。先頭を採って計算を続け、需要が回り続ければ画面の「未収束」の帯で見え、ここでもログに残す
-            // Every candidate loops: keep the top one, so a runaway demand shows the "not converged" banner, and log it here too
-            Debug.LogWarning($"[ProcessResolver] every candidate for {material} loops back through a process that consumes it; auto keeps the top candidate");
-            return candidates[0];
+            // 計算と候補表示は、カタログだけで決まる同じ自動選定を使う
+            // Calculation and candidate labels share the same catalog-wide auto selection
+            var selection = AutoSelections.GetValue(catalog, static key => new AutoProcessSelection(key));
+            if (selection.TryGet(material, out var process)) return process;
+            return ListCandidates(catalog, material).FirstOrDefault() ?? new LockedProcess(material);
         }
 
         public static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)

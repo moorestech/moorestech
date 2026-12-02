@@ -10,6 +10,37 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
     public class ProductionPlanCalculatorTest
     {
         [Test]
+        public void 両方に採取手段があれば自動選定は相互変換の一方を採取に替える()
+        {
+            var ingotFromDust = BuildRecipe(SmeltRecipe, NewFurnace, 1, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 1) });
+            var dustFromIngot = BuildRecipe(CrushRecipe, NewFurnace, 1, new[] { Amount(Ingot, 1) }, new[] { Amount(Dust, 1) });
+            var catalog = BuildCatalog(new[] { ingotFromDust, dustFromIngot }, new[]
+            {
+                new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(Miner, Ingot, 60),
+                new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(Miner, Dust, 60),
+            });
+            var plan = Plan(new[] { Target(Dust, 1), Target(Ingot, 1) }, Array.Empty<PlanProcessSetting>());
+            var auto = ProductionPlanCalculator.Calculate(catalog, plan);
+            Assert.AreEqual(DemandSolveStatus.Converged, auto.Status);
+            Assert.AreEqual(1, auto.Processes.Count(p => p.Process is SourceProcess));
+            Assert.IsInstanceOf<SourceProcess>(ProcessResolver.ResolveAuto(catalog, Ingot));
+            var reversed = ProductionPlanCalculator.Calculate(catalog, Plan(plan.Targets.Reverse().ToArray(), Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, reversed.Status);
+            Assert.IsInstanceOf<SourceProcess>(reversed.Processes.Single(p => p.Process.Material.Equals(Ingot)).Process);
+            foreach (var result in auto.Processes)
+            {
+                Assert.IsTrue(ProcessResolver.ResolveAuto(catalog, result.Process.Material).SameChoiceAs(result.Process));
+            }
+
+            var manual = Plan(plan.Targets, new[]
+            {
+                new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+            });
+            Assert.AreEqual(DemandSolveStatus.NotConverged, ProductionPlanCalculator.Calculate(catalog, manual).Status);
+        }
+
+        [Test]
         public void 同じ素材を純増させる工程は再投入分を引いて台数を求める()
         {
             var recycle = Guid.Parse("00000000-0000-0000-0000-00000000b071");
