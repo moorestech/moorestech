@@ -24,15 +24,15 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
         public ProductionCatalog(IReadOnlyList<ProductionRecipe> recipes, IReadOnlyList<ProductionSource> sources, IReadOnlyList<ProductionBelt> belts, IReadOnlyList<ProductionModule> modules, int moduleStackLimit, IReadOnlyCollection<Guid> unlockedItemGuids)
         {
-            // 出力素材ごとにレシピを引けるようにする。出力を消費入力にも持つレシピは、その素材の作り方に数えない
-            // Index recipes by output; a recipe that consumes the same material does not count as a way to produce it
+            // 素材が純増するレシピを生産候補に残す。自動候補の循環判定は計算側で行う
+            // Keep recipes that yield a net gain; automatic selection checks cycles in the calculation
             var recipesByOutput = new Dictionary<MaterialKey, List<ProductionRecipe>>();
             foreach (var recipe in recipes)
             {
                 _recipeByGuid[recipe.RecipeGuid] = recipe;
                 foreach (var output in recipe.Outputs)
                 {
-                    if (0 < recipe.InputPerCraft(output.Material)) continue; // silent-ok: 循環する素材を生産候補に数えない / 工程の候補一覧に出ない
+                    if (recipe.OutputPerCraft(output.Material) <= recipe.InputPerCraft(output.Material)) continue; // silent-ok: 純増しない素材は生産候補外 / 工程の候補一覧に出ない
                     if (!recipesByOutput.TryGetValue(output.Material, out var list)) recipesByOutput[output.Material] = list = new List<ProductionRecipe>();
                     if (!list.Contains(recipe)) list.Add(recipe);
                 }

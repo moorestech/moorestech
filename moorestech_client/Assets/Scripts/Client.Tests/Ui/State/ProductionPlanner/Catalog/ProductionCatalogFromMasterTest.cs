@@ -72,6 +72,22 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).CanBeTarget(Item3));
         }
 
+        [TestCase(2d, true)]
+        [TestCase(1d, false)]
+        [TestCase(0.5d, false)]
+        public void 自己入力のある素材は純増するときだけ候補と目標にできる(double outputAmount, bool canProduce)
+        {
+            // 同じ素材を消費するレシピしかない状態で、出力が入力を上回る場合だけ生産できる
+            // With only one recipe consuming the same material, it can produce only when output exceeds input
+            var machine = new ProductionMachine(TestElectricMachine, MasterHolder.BlockMaster.GetBlockId(TestElectricMachine), 0, NoPowerSpec.Instance, 0, false);
+            var material = MaterialKey.Item(Item3);
+            var recipe = new ProductionRecipe(Recipe1, machine, 1d, new[] { new MaterialAmount(material, 1d) }, new[] { new MaterialAmount(material, outputAmount) });
+            var catalog = new ProductionCatalog(new[] { recipe }, Array.Empty<ProductionSource>(), Array.Empty<ProductionBelt>(), Array.Empty<ProductionModule>(), 3, new[] { Item3 });
+
+            Assert.AreEqual(canProduce, catalog.RecipesProducing(material).Contains(recipe));
+            Assert.AreEqual(canProduce, catalog.CanBeTarget(Item3));
+        }
+
         [Test]
         public void 採掘機とポンプは毎分の取り方になる()
         {
