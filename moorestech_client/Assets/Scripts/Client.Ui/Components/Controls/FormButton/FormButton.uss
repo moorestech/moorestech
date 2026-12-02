@@ -74,6 +74,10 @@
     -unity-text-align: middle-center;
 }
 
+.form-button--label-ellipsis .form-button__label {
+    text-overflow: ellipsis;
+}
+
 .form-button:disabled .form-button__label {
     color: var(--mantine-color-disabled-color);
 }

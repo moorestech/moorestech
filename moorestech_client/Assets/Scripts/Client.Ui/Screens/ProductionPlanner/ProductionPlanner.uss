@@ -26,12 +26,6 @@
     align-items: center;
 }
 
-.production-planner__plan-selector .form-button__label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .production-planner__plans {
     max-height: 180px;
     width: 480px;

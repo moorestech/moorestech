@@ -38,6 +38,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             // Plan switch (current name and list) plus create, rename and delete
             _planSelector = new FormButton("production-planner-plan-select", UiText.FromVerbatim(string.Empty), FormButtonVariant.Subtle);
             _planSelector.AddToClassList("production-planner__plan-selector");
+            _planSelector.SetLabelEllipsis(true);
             var arrow = new Label("▼") { pickingMode = PickingMode.Ignore };
             arrow.AddToClassList(UiTypographyClass.TextDimmed);
             _planSelector.Add(arrow);

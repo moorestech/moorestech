@@ -59,6 +59,11 @@ namespace Client.Ui.Components.Controls
             _label.SetText(label);
         }
 
+        public void SetLabelEllipsis(bool enabled)
+        {
+            EnableInClassList("form-button--label-ellipsis", enabled);
+        }
+
         public void SetVariant(FormButtonVariant variant)
         {
             // 色の系統はいつも 1 つだけ付ける（Web の variant と color の組と同じ）
