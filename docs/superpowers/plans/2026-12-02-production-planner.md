@@ -17,7 +17,7 @@
 - R3 画面の形: 舞台（1280×720）いっぱいの半透明 `GamePanel`。上の帯に題「生産計画」・計画の選択・タブ「グラフ／合算一覧／ツリー／原料表」・閉じる案内。左の大部分がタブの中身、右の列に「目標（毎分）」の行リスト・「＋目標を追加」（画面の中に検索つきの品目一覧を開き、選んだ品目を目標に足す。裁定「画面の中で品目を選ぶ」）・ベルトの種類・押した工程の設定。グラフタブの下の帯は必要電力と歯車動力だけ（採掘量は出さない）。持ち物・ホットバー・装備 HUD は出さない。受け入れ: L1 `ProductionPlannerViewLayoutTest`・録画テストのスクショ。
 - R4 目標: 複数品目（アイテム＋毎分量）。毎分量は入力欄で変え、行の × で外す。足せるのは解放済みで、解放済みの機械のレシピか採掘機・ポンプで作れる品目だけ（画面の中の一覧はそれだけを並べる）。目標は 32 件・計画の名前は 40 字・計画は 64 件までで、超える操作は送る前に理由つきのトーストで止める（上限の数はサーバーの `ProductionPlanValidator` の定数を参照）。共通の中間素材は 1 工程に合算する。受け入れ: `ProductionPlanEditingTest`・`ProductionPlanEditGuardTest`・`TargetPickerRowsBuilderTest`・`ProductionPlanCalculatorTest` の合算ケース・L1 `ProductionPlannerSideColumnTest`。
 - R5 単位は毎分（入力・表示とも）。
-- R6 自動選定: 工程の機械は、その素材を作れる解放済み機械のうち `sortPriority` 最大。同じ機械に同素材のレシピが複数あれば 1 台あたり毎分出力の多い方。ただし採ると循環するレシピ（入力が、その素材を食う工程でしか賄えない再生レシピ）は自動では採らず次の候補へ進む。判定は計算側が自動で行い、マスタに印は足さない。手動なら選べる。全候補が循環する素材は先頭を採り、未収束の帯とログで見せる（裁定「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」）。受け入れ: `ProcessResolverTest`・`DemandSolverTest`・`ProductionPlanV8ConvergenceTest`（v8 全解放で全品目が収束）。
+- R6 自動選定: 工程の機械は、その素材を作れる解放済み機械のうち `sortPriority` 最大。同じ機械に同素材のレシピが複数あれば 1 台あたり毎分出力の多い方。ただし採ると循環するレシピ（入力が、その素材を食う工程でしか賄えない再生レシピ）は自動では採らず次の候補へ進む。判定は計算側が自動で行い、マスタに印は足さない。手動なら選べる。全候補が循環する素材は先頭を採り、未収束の帯とログで見せる（裁定「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」）。判定は「入力から遡ってその素材へ戻る道があり、かつ作り方の無い素材を得られると数えずに入力を賄えない」候補を飛ばす（部分解放で、自動が実際には別の経路を選んでループする形を通さないため。D22）。受け入れ: `ProcessResolverTest`・`DemandSolverTest`（部分解放の再生を含む）・`ProductionPlanV8ConvergenceTest`（v8 全解放で全品目が収束）。
 - R7 差し替え: 工程を押すと右の列に候補が「機械＋レシピ」単位で並び（機械アイコン・名前・その候補での台数）、選ぶと手動選定になる。「自動」の候補を選ぶと自動へ戻る。機械を替えると、モジュールはその機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを外す。候補の台数はグラフの箱と同じ式（モジュールを含む）で出す。手動の工程は新しい機械が解放されても維持し、自動の工程は計画を開くたびに最新へ付け替わる（自動は保存せず毎回選び直すことで満たす）。受け入れ: `ProcessResolverTest`・`ProcessSettingsBuilderTest`・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`。
 - R8 定格前提: 歯車機械は `baseRpm`・`baseTorque`、電気機械は `requiredPower` の定格稼働。工程ごとに解放済みモジュールをスロットへ指定でき、処理時間・電力（歯車はトルク）にモジュールの倍率を掛ける。受け入れ: `ProductionPlanCalculatorTest` のモジュールケース。
 - R9 副産物: 計画内の同素材の需要へ先に充当し、余りを「余剰 N/分」と出す。受け入れ: `DemandSolverTest` の副産物ケース。
@@ -1215,7 +1215,7 @@ git commit -m "生産計画の計画モデルと、マスタと解放状態か�
 - Produces（`Client.Ui.State.ProductionPlanner.Calculation`）:
   - `abstract class ResolvedProcess`（`MaterialKey Material`・`bool IsAuto`）と派生 `RecipeProcess(material, isAuto, ProductionRecipe recipe)`・`SourceProcess(material, isAuto, ProductionSource source)`・`SuppliedProcess(material)`・`LockedProcess(material)`。`ResolvedProcess` は `bool SameChoiceAs(ResolvedProcess other)` を持つ（候補の「選択中」判定）
   - `static class ProcessResolver`（`static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)`・`static ResolvedProcess ResolveAuto(ProductionCatalog catalog, MaterialKey material)`〈自動が今選ぶもの。循環する候補を飛ばした最初の候補〉・`static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)`〈自動の順位どおり。先頭が自動の選択とは限らない（循環する候補は自動では採らない）。「自動で選ばれる」の印は `ResolveAuto` と `SameChoiceAs` で付ける〉）
-  - `static class RecyclingRecipeFilter`（`static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)`〈そのレシピの入力がすべて、その素材を食わずに賄えるか〉）
+  - `static class RecyclingRecipeFilter`（`static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)`〈入力から遡ってその素材へ戻る道が無いか、入力がすべてその素材を食わずに賄えるか。作り方の無い素材は得られると数えない〉）
   - `static class ProcessMachineMath`（`static int Ceiling(double)`・`static bool TryGetMachine(ResolvedProcess, out ProductionMachine)`・`static double RunRateFor(ResolvedProcess, double perMinute, ProcessModifiers)`・`static double MachineCount(ResolvedProcess, double runRate, ProcessModifiers)`・`static double OutputPerMinute(MaterialAmount output, ProcessModifiers, double runRate)`・`static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, ProductionMachine machine, ProductionCatalog catalog)`。工程の機械・台数・切り上げ・モジュールの収まりの式の 1 か所で、グラフ・表・右の列・電力が共用する）
   - `readonly struct ProcessModifiers(double timeMultiplier, double powerMultiplier, double extraOutputChance)`（`static ProcessModifiers None`・`double YieldOf(MaterialKey)`〈アイテムは 1＋extra、液体は 1〉）
   - `sealed class ProcessTable(ProductionCatalog catalog, ProductionPlanSnapshot plan)`（`ResolvedProcess Get(MaterialKey)`・`ProcessModifiers ModifiersOf(MaterialKey)`・`ProductionBelt Belt`〈無ければ null ではなく `bool TryGetBelt(out ProductionBelt)`〉）
@@ -1257,6 +1257,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public static readonly MaterialKey Oxygen = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a008"));
         public static readonly MaterialKey Graphene = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a009"));
         public static readonly MaterialKey SpentIngot = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00a"));
+        public static readonly MaterialKey Silicon = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00b"));
+        public static readonly MaterialKey Wafer = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00c"));
+        public static readonly MaterialKey FailedWafer = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00d"));
+        public static readonly MaterialKey LayeredWafer = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00e"));
+        public static readonly MaterialKey FailedDie = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00f"));
 
         public static readonly ProductionMachine Miner = Machine(1, 0, new ElectricPowerSpec(50), 0);
         public static readonly ProductionMachine Crusher = Machine(2, 0, new ElectricPowerSpec(40), 0);
@@ -1271,6 +1276,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public static readonly Guid WetSmeltRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b005");
         public static readonly Guid RegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b031");
         public static readonly Guid SplitRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b041");
+        public static readonly Guid SiliconRegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b051");
+        public static readonly Guid SiliconFromDieRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b052");
+        public static readonly Guid FailedFromWaferRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b054");
 
         // 採掘 60/分 → 粉砕 4 秒 1 鉱石→2 粉 → 精錬 8 秒 1 粉→2 インゴット
         // Mining 60/min → crushing 4 s 1 ore→2 dust → smelting 8 s 1 dust→2 ingot
@@ -1335,6 +1343,23 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 Recipe(RegenRecipe, NewFurnace, 2, new[] { Amount(SpentIngot, 1) }, new[] { Amount(Ingot, 1) }),
             };
             return Catalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
+        }
+
+        // 部分解放の再生（v8 の金属シリコンの形）。再生（失敗ウェハ→シリコン）は新しい炉で順位が上で、失敗ウェハは
+        // 未解放で作り方の無い 2 層ウェハからも作れるが、自動が失敗ウェハに選ぶのはシリコンを食うウェハの経路
+        // Partial-unlock regen (like v8 metal silicon): regen ranks higher, and failed wafers also come from a layered wafer
+        // that has no way to make it, but auto picks the silicon-eating wafer route for failed wafers
+        public static ProductionCatalog PartialRegen()
+        {
+            var recipes = new List<ProductionRecipe>
+            {
+                Recipe(SiliconRegenRecipe, NewFurnace, 4, new[] { Amount(FailedWafer, 1) }, new[] { Amount(Silicon, 5) }),
+                Recipe(SiliconFromDieRecipe, Crusher, 4, new[] { Amount(FailedDie, 1) }, new[] { Amount(Silicon, 1) }),
+                Recipe(Guid.Parse("00000000-0000-0000-0000-00000000b053"), Furnace, 8, new[] { Amount(Silicon, 10) }, new[] { Amount(Wafer, 1) }),
+                Recipe(FailedFromWaferRecipe, NewFurnace, 10, new[] { Amount(Wafer, 1) }, new[] { Amount(FailedWafer, 1) }),
+                Recipe(Guid.Parse("00000000-0000-0000-0000-00000000b055"), Crusher, 15, new[] { Amount(LayeredWafer, 1) }, new[] { Amount(FailedWafer, 1) }),
+            };
+            return Catalog(recipes, new[] { new ProductionSource(Miner, FailedDie, 60) });
         }
 
         // 1 回で粉と鉱滓を 1 つずつ出す分離（v8 の精密切断機の形）
@@ -1475,6 +1500,15 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         }
 
         [Test]
+        public void 部分解放で作り方の無い素材を経てしか賄えない再生は自動で採らない()
+        {
+            // 失敗ウェハは未解放の 2 層ウェハからも作れるが、作り方の無い素材は得られると数えないので再生は飛ばす
+            // Failed wafers could come from the locked layered wafer, but a material with no way is not obtainable, so regen is skipped
+            Assert.AreEqual(SiliconFromDieRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanProcessSetting.Default(Silicon))).Recipe.RecipeGuid);
+            Assert.AreEqual(FailedFromWaferRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanProcessSetting.Default(FailedWafer))).Recipe.RecipeGuid, "シリコンを食う経路でも、シリコンが外から得られるので順位どおり先頭を採る");
+        }
+
+        [Test]
         public void 再生レシピも手動なら選べる()
         {
             var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
@@ -1568,6 +1602,17 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
             var regen = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             Assert.AreEqual(DemandSolveStatus.NotConverged, Solve(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, new[] { regen })).Status);
+        }
+
+        [Test]
+        public void 部分解放の再生を自動で避けると収束する()
+        {
+            // 旧い判定（作り方の無い素材を得られると数える）では再生を採り、シリコン→ウェハ→失敗ウェハ→シリコンが回って未収束だった
+            // The old check (counting no-way materials as obtainable) took regen and silicon → wafer → failed wafer → silicon never converged
+            var solution = Solve(PartialRegen(), Plan(new[] { Target(Silicon, 10) }, Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
+            Assert.AreEqual(10d, solution.RunRate[Silicon], 1e-9, "失敗ダイ 1 個→シリコン 1 個を毎分 10 回");
+            Assert.AreEqual(10d, solution.RunRate[FailedDie], 1e-9);
         }
 
         [Test]
@@ -1975,7 +2020,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             // 入力から遡れる素材を集め、その素材を食わずに得られるものを不動点で広げる
             // Collect materials reachable from the inputs, then grow the set obtainable without consuming the material to a fixed point
+            var reachesMaterial = false;
             var reachable = CollectReachable();
+
+            // 入力からこの素材へ戻る道が無ければループしようがない（未解放で止まるだけの候補も順位どおり採る）
+            // With no path from the inputs back to this material it cannot loop (a candidate that only stops at locked materials keeps its rank)
+            if (!reachesMaterial) return true;
             var obtainable = new HashSet<MaterialKey>();
             var changed = true;
             while (changed)
@@ -2000,7 +2050,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 while (0 < queue.Count)
                 {
                     var next = queue.Dequeue();
-                    if (next.Equals(material) || !found.Add(next)) continue;
+                    if (next.Equals(material))
+                    {
+                        reachesMaterial = true;
+                        continue;
+                    }
+                    if (!found.Add(next)) continue;
                     foreach (var producer in catalog.RecipesProducing(next))
                     {
                         foreach (var input in producer.Inputs) queue.Enqueue(input.Material);
@@ -2011,12 +2066,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             bool IsObtainable(MaterialKey candidate)
             {
-                // 採掘・ポンプがある、作り方が無い（未解放で止まる＝ループしない）、または入力が全部得られるレシピがある
-                // Has a miner/pump, has no way at all (stops as locked, so no loop), or has a recipe whose inputs are all obtainable
+                // 採掘・ポンプがある、または入力が全部得られるレシピがある。作り方の無い素材は得られると数えない
+                // Has a miner/pump or a recipe whose inputs are all obtainable; a material with no way is not counted as obtainable
+                // 数えると、その素材を経る経路を「賄える」とした一方で自動が別の経路を選び、部分解放でループを見逃す
+                // Counting it would call a route "fed" while auto picks another route, missing loops under partial unlocks
                 if (0 < catalog.SourcesFor(candidate).Count) return true;
-                var producers = catalog.RecipesProducing(candidate);
-                if (producers.Count == 0) return true;
-                foreach (var producer in producers)
+                foreach (var producer in catalog.RecipesProducing(candidate))
                 {
                     if (AllInputsIn(producer)) return true;
                 }
@@ -2038,7 +2093,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-v8 実マスタ全解放（ピン 09e983db と 4e5f167f）でこの判定と下の `DemandSolver` を Python へ逐語移植して確かめた: 機械レシピの出力 69 品目を各 10/分で解いて未収束 0（判定なしでは 13）、全候補が循環する素材 0、自動の選択が変わるのは 銅板（電気炉の再生→電気汎用工作装置）・空気タンク（ふいご付き精錬炉→原始的な加工機）・ゼオライト（同じ炉の再生→新規生成）の 3 品目。実機での確認は Step 7 の `ProductionPlanV8ConvergenceTest`。
+v8 実マスタ全解放（ピン 09e983db と 4e5f167f）でこの判定と下の `DemandSolver` を Python へ逐語移植して確かめた: 機械レシピの出力 69 品目を各 10/分で解いて未収束 0（判定なしでは 13）、全候補が循環する素材 0、自動の選択が変わるのは 銅板（電気炉の再生→電気汎用工作装置）・空気タンク（ふいご付き精錬炉→原始的な加工機）・ゼオライト（同じ炉の再生→新規生成）の 3 品目。部分解放（v8 全解放から 電気炉の「砂＋石炭→金属シリコン」と EUV の「1層→2層パターンウェハ」を外す）でも、金属シリコンは失敗したパターンウェハの再生を飛ばして失敗したシリコンダイの経路（未解放の 2層パターンウェハで止まる）を採り収束する（作り方の無い素材を得られると数える旧い判定では再生を採り、金属シリコン→シリコンウェハ→…→失敗したパターンウェハ→金属シリコンが回って未収束だった）。機械レシピをランダムに 50〜90% 解放した 300 通りでも、判定を通ったのにループする素材は 0（未収束はすべて全候補が循環する素材で、警告が出る）。実機での確認は Step 7 の `ProductionPlanV8ConvergenceTest`、部分解放の形は手で組んだ `PartialRegen` のテスト。
 
 `Rules/ProcessMachineMath.cs`（台数・切り上げ・機械の引き当て・モジュールの収まりの式の 1 か所。グラフの箱・表の欄・右の列の候補・電力が全部ここを通る）:
 
@@ -10960,7 +11015,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D20 「自動」は候補とは別の行にする。** R7「「自動」の候補を選ぶと自動へ戻る」に合わせ、候補の一覧の先頭に「自動（解放済みで最新）」の行を置き、その下の候補はどれを押しても（自動が選ぶものと同じ先頭の候補でも）手動で固定する。自動が今選んでいる候補には「自動で選ばれる」の印を付ける。却下: 先頭の候補を押すと自動へ戻る形（今の最新を手動で固定できない）。
 
 - **D21 同じレシピに解決された素材どうしは稼働量を共有する（反証 C2）。** 1 回で 2 つ出すレシピ（v8 の精密切断機・シリコンダイ Lv1/Lv2 の組）の両方の出力が需要に乗ると、素材ごとに稼働量を持つ形では互いの副産物を充当し合い、必ず未収束になる。`DemandSolver` は、同じレシピ Guid に解決された素材を「先に需要が見つかった素材（持ち主）」の稼働量 1 本にまとめ、各素材の必要回数の最大を採る。自分と同じレシピからの副産物（`ownRecipeCredit`）は需要から引かない。箱は素材ごとに 1 つのまま（R15）で、機械と電力は持ち主の箱だけが数え、もう一方の箱は副産物の矢印で賄われる（二重に数えない）。却下: 素材ごとの稼働量のまま副産物の充当を後回しにする（循環の一種として未収束が残る）。Python への逐語移植で v8 の 2 組が収束することを確かめた。
-- **D22 自動選定は採ると循環する再生レシピを飛ばす（ユーザー裁定。反証 J1）。** 出所: ユーザー 2026-12-02 自由記述「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」（`.decisions/2026-12-02-生産計画の自動選定は採ると循環するレシピを除いて次の候補を選ぶ.md`）。`RecyclingRecipeFilter.FeedsWithoutConsuming` が、候補の入力から遡れる素材のうち「その素材を食わずに得られるもの」を不動点で求め、入力が全部そこに入らない候補は `ProcessResolver.ResolveAuto` が飛ばす。判定は生産カタログだけで決まり（計画に依らない）、マスタに印は足さない。手動では選べる。全候補が循環する素材は先頭を採って `LogWarning` を出し、需要が回り続ければ既存の「レシピが循環して計算が収まりません」の帯で見える（黙らない）。v8 全解放の試算で、判定なしは 69 品目中 13 品目が未収束、判定ありは 0（ピン 09e983db と 4e5f167f の両方）。自動の選択が変わるのは銅板・空気タンク・ゼオライトの 3 品目。実機での確認は `ProductionPlanV8ConvergenceTest`。反証の報告が勧めた「空タンク＋酸素を目標にすると収束する」テストは書かない（空タンクは満タンを食う工程からしか作れず、外から得る道が無いので正しく未収束になる。試算で確かめた）。
+- **D22 自動選定は採ると循環する再生レシピを飛ばす（ユーザー裁定。反証 J1）。** 出所: ユーザー 2026-12-02 自由記述「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」（`.decisions/2026-12-02-生産計画の自動選定は採ると循環するレシピを除いて次の候補を選ぶ.md`）。`RecyclingRecipeFilter.FeedsWithoutConsuming` が、候補の入力から遡れる素材のうち「その素材を食わずに得られるもの」を不動点で求め、入力が全部そこに入らない候補は `ProcessResolver.ResolveAuto` が飛ばす。判定は生産カタログだけで決まり（計画に依らない）、マスタに印は足さない。手動では選べる。全候補が循環する素材は先頭を採って `LogWarning` を出し、需要が回り続ければ既存の「レシピが循環して計算が収まりません」の帯で見える（黙らない）。v8 全解放の試算で、判定なしは 69 品目中 13 品目が未収束、判定ありは 0（ピン 09e983db と 4e5f167f の両方）。自動の選択が変わるのは銅板・空気タンク・ゼオライトの 3 品目。実機での確認は `ProductionPlanV8ConvergenceTest`。部分解放でもすり抜けないよう、作り方の無い素材は得られると数えず、入力からその素材へ戻る道が無い候補は判定にかけず順位どおり採る（agent前提。再検査 W1: 作り方の無い素材を得られると数えると、判定は「その素材を経る経路で賄える」とした一方で自動が別の経路を選び、v8 全解放から 電気炉の「砂＋石炭→金属シリコン」と EUV の「1層→2層パターンウェハ」を外すと金属シリコンが判定を通ったまま未収束になった。手で組んだ `PartialRegen` のテストで閉じる）。帰結: 部分解放で、上位の候補がその素材へ戻る道を持ち、それ以外の入力の道が未解放で止まるときは、下位の候補を採ることがある（ランダムな部分解放 300 通りの試算で 1 種〈失敗したパターンウェハ〉。どちらの候補も未解放で止まり、ループはしない）。反証の報告が勧めた「空タンク＋酸素を目標にすると収束する」テストは書かない（空タンクは満タンを食う工程からしか作れず、外から得る道が無いので正しく未収束になる。試算で確かめた）。
 - **D23 選んでいる計画の導出は `ProductionPlannerSelection.TryResolve` の 1 か所（ユーザー裁定。Phase 2.6 強7）。** 出所: ユーザー 2026-12-02 選択「先頭を選ぶ形に直す」。選択が無い・消えた（他者の削除）ときは先頭の計画を選んだことにする。画面の VM・`ProductionPlannerCommands.TryGetSelected`・`ProductionPlannerPlanListCommands.TrySelected`・`ProductionPlannerEntryCommands.SelectedOrNew` が全部ここを通るので、見えている計画と編集される計画が食い違わない。弱3・弱5・弱10(d) も同じ修正で閉じる。却下: 選択が消えたら空の画面に戻す（ユーザーが却下）。
 - **D24 上限と目標の可否は送る前に `ProductionPlanEditGuard` で弾く（ユーザー裁定。Phase 2.6 弱7・反証 W5）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の②。名前の長さ・計画の数・目標の数・目標にできるか（未解放／機械で作れない）を、作る側（`ProductionPlannerPlanListCommands`・`ProductionPlannerCommands.AddTarget`・`ProductionPlannerEntryCommands`）で理由つきのトーストとログにする。数はサーバーの `ProductionPlanValidator` の定数を読み、写さない（サーバーの検証は最後の砦として残す）。拒否理由を 3 つ足す（`ProductionPlanTargetNotProducible`・`ProductionPlanTargetsFull`・`ProductionPlanNameTooLong`）。モジュールの数はサーバーの上限 16 で枠の数を頭打ちにする（`ProcessSettingsBuilder`。超える機械はログ）。
 - **D25 機械を替えるとモジュールを枠に収める（ユーザー裁定。Phase 2.6 弱8・反証 W1）。** 出所: ユーザー 2026-12-02 選択「5件とも直す」の③。`ProcessMachineMath.FitModules` が、替えた先の機械の枠の数に切り詰め、品質を受けない機械では品質モジュールを空の枠にし、全部空なら空の列（既定）にする。右の列の VM が候補ごとに収めた列を持ち、`ChooseCandidate(material, candidate, fittedModules)`／`ChooseAuto(material, fittedModules)` がそれを送る。自動の機械が解放で替わったときに枠を超えた分は、計算（`ProcessModifiers.From`）が数えずにログを出す（次に工程を触ったときに収めた列で上書きされる）。
