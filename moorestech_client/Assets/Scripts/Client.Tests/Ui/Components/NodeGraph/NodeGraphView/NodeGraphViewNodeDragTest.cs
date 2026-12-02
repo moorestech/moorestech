@@ -68,8 +68,10 @@ namespace Client.Tests.Ui.Components.NodeGraph
             Assert.AreEqual(1, _moves.Count);
             Assert.AreEqual(30f / scale, _moves[0].TreePosition.x, Tolerance);
             Assert.AreEqual(-16f / scale, _moves[0].TreePosition.y, Tolerance);
-            Assert.AreEqual(start.x + 30f, _card.worldBound.center.x, Tolerance);
-            Assert.AreEqual(start.y + 16f, _card.worldBound.center.y, Tolerance);
+            // 縮小時のレイアウト丸めを許容し、見た目も解放位置から 1 px 内にあることを見る
+            // Allow layout rounding under zoom and check the rendered card is within one pixel of release
+            Assert.AreEqual(start.x + 30f, _card.worldBound.center.x, 1f);
+            Assert.AreEqual(start.y + 16f, _card.worldBound.center.y, 1f);
             CollectionAssert.IsEmpty(_taps);
         }
 
