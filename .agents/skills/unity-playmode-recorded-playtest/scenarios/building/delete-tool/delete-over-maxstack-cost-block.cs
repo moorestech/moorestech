@@ -32,8 +32,8 @@ return PlaytestRunner.Run("delete-over-maxstack-cost-block", new PlaytestRunOpti
     // 削除ツールで照準しFを押し続けて撤去する
     // Aim with the delete tool and hold F to remove
     p.Note("削除ツールで核融合炉を撤去する（鋼鉄板600は上限200を超えるコスト）");
-    // 大型モデルの描画直後はキー入力を取りこぼすことがあるため、削除モードに入るまで押し直す
-    // Re-press until delete mode opens, since key input can be dropped right after the large model renders
+    // 1回目のGで削除モードに入らない実行があった（原因未確認）。状態を見て未遷移のときだけ押し直す
+    // A run once missed the first G (cause unconfirmed); re-press only while delete mode has not opened
     for (var attempt = 0; attempt < 3 && p.CurrentUiState != UIStateEnum.DeleteBar; attempt++)
     {
         await p.PressKey(Key.G);
@@ -42,12 +42,14 @@ return PlaytestRunner.Run("delete-over-maxstack-cost-block", new PlaytestRunOpti
     await p.WaitUiState(UIStateEnum.DeleteBar, 5f);
     await AimAtCell(p, origin);
     await p.Screenshot("02-aimed");
+    // 待ちが時間切れで例外になってもFキーを離す
+    // Release F even if the wait times out and throws
     SemanticInput.KeyDown(Key.F);
-    await p.Until(() => p.GetBlock(origin) == null, 20f, "核融合炉がサーバーから撤去される");
-    SemanticInput.KeyUp(Key.F);
+    try { await p.Until(() => p.GetBlock(origin) == null, 20f, "核融合炉がサーバーから撤去される"); }
+    finally { SemanticInput.KeyUp(Key.F); }
 
-    // 返却の総数がコストどおりで、確認中の保留が残らないこと
-    // The refund totals match the cost and no pending confirmation remains
+    // サーバー側で返却の総数がコストどおりであること（クライアントの保留表示は照準スクショで目視）
+    // Server-side refund totals match the cost (the client pending state is checked visually in the aim screenshot)
     await p.Until(() => p.CountItem("鋼鉄板") - steelBefore == 600, 10f, "鋼鉄板600が返る");
     p.Assert(p.CountItem("コンピュータ") - computerBefore == 100, "コンピュータ100が返る");
     await p.WaitSeconds(1f);
