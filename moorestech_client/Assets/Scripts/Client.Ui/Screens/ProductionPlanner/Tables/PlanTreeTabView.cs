@@ -68,6 +68,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 item.Add(ProcessMachineCell.MaterialCell(row.Material, _materials));
                 item.Add(ProcessMachineCell.Create(row.Process, row.MachineCount, _materials));
                 item.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.PerMinute), "plan-table__per-minute"));
+                if (row.IsByproductSource) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.ByproductSource), "plan-table__per-minute"));
                 if (row.IsCycle) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Cycle), "plan-table__per-minute"));
                 element.Add(item);
                 return element;

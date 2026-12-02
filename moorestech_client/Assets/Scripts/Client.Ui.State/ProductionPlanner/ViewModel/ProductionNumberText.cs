@@ -17,6 +17,11 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.PerMinute, new[] { new LocalizationTextParam("value", Decimal(perMinute)) });
         }
 
+        public static UiText ReceivedByproductPerMinute(double perMinute)
+        {
+            return new UiText(LocalizationKeys.Ui.ProductionPlanner.ReceivedByproductPerMinute, new[] { new LocalizationTextParam("value", Decimal(perMinute)) });
+        }
+
         public static UiText MachineCount(double exact, int ceiling)
         {
             // 「3台（2.4）」: 切り上げと小数1桁を併記する

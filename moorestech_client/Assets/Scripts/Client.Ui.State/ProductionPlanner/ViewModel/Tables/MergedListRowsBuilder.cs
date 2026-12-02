@@ -14,7 +14,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         {
             // OrderBy は安定ソートなので、目標の中・目標以外の中は計算の順を保つ
             // OrderBy is stable, so the calculation order is kept within targets and non-targets
-            return result.Processes.OrderBy(p => p.IsTarget ? 0 : 1).Select(p => new MergedListRow(p)).ToList();
+            var byproducts = new ProductionByproductFlow(result);
+            return result.Processes.OrderBy(p => p.IsTarget ? 0 : 1)
+                .Select(p => new MergedListRow(p, byproducts.ReceivedPerMinute(p))).ToList();
         }
 
         public static int TotalMachines(IReadOnlyList<MergedListRow> rows) => rows.Sum(r => r.Process.MachineCountCeiling);

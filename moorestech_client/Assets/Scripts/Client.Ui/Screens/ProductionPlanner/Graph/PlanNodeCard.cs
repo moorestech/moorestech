@@ -50,7 +50,11 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             if (materials.TryIcon(display, out var icon)) name.Add(Icon(icon));
             name.Add(Text(materials.Name(display), "plan-node-card__name"));
             card.Add(name);
-            card.Add(Text(ProductionNumberText.PerMinute(node.Result.ProducedPerMinute), "plan-node-card__per-minute"));
+            card.Add(Text(ProductionNumberText.PerMinute(node.Result.ProducedPerMinute + node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
+            if (node.ReceivedByproductPerMinute > 0d)
+            {
+                card.Add(Text(ProductionNumberText.ReceivedByproductPerMinute(node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
+            }
             if (0d < node.Result.SurplusPerMinute) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Surplus, new[] { new Client.Localization.LocalizationTextParam("value", ProductionNumberText.Decimal(node.Result.SurplusPerMinute)) }), "plan-node-card__surplus"));
             return card;
         }

@@ -64,7 +64,13 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(material));
                 element.Add(ProcessMachineCell.MaterialCell(material, _materials));
                 element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
-                element.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.Process.ProducedPerMinute), "plan-table__per-minute"));
+                var rates = new VisualElement { pickingMode = PickingMode.Ignore };
+                rates.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.Process.ProducedPerMinute + row.ReceivedByproductPerMinute), "plan-table__per-minute"));
+                if (row.ReceivedByproductPerMinute > 0d)
+                {
+                    rates.Add(ProcessMachineCell.Label(ProductionNumberText.ReceivedByproductPerMinute(row.ReceivedByproductPerMinute), "plan-table__per-minute"));
+                }
+                element.Add(rates);
                 var power = ProcessMachineCell.Label(ProductionPowerText.Of(row.Process.Power), "plan-table__power");
                 UiDisplay.SetShown(power, context.ShowPower);
                 element.Add(power);

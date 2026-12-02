@@ -590,3 +590,5 @@ ui.productionPlanner.cycle,(loops back),(loops back),（循環）,(Zyklus),(순�
 ui.productionPlanner.powerWatts,{value} W,{value} W,{value} W,{value} W,{value} W
 ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rpm} rpm,トルク {torque} @ {rpm} rpm,Drehmoment {torque} @ {rpm} U/min,토크 {torque} @ {rpm} rpm
 ui.productionPlanner.treeTruncated,Only the first {count} rows are shown,Only the first {count} rows are shown,先頭 {count} 行まで表示しています,Nur die ersten {count} Zeilen werden angezeigt,처음 {count}개 행만 표시합니다
+ui.productionPlanner.receivedByproductPerMinute,{value}/min from by-products,{value}/min from by-products,副産物から {value}/分,{value}/min aus Nebenprodukten,부산물에서 {value}/분
+ui.productionPlanner.byproductSource,By-product source,By-product source,副産物の供給元,Nebenproduktquelle,부산물 공급원

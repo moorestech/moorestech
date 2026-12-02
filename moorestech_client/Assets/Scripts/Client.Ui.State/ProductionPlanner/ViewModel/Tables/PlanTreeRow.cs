@@ -18,8 +18,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         public double PerMinute { get; }
         public double MachineCount { get; }
         public bool IsCycle { get; }
+        public bool IsByproductSource { get; }
 
-        public PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle)
+        public PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle, bool isByproductSource)
         {
             Depth = depth;
             AncestorHasNext = ancestorHasNext;
@@ -29,6 +30,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             PerMinute = perMinute;
             MachineCount = machineCount;
             IsCycle = isCycle;
+            IsByproductSource = isByproductSource;
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
@@ -21,18 +22,18 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var path = new HashSet<MaterialKey>();
             var processes = result.Processes.ToDictionary(p => p.Process.Material);
             var inputsByConsumer = result.Edges.Where(e => e.Kind == PlanEdgeKind.Input).ToLookup(e => e.To);
-            var byproductsByRecipient = result.Edges.Where(e => e.Kind == PlanEdgeKind.Byproduct).ToLookup(e => e.To);
+            var byproducts = new ProductionByproductFlow(result);
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
             {
-                AddRow(MaterialKey.Item(targets[i].ItemGuid), targets[i].PerMinute, System.Array.Empty<bool>(), i < targets.Count - 1);
+                AddRow(MaterialKey.Item(targets[i].ItemGuid), targets[i].PerMinute, null, Array.Empty<bool>(), i < targets.Count - 1);
             }
             truncated = atLimit;
             return rows;
 
             #region Internal
 
-            void AddRow(MaterialKey material, double perMinute, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
+            void AddRow(MaterialKey material, double perMinute, double? supplierShare, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
             {
                 // 上限に達した後で次の行があれば、画面で打ち切りを知らせる
                 // Report truncation to the view only if there is a row past the limit
@@ -42,26 +43,36 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     return;
                 }
 
-                // 計算結果は目標と入力の工程を必ず含む
-                // The calculation contains a process for every target and input
+                // 需要の枝には副産物を優先配分し、残りだけを直接生産とする
+                // Demand branches consume by-products first, then use direct production for the balance
                 var process = processes[material];
-                var share = 0d < process.ProducedPerMinute ? perMinute / process.ProducedPerMinute : 0d;
-                // 自前の生産がなく祖先の副産物で賄う枝も、そこで循環を示す
-                // A leaf supplied by an ancestor's by-product also closes a loop
-                var isCycle = path.Contains(material)
-                    || (process.ProducedPerMinute <= 0d && byproductsByRecipient[material].Any(edge => path.Contains(edge.From)));
-                rows.Add(new PlanTreeRow(ancestorHasNext.Count, ancestorHasNext, hasNext, material, process, perMinute, process.MachineCount * share, isCycle));
+                var demandShare = process.DemandPerMinute > 0d ? Math.Min(1d, perMinute / process.DemandPerMinute) : 0d;
+                var direct = Math.Min(process.ProducedPerMinute, process.DemandPerMinute - byproducts.ReceivedPerMinute(process));
+                var directShare = supplierShare ?? (process.ProducedPerMinute > 0d ? demandShare * direct / process.ProducedPerMinute : 0d);
+                var byproductShare = supplierShare.HasValue ? 0d : demandShare * byproducts.UsedOutputShare(process);
+                var suppliers = byproductShare > 0d ? byproducts.EdgesTo(material).ToArray() : Array.Empty<PlanEdge>();
+
+                // 祖先の副産物だけで賄う葉は、供給元を繰り返さずここで循環を示す
+                // A leaf supplied entirely by ancestors marks the loop without repeating those ancestors
+                var isCycle = path.Contains(material) || (directShare <= 0d && suppliers.Length > 0 && suppliers.All(edge => path.Contains(edge.From)));
+                rows.Add(new PlanTreeRow(ancestorHasNext.Count, ancestorHasNext, hasNext, material, process, perMinute, process.MachineCount * directShare, isCycle, supplierShare.HasValue));
                 // silent-ok: 循環を見つけた枝はここで終える / プレイヤーに該当行の循環表示が出る
                 if (isCycle) return;
 
-                // 親の必要量に応じて、この枝が消費する入力の量を求める
-                // Scale each input to the share consumed by this branch
+                // 供給元の枝では、その副産物を作ったレシピの稼働分を直接たどる
+                // A supplier branch follows the share of the recipe run that created its by-product
                 path.Add(material);
-                var inputs = inputsByConsumer[material].ToArray();
+                var inputs = directShare > 0d ? inputsByConsumer[material].ToArray() : Array.Empty<PlanEdge>();
                 var childAncestors = ancestorHasNext.Append(hasNext).ToArray();
+                for (var i = 0; i < suppliers.Length && !atLimit; i++)
+                {
+                    var source = processes[suppliers[i].From];
+                    var sourcePerMinute = source.ProducedPerMinute * byproductShare;
+                    AddRow(source.Process.Material, sourcePerMinute, byproductShare, childAncestors, i < suppliers.Length - 1 || inputs.Length > 0);
+                }
                 for (var i = 0; i < inputs.Length && !atLimit; i++)
                 {
-                    AddRow(inputs[i].From, inputs[i].PerMinute * share, childAncestors, i < inputs.Length - 1);
+                    AddRow(inputs[i].From, inputs[i].PerMinute * directShare, null, childAncestors, i < inputs.Length - 1);
                 }
                 path.Remove(material);
             }

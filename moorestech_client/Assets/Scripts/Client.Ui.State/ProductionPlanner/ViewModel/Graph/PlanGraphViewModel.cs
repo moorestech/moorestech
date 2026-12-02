@@ -9,18 +9,20 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
     {
         public MaterialKey Material { get; }
         public ProcessResult Result { get; }
+        public double ReceivedByproductPerMinute { get; }
         public Vector2 TreePosition { get; }
         public IReadOnlyList<string> PreviousKeys { get; }
         public bool IsSelected { get; }
         public string Key => Material.ToNodeKey();
 
-        public PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected)
+        public PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)
         {
             Material = material;
             Result = result;
             TreePosition = treePosition;
             PreviousKeys = previousKeys;
             IsSelected = isSelected;
+            ReceivedByproductPerMinute = receivedByproductPerMinute;
         }
     }
 
