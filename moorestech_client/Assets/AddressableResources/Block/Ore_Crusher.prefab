@@ -2919,6 +2919,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 6365465298445728280}
     m_Modifications:
+    - target: {fileID: 1819992831854973776, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4834045341813986708, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.44826522
@@ -2971,9 +2975,33 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5142888277819036724, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 5214651653734797102, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
       propertyPath: m_Name
       value: Stone4b
+      objectReference: {fileID: 0}
+    - target: {fileID: 5214651653734797102, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 5979177687638984307, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 6437461358920152987, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8255027719878450296, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8675854268251423187, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3117,6 +3145,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 580472665107816593}
     m_Modifications:
+    - target: {fileID: 1819992831854973776, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Enabled
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4834045341813986708, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.44826522
@@ -3169,9 +3201,33 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5142888277819036724, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 5214651653734797102, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
       propertyPath: m_Name
       value: Stone4b
+      objectReference: {fileID: 0}
+    - target: {fileID: 5214651653734797102, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 5979177687638984307, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 6437461358920152987, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8255027719878450296, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8675854268251423187, guid: cf27febaafbb14fb293fab7054fb0c45, type: 3}
+      propertyPath: m_Layer
+      value: 7
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -3424,6 +3480,10 @@ PrefabInstance:
     - target: {fileID: 7279796313503862987, guid: 0d176e3dd7401408b91fd6abfa557f21, type: 3}
       propertyPath: m_Name
       value: GearConnectorView
+      objectReference: {fileID: 0}
+    - target: {fileID: 7279796313503862987, guid: 0d176e3dd7401408b91fd6abfa557f21, type: 3}
+      propertyPath: m_Layer
+      value: 7
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

@@ -1448,7 +1448,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8544063523042253517}
   - component: {fileID: 6695244354409854720}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: ElectricWireConnectionPoint
   m_TagString: Untagged
   m_Icon: {fileID: 0}
