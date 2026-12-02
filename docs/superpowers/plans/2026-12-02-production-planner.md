@@ -38,9 +38,9 @@
 
 - 作業場所: `/Users/sakastudio/hermes-agent/data/worktrees/moorestech/production-planner`（ブランチ `feat/production-planner`、土台 origin/master `20986134e3` の上に設計記録 1 コミット）。最初に `pwd` を確かめる。
 - master ピン: `.moorestech-external-revisions.json` の moorestech_master は `09e983dbbef429db7a35765fa11b2bdf9b317baa`。手元のピン worktree `/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-4e5f167f` は `4e5f167` で一致しない。録画テストの前に `git -C /Users/sakastudio/hermes-agent/data/repos/moorestech_master worktree add /Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-09e983db 09e983dbbef429db7a35765fa11b2bdf9b317baa` で互換コミットのピンを作る（`run-scenario.sh` が自動解決する）。この plan はマスタ JSON を変えない。
-- テストの数値は v8 マスタに依存させない。計算エンジンのテストは手で組んだ生産カタログで、マスタからの組み立てのテストは `forUnitTest` mod（`TestModDirectory.ForUnitTestModDirectory`）で書く。例外は Task 2 の `ProductionPlanV8ConvergenceTest` 1 本だけ（`[Explicit]`。v8 の実マスタで「既定の自動選定で全品目が収束する」ことを確かめる。CI では走らず、環境変数 `MOORES_PP_V8_SERVER_DIR` で手で流す）。
+- テストの数値は v8 マスタに依存させない。計算エンジンのテストは手で組んだ生産カタログで、マスタからの組み立てのテストは `forUnitTest` mod（`TestModDirectory.ForUnitTestModDirectory`）で書く。例外は Task 2 の `ProductionPlanV8ConvergenceTest` 1 本だけ（`[Explicit]`。v8 の実マスタで「既定の自動選定で全品目が収束する」ことを確かめる。CI では走らず、環境変数 `MOORES_PP_V8_SERVER_DIR` で手で流す。通常のテスト実行の正規表現からは外す〈次項〉）。
 - Unity: Mac mini で同時に動かす Editor は 1 本まで。`moores-wt status` で自分の Editor を確かめてから使う。足りなければ `~/bin/winunity`（compile/test/play。push 済みブランチを渡す）。
-- .cs を変えたら `uloop compile --project-path ./moorestech_client` を通す。テストは `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "<正規表現>"`（サーバーのテストもクライアントの project-path で回る）。EditModeInPlayingTest の後のドメインリロード中は 45 秒待って再試行。
+- .cs を変えたら `uloop compile --project-path ./moorestech_client` を通す。テストは `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "<正規表現>"`（サーバーのテストもクライアントの project-path で回る）。Task 2 以降の正規表現は先頭に `^(?!.*\.Calculation\.V8)` を付け、全体を `.*(?:…)` で包む（`[Explicit]` のテストも完全名に当たる正規表現では明示選択として走り、環境変数が無いと `Assert.Fail` するため。前置きの否定先読みは選択肢の全部に効かせる）。EditModeInPlayingTest の後のドメインリロード中は 45 秒待って再試行。
 - AGENTS.md の規約: 1 ファイル 200 行未満、1 ディレクトリにコードは 10 ファイルまで、`partial`・`Func<>`・デフォルト引数の禁止、try-catch 禁止（外部境界のみ）、イベントは UniRx（`Action`/`event` で外へ出さない）、初期化は `Initialize`、単純な getter/setter プロパティ禁止（`{ get; private set; }` と MessagePack/JSON の DTO は前例どおり可）、日英 2 行コメント、`.meta` を手で作らない、Prefab/シーン/ScriptableObject を手で書かない。
 - UITK の規約は `.agents/skills/ref-uitk-design/SKILL.md` が正本: View は C# で組む（UXML 禁止）、色はトークン（`var(--…)`）だけ、USS は `GameUiTheme.tss` に 1 行 `@import`、部品は `(string testid, …)`・`focusable = false`・描くだけの子は `PickingMode.Ignore`、画面の型（ViewModel/Model/Commands/Presenter/View）、トーストは Commands が `IUiCommandResultToaster.Report` で出す。
 - 文言は `Localization/localization.csv`（列 `key,Source,english,japanese,german,korean`）へ足し、同じコミットで `moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs` の `dummyText` を新しい値（例 `PP-2026-12-02-<タスク番号>`）に書き換える（SchemaWatcher の再 compile 印）。キーは `LocalizationKeys.Ui.ProductionPlanner.*` として生成される。
@@ -2813,7 +2813,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
 
 - [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.ProductionPlanner\."`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8)Client\.Tests\.Ui\.State\.ProductionPlanner\."`
 Expected: ErrorCount 0 / 全 PASS。期待値が合わないときは期待値を書き換えず、式（上のコメントの式）とテストのどちらが ADR と食い違うかを確かめてから直す。
 
 続けて v8 の確認（`[Explicit]` なので名前で指して流す）。環境変数は Editor のプロセスで読むので、`uloop execute-dynamic-code` で同じプロセスへ設定してから流す。ピンは `.moorestech-external-revisions.json` の moorestech_master の commitHash（今は `09e983db`）の worktree を使う（無ければ Global Constraints の手順で作る）:
@@ -2823,7 +2823,7 @@ uloop execute-dynamic-code --project-path ./moorestech_client --code 'System.Env
 uloop run-tests --project-path ./moorestech_client --filter-type class --filter-value "Client.Tests.Ui.State.ProductionPlanner.Calculation.V8.ProductionPlanV8ConvergenceTest"
 ```
 
-Expected: PASS（未収束 0）。落ちたら失敗文の品目名を見て、`RecyclingRecipeFilter` が見逃した循環か、ゲームとして作れない連鎖（外から得られない素材）かを切り分ける。判定を緩めて通さない。
+Expected: 実行数 1 / PASS（未収束 0）。実行数 0 で通ったときは確かめたことにならない（class フィルタがフィクスチャに当たらなかった）ので、`--filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.ProductionPlanner\.Calculation\.V8\."` で流し直して実行数 1 を確かめる。落ちたら失敗文の品目名を見て、`RecyclingRecipeFilter` が見逃した循環か、ゲームとして作れない連鎖（外から得られない素材）かを切り分ける。判定を緩めて通さない。
 
 - [ ] **Step 8: コミットする**
 
@@ -4055,7 +4055,7 @@ namespace Server.Boot.Composition
 
 - [ ] **Step 8: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlan|SaveMigration|SaveLoad|MissingMaster|WorldSaveRequiredField|Hotbar"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProductionPlan|SaveMigration|SaveLoad|MissingMaster|WorldSaveRequiredField|Hotbar)"`
 Expected: ErrorCount 0 / 全 PASS。`MissingMasterSectionCoverageTest` は新しい節の記帳漏れを落とすので、落ちたら `SectionsWithoutMasterPruning` を見直す。`Tier9` の黄金セーブ（版 7）と `SpaceElevatorUpstreamMigrationSaveLoadTest`（版 6/7 で書く）は連鎖が `productionPlans` を足すので変更不要の見込み。落ちたら版 13 の節を期待値に足す（期待値の数を緩めない）。
 
 続けて `moorestech-save-migration` スキルの「実ロード検証（必須）」を行う。版 12 の実セーブ（`master` で作ったワールド。無ければこのブランチに入る前の `master` のビルドで 1 つ作る）を `ServerDirectory.GetDirectory()` の既定の `save_1.json` に置き、`.agents/skills/moorestech-save-migration/references/load_test.cs` をそのまま流す:
@@ -7011,7 +7011,7 @@ namespace Client.Starter.Registration.GameUi.Screens.ProductionPlanner
 
 - [ ] **Step 11: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlanner|UIState|UiState|UiScreen|UiActiveLayer|ScreenBackdrop|TrainRidingHud|HotbarViewModelFactory|InventoryScreenVisibility|Recipe|UiThemeImportBundle|UiCommandRejectReason"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProductionPlanner|UIState|UiState|UiScreen|UiActiveLayer|ScreenBackdrop|TrainRidingHud|HotbarViewModelFactory|InventoryScreenVisibility|Recipe|UiThemeImportBundle|UiCommandRejectReason)"`
 Expected: ErrorCount 0 / 全 PASS。続けて L3: `uloop run-tests --project-path ./moorestech_client --filter-type class --filter-value "Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner.ProductionPlannerScreenOpenCloseTest" --timeout-seconds 1200`（終わった後のドメインリロード中は 45 秒待って再試行）
 
 - [ ] **Step 12: コミットする**
@@ -8404,7 +8404,7 @@ ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} 
 
 - [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "NodeGraph|Research|Challenge|PlanGraph|ProductionPlanner|UiThemeImportBundle"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:NodeGraph|Research|Challenge|PlanGraph|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS（研究・チャレンジの既存 L1 が変わらず通ること）
 
 - [ ] **Step 8: コミットする**
@@ -9305,7 +9305,7 @@ ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rp
 
 - [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "MergedListRowsBuilder|PlanTreeBuilder|RawMaterialRows|ProductionPlannerTables|ProductionPlanner|UiThemeImportBundle"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:MergedListRowsBuilder|PlanTreeBuilder|RawMaterialRows|ProductionPlannerTables|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS
 
 - [ ] **Step 6: コミットする**
@@ -10720,7 +10720,7 @@ ui.productionPlanner.beltLockedFixed,{name} (locked; calculating with auto),{nam
 
 - [ ] **Step 5: コンパイルしテストを実行して通ることを確かめる**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProcessSettingsBuilder|ModuleSlotCycle|TargetPickerRowsBuilder|ProductionPlannerCommands|ProductionPlannerSideColumn|ProductionPlanModule|ProductionPlanner|UiThemeImportBundle"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(?:ProcessSettingsBuilder|ModuleSlotCycle|TargetPickerRowsBuilder|ProductionPlannerCommands|ProductionPlannerSideColumn|ProductionPlanModule|ProductionPlanner|UiThemeImportBundle)"`
 Expected: ErrorCount 0 / 全 PASS
 
 - [ ] **Step 6: コミットする**
