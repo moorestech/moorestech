@@ -24,7 +24,6 @@ namespace Client.Ui.Components.NodeGraph
         private VisualElement _lastPointerDownTarget;
         private string _pressedNodeKey;
         private bool _draggingNode;
-        private Vector2 _lastNodeDragPosition;
 
         public NodeGraphPanController(NodeGraphView view, NodeGraphPointerFeedback pointerFeedback, NodeGraphNodeDragger dragger)
         {
@@ -55,14 +54,12 @@ namespace Client.Ui.Components.NodeGraph
             _tracker.Reset();
             _pressedNodeKey = _view.FindNodeKey(_lastPointerDownTarget);
             _draggingNode = _dragger.TryBegin(_pressedNodeKey);
-            _lastNodeDragPosition = panelPosition;
         }
 
         public void OnDragMoved(UiPressMove move)
         {
             if (_draggingNode)
             {
-                _lastNodeDragPosition += move.SinceLast;
                 _dragger.DragBy(move.SinceLast, _view.ViewportScale);
                 return;
             }
@@ -82,10 +79,6 @@ namespace Client.Ui.Components.NodeGraph
             if (_draggingNode)
             {
                 _draggingNode = false;
-                // 解放イベントで初めて届いた変位も箱の最終位置に含める
-                // Include any movement delivered only by the release event in the final node position
-                var releaseDelta = panelPosition - _lastNodeDragPosition;
-                if (releaseDelta != Vector2.zero) _dragger.DragBy(releaseDelta, _view.ViewportScale);
                 _dragger.End();
                 return;
             }

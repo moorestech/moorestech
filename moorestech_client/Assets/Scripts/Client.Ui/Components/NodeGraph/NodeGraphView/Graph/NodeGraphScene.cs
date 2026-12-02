@@ -17,13 +17,13 @@ namespace Client.Ui.Components.NodeGraph
         private readonly Dictionary<VisualElement, string> _keyByWrapper = new();
         private readonly Dictionary<string, VisualElement> _wrapperByKey = new();
         private readonly Dictionary<string, Vector2> _pointByKey = new();
-        private readonly List<(string from, string to)> _lineKeys = new();
-        private readonly List<(NodeGraphEdgeLabel label, VisualElement holder)> _labels = new();
+        private readonly NodeGraphEdgeRoutes _routes;
         private NodeGraphCanvasBounds _bounds;
 
         public NodeGraphScene(VisualElement canvas)
         {
             _canvas = canvas;
+            _routes = new NodeGraphEdgeRoutes(_edgeLayer);
             _canvas.Add(_edgeLayer);
             _labelLayer.AddToClassList("node-graph__label-layer");
             _canvas.Add(_labelLayer);
@@ -40,9 +40,10 @@ namespace Client.Ui.Components.NodeGraph
             _keyByWrapper.Clear();
             _wrapperByKey.Clear();
             _pointByKey.Clear();
-            _lineKeys.Clear();
+            _routes.Clear();
             _labelLayer.Clear();
-            _labels.Clear();
+            var labeled = new HashSet<(string, string)>();
+            foreach (var label in labels) labeled.Add((label.FromKey, label.ToKey));
             var placed = new List<NodeGraphNode>();
             var keys = new HashSet<string>();
             foreach (var node in nodes)
@@ -64,7 +65,7 @@ namespace Client.Ui.Components.NodeGraph
             foreach (var node in placed) AddLines(node);
             foreach (var node in placed) AddWrapper(node);
             foreach (var label in labels) AddLabel(label);
-            Redraw();
+            _routes.Publish();
 
             #region Internal
 
@@ -74,7 +75,7 @@ namespace Client.Ui.Components.NodeGraph
                 {
                     if (_pointByKey.ContainsKey(previousKey))
                     {
-                        _lineKeys.Add((node.Key, previousKey));
+                        if (!labeled.Contains((previousKey, node.Key))) _routes.Add(node.Key, previousKey, null, _pointByKey);
                         continue;
                     }
                     Debug.LogError($"[NodeGraphView] node '{node.Key}' refers to missing previous key '{previousKey}'; the line is not drawn");
@@ -89,6 +90,7 @@ namespace Client.Ui.Components.NodeGraph
                 _canvas.Add(wrapper);
                 _keyByWrapper.Add(wrapper, node.Key);
                 _wrapperByKey.Add(node.Key, wrapper);
+                SetPosition(wrapper, _pointByKey[node.Key]);
             }
 
             void AddLabel(NodeGraphEdgeLabel label)
@@ -103,7 +105,7 @@ namespace Client.Ui.Components.NodeGraph
                 IgnorePicking(label.Label);
                 holder.Add(label.Label);
                 _labelLayer.Add(holder);
-                _labels.Add((label, holder));
+                _routes.Add(label.FromKey, label.ToKey, holder, _pointByKey);
             }
 
             void IgnorePicking(VisualElement element)
@@ -115,18 +117,25 @@ namespace Client.Ui.Components.NodeGraph
             #endregion
         }
 
-        public void MoveNode(string key, Vector2 treePosition)
+        public bool TryMoveNode(string key, Vector2 treePosition)
         {
-            // ドラッグ中は境界を変えず、点だけ動かして線・ラベル・包みを置き直す
-            // While dragging, keep the bounds and only move the point, re-placing lines, labels and the wrapper
-            _pointByKey[key] = ToCanvasPoint(treePosition);
-            Redraw();
+            if (!_wrapperByKey.TryGetValue(key, out var wrapper)) return false;
+            var point = ToCanvasPoint(treePosition);
+            _pointByKey[key] = point;
+            SetPosition(wrapper, point);
+            _routes.Move(key, _pointByKey);
+            return true;
         }
 
-        public Vector2 TreePositionOf(string key)
+        public bool TryGetTreePosition(string key, out Vector2 treePosition)
         {
-            var point = _pointByKey[key];
-            return new Vector2(point.x - _bounds.OffsetX, _bounds.OffsetY - point.y);
+            if (!_pointByKey.TryGetValue(key, out var point))
+            {
+                treePosition = default;
+                return false;
+            }
+            treePosition = new Vector2(point.x - _bounds.OffsetX, _bounds.OffsetY - point.y);
+            return true;
         }
 
         public Vector2 ToCanvasPoint(Vector2 treePoint) => NodeGraphGeometry.ToCanvasPoint(treePoint, _bounds);
@@ -143,22 +152,10 @@ namespace Client.Ui.Components.NodeGraph
             return false;
         }
 
-        private void Redraw()
+        private static void SetPosition(VisualElement wrapper, Vector2 point)
         {
-            var lines = new List<NodeGraphLine>();
-            foreach (var (from, to) in _lineKeys) lines.Add(NodeGraphGeometry.LineBetween(_pointByKey[from], _pointByKey[to]));
-            _edgeLayer.SetLines(lines);
-            foreach (var (key, wrapper) in _wrapperByKey)
-            {
-                wrapper.style.left = _pointByKey[key].x;
-                wrapper.style.top = _pointByKey[key].y;
-            }
-            foreach (var (label, holder) in _labels)
-            {
-                var middle = (_pointByKey[label.FromKey] + _pointByKey[label.ToKey]) * 0.5f;
-                holder.style.left = middle.x;
-                holder.style.top = middle.y;
-            }
+            wrapper.style.left = point.x;
+            wrapper.style.top = point.y;
         }
 
         private void ApplyBounds(NodeGraphCanvasBounds bounds)

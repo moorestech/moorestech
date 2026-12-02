@@ -107,7 +107,12 @@ namespace Client.Ui.Foundation.Input.Gesture
             // Shared release ending for PointerUp and the chorded PointerMove (drop if dragged, else tap)
             var live = EndPress(pointerId);
             if (live == null) return;
-            if (live.Dragged) _handler.OnDragEnded(position);
+            if (live.Dragged || ExceedsOnScreen(position - live.Start, live.StageScale))
+            {
+                var delta = position - live.Last;
+                if (delta != Vector2.zero) _handler.OnDragMoved(new UiPressMove(position - live.Start, delta));
+                _handler.OnDragEnded(position);
+            }
             else _handler.OnTapped(live.Target);
         }
 

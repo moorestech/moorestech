@@ -16,13 +16,17 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             // 枠の数に揃え、足りない枠は空。品質を受けない機械では品質モジュールを候補から外す（ゲームでも効かない）
             // Pad to the slot count; missing slots are empty. Machines refusing quality skip quality modules (they have no effect in game)
             var slots = new Guid[slotCount];
-            for (var i = 0; i < slotCount; i++) slots[i] = i < current.Count ? current[i] : Guid.Empty;
+
             var insertable = new List<ProductionModule>();
             foreach (var module in modules)
             {
                 if (module.WorksOn(allowQualityModule)) insertable.Add(module);
             }
 
+            var allowed = new HashSet<Guid>();
+            foreach (var module in insertable) allowed.Add(module.ItemGuid);
+            for (var i = 0; i < Math.Min(current.Count, slotCount); i++)
+                if (allowed.Contains(current[i])) slots[i] = current[i];
             var index = insertable.FindIndex(m => m.ItemGuid == slots[slotIndex]);
             slots[slotIndex] = index + 1 < insertable.Count ? insertable[index + 1].ItemGuid : Guid.Empty;
 

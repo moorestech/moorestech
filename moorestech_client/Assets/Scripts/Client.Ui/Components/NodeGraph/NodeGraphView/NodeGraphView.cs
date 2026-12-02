@@ -91,6 +91,12 @@ namespace Client.Ui.Components.NodeGraph
         // Enable node dragging (research and challenges never call this)
         public void EnableNodeDrag() => _dragger.Enable();
 
+        public void ResetInitialFocus()
+        {
+            _pan.CancelGlide();
+            _hasCentered = _viewportHeld = _hasMovedViewport = false;
+        }
+
         internal float ViewportScale => _viewport.Scale;
         internal void PanBy(Vector2 delta)
         {

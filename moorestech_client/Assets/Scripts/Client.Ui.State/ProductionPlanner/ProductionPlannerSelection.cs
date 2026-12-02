@@ -25,6 +25,7 @@ namespace Client.Ui.State.ProductionPlanner
                 }
             }
             plan = plans[0];
+            session.ResolvePlan(plan.PlanGuid);
             return true;
         }
     }
