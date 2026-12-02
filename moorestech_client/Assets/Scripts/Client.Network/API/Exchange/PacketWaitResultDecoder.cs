@@ -36,7 +36,7 @@ namespace Client.Network.API
             {
                 // 失敗応答自体が読めなくても、サーバーが失敗したことは見出しで確定しているので原因不明として返す
                 // Even if the failure body is unreadable, the header already proves the server failed, so report an unknown cause
-                var failure = Deserialize<RequestFailureResponseMessagePack>();
+                TryDeserialize(out RequestFailureResponseMessagePack failure);
                 var kind = failure == null ? RequestFailureKind.Unknown : failure.Kind;
                 Debug.LogWarning($"[PacketExchange] server failed the request. Tag:{requestTag} Kind:{kind}");
                 return PacketExchangeResult<TResponse>.ServerFailed(kind);
@@ -44,24 +44,28 @@ namespace Client.Network.API
 
             PacketExchangeResult<TResponse> DecodeResponse()
             {
-                var deserialized = Deserialize<TResponse>();
-                if (deserialized != null) return PacketExchangeResult<TResponse>.Received(deserialized);
-                Debug.LogWarning($"[PacketExchange] no usable response. Tag:{requestTag}");
+                if (TryDeserialize(out TResponse deserialized))
+                {
+                    if (deserialized != null) return PacketExchangeResult<TResponse>.Received(deserialized);
+                    Debug.LogWarning($"[PacketExchange] no usable response. Tag:{requestTag}");
+                }
                 return PacketExchangeResult<TResponse>.NotReceived(PacketWaitCompletionReason.DeserializeFailed);
             }
 
-            T Deserialize<T>() where T : class
+            bool TryDeserialize<T>(out T value) where T : class
             {
                 // 外部通信でサーバーから受信したバイト列の復号境界。MessagePackは復号失敗を例外で通知する
                 // Decode boundary for bytes received over the network from the server; MessagePack reports decoding failures as exceptions
                 try
                 {
-                    return MessagePackSerializer.Deserialize<T>(data);
+                    value = MessagePackSerializer.Deserialize<T>(data);
+                    return true;
                 }
                 catch (Exception e)
                 {
                     Debug.LogError($"デシリアライズに失敗しました。Tag:{requestTag}\n{e.Message}\n{e.StackTrace}");
-                    return null;
+                    value = null;
+                    return false;
                 }
             }
 

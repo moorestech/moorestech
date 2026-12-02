@@ -82,58 +82,65 @@ namespace Client.Game.InGame.Train.RailGraph
             RemovedRail.Capture(_railGraphClientCache, fromId, toId, RemovedRailCaptureContext.Direct, collector);
         }
 
-        public void Delete() => DeleteAsync().Forget();
-
-        private async UniTask DeleteAsync()
+        public void Delete()
         {
-            var key = GetDeleteTargetKey();
-            var carrier = RailObjectIdCarrier;
-            var railObjectId = carrier.GetRailObjectId();
-            var (fromId, toId) = RailObjectIdCodec.Decode(railObjectId);
-            
-            // 未同期の端点で切断できない理由を残す
-            // Report which unsynced endpoint prevents the disconnect request
-            if (!_railGraphClientCache.TryGetNode(fromId, out var fromNode))
+            DeleteAsync().Forget();
+
+            #region Internal
+
+            async UniTask DeleteAsync()
             {
-                Debug.LogWarning($"[RailDelete] endpoint node not found: node={fromId} edge={fromId}->{toId}");
-                _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError));
-                return;
-            }
-            if (!_railGraphClientCache.TryGetNode(toId, out var toNode))
-            {
-                Debug.LogWarning($"[RailDelete] endpoint node not found: node={toId} edge={fromId}->{toId}");
-                _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError));
-                return;
-            }
-            
-            // 既存応答を待ち、描画体の破棄には待機を連動させない
-            // Await the existing response independently of view destruction
-            var result = await ClientContext.VanillaApi.Response.Removal.DisconnectRail(fromNode.NodeId, fromNode.NodeGuid, toNode.NodeId, toNode.NodeGuid, Application.exitCancellationToken);
-            // サーバーの処理失敗は種類ごとの拒否理由で確定する
-            // Settle server failures as denials with the reason for that kind
-            if (result.TryGetServerFailure(out var failureKind))
-            {
-                var failedReason = RequestFailureDeleteReason.ToLocalizationKey(failureKind);
-                Debug.LogWarning($"[RailDelete] server failed the removal ({failureKind}): {key}");
-                _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, failedReason));
-                return;
+                var key = GetDeleteTargetKey();
+                var carrier = RailObjectIdCarrier;
+                var railObjectId = carrier.GetRailObjectId();
+                var (fromId, toId) = RailObjectIdCodec.Decode(railObjectId);
+
+                // 未同期の端点で切断できない理由を残す
+                // Report which unsynced endpoint prevents the disconnect request
+                if (!_railGraphClientCache.TryGetNode(fromId, out var fromNode))
+                {
+                    Debug.LogWarning($"[RailDelete] endpoint node not found: node={fromId} edge={fromId}->{toId}");
+                    _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError));
+                    return;
+                }
+                if (!_railGraphClientCache.TryGetNode(toId, out var toNode))
+                {
+                    Debug.LogWarning($"[RailDelete] endpoint node not found: node={toId} edge={fromId}->{toId}");
+                    _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError));
+                    return;
+                }
+
+                // 既存応答を待ち、描画体の破棄には待機を連動させない
+                // Await the existing response independently of view destruction
+                var result = await ClientContext.VanillaApi.Response.Removal.DisconnectRail(fromNode.NodeId, fromNode.NodeGuid, toNode.NodeId, toNode.NodeGuid, Application.exitCancellationToken);
+                // サーバーの処理失敗は種類ごとの拒否理由で確定する
+                // Settle server failures as denials with the reason for that kind
+                if (result.TryGetServerFailure(out var failureKind))
+                {
+                    var failedReason = RequestFailureDeleteReason.ToLocalizationKey(failureKind);
+                    Debug.LogWarning($"[RailDelete] server failed the removal ({failureKind}): {key}");
+                    _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, failedReason));
+                    return;
+                }
+
+                var response = result.Response;
+                var kind = response == null ? DeleteCompletionKind.Unconfirmed : response.Success ? DeleteCompletionKind.Succeeded : DeleteCompletionKind.Rejected;
+                LocalizationKey? reason = kind == DeleteCompletionKind.Succeeded ? null : LocalizationKeys.Ui.Delete.UnknownError;
+                if (response != null && !response.Success)
+                {
+                    reason = response.FailureReason switch
+                    {
+                        RailConnectionEditProtocol.RailConnectionEditFailureReason.NodeInUseByTrain => LocalizationKeys.Ui.Delete.RailHasVehicle,
+                        RailConnectionEditProtocol.RailConnectionEditFailureReason.StationInternalEdge => LocalizationKeys.Ui.Delete.StationInternalRail,
+                        RailConnectionEditProtocol.RailConnectionEditFailureReason.NotEnoughInventorySpace => LocalizationKeys.Ui.Delete.InventoryFull,
+                        _ => LocalizationKeys.Ui.Delete.UnknownError,
+                    };
+                }
+                if (kind != DeleteCompletionKind.Succeeded) Debug.LogWarning($"[RailDelete] {key}: {kind} reason={reason}");
+                _deleteCompleted.OnNext(new DeleteCompletion(key, kind, reason));
             }
 
-            var response = result.Response;
-            var kind = response == null ? DeleteCompletionKind.Unconfirmed : response.Success ? DeleteCompletionKind.Succeeded : DeleteCompletionKind.Rejected;
-            LocalizationKey? reason = kind == DeleteCompletionKind.Succeeded ? null : LocalizationKeys.Ui.Delete.UnknownError;
-            if (response != null && !response.Success)
-            {
-                reason = response.FailureReason switch
-                {
-                    RailConnectionEditProtocol.RailConnectionEditFailureReason.NodeInUseByTrain => LocalizationKeys.Ui.Delete.RailHasVehicle,
-                    RailConnectionEditProtocol.RailConnectionEditFailureReason.StationInternalEdge => LocalizationKeys.Ui.Delete.StationInternalRail,
-                    RailConnectionEditProtocol.RailConnectionEditFailureReason.NotEnoughInventorySpace => LocalizationKeys.Ui.Delete.InventoryFull,
-                    _ => LocalizationKeys.Ui.Delete.UnknownError,
-                };
-            }
-            if (kind != DeleteCompletionKind.Succeeded) Debug.LogWarning($"[RailDelete] {key}: {kind} reason={reason}");
-            _deleteCompleted.OnNext(new DeleteCompletion(key, kind, reason));
+            #endregion
         }
 
         // 復元を共有する表示の寿命を識別する

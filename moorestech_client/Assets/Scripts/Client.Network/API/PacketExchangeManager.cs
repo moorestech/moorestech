@@ -133,14 +133,14 @@ namespace Client.Network.API
 
         // UIの期限と独立して、同じsequenceの最終応答を保持する
         // Retain the final response for the same sequence independently of the UI deadline
-        public UniTask<PacketExchangeResult<TResponse>> GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
+        internal UniTask<PacketExchangeResult<TResponse>> GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
         {
             return WaitResult<TResponse>(request, ct, 0);
         }
 
         // 共通期限で待ち、サーバーの失敗の種類まで受け取る
         // Wait with the shared deadline and receive the server failure kind as well
-        public UniTask<PacketExchangeResult<TResponse>> GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
+        internal UniTask<PacketExchangeResult<TResponse>> GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
         {
             return WaitResult<TResponse>(request, ct, (int)ResponseTimeout.TotalSeconds);
         }
