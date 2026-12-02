@@ -15,6 +15,14 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         private const double Tier1Failed = 0.05;
 
         [Test]
+        public void LegacyModCanFindDicingRatesByNameTest()
+        {
+            var method = typeof(ChipYieldFormula).GetMethod(nameof(ChipYieldFormula.DicingRates));
+            Assert.That(method, Is.Not.Null);
+            Assert.That(method.GetParameters()[2].ParameterType, Is.EqualTo(typeof(IReadOnlyList<float>)));
+        }
+
+        [Test]
         public void ReducedRateClampsQualityReductionTest()
         {
             Assert.AreEqual(0.07, ChipYieldFormula.ReducedRate(0.10, 0.3, 0.8), 1e-9);

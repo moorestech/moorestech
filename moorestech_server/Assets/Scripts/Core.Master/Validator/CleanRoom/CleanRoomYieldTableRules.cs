@@ -94,7 +94,7 @@ namespace Core.Master.Validator
             // Compare with the highest prior rate so rounding tolerance does not accumulate across tiers
             void ValidateTierShare(string prefix, int tier, string name, double rate, ref (int tier, double rate) highestShare)
             {
-                if (rate + RateTolerance < highestShare.rate) logs += $"{prefix} {name} {rate} is below QualityTierDieTables[{highestShare.tier}] value {highestShare.rate}\n";
+                if (IsBelowRateTolerance(rate, highestShare.rate)) logs += $"{prefix} {name} {rate} is below QualityTierDieTables[{highestShare.tier}] value {highestShare.rate}\n";
                 if (highestShare.rate < rate) highestShare = (tier, rate);
             }
 
@@ -114,8 +114,15 @@ namespace Core.Master.Validator
                 {
                     var previousRate = tierTables[tier - 1].levelRates[tier - 1];
                     var rate = rates[tier - 1];
-                    if ((double)rate + RateTolerance < previousRate) logs += $"{prefix} Lv{tier} share {rate} is below QualityTierDieTables[{tier - 1}] value {previousRate}\n";
+                    if (IsBelowRateTolerance(rate, previousRate)) logs += $"{prefix} Lv{tier} share {rate} is below QualityTierDieTables[{tier - 1}] value {previousRate}\n";
                 }
+            }
+
+            // 確率を集計したあと、既存のfloat精度で許容差の境界を比較する
+            // Compare at the existing float precision after aggregating the rates
+            static bool IsBelowRateTolerance(double rate, double previousRate)
+            {
+                return (float)(rate + RateTolerance) < (float)previousRate;
             }
 
             static string ValidateRate(string prefix, string name, float value)

@@ -6,6 +6,23 @@ namespace Tests.UnitTest.Game.CleanRoomYield
 {
     public class CleanRoomDieTableRegressionTest
     {
+        [TestCase(.25f, .2501f, .05f, .45f, 0f, .45f, TestName = "GoodShareDropAtToleranceIsAcceptedTest")]
+        [TestCase(.35f, .20f, .20f, .2001f, .30f, .20f, TestName = "CumulativeShareDropAtToleranceIsAcceptedTest")]
+        [TestCase(.22f, .5001f, .25f, .50f, .01f, .45f, TestName = "TargetLevelShareDropAtToleranceIsAcceptedTest")]
+        public void DropAtRateToleranceIsAcceptedTest(float tier1Lv1, float tier1Lv2, float tier2Lv1, float tier2Lv2, float tier2Lv3, float tier3Lv2)
+        {
+            // 許容差ちょうどの低下がある表は、表全体で検証を通る
+            // A table with a drop at the tolerance boundary passes full validation
+            var tables = new (IReadOnlyList<float>, float)[]
+            {
+                (new[] { .20f, 0f, 0f }, .80f),
+                (new[] { tier1Lv1, tier1Lv2, 0f }, 1f - (tier1Lv1 + tier1Lv2)),
+                (new[] { tier2Lv1, tier2Lv2, tier2Lv3 }, 1f - (tier2Lv1 + tier2Lv2 + tier2Lv3)),
+                (new[] { .25f, tier3Lv2, .30f }, 1f - (.25f + tier3Lv2 + .30f)),
+            };
+            Assert.That(CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 3), Is.Empty);
+        }
+
         [TestCase(.10f, .62f, .05f, .23f, "good share")]
         [TestCase(.25f, .60f, .04f, .11f, "Lv2+ share")]
         public void TierTableWithLowerYieldThanPreviousIsRejectedTest(float lv1, float lv2, float lv3, float failed, string comparison)

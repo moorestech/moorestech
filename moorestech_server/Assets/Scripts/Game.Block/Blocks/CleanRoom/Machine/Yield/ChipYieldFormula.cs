@@ -83,7 +83,7 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
 
         // 近づき度で損失率と振り分けを算出
         // Mix no-module and full-module states by the approach weight into the loss rate and per-survivor split
-        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<double> tierLevelRates, double tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
+        internal static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<double> tierLevelRates, double tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
         {
             // 損失率と生き残りはここで1回だけ導出する。十分入れた状態の損失は maxLossReduction だけ減る
             // Derive the loss and survival only here; the full-module state loses maxLossReduction less
