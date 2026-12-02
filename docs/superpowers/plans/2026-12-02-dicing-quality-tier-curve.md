@@ -14,7 +14,7 @@
 - R2: 同じ Lv だけを入れたときの値は今と同じ。受け入れ: 既存の ChipYieldSaturationCurveTest・CleanRoomRoleRatesTest の期待値が変わらず通る。
 - R3: 品質ゲート（入れた最高 Lv より上の表は出ない）と、抽選記録の `qualityTier`（最高 Lv）は変えない。セーブ形式は変えない。
 - R4: 表のある最上位 Lv の w にはそれより上の Lv のモジュールも含める（`QualityShiftAtOrAboveTier` が上を含む合計なので自動で満たす）。
-- R5: 隣り合うダイ表の良品合計と Lv2 以上の合計率を起動時に検証する。上位表の率が下がる場合はレシピと対象の率を示して起動を止める。
+- R5: ダイ表の良品合計と Lv2 以上の合計率を、下位表のそれぞれの最高値と比較する。上位表の率が丸めの許容差を超えて下がる場合は、レシピと対象の率を示して起動を止める。
 - やらないこと: 露光（EUV）の品質の効き方、損失率の式、表の数値、マスタ・スキーマの変更。
 
 ## Global Constraints
@@ -76,13 +76,13 @@ internal static double[] TierMixedFullModuleRates(
 
 - ChipYieldFormulaTest: Tier1Levels/Tier1Failed/tier2Levels を double にして既存の期待値のまま通す。`TierMixedFullModuleRates` の検査を足す（重み[1,0,...]で Lv1 表そのもの、[0.8,0.4,0..]で Lv1:Lv2 表が 1:1、全0で Lv1 表）。
 - ChipYieldSaturationCurveTest: 補助関数で Lv 別個数（`(int tier, int count)[]`）から装着スロットを組み、`MachineModuleEffect.Aggregate` と `CleanRoomRoleRates.Dicing` に通す。新テスト `ReplacingLowerTierWithUpperRaisesUpperLevelWithShrinkingGainsTest`: クラスC・Lv1×(9−k)+Lv2×k で Lv2 チップ（ウェハー1枚あたり）が k=0..9 で厳密に増え、増分が非増加、k=1 で 0.2125±5e-4、k=9 で 0.6563±5e-4。Lv3 でも同じ（Lv2×9 から Lv3 へ）。
-- CleanRoomYieldTableRulesTest: 隣接表で良品合計が下がるケースと Lv2 以上の合計率が下がるケースを確認する。
+- CleanRoomDieTableRegressionTest: 良品合計と Lv2 以上の合計率の低下を個別に検出する。小さな低下が段数に応じて積み重なった場合も確認する。
 - CleanRoomRoleRatesTest: 新テスト `MixedTierModulesMixTablesByWeightGapTest`: クラスA(倍率1・損失0)・TestQualityModule(Lv1, 1.0)×1 + TestQualityFractionalModule(Lv2, 0.4)×1 → [0.378894, 0.273148, 0.032968, 0.314990]、qualityTier 2。
 
 - [x] **Step 5: コンパイルとテスト**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "CleanRoom|ChipYield|MachineModule"`
-結果はコンパイルエラー0件、対象テスト312件成功・失敗0件・スキップ0件。Unity の結果 XML で混在時の応答、逓減カーブ、上位表の検証を確認した。
+結果はコンパイルエラー0件、対象テスト313件成功・失敗0件・スキップ0件。Unity の結果 XML で混在時の応答、逓減カーブ、丸め誤差が積み重なるダイ表の拒否を確認した。
 
 - [x] **Step 6: コミット**
 

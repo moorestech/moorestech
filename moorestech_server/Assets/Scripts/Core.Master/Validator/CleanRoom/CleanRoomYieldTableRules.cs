@@ -41,8 +41,8 @@ namespace Core.Master.Validator
             if (tierTables.Count != dieLevelCount + 1) logs += $"[CleanRoomMaster] {roleLabel} requires {dieLevelCount + 1} quality tier tables (found {tierTables.Count})\n";
 
             var noModuleGoodShare = 0f;
-            var previousGoodShare = 0f;
-            var previousLv2AndAboveShare = 0f;
+            var highestGoodShare = (tier: 0, rate: 0f);
+            var highestLv2AndAboveShare = (tier: 0, rate: 0f);
             for (var tier = 0; tier < tierTables.Count; tier++)
             {
                 var (rates, failedRate) = tierTables[tier];
@@ -72,20 +72,27 @@ namespace Core.Master.Validator
                 if (tier == 0)
                 {
                     noModuleGoodShare = goodShare;
+                    highestGoodShare = (tier, goodShare);
+                    highestLv2AndAboveShare = (tier, lv2AndAboveShare);
                 }
                 else
                 {
-                    var previousTable = $"QualityTierDieTables[{tier - 1}]";
                     if (!(noModuleGoodShare < goodShare)) logs += $"{prefix} good share {goodShare} must exceed the no-module table's {noModuleGoodShare}\n";
-                    if (goodShare + RateTolerance < previousGoodShare) logs += $"{prefix} good share {goodShare} is below {previousTable} value {previousGoodShare}\n";
-                    if (lv2AndAboveShare + RateTolerance < previousLv2AndAboveShare) logs += $"{prefix} Lv2+ share {lv2AndAboveShare} is below {previousTable} value {previousLv2AndAboveShare}\n";
+                    ValidateTierShare(prefix, tier, "good share", goodShare, ref highestGoodShare);
+                    ValidateTierShare(prefix, tier, "Lv2+ share", lv2AndAboveShare, ref highestLv2AndAboveShare);
                 }
-                previousGoodShare = goodShare;
-                previousLv2AndAboveShare = lv2AndAboveShare;
             }
             return logs;
 
             #region Internal
+
+            // 丸めの許容差がLvごとに積み重ならないよう、過去の最高値と比べる
+            // Compare with the highest prior rate so rounding tolerance does not accumulate across tiers
+            void ValidateTierShare(string prefix, int tier, string name, float rate, ref (int tier, float rate) highestShare)
+            {
+                if (rate + RateTolerance < highestShare.rate) logs += $"{prefix} {name} {rate} is below QualityTierDieTables[{highestShare.tier}] value {highestShare.rate}\n";
+                if (highestShare.rate < rate) highestShare = (tier, rate);
+            }
 
             static string ValidateRate(string prefix, string name, float value)
             {
