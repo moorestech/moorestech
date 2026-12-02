@@ -43,8 +43,9 @@ namespace Tests.CombinedTest.Game
             Assert.AreEqual(103UL, GameUpdater.CurrentTick);
         }
 
-        [Test]
-        public void 生JSONで名前が重複した計画だけを除外する()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 生JSONで名前が重複した計画だけを除外する(bool useArrayAlias)
         {
             var (_, source) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             source.GetRequiredService<IProductionPlanMutation>().Create(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
@@ -55,12 +56,32 @@ namespace Tests.CombinedTest.Game
             var broken = valid.Replace("\"name\":", "\"name\":23,\"name\":");
             var raw = save.ToString(Newtonsoft.Json.Formatting.None).Replace(plans, $"[{broken},{valid}]");
 
+            if (useArrayAlias) raw = raw.Replace("\"productionPlans\":[", "\"productionPlans\":[],\"ProductionPlans\":[");
+
             var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var loader = (WorldLoaderFromJson)loaded.GetRequiredService<IWorldSaveDataLoader>();
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlans.*Required property 'name' occurs more than once"));
             StringAssert.Contains("productionPlans[0]", loader.Load(raw).Single());
             Assert.AreEqual("鉄", loaded.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
             Assert.AreEqual(103UL, GameUpdater.CurrentTick);
+        }
+
+        [Test]
+        public void 範囲外の列挙値を持つ計画だけを除外し参加者向けの理由を残す()
+        {
+            var (_, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var save = JObject.Parse(services.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            var valid = JToken.FromObject(ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "鉄", 30));
+            var broken = valid.DeepClone();
+            broken["belt"]["mode"] = 4294967296L;
+            save["productionPlans"] = new JArray(broken, valid);
+
+            var loader = (WorldLoaderFromJson)services.GetRequiredService<IWorldSaveDataLoader>();
+            var issues = loader.Load(save);
+            StringAssert.Contains("productionPlans[0]", issues.Single());
+            StringAssert.Contains("4294967296", issues.Single());
+            CollectionAssert.AreEqual(issues, services.GetRequiredService<IMissingMasterPruneReportLookup>().SkippedProductionPlans);
+            Assert.AreEqual("鉄", services.GetRequiredService<IProductionPlanLookup>().Plans.Single().Name);
         }
 
         [TestCase(false)]

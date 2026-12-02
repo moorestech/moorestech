@@ -58,6 +58,23 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             Assert.AreEqual(new Dictionary<string, string> { ["blockCount"] = "3", ["itemStackCount"] = "4", ["researchCount"] = "5" }, notifications[0].MessageParams);
         }
 
+        [Test]
+        public void 計画だけが除外されたワールドでも理由と件数を接続時に伝える()
+        {
+            var provider = new EventProtocolProvider();
+            var store = new MissingMasterPruneReportStore();
+            const string issue = "saved plan productionPlans[0] skipped: missing name";
+            store.SetSkippedProductionPlans(new[] { issue });
+            new MissingMasterPruneNotificationWiring(new NotificationService(provider), provider, store).Load();
+
+            var sink = new CapturedEventSink();
+            provider.RegisterPlayer(1, sink);
+            var notice = MessagePackSerializer.Deserialize<NotificationMessagePack>(sink.Events.Single().Payload);
+            Assert.AreEqual("saveMigration.partialRestore", notice.MessageId);
+            Assert.AreEqual("1", notice.MessageParams["planCount"]);
+            Assert.AreEqual(issue, notice.MessageParams["details"]);
+        }
+
         // 除去0件（本番の常態）で通知が出ないこと
         // Nothing removed, the normal case, must produce no notification
         [Test]

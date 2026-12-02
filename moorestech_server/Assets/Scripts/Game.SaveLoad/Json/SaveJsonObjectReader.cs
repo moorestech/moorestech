@@ -35,9 +35,9 @@ namespace Game.SaveLoad.Json
 
         private sealed class SaveJsonTextReader : JsonTextReader
         {
-            private static readonly Regex PlanNamePath = new(@"^productionPlans\[(\d+)\]\.name$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            private static readonly Regex PlanNamePath = new(@"^(productionPlans)\[(\d+)\]\.name$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             private readonly HashSet<int> _names = new();
-            private readonly HashSet<int> _duplicates = new();
+            private readonly Dictionary<string, HashSet<int>> _duplicates = new(StringComparer.Ordinal);
 
             internal SaveJsonTextReader(TextReader reader) : base(reader)
             {
@@ -51,12 +51,12 @@ namespace Game.SaveLoad.Json
                 if (read && TokenType == JsonToken.StartArray && Depth == 1 && string.Equals(Path, "productionPlans", StringComparison.OrdinalIgnoreCase))
                 {
                     _names.Clear();
-                    _duplicates.Clear();
+                    _duplicates[Path] = new HashSet<int>();
                 }
                 if (read && TokenType == JsonToken.PropertyName && Depth == 3 && string.Equals(Value as string, "name", StringComparison.OrdinalIgnoreCase))
                 {
                     var match = PlanNamePath.Match(Path);
-                    if (match.Success && int.TryParse(match.Groups[1].Value, out var index) && !_names.Add(index)) _duplicates.Add(index);
+                    if (match.Success && int.TryParse(match.Groups[2].Value, out var index) && !_names.Add(index)) _duplicates[match.Groups[1].Value].Add(index);
                 }
                 return read;
             }
@@ -65,9 +65,14 @@ namespace Game.SaveLoad.Json
             {
                 // 注釈はワールドのJSON形を変えず、行単位の復元拒否に理由を渡す
                 // Carry each rejection to the plan decoder without changing the save shape
-                if (save.GetValue("productionPlans", StringComparison.OrdinalIgnoreCase) is not JArray plans) return;
-                foreach (var index in _duplicates)
-                    if (index < plans.Count) plans[index].AddAnnotation(new DuplicatePlanName());
+                foreach (var pair in _duplicates)
+                {
+                    // 同綴りの後続値が配列以外なら、その配列とともに旧注釈も消える
+                    // A later non-array with identical spelling replaces both the array and its annotations
+                    if (save[pair.Key] is JArray plans)
+                        foreach (var index in pair.Value)
+                            if (index < plans.Count) plans[index].AddAnnotation(new DuplicatePlanName());
+                }
             }
         }
     }

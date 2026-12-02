@@ -9,6 +9,7 @@ using Game.PlayerIdentity;
 using Game.SaveLoad.Interface;
 using Game.SaveLoad.Json.WorldVersions;
 using Game.SaveLoad.Migration;
+using Game.SaveLoad.Pruning;
 using Game.World.Interface.DataStore;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -28,11 +29,12 @@ namespace Game.SaveLoad.Json
         private readonly SaveLoadPreparer _saveLoadPreparer;
         private readonly WorldSaveDataRestorer _worldSaveDataRestorer;
         private readonly SaveBackfilledFieldsRecord _saveBackfilledFieldsRecord;
+        private readonly MissingMasterPruneReportStore _reportStore;
         private readonly PlayerIdentityRegistry _playerIdentityRegistry;
 
         public WorldLoaderFromJson(WorldDataDirectory worldDataDirectory, IWorldSettingsDatastore worldSettingsDatastore, ChallengeDatastore challengeDatastore,
             MapInfoJson mapInfoJson, SaveLoadPreparer saveLoadPreparer, WorldSaveDataRestorer worldSaveDataRestorer, SaveBackfilledFieldsRecord saveBackfilledFieldsRecord,
-            PlayerIdentityRegistry playerIdentityRegistry)
+            PlayerIdentityRegistry playerIdentityRegistry, MissingMasterPruneReportStore reportStore)
         {
             _worldDataDirectory = worldDataDirectory;
             _worldSettingsDatastore = worldSettingsDatastore;
@@ -42,6 +44,7 @@ namespace Game.SaveLoad.Json
             _worldSaveDataRestorer = worldSaveDataRestorer;
             _saveBackfilledFieldsRecord = saveBackfilledFieldsRecord;
             _playerIdentityRegistry = playerIdentityRegistry;
+            _reportStore = reportStore;
         }
 
         public void LoadOrInitialize()
@@ -89,7 +92,11 @@ namespace Game.SaveLoad.Json
 
         public IReadOnlyList<string> Load(JObject save)
         {
-            return _worldSaveDataRestorer.Restore(save.ToObject<WorldSaveAllInfo>());
+            // 接続前に除外された計画の元位置と理由を、後から参加する各プレイヤーへ引き継ぐ
+            // Retain original paths and reasons for every player who joins after restoration
+            var skipped = _worldSaveDataRestorer.Restore(save.ToObject<WorldSaveAllInfo>());
+            _reportStore.SetSkippedProductionPlans(skipped);
+            return skipped;
         }
 
         public void WorldInitialize()
@@ -103,6 +110,8 @@ namespace Game.SaveLoad.Json
             // 新規ワールドは何も補填していない。前のワールドの一覧を持ち越すと実値を捏造扱いにしてしまう
             // A new world has backfilled nothing; carrying over the previous world's list would mark real values as fabricated
             _saveBackfilledFieldsRecord.SetFields(Array.Empty<string>());
+            _reportStore.SetReport(MissingMasterPruneReport.None);
+            _reportStore.SetSkippedProductionPlans(Array.Empty<string>());
 
             // 前のワールドの身元と採番状態を持ち越さない
             // Do not carry identities or allocation state over from the previous world
