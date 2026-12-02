@@ -5,6 +5,7 @@ using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layers;
 using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.Screens.ProductionPlanner.Graph;
 using Client.Ui.Screens.ProductionPlanner.Tables;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Calculation;
@@ -32,6 +33,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
             _commands = new RecordingProductionPlannerCommands();
             _view = new ProductionPlannerView(_commands, materials, cursor);
+            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), _commands, materials, cursor));
             _view.AddSection(new MergedListTabView(_view.TabContent(ProductionPlannerTab.MergedList), _commands, materials));
             _view.AddSection(new PlanTreeTabView(_view.TabContent(ProductionPlannerTab.Tree), _commands, materials));
             _view.AddSection(new RawMaterialTabView(_view.TabContent(ProductionPlannerTab.RawTable), materials));
@@ -114,10 +116,11 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             StringAssert.EndsWith($"Only the first {PlanTreeBuilder.MaxRows} rows are shown", _view.Q<Label>(className: "plan-table__notice").text);
         }
 
-        [Test]
-        public void 合算一覧は副産物だけで満たす目標の受取量を表示する()
+        [TestCase(ProductionPlannerTab.MergedList)]
+        [TestCase(ProductionPlannerTab.Graph)]
+        public void 副産物だけで満たす目標に需要分の受取量と内訳を表示する(ProductionPlannerTab tab)
         {
-            var vm = Kit.OreChainPlan(ProductionPlannerTab.MergedList, false);
+            var vm = Kit.OreChainPlan(tab, false);
             var baseContext = ((PlanReadyState)vm.Plan).Context;
             var baseResult = baseContext.Result;
             var target = baseResult.Processes.Single(process => process.IsTarget);
@@ -131,8 +134,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             _view.Render(new ProductionPlannerViewModel(vm.Plans, new PlanReadyState(context), vm.Tab));
             simulate.FrameUpdate();
 
-            var row = _view.Query(className: "plan-table__row").First();
-            Assert.IsTrue(row.Query<Label>().ToList().Any(label => label.text.EndsWith("30/min")));
+            var resultRow = tab == ProductionPlannerTab.MergedList
+                ? _view.Query(className: "plan-table__row").First()
+                : _view.Query(className: "plan-node-card--target").First();
+            var labels = resultRow.Query<Label>().ToList();
+            Assert.IsTrue(labels.Any(label => label.text.EndsWith("30/min")));
+            Assert.IsTrue(labels.Any(label => label.text.EndsWith("30/min from by-products")));
         }
 
         private void Render(ProductionPlannerTab tab, bool showPower)
