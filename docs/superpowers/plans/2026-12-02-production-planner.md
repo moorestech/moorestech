@@ -133,7 +133,7 @@
   - `static class ProductionCatalogFromMaster`（`static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)`）
   - `interface IProductionCatalogLookup { ProductionCatalog GetCurrent(); }`（コマンドが今のカタログを引く口。テストは偽で差し替える）・`sealed class ProductionCatalogSource : IInitializable, IProductionCatalogLookup`（`IReadOnlyReactiveProperty<ProductionCatalog> Current`）
 
-- [ ] **Step 1: 計画のモデルを書く**
+- [x] **Step 1: 計画のモデルを書く**
 
 `MaterialKey.cs`:
 
@@ -433,7 +433,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
 }
 ```
 
-- [ ] **Step 2: カタログの値の型を書く**
+- [x] **Step 2: カタログの値の型を書く**
 
 `MachinePowerSpec.cs`:
 
@@ -676,7 +676,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 }
 ```
 
-- [ ] **Step 3: カタログ本体を書く**
+- [x] **Step 3: カタログ本体を書く**
 
 `ProductionCatalog.cs`（引き方を内に持つ。自動選定の順位付けは Task 2 の `ProcessResolver` が持ち、ここは「解放済みで使えるもの」だけを返す）:
 
@@ -707,14 +707,14 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
         public ProductionCatalog(IReadOnlyList<ProductionRecipe> recipes, IReadOnlyList<ProductionSource> sources, IReadOnlyList<ProductionBelt> belts, IReadOnlyList<ProductionModule> modules, int moduleStackLimit, IReadOnlyCollection<Guid> unlockedItemGuids)
         {
-            // 出力素材ごとにレシピを引けるようにする。自分の出力を入力にも持つレシピ（素材を減らさない往復）はその素材の作り方に数えない
-            // Index recipes by output; a recipe that also consumes its own output (no net gain) does not count as a way to make it
+            // 出力素材ごとにレシピを引けるようにする。公称出力が消費入力を上回るときだけその素材の作り方に数える
+            // Index recipes by output; a recipe counts as a way to make a material only when its nominal output exceeds its consumed input
             foreach (var recipe in recipes)
             {
                 _recipeByGuid[recipe.RecipeGuid] = recipe;
                 foreach (var output in recipe.Outputs)
                 {
-                    if (0 < recipe.InputPerCraft(output.Material)) continue;
+                    if (recipe.OutputPerCraft(output.Material) <= recipe.InputPerCraft(output.Material)) continue;
                     if (!_recipesByOutput.TryGetValue(output.Material, out var list)) _recipesByOutput[output.Material] = list = new List<ProductionRecipe>();
                     if (!list.Contains(recipe)) list.Add(recipe);
                 }
@@ -1059,7 +1059,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
 スタック上限は `IModuleSlotStackLimitLookup`（`Game.Block.Interface.MachineUpgrade`）で受ける。`ClientModuleSlotStackLimitDatastore` は `MainGameModelRegistration.cs:97` でこの口としてだけ登録されていて具象では引けない。DI 登録は Task 5 の `ProductionPlannerGameUiRegistration` で行う（`IProductionCatalogLookup` としても引けるようにする）。`Catalog/` は 10 ファイルで満杯なので、口の interface は同じファイルに置く。
 
-- [ ] **Step 4: 偽の解放状態にブロックとアイテムを足す**
+- [x] **Step 4: 偽の解放状態にブロックとアイテムを足す**
 
 `FakeGameUnlockStateData.cs` の `BlockUnlockStateInfos`・`ItemUnlockStateInfos` を差し替え可能な辞書にし、口を 2 つ足す（既存の `SetMachineRecipe` は変えない）:
 
@@ -1081,7 +1081,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         }
 ```
 
-- [ ] **Step 5: カタログの組み立てのテストを書く**
+- [x] **Step 5: カタログの組み立てのテストを書く**
 
 `ProductionCatalogFromMasterTest.cs`（`forUnitTest` mod の値: `TestElectricMachine` `00000000-0000-0000-0000-000000000001` は電力 100・スロット 4、レシピ `bd3d4d7d-9c3b-4ae1-875b-950327eedd9d` は 1.5 秒で item1×3＋item2×1→item3×1、`TestElectricMiner` `…0006` は item1 を time 1、`ElectricPump` は液体 `00000000-0000-0000-1234-000000000001` を 10/4 秒、ベルトは全部 `sortPriority` 無しで `FastBelt` `7b3e1a10-0001-4000-8000-000000000013` が最速の直進 1 出口〈10 マス/秒〉、`BeltConveyorSplitter` `…00b1` は 10 マス/秒だが出口 3）:
 
@@ -1178,12 +1178,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
 }
 ```
 
-- [ ] **Step 6: コンパイルしテストを実行して通ることを確かめる**
+- [x] **Step 6: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.(ProductionPlanner|Recipe)\."`
 Expected: ErrorCount 0 / 全 PASS（`FakeGameUnlockStateData` を使う既存の Recipe のテストも通る）
 
-- [ ] **Step 7: コミットする**
+- [x] **Step 7: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Catalog moorestech_client/Assets/Scripts/Client.Tests/Ui/State/Recipe/Source/FakeGameUnlockStateData.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner
