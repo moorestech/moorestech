@@ -42,7 +42,7 @@ namespace Server.Protocol.PacketResponse.Util.Construction
             // Refund the full cost, split into max-size stacks since a cost can exceed MaxStack
             foreach (var (itemId, count) in itemCounts)
             {
-                // silent-ok: 数1未満と空アイテムは返却物が無いだけ / CreateSplitStacksが空リストを返しConstructionCostServiceTestで固定
+                // silent-ok: 数1未満と空アイテムは返却物が無いだけ / CreateSplitStacksが空リストを返しConnectionLineRefundItemsTestで固定
                 result.AddRange(ServerContext.ItemStackFactory.CreateSplitStacks(itemId, count));
             }
 
