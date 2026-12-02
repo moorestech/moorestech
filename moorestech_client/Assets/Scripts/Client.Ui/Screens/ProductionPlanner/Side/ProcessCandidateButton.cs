@@ -1,4 +1,7 @@
+using System.Collections.Generic;
+using System.Linq;
 using Client.Ui.Components.Slots;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Ui.Foundation.Text;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -13,9 +16,9 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
     /// 工程の候補 1 つの見た目（押下は ProcessSettingsSection が FormButton で受ける）
     /// Look of one process candidate (presses are taken by the FormButton in ProcessSettingsSection)
     /// </summary>
-    public static class ProcessCandidateButton
+    internal static class ProcessCandidateButton
     {
-        public static VisualElement Content(ProcessCandidateRow row, ProductionMaterialPresenter materials)
+        internal static VisualElement Content(ProcessCandidateRow row, ProductionMaterialPresenter materials)
         {
             var content = new VisualElement { pickingMode = PickingMode.Ignore };
             content.AddToClassList("plan-side__candidate-content");
@@ -37,14 +40,38 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             count.AddToClassList(UiTypographyClass.TextBold);
             details.Add(count);
             if (row.IsAutoPick) details.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoBadge), "plan-side__auto-badge"));
+            if (row.ShowRecipe && row.Candidate is RecipeProcess recipe)
+            {
+                var formula = UiText.Join(" → ", new[] { Side(recipe.Recipe.Inputs), Side(recipe.Recipe.Outputs) });
+                content.Add(Text(formula, "plan-side__candidate-line"));
+            }
             return content;
+
+            #region Internal
+
+            UiText Side(IReadOnlyList<MaterialAmount> amounts)
+            {
+                if (amounts.Count == 0) return UiText.FromVerbatim("∅");
+                return UiText.Join(" + ", amounts.Select(amount => UiText.Join(" × ", new[]
+                {
+                    materials.Name(MaterialRefResolver.Resolve(amount.Material)),
+                    UiText.FromVerbatim(ProductionNumberText.Decimal(amount.Amount)),
+                })).ToArray());
+            }
+
+            #endregion
+
+            #region Internal
+
+            LocalizedLabel Text(UiText text, string className)
+            {
+                var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList(className);
+                return label;
+            }
+
+            #endregion
         }
 
-        private static LocalizedLabel Text(UiText text, string className)
-        {
-            var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
-            label.AddToClassList(className);
-            return label;
-        }
     }
 }

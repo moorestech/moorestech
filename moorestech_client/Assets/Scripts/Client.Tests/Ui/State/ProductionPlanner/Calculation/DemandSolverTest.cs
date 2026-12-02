@@ -80,6 +80,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             var solution = Solve(DivergentCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.NotConverged, solution.Status);
+            Assert.AreEqual(1000d, solution.RunRate[Ingot]);
+            Assert.AreEqual(1000d, solution.RunRate[Dust]);
+            Assert.AreEqual(1010d, solution.GrossDemand[Ingot]);
         }
 
         [Test]

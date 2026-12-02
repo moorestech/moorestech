@@ -18,9 +18,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
     public sealed class ItemBeltLoad : EdgeBeltLoad
     {
-        public int Belts { get; }
+        public double Belts { get; }
 
-        public ItemBeltLoad(int belts)
+        internal ItemBeltLoad(double belts)
         {
             Belts = belts;
         }

@@ -42,7 +42,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) unlock.SetBlock(block.BlockGuid, true);
             foreach (var itemId in MasterHolder.ItemMaster.GetItemAllIds()) unlock.SetItem(itemId, true);
             foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
-            var catalog = ProductionCatalogFromMaster.Build(unlock, 1);
+            var catalog = ProductionCatalogFromMaster.Build(unlock, 1, new FixedCraftCapLookup(), new Client.Tests.Ui.State.ItemMove.FixedMaxStackLookup(64));
 
             // 機械レシピのアイテム出力を 1 品目ずつ目標にして解く
             // Solve each machine-recipe item output as the only target

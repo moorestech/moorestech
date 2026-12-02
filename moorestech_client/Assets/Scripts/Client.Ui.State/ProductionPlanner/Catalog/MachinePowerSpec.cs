@@ -1,3 +1,5 @@
+using Client.Ui.State.ProductionPlanner.Calculation;
+
 namespace Client.Ui.State.ProductionPlanner.Catalog
 {
     /// <summary>
@@ -6,11 +8,14 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     /// </summary>
     public abstract class MachinePowerSpec
     {
+        internal abstract ProcessPower ForMachines(double machines, double multiplier);
     }
 
     public sealed class NoPowerSpec : MachinePowerSpec
     {
         public static readonly NoPowerSpec Instance = new();
+
+        internal override ProcessPower ForMachines(double machines, double multiplier) => ProcessPower.None;
 
         private NoPowerSpec()
         {
@@ -21,6 +26,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     {
         public double Watts { get; }
 
+        internal override ProcessPower ForMachines(double machines, double multiplier) => ProcessPower.Electric(machines * Watts * multiplier);
+
         public ElectricPowerSpec(double watts)
         {
             Watts = watts;
@@ -29,8 +36,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
     public sealed class GearPowerSpec : MachinePowerSpec
     {
-        public double Torque { get; }
-        public double Rpm { get; }
+        internal double Torque { get; }
+        internal double Rpm { get; }
+
+        internal override ProcessPower ForMachines(double machines, double multiplier) => ProcessPower.Gear(machines * Torque * multiplier, Rpm);
 
         public GearPowerSpec(double torque, double rpm)
         {

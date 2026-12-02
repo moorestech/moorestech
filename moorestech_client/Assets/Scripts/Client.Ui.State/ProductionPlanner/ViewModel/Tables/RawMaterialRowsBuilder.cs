@@ -12,11 +12,12 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
     {
         public static IReadOnlyList<RawMaterialRow> Build(ProductionPlanResult result)
         {
-            // 未解放は作られないので、必要量（需要）を出す
-            // Locked materials are never produced, so show the demand instead
+            // 副産物を充当した後の不足分を外部調達量として示す
+            // Show the net quantity still needed after by-products have been allocated
             return result.Processes
                 .Where(p => p.Process is SourceProcess || p.Process is SuppliedProcess || p.Process is LockedProcess)
-                .Select(p => new RawMaterialRow(p.Process.Material, p, p.Process is LockedProcess ? p.DemandPerMinute : p.ProducedPerMinute))
+                .Where(p => 0d < p.ProducedPerMinute)
+                .Select(p => new RawMaterialRow(p))
                 .ToList();
         }
     }

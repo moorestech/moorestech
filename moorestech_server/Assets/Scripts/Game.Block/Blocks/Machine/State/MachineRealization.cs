@@ -44,8 +44,7 @@ namespace Game.Block.Blocks.Machine.State
         // Processing ticks as the recipe time times the module time multiplier (at least one tick)
         public static uint ComputeTotalTicks(MachineRecipeMasterElement recipe, MachineModuleEffect effect)
         {
-            var baseTicks = GameUpdater.SecondsToTicks(recipe.Time);
-            return (uint)Math.Max(1, (long)Math.Round(baseTicks * effect.ProcessingTimeMultiplier));
+            return MachineModuleEffect.ProcessingTicks(recipe.Time, effect.ProcessingTimeMultiplier);
         }
     }
 }

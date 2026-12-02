@@ -5,15 +5,13 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 {
     public sealed class RawMaterialRow
     {
-        public MaterialKey Material { get; }
+        public MaterialKey Material => Process.Process.Material;
         public ProcessResult Process { get; }
-        public double PerMinute { get; }
+        public double PerMinute => Process.ProducedPerMinute;
 
-        public RawMaterialRow(MaterialKey material, ProcessResult process, double perMinute)
+        internal RawMaterialRow(ProcessResult process)
         {
-            Material = material;
             Process = process;
-            PerMinute = perMinute;
         }
     }
 }

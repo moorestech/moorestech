@@ -10,6 +10,12 @@ namespace Game.Block.Blocks.Machine.Module
     /// </summary>
     public class MachineModuleEffect
     {
+        public static uint ProcessingTicks(double seconds, float multiplier)
+        {
+            var baseTicks = Core.Update.GameUpdater.SecondsToTicks(seconds);
+            return (uint)System.Math.Max(1, (long)System.Math.Round(baseTicks * multiplier));
+        }
+
         // 電力倍率の下限（ゼロ消費の防止）
         // Power multiplier floor to prevent zero consumption
         private const float MinPowerMultiplier = 0.1f;

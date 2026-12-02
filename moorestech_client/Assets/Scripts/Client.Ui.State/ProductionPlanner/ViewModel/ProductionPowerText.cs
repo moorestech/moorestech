@@ -17,8 +17,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             if (0d < power.ElectricWatts) return new UiText(LocalizationKeys.Ui.ProductionPlanner.PowerWatts, new[] { new LocalizationTextParam("value", ProductionNumberText.Decimal(power.ElectricWatts)) });
             if (0d < power.GearTorque)
             {
-                var parameters = new[] { new LocalizationTextParam("torque", ProductionNumberText.Decimal(power.GearTorque)), new LocalizationTextParam("rpm", power.GearRpm.ToString(CultureInfo.InvariantCulture)) };
-                return new UiText(LocalizationKeys.Ui.ProductionPlanner.PowerGear, parameters);
+                return new UiText(LocalizationKeys.Ui.ProductionPlanner.GearPower, new[] { new LocalizationTextParam("total", ProductionNumberText.Decimal(power.GearTorque * power.GearRpm)), new LocalizationTextParam("detail", $"{ProductionNumberText.Decimal(power.GearTorque)}@{power.GearRpm.ToString(CultureInfo.InvariantCulture)}rpm") });
             }
             return UiText.Empty;
         }

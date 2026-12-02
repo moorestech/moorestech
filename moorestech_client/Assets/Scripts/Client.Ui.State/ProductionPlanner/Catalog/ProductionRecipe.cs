@@ -58,8 +58,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             return total;
         }
 
-        // モジュール無しの1台あたり毎分出力（自動選定の同機械内の比較に使う）
-        // Per-machine output per minute without modules (used to compare recipes of one machine)
-        public double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * 60d / Seconds;
+        // 加工時間は実機と同じ順でティックへ丸める
+        // Round processing time to ticks in the same order as the machine
+        internal double ProcessingSeconds(double timeMultiplier) => Core.Update.GameUpdater.TicksToSeconds(global::Game.Block.Blocks.Machine.Module.MachineModuleEffect.ProcessingTicks(Seconds, (float)timeMultiplier));
+
+        internal double PerMinutePerMachine(MaterialKey material) => OutputPerCraft(material) * 60d / ProcessingSeconds(1d);
     }
 }
