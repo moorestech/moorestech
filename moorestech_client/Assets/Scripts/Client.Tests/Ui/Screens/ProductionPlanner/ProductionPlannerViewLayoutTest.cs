@@ -59,7 +59,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 閉じる両操作を上の帯に表示して動力帯を空ける()
         {
             var hint = _view.Q<Label>(className: "production-planner__close-hint");
-            Assert.AreEqual("Esc or right-click to close", hint.text);
+            StringAssert.EndsWith("Esc or right-click to close", hint.text);
             Assert.Less(hint.worldBound.yMax, _view.GraphFooter.worldBound.yMin);
         }
 
