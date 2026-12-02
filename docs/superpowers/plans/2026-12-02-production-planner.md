@@ -3601,3 +3601,512 @@ git add moorestech_server/Assets/Scripts moorestech_client/Assets/Scripts/*/*.as
 git commit -m "生産計画をワールドに保存し全員へ配るサーバー側（データストア・版13への移行・編集と一覧のプロトコル・放送イベント）を足す"
 ```
 
+### Task 4: クライアントの計画の受け取り・保持・送信（3 点セットのクライアント側）
+
+ログイン時に一覧を取り（初期データ）、放送イベントで差し替え（購読）、編集は要求を送って応答の結果だけを見る（楽観更新しない。一覧はエコーの放送で変わる）。前例 `ClientBlueprintLibrary.Refresh`・`HotbarNetworkEventHandler`・`MachineRecipeSelectCommand.SendSelection`。
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Network/API/Requests/ProductionPlanRequestApi.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Network/API/VanillaApiWithResponse.cs`（プロパティ `ProductionPlan`）
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ProductionPlanSnapshotConverter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ProductionPlanWireWriter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ClientProductionPlanStore.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ProductionPlanNetworkEventHandler.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/IProductionPlanEditSender.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/VanillaProductionPlanEditSender.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Starter/Registration/MainGameModelRegistration.cs`（Hotbar の 2 行の直後）
+- Modify: `moorestech_client/Assets/Scripts/Client.Starter/Initialization/MainGameInitializationFinalizer.cs`（BP の `Refresh` の直後・`InitializeDispatch` の前）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan/ProductionPlanSnapshotConverterTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan/ClientProductionPlanStoreTest.cs`
+
+**Interfaces:**
+- Consumes: Task 3 の `ProductionPlanMessagePack` 系・`ProductionPlanEditProtocol`・`ProductionPlanListProtocol`・`ProductionPlanEventPacket.EventTag`・`ProductionPlanEditResult`、Task 1 の `ProductionPlanSnapshot` 系、`PacketExchangeManager.GetPacketResponse<T>(ProtocolMessagePackBase, CancellationToken)`、`IVanillaApiEvent.SubscribeEventResponse(string, Action<byte[]>)`
+- Produces:
+  - `ProductionPlanRequestApi`（`UniTask<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack> Edit(ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack request, CancellationToken ct)`・`UniTask<List<ProductionPlanMessagePack>> GetAll(CancellationToken ct)`。どちらも通信失敗は null）
+  - `static class ProductionPlanSnapshotConverter`（`static IReadOnlyList<ProductionPlanSnapshot> FromWire(IReadOnlyList<ProductionPlanMessagePack> plans)`。形の悪い計画は捨てて LogWarning）
+  - `static class ProductionPlanWireWriter`（`static ProductionPlanMessagePack ToWire(ProductionPlanSnapshot plan)`。既定のままの工程は書かない）
+  - `sealed class ClientProductionPlanStore`（`IReadOnlyReactiveProperty<IReadOnlyList<ProductionPlanSnapshot>> Plans`・`void Apply(IReadOnlyList<ProductionPlanMessagePack> plans)`・`UniTask Refresh(CancellationToken ct)`・`bool TryGetPlan(Guid planGuid, out ProductionPlanSnapshot plan)`）
+  - `enum ProductionPlanEditOutcome { Success, Invalid, NotFound, TooManyPlans, RequestFailed }`、`interface IProductionPlanEditSender { UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct); UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct); }`
+  - `sealed class VanillaProductionPlanEditSender : IProductionPlanEditSender`
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`ProductionPlanSnapshotConverterTest.cs`（往復で同じ値に戻ること、既定の工程は書かないこと、壊れた計画は捨てること）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Client.Tests.ProductionPlan
+{
+    public class ProductionPlanSnapshotConverterTest
+    {
+        private static readonly Guid PlanGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
+        private static readonly MaterialKey Ingot = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a003"));
+        private static readonly MaterialKey Water = MaterialKey.Fluid(Guid.Parse("00000000-0000-0000-0000-00000000a005"));
+        private static readonly Guid Recipe = Guid.Parse("00000000-0000-0000-0000-00000000b002");
+        private static readonly Guid Belt = Guid.Parse("00000000-0000-0000-0000-0000000c0001");
+        private static readonly Guid Module = Guid.Parse("00000000-0000-0000-1234-000000000001");
+
+        [Test]
+        public void 書いて読むと同じ計画に戻る()
+        {
+            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", new[] { new PlanTarget(Ingot.Guid, 30) }, new FixedBeltChoice(Belt),
+                new[]
+                {
+                    new PlanProcessSetting(Ingot, new ManualRecipeChoice(Recipe), new[] { Module }, ProcessEndpoint.Produce),
+                    new PlanProcessSetting(Water, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply),
+                },
+                new[] { new PlanNodePosition(Ingot, new Vector2(12.5f, -3f)) });
+
+            var restored = ProductionPlanSnapshotConverter.FromWire(new[] { ProductionPlanWireWriter.ToWire(plan) })[0];
+
+            Assert.AreEqual(PlanGuid, restored.PlanGuid);
+            Assert.AreEqual("鉄", restored.Name);
+            Assert.AreEqual(30d, restored.Targets[0].PerMinute);
+            Assert.AreEqual(Belt, ((FixedBeltChoice)restored.Belt).BlockGuid);
+            Assert.AreEqual(Recipe, ((ManualRecipeChoice)restored.GetProcessSetting(Ingot).Machine).RecipeGuid);
+            Assert.AreEqual(Module, restored.GetProcessSetting(Ingot).ModuleItemGuids[0]);
+            Assert.AreEqual(ProcessEndpoint.Supply, restored.GetProcessSetting(Water).Endpoint);
+            Assert.IsTrue(restored.TryGetNodePosition(Ingot, out var position));
+            Assert.AreEqual(new Vector2(12.5f, -3f), position);
+        }
+
+        [Test]
+        public void 既定のままの工程は書かない()
+        {
+            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { PlanProcessSetting.Default(Ingot) }, Array.Empty<PlanNodePosition>());
+            Assert.AreEqual(0, ProductionPlanWireWriter.ToWire(plan).Processes.Count);
+        }
+
+        [Test]
+        public void 形の悪い計画は捨ててログに出す()
+        {
+            var broken = ProductionPlanWireWriter.ToWire(new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>()));
+            broken.PlanGuidStr = "not-a-guid";
+            LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanSnapshotConverter"));
+            Assert.AreEqual(0, ProductionPlanSnapshotConverter.FromWire(new List<Server.Event.EventReceive.ProductionPlan.ProductionPlanMessagePack> { broken }).Count);
+        }
+    }
+}
+```
+
+`ClientProductionPlanStoreTest.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using NUnit.Framework;
+using Server.Event.EventReceive.ProductionPlan;
+using UniRx;
+
+namespace Client.Tests.ProductionPlan
+{
+    public class ClientProductionPlanStoreTest
+    {
+        [Test]
+        public void 届いた一覧で丸ごと差し替え通知する()
+        {
+            var store = new ClientProductionPlanStore();
+            var received = new List<int>();
+            store.Plans.Subscribe(plans => received.Add(plans.Count));
+            var planGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
+            var plan = new ProductionPlanSnapshot(planGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+
+            store.Apply(new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(plan) });
+            store.Apply(new List<ProductionPlanMessagePack>());
+
+            CollectionAssert.AreEqual(new[] { 0, 1, 0 }, received);
+            Assert.IsFalse(store.TryGetPlan(planGuid, out _));
+        }
+    }
+}
+```
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `ProductionPlanSnapshotConverter` などが無いコンパイルエラー
+
+- [ ] **Step 3: 通信の口を書く**
+
+`ProductionPlanRequestApi.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using Server.Event.EventReceive.ProductionPlan;
+using Server.Protocol.PacketResponse;
+
+namespace Client.Network.API.Requests
+{
+    /// <summary>
+    /// 生産計画の編集要求と一覧の取得。通信に失敗すると null が返る
+    /// Production plan edit requests and list fetch; a failed exchange returns null
+    /// </summary>
+    public sealed class ProductionPlanRequestApi
+    {
+        private readonly PacketExchangeManager _packetExchangeManager;
+
+        public ProductionPlanRequestApi(PacketExchangeManager packetExchangeManager)
+        {
+            _packetExchangeManager = packetExchangeManager;
+        }
+
+        public UniTask<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack> Edit(ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack request, CancellationToken ct)
+        {
+            return _packetExchangeManager.GetPacketResponse<ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack>(request, ct);
+        }
+
+        public async UniTask<List<ProductionPlanMessagePack>> GetAll(CancellationToken ct)
+        {
+            var response = await _packetExchangeManager.GetPacketResponse<ProductionPlanListProtocol.ProductionPlanListResponseMessagePack>(new ProductionPlanListProtocol.ProductionPlanListRequestMessagePack(), ct);
+            return response?.Plans;
+        }
+    }
+}
+```
+
+`VanillaApiWithResponse.cs`: `public ProductionPlanRequestApi ProductionPlan { get; }` を足し、ctor で `ProductionPlan = new ProductionPlanRequestApi(packetExchangeManager);`。
+
+- [ ] **Step 4: 転送形と計画モデルの変換を書く**
+
+`ProductionPlanSnapshotConverter.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Game.ProductionPlan;
+using Server.Event.EventReceive.ProductionPlan;
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    /// <summary>
+    /// サーバーから届いた計画を計画モデルへ直す。形の悪い計画は捨てて知らせる
+    /// Converts plans from the server into plan models; malformed plans are dropped and reported
+    /// </summary>
+    public static class ProductionPlanSnapshotConverter
+    {
+        public static IReadOnlyList<ProductionPlanSnapshot> FromWire(IReadOnlyList<ProductionPlanMessagePack> plans)
+        {
+            var result = new List<ProductionPlanSnapshot>();
+            foreach (var wire in plans)
+            {
+                if (TryConvert(wire, out var snapshot, out var reason))
+                {
+                    result.Add(snapshot);
+                    continue;
+                }
+                Debug.LogWarning($"[ProductionPlanSnapshotConverter] plan '{wire?.PlanGuidStr}' skipped: {reason}");
+            }
+            return result;
+        }
+
+        private static bool TryConvert(ProductionPlanMessagePack wire, out ProductionPlanSnapshot snapshot, out string reason)
+        {
+            // サーバーが検証済みでも、通信の境界なので形だけは確かめる
+            // The server validated it, but this is the wire boundary, so check the shape
+            snapshot = null;
+            var json = wire?.ToJson();
+            if (json == null || !ProductionPlanValidator.TryValidate(json, out reason))
+            {
+                reason = json == null ? "null plan" : reason;
+                return false;
+            }
+
+            var targets = new List<PlanTarget>();
+            foreach (var target in json.Targets) targets.Add(new PlanTarget(Guid.Parse(target.ItemGuidStr), target.PerMinute));
+            var processes = new List<PlanProcessSetting>();
+            foreach (var process in json.Processes) processes.Add(ToProcess(process));
+            var nodes = new List<PlanNodePosition>();
+            foreach (var node in json.NodePositions) nodes.Add(new PlanNodePosition(ToMaterial(node.MaterialKind, node.MaterialGuidStr), new Vector2(node.X, node.Y)));
+            PlanBeltChoice belt = json.Belt.Mode == PlanBeltModeJson.Fixed ? new FixedBeltChoice(Guid.Parse(json.Belt.BlockGuidStr)) : AutoBeltChoice.Instance;
+
+            snapshot = new ProductionPlanSnapshot(json.PlanGuid, json.Name, targets, belt, processes, nodes);
+            return true;
+        }
+
+        private static PlanProcessSetting ToProcess(ProductionPlanProcessJsonObject process)
+        {
+            PlanMachineChoice machine = process.MachineMode switch
+            {
+                PlanMachineModeJson.Recipe => new ManualRecipeChoice(Guid.Parse(process.ChoiceGuidStr)),
+                PlanMachineModeJson.Source => new ManualSourceChoice(Guid.Parse(process.ChoiceGuidStr)),
+                _ => AutoMachineChoice.Instance,
+            };
+            var modules = new List<Guid>();
+            foreach (var module in process.ModuleItemGuidStrs) modules.Add(Guid.Parse(module));
+            var endpoint = process.Endpoint == PlanEndpointJson.Supply ? ProcessEndpoint.Supply : ProcessEndpoint.Produce;
+            return new PlanProcessSetting(ToMaterial(process.MaterialKind, process.MaterialGuidStr), machine, modules, endpoint);
+        }
+
+        private static MaterialKey ToMaterial(PlanMaterialKindJson kind, string guid)
+        {
+            return kind == PlanMaterialKindJson.Fluid ? MaterialKey.Fluid(Guid.Parse(guid)) : MaterialKey.Item(Guid.Parse(guid));
+        }
+    }
+}
+```
+
+`Client.Game.asmdef` が `Game.ProductionPlan` を参照する（Task 3 で足し済み）。
+
+`ProductionPlanWireWriter.cs`:
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Game.ProductionPlan;
+using Server.Event.EventReceive.ProductionPlan;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    /// <summary>
+    /// 計画モデルをサーバーへ送る形へ直す。既定のままの工程は送らない（自動は保存しない）
+    /// Converts a plan model to the wire form; default processes are omitted (auto is never pinned)
+    /// </summary>
+    public static class ProductionPlanWireWriter
+    {
+        public static ProductionPlanMessagePack ToWire(ProductionPlanSnapshot plan)
+        {
+            var targets = plan.Targets.Select(t => new ProductionPlanTargetJsonObject(t.ItemGuid, t.PerMinute)).ToList();
+            var belt = plan.Belt is FixedBeltChoice fixedBelt ? ProductionPlanBeltJsonObject.Fixed(fixedBelt.BlockGuid) : ProductionPlanBeltJsonObject.Auto();
+            var processes = plan.Processes.Where(p => !p.IsDefault).Select(ToJson).ToList();
+            var nodes = plan.NodePositions.Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Material), n.Material.Guid, n.Position.x, n.Position.y)).ToList();
+            return ProductionPlanMessagePack.FromJson(new ProductionPlanJsonObject(plan.PlanGuid, plan.Name, targets, belt, processes, nodes));
+        }
+
+        private static ProductionPlanProcessJsonObject ToJson(PlanProcessSetting process)
+        {
+            var (mode, choice) = process.Machine switch
+            {
+                ManualRecipeChoice recipe => (PlanMachineModeJson.Recipe, recipe.RecipeGuid.ToString()),
+                ManualSourceChoice source => (PlanMachineModeJson.Source, source.BlockGuid.ToString()),
+                _ => (PlanMachineModeJson.Auto, (string)null),
+            };
+            var endpoint = process.Endpoint == ProcessEndpoint.Supply ? PlanEndpointJson.Supply : PlanEndpointJson.Produce;
+            return new ProductionPlanProcessJsonObject(Kind(process.Material), process.Material.Guid, mode, choice, process.ModuleItemGuids.Select(g => g.ToString()).ToList(), endpoint);
+        }
+
+        private static PlanMaterialKindJson Kind(MaterialKey material) => material.Kind == MaterialKind.Fluid ? PlanMaterialKindJson.Fluid : PlanMaterialKindJson.Item;
+    }
+}
+```
+
+- [ ] **Step 5: 保持・購読・送信を書く**
+
+`ClientProductionPlanStore.cs`（共有モデル。書き手はサーバーの応答とエコーだけ）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Client.Game.InGame.Context;
+using Client.Game.InGame.ProductionPlan.Model;
+using Cysharp.Threading.Tasks;
+using Server.Event.EventReceive.ProductionPlan;
+using UniRx;
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    /// <summary>
+    /// ワールドの計画一覧のクライアント側の写し。サーバーの一覧取得と放送だけが書き換える
+    /// Client-side copy of the world's plan list; only the server's list fetch and broadcasts rewrite it
+    /// </summary>
+    public sealed class ClientProductionPlanStore
+    {
+        private readonly ReactiveProperty<IReadOnlyList<ProductionPlanSnapshot>> _plans = new(Array.Empty<ProductionPlanSnapshot>());
+
+        public IReadOnlyReactiveProperty<IReadOnlyList<ProductionPlanSnapshot>> Plans => _plans;
+
+        public void Apply(IReadOnlyList<ProductionPlanMessagePack> plans)
+        {
+            _plans.Value = ProductionPlanSnapshotConverter.FromWire(plans);
+        }
+
+        public async UniTask Refresh(CancellationToken ct)
+        {
+            // 取れなければ空のまま始め、次の放送で揃う。取れなかった事実はログに残す
+            // If the fetch fails, start empty and catch up on the next broadcast; the failure is logged
+            var plans = await ClientContext.VanillaApi.Response.ProductionPlan.GetAll(ct);
+            if (plans == null)
+            {
+                Debug.LogError("[ClientProductionPlanStore] failed to fetch production plans at login; the planner shows none until the next change");
+                return;
+            }
+            Apply(plans);
+        }
+
+        public bool TryGetPlan(Guid planGuid, out ProductionPlanSnapshot plan)
+        {
+            foreach (var candidate in _plans.Value)
+            {
+                if (candidate.PlanGuid != planGuid) continue;
+                plan = candidate;
+                return true;
+            }
+            plan = null;
+            return false;
+        }
+    }
+}
+```
+
+`ProductionPlanNetworkEventHandler.cs`:
+
+```csharp
+using Client.Network.API;
+using MessagePack;
+using Server.Event.EventReceive.ProductionPlan;
+using VContainer.Unity;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    /// <summary>
+    /// 計画一覧の放送を購読して ClientProductionPlanStore へ適用する（前例 HotbarNetworkEventHandler）
+    /// Subscribes to plan list broadcasts and applies them to ClientProductionPlanStore (precedent HotbarNetworkEventHandler)
+    /// </summary>
+    public sealed class ProductionPlanNetworkEventHandler : IInitializable
+    {
+        private readonly IVanillaApiEvent _vanillaApiEvent;
+        private readonly ClientProductionPlanStore _store;
+
+        public ProductionPlanNetworkEventHandler(IVanillaApiEvent vanillaApiEvent, ClientProductionPlanStore store)
+        {
+            _vanillaApiEvent = vanillaApiEvent;
+            _store = store;
+        }
+
+        public void Initialize()
+        {
+            _vanillaApiEvent.SubscribeEventResponse(ProductionPlanEventPacket.EventTag, payload =>
+            {
+                var packet = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(payload);
+                _store.Apply(packet.Plans);
+            });
+        }
+    }
+}
+```
+
+`IProductionPlanEditSender.cs`:
+
+```csharp
+using System;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan.Model;
+using Cysharp.Threading.Tasks;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    public enum ProductionPlanEditOutcome
+    {
+        Success,
+        Invalid,
+        NotFound,
+        TooManyPlans,
+        RequestFailed,
+    }
+
+    /// <summary>
+    /// 計画の編集をサーバーへ送る口（画面のコマンドが使い、テストでは偽に替える）
+    /// Port that sends plan edits to the server (used by screen commands, faked in tests)
+    /// </summary>
+    public interface IProductionPlanEditSender
+    {
+        UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct);
+        UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct);
+    }
+}
+```
+
+`VanillaProductionPlanEditSender.cs`:
+
+```csharp
+using System;
+using System.Threading;
+using Client.Game.InGame.Context;
+using Client.Game.InGame.ProductionPlan.Model;
+using Cysharp.Threading.Tasks;
+using Game.ProductionPlan;
+using Server.Protocol.PacketResponse;
+
+namespace Client.Game.InGame.ProductionPlan
+{
+    /// <summary>
+    /// 計画の編集を va:productionPlanEdit で送り、応答の結果を返す
+    /// Sends plan edits over va:productionPlanEdit and returns the response result
+    /// </summary>
+    public sealed class VanillaProductionPlanEditSender : IProductionPlanEditSender
+    {
+        public async UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct)
+        {
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateUpsert(ProductionPlanWireWriter.ToWire(plan));
+            return ToOutcome(await ClientContext.VanillaApi.Response.ProductionPlan.Edit(request, ct));
+        }
+
+        public async UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct)
+        {
+            var request = ProductionPlanEditProtocol.ProductionPlanEditRequestMessagePack.CreateDelete(planGuid);
+            return ToOutcome(await ClientContext.VanillaApi.Response.ProductionPlan.Edit(request, ct));
+        }
+
+        private static ProductionPlanEditOutcome ToOutcome(ProductionPlanEditProtocol.ProductionPlanEditResponseMessagePack response)
+        {
+            // 応答が無いのは通信の失敗。理由のログは呼び出し側のコマンドが出す
+            // No response means the exchange failed; the calling command logs the reason
+            if (response == null) return ProductionPlanEditOutcome.RequestFailed;
+            return response.Result switch
+            {
+                ProductionPlanEditResult.Success => ProductionPlanEditOutcome.Success,
+                ProductionPlanEditResult.NotFound => ProductionPlanEditOutcome.NotFound,
+                ProductionPlanEditResult.TooManyPlans => ProductionPlanEditOutcome.TooManyPlans,
+                _ => ProductionPlanEditOutcome.Invalid,
+            };
+        }
+    }
+}
+```
+
+- [ ] **Step 6: 登録と初期データの取得をつなぐ**
+
+`MainGameModelRegistration.cs`（`builder.RegisterEntryPoint<HotbarNetworkEventHandler>();` の直後）:
+
+```csharp
+            builder.Register<ClientProductionPlanStore>(Lifetime.Singleton);
+            builder.RegisterEntryPoint<ProductionPlanNetworkEventHandler>();
+            builder.Register<VanillaProductionPlanEditSender>(Lifetime.Singleton).As<IProductionPlanEditSender>();
+```
+
+`MainGameInitializationFinalizer.cs`（`await resolver.Resolve<ClientBlueprintLibrary>().Refresh(default);` の直後）:
+
+```csharp
+            // 生産計画の一覧も放送の購読開始より前に初期データとして取る（取得と最初の放送の間の取りこぼしを無くす）
+            // Fetch the production plan list as initial data before event dispatch starts (no gap between fetch and the first broadcast)
+            await resolver.Resolve<ClientProductionPlanStore>().Refresh(default);
+```
+
+- [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.ProductionPlan\."`
+Expected: ErrorCount 0 / 全 PASS
+
+- [ ] **Step 8: コミットする**
+
+```bash
+git add moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Starter moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan
+git commit -m "生産計画の一覧をログイン時に取り、放送で差し替え、編集を送るクライアント側を足す"
+```
+
