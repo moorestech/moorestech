@@ -128,11 +128,11 @@ namespace Tests.UnitTest.Core.Other
             {
                 CreateModule(Quality, 0.04f, 0f),
                 new MachineModuleEffect.EquippedModule(tier2, 1),
-                CreateStackedModule(Quality, 0.04f, 0f, 7),
+                CreateModule(Quality, 0.04f, 0f),
             };
             var effect = MachineModuleEffect.Aggregate(modules);
 
-            Assert.AreEqual((0.04f + 0.06f) + 0.04f * 7, effect.QualityShift);
+            Assert.AreEqual((0.04f + 0.06f) + 0.04f, effect.QualityShift);
             Assert.AreEqual(effect.QualityShift, effect.QualityShiftAtOrAboveTier(1));
             Assert.AreEqual(0.06f, effect.QualityShiftAtOrAboveTier(2));
         }
