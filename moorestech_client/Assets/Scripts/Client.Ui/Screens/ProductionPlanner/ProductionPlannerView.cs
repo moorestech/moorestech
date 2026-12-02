@@ -42,8 +42,6 @@ namespace Client.Ui.Screens.ProductionPlanner
             panel.Add(_topBar);
             panel.Add(_topBar.PlanList);
 
-            // 計画が無いときの案内
-            // Guidance when there is no plan
             _noPlan = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.NoPlan)) { name = "production-planner-no-plan" };
             _noPlan.AddToClassList(UiTypographyClass.TextDimmed);
             _noPlan.AddToClassList("production-planner__no-plan");
@@ -79,8 +77,8 @@ namespace Client.Ui.Screens.ProductionPlanner
 
         public VisualElement TabContent(ProductionPlannerTab tab) => _tabContents[tab];
 
-        // タブの中身と右の列の部品は Task 6〜8 がここへ登録し、計画があるときだけ描かれる
-        // Tab and side-column parts from Tasks 6-8 register here and are drawn only when a plan exists
+        // 選択中の計画があるときだけ描画
+        // Render registered sections only while a plan is selected.
         public void AddSection(IProductionPlannerSection section)
         {
             _sections.Add(section);
@@ -108,8 +106,8 @@ namespace Client.Ui.Screens.ProductionPlanner
     }
 
     /// <summary>
-    /// 画面の一区画（タブの中身・右の列の部品）。選んだ計画の文脈で描く
-    /// One screen section (tab content or side-column part); draws from the selected plan's context
+    /// タブ・右列に配置／選択中の計画を描画
+    /// Place in a tab or side column / Render the selected plan.
     /// </summary>
     public interface IProductionPlannerSection
     {

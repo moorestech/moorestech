@@ -16,8 +16,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void 未解放と機械で作れない品目と目標の上限を理由つきで弾く()
         {
-            // インゴットは解放済みで作れる、鉱滓は解放済みだが作り方が無い、粉は未解放
-            // Ingot is unlocked and makeable, slag is unlocked with no way to make it, dust is locked
+            // 粉は未解放、鉱滓は解放済みで製法なし
+            // Dust is locked. Slag is unlocked with no recipe.
             var source = OreChain();
             var catalog = new ProductionCatalog(source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList(), source.SourcesFor(Ore), source.Belts, source.Modules, 1, new HashSet<Guid> { Ingot.Guid, Slag.Guid, Ore.Guid });
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");

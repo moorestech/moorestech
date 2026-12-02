@@ -90,8 +90,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
         private static ProductionMachine Create(BlockMasterElement block, MachinePowerSpec power, int moduleSlotCount, bool allowQualityModule)
         {
-            // 消費 0 の電気機械（石窯など）は動力不要として扱う
-            // Electric machines with zero draw (kilns etc.) count as needing no power
+            // 消費電力ゼロの機械は動力不要
+            // Treat machines with zero draw as unpowered.
             if (power is ElectricPowerSpec electric && electric.Watts <= 0) power = NoPowerSpec.Instance;
             return new ProductionMachine(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), SortPriorityOf(block), power, moduleSlotCount, allowQualityModule);
         }

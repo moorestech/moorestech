@@ -11,8 +11,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Graph
 {
     /// <summary>
-    /// グラフ下の帯（必要電力・回転数ごとの歯車トルクと合計の歯車動力）
-    /// Footer under the graph (electric power, gear torque per rpm and total gear power)
+    /// 必要電力／回転数別トルク／歯車の合計動力
+    /// Required electricity / Torque per speed / Total gear power.
     /// </summary>
     public sealed class PlanPowerFooter : IProductionPlannerSection
     {

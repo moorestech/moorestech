@@ -22,8 +22,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     || (RecyclingRecipeFilter.FeedsWithoutConsuming(catalog, recipe.Recipe, material)
                         && RecyclingRecipeFilter.FeedsWithoutConsuming(catalog, recipe.Recipe, material, _selected)));
 
-                // 全候補が循環する素材は、使われるときにログと計算結果で知らせる
-                // Keep the top choice when no candidate avoids a loop, then report it if the material is used
+                // 全候補が循環なら使用時に通知・記録
+                // Report all-cyclic candidates in the result and log when used.
                 if (chosen == null) _fallbacks.Add(material);
                 _selected.Add(material, chosen ?? candidates[0]);
             }

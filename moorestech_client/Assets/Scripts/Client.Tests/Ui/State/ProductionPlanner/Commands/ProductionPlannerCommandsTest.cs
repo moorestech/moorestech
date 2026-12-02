@@ -55,8 +55,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
                 return;
             }
 
-            // 確定した対象と新規計画の放送後に選ばれる識別子を検査する
-            // Verify each accepted operation and the selected id after the new plan is broadcast
+            // 編集先と放送後の選択先を照合
+            // Check edit destinations and post-broadcast selection.
             Assert.AreEqual(_plan.PlanGuid, _sender.Updates.Single().PlanGuid);
             Assert.AreEqual("新しい名前", _sender.Updates.Single().Name);
             Assert.AreEqual(_plan.PlanGuid, _sender.Deletes.Single());
@@ -98,8 +98,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void 目標にできない品目は送らず理由のトーストを出す()
         {
-            // 試験用のカタログはどの品目も解放していない
-            // The fixture catalog unlocks no items
+            // 試験カタログは全品目未解放
+            // All items in the test catalog are locked.
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner.edit"));
             _commands.AddTarget(ProductionCatalogFixture.Dust.Guid);
             Assert.AreEqual(0, _sender.Updates.Count);

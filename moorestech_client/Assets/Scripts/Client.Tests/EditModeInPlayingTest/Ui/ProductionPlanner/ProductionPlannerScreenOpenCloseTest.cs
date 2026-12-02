@@ -50,8 +50,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 await PlaytestSetup.CreateFlatGroundAndWarp();
                 await PlaytestSkitOps.SkipOpeningSkitIfPlaying(5f);
 
-                // 解放済みキャンプファイアレシピの出力をサーバーで解放し、クライアントへの反映を待つ
-                // Unlock the campfire recipe output on the server and await its appearance in the client catalog
+                // 出力品を解放し受信を待つ
+                // Unlock the output and await the client update.
                 var guid = new System.Guid("00000000-0000-0000-e0de-000000000021");
                 var unlocked = MasterHolder.ItemMaster.GetItemId(guid);
                 var otherGuid = new System.Guid("dfd0ae76-ae7d-46cd-8abc-0c69407645a2");
@@ -87,8 +87,8 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                     CollectionAssert.AreEqual(new[] { 10d, 23d }, received.Select(plan => plan.Targets.Single().PerMinute));
                 }
 
-                // 画面にカーソルを重ねた右短押しとEscを実入力で確認する
-                // Exercise both right tap over the screen and Escape via the input path
+                // 画面上の右短押しとEscを試す
+                // Exercise right tap and Escape over the screen.
                 await PlaytestUiElementOps.HoverUi("production-planner-viewport");
                 SemanticInput.MouseButtonDown(1);
                 await UniTask.DelayFrame(2);

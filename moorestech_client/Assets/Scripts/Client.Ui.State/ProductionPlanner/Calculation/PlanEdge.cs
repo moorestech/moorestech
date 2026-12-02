@@ -8,10 +8,6 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         Byproduct,
     }
 
-    /// <summary>
-    /// 矢印1本に載せるベルトの負荷
-    /// Belt load shown on one arrow
-    /// </summary>
     public abstract class EdgeBeltLoad
     {
     }

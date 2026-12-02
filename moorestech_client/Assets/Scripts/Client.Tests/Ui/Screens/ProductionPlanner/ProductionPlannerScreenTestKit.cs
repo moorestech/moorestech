@@ -23,8 +23,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
         public static GameContentPresentation LoadMasterAndContent(Texture2D texture) => ResearchScreenTestKit.LoadMasterAndContent(texture);
 
-        // 鉱石チェーン（インゴット 30/分: 炉 2 台・粉砕機 0.5 台・採掘機 0.125 台・電力 150）
-        // Ore chain (ingot 30/min: 2 furnaces, 0.5 crusher, 0.125 miner, 150 power)
+        // 目標はインゴット毎分30個
+        // Target 30 ingots per minute.
         public static ProductionPlannerViewModel OreChainPlan(ProductionPlannerTab tab, bool showPower) => Build(tab, showPower, false, 30d, 1, 2);
 
         // 同じ計画で目標の工程（インゴット）を押した状態
@@ -37,8 +37,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
         private static ProductionPlannerViewModel Build(ProductionPlannerTab tab, bool showPower, bool selectTarget, double perMinute, int targetCount, int slots)
         {
-            // テスト mod の先頭のアイテム 3 つとブロック 3 つを鉱石・粉・インゴットと採掘機・粉砕機・炉に当てる
-            // Map the test mod's first three items and blocks onto ore, dust, ingot and miner, crusher, furnace
+            // 先頭3品目と3機械で鉱石系列を作る
+            // Build the ore chain from the first three items and machines.
             var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
             var blocks = MasterHolder.BlockMaster.Blocks.Data.Take(3).Select(b => b.BlockGuid).ToArray();
             var ore = MaterialKey.Item(items[0]);

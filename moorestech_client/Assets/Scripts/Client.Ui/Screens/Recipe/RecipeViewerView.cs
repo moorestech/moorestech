@@ -87,8 +87,8 @@ namespace Client.Ui.Screens.Recipe
                 var header = new ItemHeaderView();
                 header.SetName(_context.Content.ItemName(selected.ItemId));
                 _content.Add(header);
-                // 生産計画の目標に足して開く（未解放の判定と拒否のトーストはコマンドが持つ）
-                // Add as a production-plan target and open it (the command owns the lock check and the refusal toast)
+                // 解放判定と拒否通知はコマンド側
+                // The command checks unlocks and reports rejection.
                 var planButton = new FormButton("recipe-viewer-add-to-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddToPlan), FormButtonVariant.Subtle);
                 planButton.AddToClassList("recipe-viewer__add-to-plan");
                 var itemId = selected.ItemId;

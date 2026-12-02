@@ -39,8 +39,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _choices.Clear();
             foreach (var row in BeltChoiceRowsBuilder.Build(context))
             {
-                // 自動は「自動（いま使っているベルト名）」、解放済みはベルト名、未解放に戻った固定は「名前（未解放・自動で計算中）」
-                // Auto shows "Auto (belt in use)", unlocked shows the name, a fixed belt that became locked shows "name (locked; calculating with auto)"
+                // 固定が未解放なら自動計算中と表示
+                // Identify a locked fixed belt as using automatic calculation.
                 var isAutoRow = row.Kind is BeltChoiceKind.Auto or BeltChoiceKind.AutoNoBelt;
                 var testid = isAutoRow ? "production-planner-belt-auto" : $"production-planner-belt-{row.BlockGuid}";
                 var button = new FormButton(testid, Label(row), row.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);

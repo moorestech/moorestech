@@ -6,8 +6,8 @@ using VContainer.Unity;
 namespace Client.Game.InGame.ProductionPlan
 {
     /// <summary>
-    /// 計画一覧の放送を購読して ClientProductionPlanStore へ適用する（前例 HotbarNetworkEventHandler）
-    /// Subscribes to plan list broadcasts and applies them to ClientProductionPlanStore (precedent HotbarNetworkEventHandler)
+    /// 計画一覧の放送をストアに反映
+    /// Applies broadcast plan lists to the store.
     /// </summary>
     public sealed class ProductionPlanNetworkEventHandler : IInitializable
     {

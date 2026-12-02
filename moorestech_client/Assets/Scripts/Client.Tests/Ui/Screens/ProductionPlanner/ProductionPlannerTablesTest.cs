@@ -100,8 +100,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var baseContext = (PlanContext)vm.Plan;
             var baseResult = baseContext.Result;
             var edge = baseResult.Edges.Single(input => input.To.Equals(baseResult.Processes.Single(process => process.IsTarget).Process.Material));
-            // 既知素材の閉路を作り、ルートの入力を増やして表示上限も越える
-            // Close a loop using known materials and repeat the root input to exceed the display limit
+            // 閉路と行数超過を同時に作る
+            // Build a cycle and exceed the row limit together.
             var loop = new PlanEdge(edge.To, edge.From, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
             var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power);

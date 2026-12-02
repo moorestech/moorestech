@@ -7,8 +7,8 @@ using Client.Ui.State.ProductionPlanner.Catalog;
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     /// <summary>
-    /// 計画1件を解き、工程ごとの台数・動力と矢印ごとのベルト本数を出す
-    /// Solves one plan into per-process machine counts and drive, and per-arrow belt counts
+    /// 工程別の台数と動力／矢印別のベルト本数
+    /// Machine counts and power by process / Belt counts by edge
     /// </summary>
     public static class ProductionPlanCalculator
     {
@@ -62,8 +62,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             PlanEdge Edge(MaterialKey from, MaterialKey to, double perMinute, PlanEdgeKind kind)
             {
-                // ベルトは運ぶ素材がアイテムの矢印にだけ数える
-                // Belts are counted only on arrows that carry items
+                // アイテムの矢印だけ本数を算出
+                // Count belts on item edges only.
                 var carried = kind == PlanEdgeKind.Input ? from : to;
                 EdgeBeltLoad load = carried.Kind == MaterialKind.Fluid ? FluidLoad.Instance
                     : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(perMinute / belt.ItemsPerMinute))

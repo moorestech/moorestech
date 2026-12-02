@@ -25,8 +25,8 @@ namespace Server.Protocol.PacketResponse
         public ProtocolMessagePackBase GetResponse(byte[] payload, int requesterPlayerId)
         {
             var request = MessagePackSerializer.Deserialize<ProductionPlanEditRequestMessagePack>(payload);
-            // 計画の無い作成・更新は壊れた要求として拒み、理由を残す
-            // A create or update without a plan is a malformed request; refuse it and log why
+            // 作成・更新の計画欠落を記録して拒否
+            // Log and reject create or update requests missing a plan.
             if ((request.Operation is ProductionPlanEditOperation.Create or ProductionPlanEditOperation.Update) && request.Plan == null)
             {
                 Debug.LogWarning($"[{ProtocolTag}] {request.Operation} without a plan from player {requesterPlayerId}; rejected");

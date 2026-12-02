@@ -4,8 +4,8 @@ using Client.Ui.State.ProductionPlanner.Catalog;
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     /// <summary>
-    /// 素材1つの決まった作り方（レシピ・取り方・供給・未解放のどれか）
-    /// The resolved way to obtain one material (recipe, source, supplied or locked)
+    /// 素材ごとに決まる工程／レシピ・採取・供給・未解放
+    /// One resolved process per material / Recipe, source, external supply, or locked
     /// </summary>
     public abstract class ResolvedProcess
     {

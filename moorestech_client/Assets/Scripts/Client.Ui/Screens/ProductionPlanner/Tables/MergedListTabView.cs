@@ -15,8 +15,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Tables
 {
     /// <summary>
-    /// 合算一覧タブ（素材ごと 1 行・右上の「電力も表示」・末尾に合計台数）
-    /// Merged list tab (one row per material, "show power" at the top right, total machines at the end)
+    /// 素材ごとに一行／右上で電力切替／末尾に合計台数
+    /// One row per material / Power toggle at top right / Total machine count at end.
     /// </summary>
     public sealed class MergedListTabView : IProductionPlannerSection
     {
@@ -52,8 +52,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
             _showPowerValue = context.ShowPower;
             _showPower.SetVariant(context.ShowPower ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
 
-            // 素材ごとの行: 素材のアイコンと名前（大）・機械のアイコンと台数（大）・毎分（小）・電力（切替）
-            // Per-material rows: material icon and name (large), machine icon and count (large), per minute (small), power (toggle)
+            // 素材・台数を強調、毎分量と任意の電力
+            // Emphasize materials and counts. Show rates and optional power.
             var rows = MergedListRowsBuilder.Build(context.Result);
             _rows.contentContainer.Clear();
             foreach (var row in rows)

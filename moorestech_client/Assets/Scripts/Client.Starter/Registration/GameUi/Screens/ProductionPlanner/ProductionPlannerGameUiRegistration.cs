@@ -8,8 +8,8 @@ using VContainer.Unity;
 
 namespace Client.Starter.Registration.GameUi.Screens.ProductionPlanner
 {
-    // 生産計画画面の GameUi 登録（計画の写しと送信は MainGameModelRegistration）
-    // Registers the production planner GameUi (the plan copy and sender live in MainGameModelRegistration)
+    // 画面を登録。写しと送信はモデル側
+    // Registers the UI. The model owns the mirror and sender.
     internal static class ProductionPlannerGameUiRegistration
     {
         public static void Register(ContainerBuilder builder)

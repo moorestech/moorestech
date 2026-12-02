@@ -15,8 +15,8 @@ namespace Client.Game.InGame.ProductionPlan
     }
 
     /// <summary>
-    /// 計画の編集をサーバーへ送る口（画面のコマンドが使い、テストでは偽に替える）
-    /// Port that sends plan edits to the server (used by screen commands, faked in tests)
+    /// 画面が使う送信口。テストでは差し替える
+    /// UI edit transport, replaceable in tests.
     /// </summary>
     public interface IProductionPlanEditSender
     {

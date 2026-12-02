@@ -5,8 +5,8 @@ using Client.Ui.State.ProductionPlanner.Calculation;
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 {
     /// <summary>
-    /// 計算結果からグラフの箱と矢印を組む（手で動かした箱は保存位置）
-    /// Builds graph boxes and arrows from the result (hand-moved boxes use their saved position)
+    /// 計算結果から箱と矢印を生成／移動済みの箱は保存位置を使用
+    /// Build nodes and edges from the result / Keep saved positions for moved nodes
     /// </summary>
     public static class PlanGraphBuilder
     {
@@ -16,8 +16,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
             var auto = PlanGraphAutoLayout.Layout(result, context.Plan.Targets);
             var hasSelection = context.TryGetSelectedProcess(out var selected);
 
-            // 箱の前のキーは、その箱へ入ってくる矢印の出どころ
-            // A box's previous keys are the sources of arrows entering it
+            // 前段キーは流入辺の始点
+            // Use incoming edge sources as predecessor keys.
             var byproducts = new ProductionByproductFlow(result);
             var incoming = result.Edges.ToLookup(edge => edge.To, edge => edge.From.ToNodeKey());
             var nodes = new List<PlanGraphNodeViewModel>();

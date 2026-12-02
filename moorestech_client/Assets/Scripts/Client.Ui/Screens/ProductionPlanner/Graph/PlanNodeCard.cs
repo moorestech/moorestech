@@ -12,8 +12,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Graph
 {
     /// <summary>
-    /// 工程の箱（機械のアイコン・台数・機械名・素材のアイコンと名前・毎分・供給/未解放/余剰）。押下は NodeGraphView へ渡す
-    /// Process box (machine icon, count, machine name, material icon and name, per minute, supplied/locked/surplus); passes presses through to NodeGraphView
+    /// 機械・台数と素材・毎分量／供給・未解放・余剰を表示／押下はグラフが処理
+    /// Show machines, counts, materials and rates / Mark supply, locked and surplus states / Graph handles pointer input.
     /// </summary>
     internal static class PlanNodeCard
     {
@@ -43,8 +43,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             card.Add(head);
             if (machine != null) card.Add(Text(materials.MachineName(machine), "plan-node-card__machine-name"));
 
-            // 2 行目: 素材のアイコンと名前（大）、3 行目: 毎分（小）と余剰
-            // Row 2: material icon and name (large); row 3: per minute (small) and surplus
+            // 素材は大きく、毎分量と余剰は下段
+            // Emphasize material and show rate and surplus below.
             var display = MaterialRefResolver.Resolve(node.Material);
             var name = Row("plan-node-card__material");
             if (materials.TryIcon(display, out var icon)) name.Add(Icon(icon));

@@ -12,15 +12,15 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Catalog
 {
     /// <summary>
-    /// マスタと解放状態から生産カタログを組む（解放済みのものだけを入れる）
-    /// Builds the production catalog from master and unlock state (unlocked entries only)
+    /// 解放済みのマスタ項目だけを収録
+    /// Include only unlocked master entries.
     /// </summary>
     public static class ProductionCatalogFromMaster
     {
         public static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit, ILevelInheritanceCraftCapLookup craftCap, IItemStackLevelLookup itemStacks)
         {
-            // 解放済みのブロックを加工機・取り方・ベルトへ振り分ける
-            // Sort unlocked blocks into processors, sources and belts
+            // 解放済みの加工機・採取元・ベルトを抽出
+            // Collect unlocked processors, sources, and belts.
             var processors = new Dictionary<Guid, ProductionMachine>();
             var sources = new List<ProductionSource>();
             var belts = new List<ProductionBelt>();

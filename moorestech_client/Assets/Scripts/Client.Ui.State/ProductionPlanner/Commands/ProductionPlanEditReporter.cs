@@ -6,8 +6,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 計画の編集結果を UiCommandResult にしてトーストへ出す
-    /// Turns plan edit outcomes into UiCommandResult and reports them as toasts
+    /// 編集結果をトーストで通知
+    /// Report edit outcomes as toasts.
     /// </summary>
     internal static class ProductionPlanEditReporter
     {

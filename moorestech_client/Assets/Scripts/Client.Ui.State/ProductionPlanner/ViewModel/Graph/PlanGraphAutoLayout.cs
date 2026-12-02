@@ -8,8 +8,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 {
     /// <summary>
-    /// 工程の箱の自動配置（右端が目標、原料ほど左。列の中は上から並べる）
-    /// Automatic box layout (targets on the right, raw materials further left; stacked top-down in each column)
+    /// 原料を左、目標を右に配置／同じ列は上から並べる
+    /// Place raw materials on the left and targets on the right / Stack each column from the top
     /// </summary>
     public static class PlanGraphAutoLayout
     {

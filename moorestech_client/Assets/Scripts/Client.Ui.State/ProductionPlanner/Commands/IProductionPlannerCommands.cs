@@ -6,14 +6,8 @@ using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
-    /// <summary>
-    /// 生産計画画面の操作
-    /// Production planner screen operations
-    /// </summary>
     public interface IProductionPlannerCommands
     {
-        // 計画の選択・新規・名前変更・削除
-        // Plan selection, creation, rename and deletion
         void SelectPlan(Guid planGuid);
         void CreatePlan();
         void RenameSelectedPlan();
@@ -25,8 +19,6 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         void SetShowPower(bool showPower);
         void SelectProcess(MaterialKey material);
 
-        // 目標
-        // Targets
         Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute);
         void RemoveTarget(Guid itemGuid);
         void AddTarget(Guid itemGuid);

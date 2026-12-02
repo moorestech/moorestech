@@ -7,8 +7,8 @@ using Game.UnlockState.States;
 namespace Client.Tests.Ui.State.Recipe.Source
 {
     /// <summary>
-    /// 機械レシピ・アイテム・ブロックの解放表を差し替えられるテスト用の解放状態
-    /// Test unlock state with configurable machine recipe, item and block tables
+    /// レシピ・品目・ブロック別に解放を設定
+    /// Set recipe, item and block unlocks separately.
     /// </summary>
     public sealed class FakeGameUnlockStateData : IGameUnlockStateData
     {

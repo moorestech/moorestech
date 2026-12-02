@@ -57,8 +57,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
         }
 
-        // 新しい炉（sortPriority 5）に、同じインゴットを作る遅いレシピと速いレシピがある
-        // The newer furnace (sortPriority 5) has a slow and a fast recipe for the same ingot
+        // 優先度5の炉で同じ品目を異なる速さで作る
+        // The priority-5 furnace makes the same item at two speeds.
         public static ProductionCatalog OreChainWithNewFurnace()
         {
             var recipes = new List<ProductionRecipe>
@@ -125,8 +125,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return BuildCatalog(recipes, new[] { new ProductionSource(Miner, FailedDie, 60) });
         }
 
-        // 1 回で粉と鉱滓を 1 つずつ出す分離（v8 の精密切断機の形）
-        // A splitter yielding one dust and one slag per craft (like v8's precision cutter)
+        // 精密切断機を模し粉と鉱滓を各1個出す
+        // Yield one dust and one slag, as in the precision cutter.
         public static ProductionCatalog Splitter()
         {
             var recipes = new List<ProductionRecipe>

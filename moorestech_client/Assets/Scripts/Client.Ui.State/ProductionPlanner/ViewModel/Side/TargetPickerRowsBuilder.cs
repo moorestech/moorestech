@@ -19,8 +19,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     }
 
     /// <summary>
-    /// 目標に足せる品目の一覧（解放済みで機械か採掘で作れ、まだ目標でなく、名前が検索語を含む）
-    /// Items that can be added as targets (unlocked, machine- or miner-made, not yet a target, name contains the query)
+    /// 解放済みの機械・採掘品／既存目標を除外／名前の部分一致
+    /// Unlocked machine or extraction products / Exclude current targets / Match names by substring.
     /// </summary>
     public static class TargetPickerRowsBuilder
     {

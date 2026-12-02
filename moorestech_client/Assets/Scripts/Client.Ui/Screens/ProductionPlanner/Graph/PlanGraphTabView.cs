@@ -21,8 +21,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Graph
 {
     /// <summary>
-    /// グラフタブ（素材ごとの箱・矢印の毎分とベルト本数・未収束の注意）
-    /// Graph tab (one box per material, per-minute and belt count on arrows, non-convergence notice)
+    /// 素材ごとに箱を表示／矢印に毎分量・ベルト数／未収束を通知
+    /// One box per material / Rates and belt counts on arrows / Flag non-convergence.
     /// </summary>
     public sealed class PlanGraphTabView : IProductionPlannerSection
     {
@@ -40,8 +40,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             _graph.AddToClassList("plan-graph");
             _graph.EnableNodeDrag();
 
-            // 箱を押すと工程を選び、動かすと位置を保存する
-            // A tap selects the process; a move saves the position
+            // タップで工程選択、移動で位置保存
+            // Tap to select a process, move to save its position.
             _graph.OnNodeTapped.Subscribe(key =>
             {
                 if (TryGetMaterial(key, out var material)) commands.SelectProcess(material);
@@ -114,8 +114,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
             VisualElement EdgeLabel(PlanGraphEdgeViewModel edge)
             {
-                // 「N/分」と、アイテムの矢印なら「ベルト N本」
-                // "N/min", plus "N belts" on item arrows
+                // 毎分量とアイテムのベルト数
+                // Show rates and item belt counts.
                 var box = new VisualElement();
                 box.AddToClassList("plan-graph__edge-label");
                 box.Add(Line(ProductionNumberText.PerMinute(edge.PerMinute)));

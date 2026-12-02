@@ -50,8 +50,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             var rows = new List<ProcessCandidateRow>();
             foreach (var candidate in candidates)
             {
-                // 手動のときだけ同じ選択の候補に印（自動のときは「自動」の行に印が付く）
-                // Mark the candidate with the same choice only when manual (auto marks the "Auto" row)
+                // 自動時は自動行だけを選択表示
+                // Only the Auto row is selected in automatic mode.
                 var isSelected = !isAuto && candidate.SameChoiceAs(current.Process);
                 var fitted = Fit(candidate);
                 rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), CountFor(candidate, fitted), fitted, candidate is RecipeProcess recipe && 1 < candidates.OfType<RecipeProcess>().Count(other => other.Recipe.Machine.BlockGuid == recipe.Recipe.Machine.BlockGuid)));
@@ -69,8 +69,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 
             IReadOnlyList<Guid> Fit(ResolvedProcess candidate)
             {
-                // その候補の機械の枠に今のモジュールを収める（機械が無い候補はモジュールを持たない）
-                // Fit the current modules to the candidate's machine (a candidate without a machine holds none)
+                // 候補機の枠に合わせ、機械なしは空
+                // Fit modules to candidate slots. Machine-free choices have none.
                 return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(modules, CappedSlots(target), target.AllowQualityModule, context.Catalog) : Array.Empty<Guid>();
             }
 

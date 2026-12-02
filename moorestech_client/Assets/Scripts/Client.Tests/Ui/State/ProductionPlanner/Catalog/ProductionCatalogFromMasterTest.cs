@@ -28,8 +28,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         [SetUp]
         public void SetUp()
         {
-            // テスト用 mod をロードし、ブロック・アイテム・レシピを全部解放した偽を作る
-            // Load the test mod and build a fake with every block, item and recipe unlocked
+            // テスト用Modの全解放を再現
+            // Simulate all unlocks in the test mod.
             (_, _services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _unlock = new FakeGameUnlockStateData();
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, true);

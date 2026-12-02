@@ -10,8 +10,8 @@ using VContainer.Unity;
 namespace Client.Ui.State.ProductionPlanner
 {
     /// <summary>
-    /// 計画一覧・カタログ・セッション・言語の変化で画面の VM を組み直す（表示中だけ）
-    /// Rebuilds the screen VM on plan, catalog, session and language changes (only while shown)
+    /// 表示中だけ画面を再構築／計画・カタログ・選択・言語の変更時
+    /// Rebuild only while visible / React to plan, catalog, session, and language changes
     /// </summary>
     public sealed class ProductionPlannerModel : IInitializable
     {

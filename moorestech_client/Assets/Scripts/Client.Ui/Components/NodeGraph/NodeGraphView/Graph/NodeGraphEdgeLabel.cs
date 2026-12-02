@@ -5,8 +5,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Components.NodeGraph
 {
     /// <summary>
-    /// 線（fromKey → toKey）の中点に置く表示。押下は拾わない
-    /// Element placed at the midpoint of a line (fromKey → toKey); never picks presses
+    /// 線の中点に表示／押下を透過
+    /// Center on the edge / Ignore pointer hits.
     /// </summary>
     public sealed class NodeGraphEdgeLabel
     {

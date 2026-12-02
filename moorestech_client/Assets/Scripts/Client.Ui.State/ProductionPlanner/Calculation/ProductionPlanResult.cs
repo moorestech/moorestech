@@ -31,10 +31,6 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         }
     }
 
-    /// <summary>
-    /// 計画1件の計算結果
-    /// Calculation result of one plan
-    /// </summary>
     public sealed class ProductionPlanResult
     {
         public DemandSolveStatus Status { get; }

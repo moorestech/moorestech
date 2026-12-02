@@ -35,8 +35,8 @@ namespace Client.Ui.Screens.ProductionPlanner
             _osCursor = osCursor;
             AddToClassList("production-planner__top-bar");
 
-            // 計画の切り替え（現在名と一覧）と新規・名前変更・削除
-            // Plan switch (current name and list) plus create, rename and delete
+            // 計画選択・新規作成・改名・削除
+            // Select, create, rename or delete a plan.
             _planSelector = new FormButton("production-planner-plan-select", UiText.FromVerbatim(string.Empty), FormButtonVariant.Subtle);
             _planSelector.AddToClassList("production-planner__plan-selector");
             _planSelector.SetLabelEllipsis(true);

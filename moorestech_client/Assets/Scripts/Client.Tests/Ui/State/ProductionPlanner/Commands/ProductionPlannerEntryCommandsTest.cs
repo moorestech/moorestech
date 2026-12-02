@@ -29,8 +29,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [SetUp]
         public void SetUp()
         {
-            // 品目は forUnitTest の TestElectricMiner が掘る item1（機械で作れる品目）。ブロックと採掘機は解放しておく
-            // The item is item1, mined by forUnitTest's TestElectricMiner (machine-makeable); blocks and the miner are unlocked
+            // テスト採掘機が掘るitem1を使う
+            // Use item1 from the test electric miner.
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _item = MasterHolder.ItemMaster.GetItemId(MinedItem);
             _sender = new FakeProductionPlanEditSender();

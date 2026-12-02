@@ -51,8 +51,8 @@ namespace Client.Ui.Components.NodeGraph
 
         public void Rebuild(IReadOnlyList<NodeGraphNode> nodes, IReadOnlyList<NodeGraphEdgeLabel> labels)
         {
-            // 前の包み・ラベルを外し、重複キーを除いたノードの境界を決める
-            // Remove previous wrappers and labels, then size the canvas from the de-duplicated nodes
+            // 旧表示を除き、一意な箱で境界を計算
+            // Clear old visuals and size the canvas from unique nodes.
             foreach (var wrapper in _keyByWrapper.Keys) wrapper.RemoveFromHierarchy();
             _keyByWrapper.Clear();
             _wrapperByKey.Clear();
@@ -76,8 +76,6 @@ namespace Client.Ui.Components.NodeGraph
             foreach (var node in placed) positions.Add(node.TreePosition);
             ApplyBounds(NodeGraphGeometry.ComputeCanvasBounds(positions, NodeGraphGeometry.CanvasPadding));
 
-            // 点の表を作り、線・ノード・ラベルを置く
-            // Build the point table, then place lines, nodes and labels
             foreach (var node in placed) _pointByKey[node.Key] = ToCanvasPoint(node.TreePosition);
             foreach (var node in placed) AddLines(node);
             foreach (var node in placed) AddWrapper(node);

@@ -15,8 +15,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 選んだ計画（無ければ新しい計画）の目標にアイテムを毎分10で足し、生産計画画面を開く
-    /// Adds the item at 10/min to the selected plan (or a new one) and opens the planner
+    /// 選択中または新規の計画が対象／毎分10の目標を追加して画面を開く
+    /// Use the selected plan or a new one / Add a target at 10 per minute and open the planner
     /// </summary>
     public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
     {

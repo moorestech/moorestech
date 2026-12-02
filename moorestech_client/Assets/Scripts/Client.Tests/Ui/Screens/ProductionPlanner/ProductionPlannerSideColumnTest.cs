@@ -49,8 +49,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.AreEqual(1, _view.Query(className: "plan-side__target-row").ToList().Count);
             Assert.AreEqual(DisplayStyle.None, _view.Q("production-planner-target-picker").resolvedStyle.display, "一覧は「＋目標を追加」を押すまで閉じている");
 
-            // 「＋目標を追加」で一覧が開き、行を押すとその品目を足して閉じる
-            // "+ Add target" opens the list; pressing a row adds that item and closes it
+            // 目標候補を選ぶと一覧が閉じる
+            // Selecting a target closes the picker.
             Submit("production-planner-target-add");
             Assert.AreEqual(DisplayStyle.Flex, _view.Q("production-planner-target-picker").resolvedStyle.display);
             var row = _view.Q(className: "plan-side__picker-row");

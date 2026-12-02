@@ -50,8 +50,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             side.Add(Heading(LocalizationKeys.Ui.ProductionPlanner.Targets));
             _rows = new VisualElement { name = "production-planner-targets" };
             side.Add(_rows);
-            // 「＋目標を追加」は画面の中の品目一覧を開け閉めする（裁定「画面の中で品目を選ぶ」）
-            // "+ Add target" toggles the in-screen item list (ruling "pick items inside the screen")
+            // 画面内の品目一覧を開閉
+            // Toggle the item picker within the planner.
             var add = new FormButton("production-planner-target-add", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddTarget), FormButtonVariant.Subtle);
             _picker = new TargetPickerPanel(commands, materials);
             add.OnClicked.Subscribe(_ => _picker.Toggle());
@@ -104,8 +104,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 name.AddToClassList("plan-side__target-name");
                 row.Add(name);
 
-                // 毎分の入力。欄を離れたときと Enter で送る
-                // Per-minute field; sent on focus-out and on Enter
+                // 毎分量は離脱かEnterで送信
+                // Submit the per-minute rate on blur or Enter.
                 var itemGuid = target.ItemGuid;
                 var field = new GameTextField($"production-planner-target-{itemGuid}", false, GameTextFieldLook.MantineInput);
                 field.AddToClassList("plan-side__target-field");

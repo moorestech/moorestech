@@ -9,10 +9,6 @@ using UnityEngine;
 
 namespace Client.Tests.Ui.Screens.ProductionPlanner
 {
-    /// <summary>
-    /// 生産計画画面の操作を記録する偽
-    /// Fake recording production planner operations
-    /// </summary>
     internal sealed class RecordingProductionPlannerCommands : CommandRecorder<string>, IProductionPlannerCommands
     {
         public void SelectPlan(Guid planGuid) => Record($"selectPlan:{planGuid}");

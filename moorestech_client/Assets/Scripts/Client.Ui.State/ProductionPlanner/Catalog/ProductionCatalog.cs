@@ -6,8 +6,8 @@ using Client.Game.InGame.ProductionPlan.Model;
 namespace Client.Ui.State.ProductionPlanner.Catalog
 {
     /// <summary>
-    /// 今の解放状態で計画に使えるレシピ・取り方・ベルト・モジュールの表
-    /// Table of recipes, sources, belts and modules usable in plans under the current unlock state
+    /// 解放済みのレシピと採取方法／解放済みベルトとモジュール
+    /// Unlocked recipes and sources / Unlocked belts and modules
     /// </summary>
     public sealed class ProductionCatalog
     {

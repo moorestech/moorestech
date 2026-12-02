@@ -40,8 +40,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         internal bool TryGetBelt(out ProductionBelt belt)
         {
-            // 固定したベルトが解放から外れていたら既定へ戻し、そのことをログに出す
-            // If the fixed belt is no longer unlocked, fall back to the default and log it
+            // 固定ベルト未解放時は警告し既定を使う
+            // Warn and use the default if the fixed belt is locked.
             if (_plan.Belt is AutoBeltChoice) return _catalog.TryGetDefaultBelt(out belt);
             var fixedBelt = (FixedBeltChoice)_plan.Belt;
             if (_catalog.TryGetBelt(fixedBelt.BlockGuid, out belt)) return true;

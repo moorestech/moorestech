@@ -19,8 +19,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var context = Context(Array.Empty<PlanProcessSetting>(), true);
             Assert.IsTrue(_builder.TryBuild(context, out var settings));
             Assert.IsTrue(settings.IsAuto);
-            // 新しい炉の速いレシピ（3 秒）→ 遅いレシピ（6 秒）→ 古い炉（8 秒）
-            // New furnace fast (3 s) → slow (6 s) → old furnace (8 s)
+            // 新炉3秒、新炉6秒、旧炉8秒の順
+            // Expect newer furnace (3 s), newer (6 s), then older (8 s).
             var recipes = settings.Candidates.Select(c => ((RecipeProcess)c.Candidate).Recipe.RecipeGuid).ToArray();
             CollectionAssert.AreEqual(new[] { NewSmeltFastRecipe, NewSmeltRecipe, SmeltRecipe }, recipes);
             Assert.IsTrue(settings.Candidates[0].IsAutoPick);

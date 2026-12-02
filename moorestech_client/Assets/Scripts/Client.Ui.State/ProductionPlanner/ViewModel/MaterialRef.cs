@@ -4,8 +4,8 @@ using Core.Master;
 namespace Client.Ui.State.ProductionPlanner.ViewModel
 {
     /// <summary>
-    /// 表示用の素材の参照（アイテム・液体・マスタで引けない Guid）
-    /// Display reference to a material (item, fluid, or a Guid the master cannot resolve)
+    /// アイテム・液体の表示参照／未解決の素材はGUIDで保持
+    /// Display references for items and fluids / Retain unresolved materials by GUID
     /// </summary>
     public abstract class MaterialRef
     {

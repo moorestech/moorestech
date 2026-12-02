@@ -65,8 +65,8 @@ namespace Client.Tests.Ui.Screens.Recipe
         }
     }
     /// <summary>
-    /// レシピビューアの L1 用に、生産計画の入口を押した品目を記録する偽
-    /// Fake that records items sent to the production-planner entry, for recipe viewer L1 tests
+    /// 入口で押した品目を記録
+    /// Records the item pressed at the planner entry.
     /// </summary>
     public sealed class RecordingEntryCommands : CommandRecorder<ItemId>, IProductionPlannerEntryCommands
     {

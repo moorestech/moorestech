@@ -46,8 +46,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     {
         public static IReadOnlyList<BeltChoiceRow> Build(PlanContext context)
         {
-            // 自動を選んだときに使うベルトを固定中も表示する
-            // Show the belt auto would select, even while another belt is fixed
+            // 固定中も自動選択時のベルトを表示
+            // Show the automatic choice even while a fixed belt is selected.
             var hasAutoBelt = context.Catalog.TryGetDefaultBelt(out var autoBelt);
             var fixedGuid = context.Plan.Belt is FixedBeltChoice fixedBelt ? fixedBelt.BlockGuid : Guid.Empty;
             var isAuto = context.Plan.Belt is AutoBeltChoice;

@@ -14,8 +14,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Side
 {
     /// <summary>
-    /// 工程の候補 1 つの見た目（押下は ProcessSettingsSection が FormButton で受ける）
-    /// Look of one process candidate (presses are taken by the FormButton in ProcessSettingsSection)
+    /// 工程候補の表示／押下は外側のボタンが処理
+    /// Display one candidate / The enclosing button handles presses.
     /// </summary>
     internal static class ProcessCandidateButton
     {

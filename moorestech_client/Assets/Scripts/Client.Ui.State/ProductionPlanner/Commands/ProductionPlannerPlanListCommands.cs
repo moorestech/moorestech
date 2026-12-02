@@ -14,8 +14,8 @@ using Mooresmaster.Localization.Generated;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 計画の新規・名前変更・削除（名前の入力と削除の確認はモーダル）
-    /// Plan create, rename and delete (name input and delete confirmation use modals)
+    /// 計画の作成・改名・削除／名前入力と削除確認はモーダル
+    /// Create, rename, or delete plans / Use modals for names and deletion confirmation
     /// </summary>
     public sealed class ProductionPlannerPlanListCommands
     {

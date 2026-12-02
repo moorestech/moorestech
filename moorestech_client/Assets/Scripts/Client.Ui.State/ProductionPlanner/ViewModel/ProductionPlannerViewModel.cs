@@ -7,8 +7,8 @@ using Client.Ui.State.ProductionPlanner.Catalog;
 namespace Client.Ui.State.ProductionPlanner.ViewModel
 {
     /// <summary>
-    /// 生産計画画面の VM（計画の一覧・選んだ計画の計算済みの文脈・タブ）
-    /// Planner screen VM (plan list, the selected plan's calculated context, tab)
+    /// 計画一覧と選択中のタブ／選択した計画の計算結果
+    /// Plan list and active tab / Calculation results for the selected plan
     /// </summary>
     public sealed class ProductionPlannerViewModel
     {
@@ -57,8 +57,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
     }
 
     /// <summary>
-    /// 選んだ計画1件の計算済みの文脈。各タブと右の列はここから自分の行を組む
-    /// Calculated context of the selected plan; each tab and the side column build their rows from it
+    /// 選択した計画の計算結果／タブと右列の行の元データ
+    /// Calculation results for the selected plan / Source for tab and side-panel rows
     /// </summary>
     public sealed class PlanContext : PlannerPlanState
     {

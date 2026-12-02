@@ -96,8 +96,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
             #region Internal
 
-            // 押し方は ModeSwitchTest と同じ（選択肢の Button の中心をクリック）
-            // Pressed the same way as ModeSwitchTest (click the option Button's center)
+            // タブのボタン中央を押す
+            // Click the center of the tab button.
             void ClickTab(string testid)
             {
                 simulate.Click(_view.Q<Button>(testid).worldBound.center);

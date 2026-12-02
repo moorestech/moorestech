@@ -52,8 +52,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // silent-ok: 工程を押していない / 区画を隠したのが見えている
             if (!shown) return;
 
-            // 素材の名前と、ここで止める（別ラインから供給）の切り替え
-            // Material name and the "stop here (supplied by another line)" toggle
+            // 素材名と外部供給の切替
+            // Show the material name and external supply toggle.
             var material = settings.Material;
             _body.Add(Label(_materials.Name(MaterialRefResolver.Resolve(material)), "plan-side__process-title"));
             var supplied = settings.Endpoint == ProcessEndpoint.Supply;
@@ -61,13 +61,13 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _subscriptions.Add(stopHere.OnClicked.Subscribe(_ => _commands.SetEndpoint(material, supplied ? ProcessEndpoint.Produce : ProcessEndpoint.Supply)));
             _body.Add(stopHere);
 
-            // 候補（供給にしている間は薄く出し、押せば作る側へ戻して選ぶ）
-            // Candidates (dimmed while supplied; picking one switches back to producing)
+            // 供給中も薄い候補を押せば生産に戻る
+            // Selecting a dimmed option switches supply back to production.
             var candidates = new VisualElement();
             candidates.AddToClassList("plan-side__candidates");
             candidates.EnableInClassList("plan-side__candidates--dimmed", supplied);
-            // 先頭は「自動」の行（解放が進むと付け替わる）。候補を押すとその候補に手動で固定する
-            // The first row is "Auto" (follows new unlocks); pressing a candidate pins it manually
+            // 先頭は解放追従、個別選択は固定
+            // The first option tracks unlocks. Individual choices stay fixed.
             var auto = new FormButton("production-planner-candidate-auto", new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoChoice), settings.IsAuto && !supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
             auto.Add(Label(ProductionNumberText.MachineCount(settings.AutoMachineCount, Client.Ui.State.ProductionPlanner.Calculation.ProcessMachineMath.Ceiling(settings.AutoMachineCount)), "plan-side__candidate-count"));
             auto.AddToClassList("plan-side__candidate");
@@ -89,8 +89,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             }
             _body.Add(candidates);
 
-            // モジュールの枠（押すたびに 空→モジュール→…→空）
-            // Module slots (each press cycles empty → modules → empty)
+            // 押すたび空と各モジュールを巡回
+            // Cycle through empty and eligible modules on each press.
             if (0 < settings.ModuleSlotCount) _body.Add(ModuleSlots());
 
             #region Internal

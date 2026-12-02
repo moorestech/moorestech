@@ -8,8 +8,8 @@ using UnityEngine;
 namespace Client.Game.InGame.ProductionPlan
 {
     /// <summary>
-    /// サーバーから届いた計画を計画モデルへ直す。形の悪い計画は捨てて知らせる
-    /// Converts plans from the server into plan models; malformed plans are dropped and reported
+    /// 不正な受信計画は報告して除外
+    /// Reports and drops malformed incoming plans.
     /// </summary>
     public static class ProductionPlanSnapshotConverter
     {

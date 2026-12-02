@@ -9,8 +9,8 @@ using static Server.Protocol.PacketResponse.ProductionPlanEditProtocol;
 namespace Client.Game.InGame.ProductionPlan
 {
     /// <summary>
-    /// 計画の編集を va:productionPlanEdit で送り、応答の結果を返す
-    /// Sends plan edits over va:productionPlanEdit and returns the response result
+    /// va:productionPlanEdit／編集結果を返す
+    /// Awaits the va:productionPlanEdit response.
     /// </summary>
     public sealed class VanillaProductionPlanEditSender : IProductionPlanEditSender
     {

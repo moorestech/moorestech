@@ -18,8 +18,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [SetUp]
         public void LoadModules()
         {
-            // forUnitTest の items.json の modules 節（速度 …0001・品質 …0005）
-            // Modules from forUnitTest items.json (speed …0001, quality …0005)
+            // テスト用Modの速度・品質部品を使う
+            // Use the test mod’s speed and quality modules.
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _speed = ModuleNamed("TestSpeedModule");
             _quality = ModuleNamed("TestQualityModule");

@@ -14,8 +14,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Side
 {
     /// <summary>
-    /// 「＋目標を追加」で開く、検索つきの品目一覧（解放済みで機械か採掘で作れる品目だけ）
-    /// Searchable item list opened by "+ Add target" (only unlocked, machine- or miner-made items)
+    /// 目標追加用の名前検索／解放済みの機械・採掘品が対象
+    /// Search by name to add a target / Include unlocked machine and extraction products.
     /// </summary>
     internal sealed class TargetPickerPanel : VisualElement
     {
@@ -70,8 +70,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
         internal void Render(PlanContext context)
         {
-            // 計画が変わったら（足した目標が消える等）開いている一覧を合わせる
-            // When the plan changes (e.g. the added target leaves the list), sync the open list
+            // 計画変更を開いた一覧に反映
+            // Refresh the open picker when the plan changes.
             _context = context;
             if (_open) RebuildRows();
         }
@@ -90,8 +90,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
             VisualElement CreateRow(TargetPickerRow row)
             {
-                // 行はアイコンと名前。押すと目標に足して一覧を閉じる（重複・上限はコマンドがトーストで止める）
-                // A row is icon and name; pressing adds the target and closes the list (duplicates and limits are refused by the command with a toast)
+                // 選択で追加・閉じる。拒否はトースト
+                // Select to add and close. Rejections appear as toasts.
                 var button = new FormButton($"production-planner-target-pick-{row.ItemGuid}", UiText.Empty, FormButtonVariant.Subtle);
                 button.AddToClassList("plan-side__picker-row");
                 var icon = new GameIcon { pickingMode = PickingMode.Ignore };

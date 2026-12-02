@@ -44,8 +44,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
             foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
             var catalog = ProductionCatalogFromMaster.Build(unlock, 1, new FixedCraftCapLookup(), new Client.Tests.Ui.State.ItemMove.FixedMaxStackLookup(64));
 
-            // 機械レシピのアイテム出力を 1 品目ずつ目標にして解く
-            // Solve each machine-recipe item output as the only target
+            // 機械出力を品目ごとに計算
+            // Solve separately for each machine output item.
             var outputs = MasterHolder.MachineRecipesMaster.MachineRecipes.Data.SelectMany(r => r.OutputItems).Select(o => o.ItemGuid).Distinct().ToList();
             var notConverged = new List<string>();
             foreach (var itemGuid in outputs)

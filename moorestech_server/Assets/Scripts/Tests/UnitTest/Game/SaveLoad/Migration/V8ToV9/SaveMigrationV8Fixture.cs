@@ -7,15 +7,15 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration
         internal const string VanillaKey = "Game.Block.Blocks.Machine.VanillaMachineSaveComponent";
         internal const string CleanRoomKey = "Game.Block.Blocks.CleanRoom.Machine.CleanRoomMachineProcessorComponent";
 
-        // v8 マスタの GUID（トランジスタ設置済みウェハG1/G3・ダイシング・パッケージング）
-        // v8 master GUIDs (transistor-placed wafer G1/G3, dicing, packaging)
+        // 版8のマスタ由来のGUID
+        // GUIDs from the version 8 master.
         internal const string TransistorWaferG1 = "019e3c14-b270-716f-84e5-c0b06a97592b";
         internal const string TransistorWaferG3 = "01a17356-2aff-701f-9a1c-173e586a97c8";
         private const string DicingRecipe = "01a17363-05b5-72d8-8a5d-a0c5f18cd451";
         private const string PackagingRecipe = "01a17363-05b5-72d8-8a5d-a0c6e92df431";
 
-        // master版8の実形: G3 ウェハを出力に持つ機械・ダイシング待機中の清浄室機械・パッケージング中の清浄室機械・G1/G3 の解放状態
-        // The real master version-8 shape: a machine holding G3 wafers, a clean-room machine waiting on dicing, one packaging, and G1/G3 unlock states
+        // G3出力・ダイシング待機・包装中とG1/G3解放状態
+        // Includes G3 output, pending dicing, active packaging and G1/G3 unlock state.
         internal static JObject MasterV8Save()
         {
             var dicing = JObject.Parse($"{{\"cycleCount\":3,\"state\":0,\"recipeGuid\":\"{DicingRecipe}\",\"inheritedLevel\":2,\"consumedInputItemGuids\":[\"{TransistorWaferG3}\"]," +

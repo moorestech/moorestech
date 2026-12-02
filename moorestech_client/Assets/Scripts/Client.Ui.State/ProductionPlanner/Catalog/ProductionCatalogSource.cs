@@ -10,8 +10,8 @@ using VContainer.Unity;
 namespace Client.Ui.State.ProductionPlanner.Catalog
 {
     /// <summary>
-    /// 今の生産カタログを引く口（目標にできるかの判定でコマンドが使う）
-    /// Port to read the current production catalog (commands use it to judge targets)
+    /// コマンドが目標の可否を調べる参照先
+    /// Catalog used by commands to check target eligibility.
     /// </summary>
     public interface IProductionCatalogLookup
     {

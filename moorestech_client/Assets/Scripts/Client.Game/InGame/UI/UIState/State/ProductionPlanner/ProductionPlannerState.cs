@@ -6,8 +6,8 @@ using Client.Input;
 namespace Client.Game.InGame.UI.UIState.State
 {
     /// <summary>
-    /// 生産計画画面のステート。Esc と右短押しでインベントリへ戻る
-    /// UI state of the production planner; Esc and a right short press return to the inventory
+    /// Escと右短押しで所持品画面へ戻る
+    /// Escape or a right tap returns to inventory.
     /// </summary>
     public class ProductionPlannerState : IUIState
     {

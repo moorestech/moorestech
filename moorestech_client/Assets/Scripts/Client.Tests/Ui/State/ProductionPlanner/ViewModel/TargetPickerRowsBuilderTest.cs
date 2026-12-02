@@ -18,16 +18,16 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [SetUp]
         public void LoadMaster()
         {
-            // 品目の並びと名前は forUnitTest のマスタから取る
-            // Item order and names come from the forUnitTest master
+            // 品目順と名前はテストマスタに従う
+            // Use test-master order and item names.
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
         }
 
         [Test]
         public void 目標にできる品目だけをマスタの順に並べ既にある目標と検索に合わないものを外す()
         {
-            // マスタの最初の 2 品目を、解放済みで採掘機が掘る品目にする
-            // Make the first two master items unlocked and mined
+            // 先頭2品目を解放済み採掘対象にする
+            // Use the first two items as unlocked mining outputs.
             var items = MasterHolder.ItemMaster.GetItemAllIds().Take(2).Select(id => MasterHolder.ItemMaster.GetItemMaster(id).ItemGuid).ToArray();
             var first = Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(items[0]);
             var second = Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(items[1]);

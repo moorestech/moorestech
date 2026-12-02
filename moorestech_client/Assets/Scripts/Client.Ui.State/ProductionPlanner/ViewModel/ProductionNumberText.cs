@@ -24,8 +24,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 
         public static UiText MachineCount(double exact, double ceiling)
         {
-            // 「3台（2.4）」: 切り上げと小数1桁を併記する
-            // "3 machines (2.4)": the rounded-up count with one decimal
+            // 台数表示例「3台（2.4）」
+            // Example machine count: 3 machines (2.4).
             var parameters = new[] { new LocalizationTextParam("count", ceiling.ToString(CultureInfo.InvariantCulture)), new LocalizationTextParam("exact", exact.ToString(1e15 <= exact ? "G6" : "0.0", CultureInfo.InvariantCulture)) };
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
         }

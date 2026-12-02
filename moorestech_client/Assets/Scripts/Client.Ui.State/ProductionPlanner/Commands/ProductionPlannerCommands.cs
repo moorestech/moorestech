@@ -78,8 +78,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             if (plan != null) Send(ProductionPlanEditing.RemoveTarget(plan, itemGuid)).Forget();
         }
 
-        // 画面の中の品目一覧から目標を足す（裁定「画面の中で品目を選ぶ」）。目標にできない品目・上限は理由つきで弾く
-        // Add a target from the in-screen item list (ruling "pick items inside the screen"); ineligible items and the limit are refused with a reason
+        // 品目一覧から追加し、対象外・上限の理由を通知
+        // Add from the item list and report ineligibility or limit errors.
         public void AddTarget(Guid itemGuid) => AddTargetAsync(itemGuid).Forget();
         private async UniTaskVoid AddTargetAsync(Guid itemGuid)
         {
