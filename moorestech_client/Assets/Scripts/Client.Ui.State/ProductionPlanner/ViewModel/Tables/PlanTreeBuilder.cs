@@ -31,7 +31,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 
             #region Internal
 
-            void AddRow(MaterialKey material, double perMinute, double? supplierShare, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
+            void AddRow(MaterialKey material, double perMinute, MaterialKey? suppliedMaterial, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
             {
                 // 上限に達した後で次の行があれば、画面で打ち切りを知らせる
                 // Report truncation to the view only if there is a row past the limit
@@ -44,29 +44,33 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 // 需要の枝には副産物を優先配分し、残りだけを直接生産とする
                 // Demand branches consume by-products first, then use direct production for the balance
                 var process = processes[material];
-                var recycled = inputsByConsumer[material].Where(edge => edge.From.Equals(material)).Sum(edge => edge.PerMinute);
-                var externalDemand = Math.Max(0d, process.DemandPerMinute - recycled);
-                var netOutput = Math.Max(0d, process.ProducedPerMinute - recycled);
-                var available = byproducts.EdgesTo(material).Sum(edge => edge.PerMinute);
+                var primaryRecycled = inputsByConsumer[material].Where(edge => edge.From.Equals(material)).Sum(edge => edge.PerMinute);
+                var netOutput = Math.Max(0d, process.ProducedPerMinute - primaryRecycled);
+                var supplies = byproducts.EdgesTo(material).Select(edge =>
+                {
+                    var recycled = inputsByConsumer[edge.From].Where(input => input.From.Equals(material)).Sum(input => input.PerMinute);
+                    return (edge.From, recycled: Math.Min(edge.PerMinute, recycled), available: Math.Max(0d, edge.PerMinute - recycled));
+                }).ToArray();
+                var externalDemand = Math.Max(0d, process.DemandPerMinute - primaryRecycled - supplies.Sum(s => s.recycled));
+                var available = supplies.Sum(s => s.available);
                 var direct = Math.Min(netOutput, Math.Max(0d, externalDemand - available));
                 var branchDemand = Math.Min(perMinute, externalDemand);
-                var branchDirect = supplierShare.HasValue ? netOutput * supplierShare.Value
-                    : direct == externalDemand ? branchDemand : 0d < externalDemand ? branchDemand * (direct / externalDemand) : 0d;
-                var directShare = supplierShare ?? (0d < netOutput ? branchDirect / netOutput : 0d);
-                var byproductShare = supplierShare.HasValue || available <= 0d || externalDemand <= 0d ? 0d
-                    : Math.Min(1d, externalDemand / available) * (branchDemand / externalDemand);
-                var suppliers = 0d < byproductShare ? byproducts.EdgesTo(material).Select(edge => edge.From).Distinct().ToArray() : Array.Empty<MaterialKey>();
+                var branchDirect = suppliedMaterial.HasValue ? perMinute : Portion(branchDemand, direct, externalDemand);
+                var byproductAmount = suppliedMaterial.HasValue ? 0d : Portion(branchDemand, Math.Min(externalDemand, available), externalDemand);
+                var suppliers = supplies.Where(s => 0d < byproductAmount && 0d < s.available).ToArray();
 
-                // 祖先の副産物だけで賄う葉は、供給元を繰り返さずここで循環を示す
-                // A leaf supplied entirely by ancestors marks the loop without repeating those ancestors
-                var hasDirectShare = 0d < directShare;
-                var isCycle = path.Contains(material) || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(path.Contains));
-                // 枝に割り当てた正味量と装着後の定格で整数境界を判定する
-                // Compare branch demand directly with the installed capacity at whole-machine boundaries.
-                var count = !hasDirectShare ? 0d : branchDirect == netOutput ? process.MachineCount
-                    : process.Process is RecipeProcess recipe ? ProcessMachineMath.CountForDemand(recipe, branchDirect, process.Modifiers)
-                    : ProcessMachineMath.MachineCount(process.Process, branchDirect, process.Modifiers);
-                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, perMinute, count, isCycle, supplierShare.HasValue));
+                // 枝が実際に請求した出力と、その出力の正味定格から台数を求める
+                // Compare the allocated output directly with the net capacity for that output.
+                var output = suppliedMaterial ?? material;
+                var recipe = process.Process as RecipeProcess;
+                var units = recipe == null ? 1d : recipe.Recipe.OutputPerCraft(output) * process.Modifiers.YieldOf(output) - recipe.Recipe.InputPerCraft(output);
+                var hasDirectShare = 0d < branchDirect && 0d < units;
+                var isCycle = path.Contains(material) || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(s => path.Contains(s.From)));
+                var count = !hasDirectShare ? 0d : !suppliedMaterial.HasValue && branchDirect == netOutput ? process.MachineCount
+                    : recipe == null ? ProcessMachineMath.MachineCount(process.Process, branchDirect, process.Modifiers)
+                    : ProcessMachineMath.CountForCraftUnits(recipe, branchDirect, units, process.Modifiers);
+                var displayed = suppliedMaterial.HasValue ? ConvertUnits(branchDirect, recipe.Recipe.OutputPerCraft(material) * process.Modifiers.YieldOf(material), units) : perMinute;
+                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, displayed, count, isCycle, suppliedMaterial.HasValue));
                 // silent-ok: 循環を見つけた枝はここで終える / プレイヤーに該当行の循環表示が出る
                 if (isCycle) return;
 
@@ -77,15 +81,28 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 var childAncestors = ancestorHasNext.Append(hasNext).ToArray();
                 for (var i = 0; i < suppliers.Length && !atLimit; i++)
                 {
-                    var source = processes[suppliers[i]];
-                    var sourcePerMinute = source.ProducedPerMinute * byproductShare;
-                    AddRow(source.Process.Material, sourcePerMinute, byproductShare, childAncestors, i < suppliers.Length - 1 || 0 < inputs.Length);
+                    var amount = Portion(byproductAmount, suppliers[i].available, available);
+                    AddRow(suppliers[i].From, amount, material, childAncestors, i < suppliers.Length - 1 || 0 < inputs.Length);
                 }
                 for (var i = 0; i < inputs.Length && !atLimit; i++)
                 {
-                    AddRow(inputs[i].From, inputs[i].PerMinute * directShare, null, childAncestors, i < inputs.Length - 1);
+                    var input = inputs[i].From;
+                    var amount = ConvertUnits(branchDirect, recipe.Recipe.InputPerCraft(input), units);
+                    AddRow(input, amount, null, childAncestors, i < inputs.Length - 1);
                 }
                 path.Remove(material);
+            }
+
+            // 全量を割り当てる枝では元の数値を保つ
+            // Preserve the original quantity when the branch receives the entire share.
+            double Portion(double amount, double part, double total) => total <= 0d ? 0d : ConvertUnits(amount, part, total);
+
+            double ConvertUnits(double amount, double numerator, double denominator)
+            {
+                if (numerator == denominator) return amount;
+                if (amount == denominator) return numerator;
+                var product = amount * numerator;
+                return double.IsInfinity(product) || product == 0d ? amount * (numerator / denominator) : product / denominator;
             }
 
             #endregion

@@ -61,7 +61,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         internal static double CountForDemand(RecipeProcess process, double perMinute, ProcessModifiers modifiers)
             => CountForCraftUnits(process, perMinute, NetPerCraft(process, modifiers), modifiers);
 
-        private static double CountForCraftUnits(RecipeProcess process, double amount, double unitsPerCraft, ProcessModifiers modifiers)
+        internal static double CountForCraftUnits(RecipeProcess process, double amount, double unitsPerCraft, ProcessModifiers modifiers)
         {
             const double ticksPerMinute = 60d * Core.Update.GameUpdater.TicksPerSecond;
             var numerator = unitsPerCraft * ticksPerMinute;

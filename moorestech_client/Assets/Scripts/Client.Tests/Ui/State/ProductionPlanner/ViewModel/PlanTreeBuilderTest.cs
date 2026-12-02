@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
 using NUnit.Framework;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
@@ -10,6 +11,32 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 {
     public class PlanTreeBuilderTest
     {
+        [Test]
+        public void 毎分七十九個を二枝に分けても六十個の子行は採掘機一台になる()
+        {
+            var first = BuildRecipe(CrushRecipe, Crusher, 1, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 1) });
+            var second = BuildRecipe(SmeltRecipe, Furnace, 1, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 1) });
+            var catalog = BuildCatalog(new[] { first, second }, new[] { new ProductionSource(Miner, Ore, 60) });
+            var plan = Plan(new[] { Target(Dust, 60), Target(Ingot, 19) }, Array.Empty<PlanProcessSetting>());
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(catalog, plan), plan.Targets, out _);
+            var ore = rows.Single(row => row.Depth == 1 && row.Material.Equals(Ore));
+            Assert.AreEqual(60d, ore.PerMinute);
+            Assert.AreEqual(1d, ore.MachineCount);
+        }
+
+        [Test]
+        public void 自己投入する副産物の目標から正味出力に必要な鉱石と再投入量をたどる()
+        {
+            var recipe = BuildRecipe(SplitRecipe, Crusher, 1, new[] { Amount(Ore, 1), Amount(Slag, 1) }, new[] { Amount(Dust, 1), Amount(Slag, 2) });
+            var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, 60) });
+            var settings = new[] { Dust, Slag }.Select(item => new PlanProcessSetting(item, new ManualRecipeChoice(SplitRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce)).ToArray();
+            var plan = Plan(new[] { Target(Dust, 1), Target(Slag, 10) }, settings);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(catalog, plan), plan.Targets, out _);
+            var branch = rows.SkipWhile(row => row.Depth != 0 || !row.Material.Equals(Slag)).ToArray();
+            Assert.AreEqual(10d, branch.Single(row => row.Material.Equals(Ore)).PerMinute);
+            Assert.AreEqual(10d, branch.Single(row => row.IsCycle).PerMinute);
+        }
+
         [Test]
         public void 自己投入を除いた目標の稼働に必要な原料をすべてたどる()
         {
