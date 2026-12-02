@@ -16,6 +16,7 @@ namespace Client.Network.API
         public WorldQueryApi World { get; }
         public ProgressionQueryApi Progression { get; }
         public TrainRequestApi Train { get; }
+        public ProductionPlanRequestApi ProductionPlan { get; }
         public BlockRequestApi Block { get; }
         public InventoryQueryApi Inventory { get; }
 
@@ -27,6 +28,7 @@ namespace Client.Network.API
             World = new WorldQueryApi(packetExchangeManager);
             Progression = new ProgressionQueryApi(packetExchangeManager);
             Train = new TrainRequestApi(packetExchangeManager);
+            ProductionPlan = new ProductionPlanRequestApi(packetExchangeManager);
             Block = new BlockRequestApi(packetExchangeManager);
             Inventory = new InventoryQueryApi(packetExchangeManager, ServerContext.ItemStackFactory);
         }
