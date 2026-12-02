@@ -17,8 +17,8 @@ namespace Game.Orbit
         // Returns the outputs without arriving; launch sites check output space with it before launching
         IReadOnlyList<IItemStack> PreviewArrivalOutputs(ItemId payloadItemId, int payloadCount);
 
-        // 成果を新しいスタックの並びで返し、到着を通知する。表に無い積荷・1便の整数倍でない個数は呼び出し側のバグとして例外
-        // Returns the outputs as fresh stacks and publishes the arrival; unknown payloads or non-multiple counts are caller bugs and throw
+        // 成果を新しいスタックの並びで返し、到着を通知する。表に無い積荷・交換の単位の整数倍でない個数は呼び出し側のバグとして例外
+        // Returns the outputs as fresh stacks and publishes the arrival; unknown payloads or counts not a multiple of the exchange unit are caller bugs and throw
         IReadOnlyList<IItemStack> Arrive(ItemId payloadItemId, int payloadCount);
     }
 }

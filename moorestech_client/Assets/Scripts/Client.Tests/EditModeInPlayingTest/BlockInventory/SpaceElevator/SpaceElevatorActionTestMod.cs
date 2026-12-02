@@ -31,7 +31,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 .Single(b => (string)b["blockType"] == "SpaceElevatorBase");
             baseBlock["blockPrefabAddressablesPath"] = "Vanilla/Block/SpaceElevatorBase";
             var param = baseBlock["blockParam"];
-            var required = ((JArray)param["carriedPayloadItemGuids"]).Select(g => (string)g).Append((string)param["cableItemGuid"]).ToHashSet();
+            var required = ((JArray)param["carriedPayloads"]).Select(p => (string)p["payloadItemGuid"]).Append((string)param["cableItemGuid"]).ToHashSet();
             // 積荷と成果の参照を先に集める
             // Collect payload and output references before copying item definitions
             foreach (var payload in originalItems["orbitalPayloads"].Where(p => required.Contains((string)p["payloadItemGuid"])))

@@ -143,9 +143,9 @@ namespace Client.Ui.State.BlockInventory.Special.Source
                 var layout = new RocketLaunchPadSlotLayout(rocketParam);
                 var materials = layout.MaterialSlots.Select(slot => Required(layout, slot)).ToList();
                 var payloads = layout.PayloadSlots.Select(slot => Required(layout, slot)).ToList();
-                // 一覧は積荷の枠の種類（積荷表の全種類）から、今の便は積み終えたロケットの積荷
-                // The list comes from the payload slots' kinds (the whole payload table); the current flight is the loaded rocket's cargo
-                var carried = OrbitalCargoCatalog.ForCarried(payloads.Select(payload => payload.ItemId).ToList());
+                // 一覧は発射台の積荷の枠（種類と1便の個数）から、今の便は積み終えたロケットの積荷
+                // The list comes from the pad's payload slots (kind and per-launch count); the current flight is the loaded rocket's cargo
+                var carried = OrbitalCargoCatalog.ForCarried(payloads.Select(payload => new OrbitalPayloadTripCount(payload.ItemId, payload.Count)).ToList());
                 var cargo = new OrbitalCargoDetail(state.SelectedCargoItemId, state.LoadedCargoItemId, carried, unlockedPayloadItemIds, rocketParam.BuildSeconds);
                 var inletBindings = OrbitalCargoSlotBinding.PadShiftBindings(materials, payloads, cargo);
                 return SpecialStateDetailReader.RocketLaunchPad(state, materials, payloads, inletBindings, layout.OutputSlotStart, cargo);
@@ -167,9 +167,9 @@ namespace Client.Ui.State.BlockInventory.Special.Source
                 var state = block.GetStateDetail<SpaceElevatorBaseStateDetail>(SpaceElevatorBaseStateDetail.BlockStateDetailKey);
                 // silent-ok: 状態の初回到着待ちは区画が取得待ちを出す / 録画（R-12）の宇宙エレベーターの段で気づく
                 if (state == null) return null;
-                // 一覧は拠点が運ぶ種類から、今の便は昇降中の便の積荷
-                // The list comes from the kinds the base carries; the current flight is the climbing flight's cargo
-                var carried = OrbitalCargoCatalog.ForCarried(SpaceElevatorBaseInventoryComponent.GetCarriedPayloadItemIds(elevatorParam));
+                // 一覧は拠点が運ぶ種類と1回の個数から、今の便は昇降中の便の積荷
+                // The list comes from the kinds and per-climb counts the base carries; the current flight is the climbing flight's cargo
+                var carried = OrbitalCargoCatalog.ForCarried(SpaceElevatorBaseInventoryComponent.GetCarriedPayloads(elevatorParam));
                 var cargo = new OrbitalCargoDetail(state.SelectedCargoItemId, state.ClimbingCargoItemId, carried, unlockedPayloadItemIds, elevatorParam.ClimbSeconds);
                 return SpecialStateDetailReader.SpaceElevator(state, SpaceElevatorBaseInventoryComponent.SatelliteSlot, SpaceElevatorBaseInventoryComponent.FirstOutputSlot, elevatorParam.OutputSlotCount, elevatorParam.CablesPerElevator, cargo);
             }

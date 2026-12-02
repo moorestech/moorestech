@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Core.Master.Validator.OrbitalPayload;
 using Mooresmaster.Model.BlocksModule;
 
 namespace Core.Master.Validator.Block
@@ -17,7 +18,9 @@ namespace Core.Master.Validator.Block
             {
                 if (block.BlockParam is not SpaceElevatorBaseBlockParam param) continue;
                 cableItemGuids.Add(param.CableItemGuid);
-                logs += ValidatePayload(block.Name, param.CableItemGuid, false, param.OutputSlotCount);
+                // ケーブルは昇降機に積まずロケットが運ぶので、表に載ることだけを確かめる
+                // Cables ride rockets, not the climber, so only their presence in the table is checked
+                if (OrbitalPayloadRate.FindPayloadOrNull(param.CableItemGuid) == null) logs += $"[BlockMaster] Name:{block.Name} item {param.CableItemGuid} is missing from orbitalPayloads\n";
                 logs += ValidateBase(block.Name, param);
             }
 
@@ -25,35 +28,23 @@ namespace Core.Master.Validator.Block
             // The pool is world-wide, so every base must count the same cable item
             if (1 < cableItemGuids.Count) logs += $"[BlockMaster] SpaceElevatorBase blocks must share one cableItemGuid. found:{string.Join(",", cableItemGuids)}\n";
             return logs;
-            #region Internal
-            string ValidatePayload(string name, Guid guid, bool carried, int outputSlots)
-            {
-                var payload = MasterHolder.ItemMaster.Items.OrbitalPayloads.SingleOrDefault(row => row.PayloadItemGuid == guid);
-                if (payload == null) return $"[BlockMaster] Name:{name} item {guid} is missing from orbitalPayloads\n";
-                if (!carried) return ""; // silent-ok: ケーブルは昇降機に積まない / carried側で単機容量を検証する
 
-                // 初期容量はlong集計し配列を作らない
-                // Share the long initial-stack calculation without allocating preview arrays
-                var result = "";
-                var counts = payload.ArrivalOutputs.Select(output => (MasterHolder.ItemMaster.GetItemId(output.ItemGuid), output.Count));
-                var neededSlots = MasterHolder.ItemMaster.CountRequiredSlotsAtLevelOne(counts);
-                if (outputSlots < neededSlots) result += $"[BlockMaster] Name:{name} outputSlotCount {outputSlots} cannot hold payload {guid} ({neededSlots} stacks at level-1 stack)\n";
-                return result;
-            }
+            #region Internal
 
             string ValidateBase(string name, SpaceElevatorBaseBlockParam param)
             {
                 var logs = "";
                 if (MasterHolder.ItemMaster.GetItemIdOrNull(param.CableItemGuid) == null) logs += $"[BlockMaster] Name:{name} has invalid cableItemGuid:{param.CableItemGuid}\n";
-                if (param.CarriedPayloadItemGuids.Length == 0) logs += $"[BlockMaster] Name:{name} carriedPayloadItemGuids must not be empty\n";
+                if (param.CarriedPayloads.Length == 0) logs += $"[BlockMaster] Name:{name} carriedPayloads must not be empty\n";
 
                 // 重複すると拠点生成時の辞書化で例外になるためここで弾く
                 // Duplicates would throw when the base builds its dictionary, so reject them here
                 var seenCarried = new HashSet<Guid>();
-                foreach (var payloadGuid in param.CarriedPayloadItemGuids)
+                foreach (var carried in param.CarriedPayloads)
                 {
-                    if (!seenCarried.Add(payloadGuid)) logs += $"[BlockMaster] Name:{name} has duplicate carriedPayloadItemGuid:{payloadGuid}\n";
-                    logs += ValidatePayload(name, payloadGuid, true, param.OutputSlotCount);
+                    var payloadGuid = carried.PayloadItemGuid;
+                    if (!seenCarried.Add(payloadGuid)) logs += $"[BlockMaster] Name:{name} has duplicate carried payload:{payloadGuid}\n";
+                    logs += OrbitalTripPayloadValidator.Validate(name, payloadGuid, carried.CountPerClimb, param.OutputSlotCount);
 
                     // ケーブルを昇降機で運べるとロケット無しでプールが増える
                     // Carrying cables on the climber would grow the pool without rockets
@@ -68,9 +59,8 @@ namespace Core.Master.Validator.Block
                 if (param.OutputSlotCount < 1) logs += $"[BlockMaster] Name:{name} outputSlotCount must be >= 1. value:{param.OutputSlotCount}\n";
                 return logs;
             }
+
             #endregion
         }
-
-
     }
 }

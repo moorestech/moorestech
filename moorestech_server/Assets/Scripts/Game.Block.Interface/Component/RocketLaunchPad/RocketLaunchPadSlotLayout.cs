@@ -20,10 +20,10 @@ namespace Game.Block.Interface.Component
 
         public RocketLaunchPadSlotLayout(RocketLaunchPadBlockParam param)
         {
-            // 資材はブロックパラメータ、積荷は積荷表の並びのまま並べる
-            // Materials follow the block parameter and payloads follow the payload table order
+            // 資材も積荷も発射台のブロックパラメータの並びのまま並べる。積荷の並びを変えるとセーブの積荷枠がずれる
+            // Materials and payloads both follow the pad's block parameter order; reordering payloads shifts saved payload slots
             Materials = param.LaunchMaterials.Select(material => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(material.ItemGuid), material.Count)).ToList();
-            Payloads = MasterHolder.ItemMaster.Items.OrbitalPayloads.Select(payload => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload.CountPerLaunch)).ToList();
+            Payloads = param.LaunchPayloads.Select(payload => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload.CountPerLaunch)).ToList();
             OutputSlotStart = Materials.Count + Payloads.Count;
             OutputSlotCount = param.OutputSlotCount;
 
@@ -63,8 +63,8 @@ namespace Game.Block.Interface.Component
             return false;
         }
 
-        // 積荷表に載る積荷の1便ぶんの要求を引く。資材は対象にしない
-        // Looks up one launch worth of a listed payload; materials are not considered
+        // この発射台が運ぶ積荷の1便ぶんの要求を引く。資材は対象にしない
+        // Looks up one launch worth of a payload this pad carries; materials are not considered
         public bool TryGetPayloadRequirement(ItemId itemId, out RocketLaunchSlotRequirement requirement)
         {
             foreach (var payload in Payloads)

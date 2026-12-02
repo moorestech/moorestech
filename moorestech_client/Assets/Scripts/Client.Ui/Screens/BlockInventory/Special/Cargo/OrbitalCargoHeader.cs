@@ -73,7 +73,7 @@ namespace Client.Ui.Screens.BlockInventory.Special.Cargo
             UiDisplay.SetShown(_group, hasHeadline);
             if (hasHeadline)
             {
-                _slot.SetContent(SlotItemContent.ForItem(_content, headline.PayloadItemId, headline.CountPerLaunch));
+                _slot.SetContent(SlotItemContent.ForItem(_content, headline.PayloadItemId, headline.CountPerTrip));
                 _name.SetChoice(headline);
             }
             UiDisplay.SetShown(_nextFlight, hasNextFlight);

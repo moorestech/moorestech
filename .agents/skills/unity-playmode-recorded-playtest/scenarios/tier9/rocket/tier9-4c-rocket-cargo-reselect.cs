@@ -151,7 +151,8 @@ return PlaytestRunner.Run("tier9-4c-rocket-cargo-reselect", new PlaytestRunOptio
     int CountPerLaunch(ItemId itemId)
     {
         var guid = MasterHolder.ItemMaster.GetItemMaster(itemId).ItemGuid;
-        return MasterHolder.ItemMaster.Items.OrbitalPayloads.Single(payload => payload.PayloadItemGuid == guid).CountPerLaunch;
+        var padParam = (RocketLaunchPadBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.BlockParam is RocketLaunchPadBlockParam).BlockParam;
+        return padParam.LaunchPayloads.Single(payload => payload.PayloadItemGuid == guid).CountPerLaunch;
     }
 
     int CountInOutputs() => pad.GetComponent<IOpenableBlockInventoryComponent>().InventoryItems.Where(s => s.Id == computeDataId).Sum(s => s.Count);

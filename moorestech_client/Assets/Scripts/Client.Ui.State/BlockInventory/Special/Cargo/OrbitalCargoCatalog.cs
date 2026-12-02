@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Client.Ui.State.Items;
@@ -8,28 +7,26 @@ using Game.Block.Interface.Component;
 namespace Client.Ui.State.BlockInventory.Special.Cargo
 {
     /// <summary>
-    /// ブロックが運ぶ種類から、積荷表（マスタ）の 1 便と成果で選択肢を組む
-    /// Builds the choices from the kinds a block carries, using the payload table's per-flight count and outcome
+    /// ブロックが運ぶ積荷と 1 回の個数から、積荷表のレートで成果を掛けて選択肢を組む
+    /// Builds the choices from the payloads and per-trip counts a block carries, scaling outcomes by the payload table's rate
     /// </summary>
     public static class OrbitalCargoCatalog
     {
-        public static IReadOnlyList<OrbitalCargoChoice> ForCarried(IReadOnlyList<ItemId> carriedPayloadItemIds)
+        public static IReadOnlyList<OrbitalCargoChoice> ForCarried(IReadOnlyList<OrbitalPayloadTripCount> carriedPayloads)
         {
-            var choices = new List<OrbitalCargoChoice>(carriedPayloadItemIds.Count);
-            foreach (var payloadItemId in carriedPayloadItemIds) choices.Add(Create(payloadItemId));
+            var choices = new List<OrbitalCargoChoice>(carriedPayloads.Count);
+            foreach (var carried in carriedPayloads) choices.Add(Create(carried));
             return choices;
 
             #region Internal
 
-            OrbitalCargoChoice Create(ItemId payloadItemId)
+            OrbitalCargoChoice Create(OrbitalPayloadTripCount carried)
             {
-                // 運ぶ種類は積荷表から決まるので必ず引ける。引けなければマスタの矛盾として止める
-                // Carried kinds come from the payload table, so the lookup succeeds; a miss is a master contradiction and stops here
-                var payloadGuid = MasterHolder.ItemMaster.GetItemGuid(payloadItemId);
-                var entry = MasterHolder.ItemMaster.Items.OrbitalPayloads.FirstOrDefault(payload => payload.PayloadItemGuid == payloadGuid);
-                if (entry == null) throw new InvalidOperationException($"積荷表に無い種類をブロックが運ぶと定義されています payload={payloadGuid}");
-                var outputs = entry.ArrivalOutputs.Select(output => new ItemAmount(MasterHolder.ItemMaster.GetItemId(output.ItemGuid), output.Count)).ToList();
-                return new OrbitalCargoChoice(payloadItemId, entry.CountPerLaunch, outputs, SpaceElevatorCableItems.Contains(payloadItemId));
+                // 運ぶ種類は読込時検証で積荷表に載ることが保証されるので、GetPayload が引けなければマスタの矛盾として止まる
+                // Load-time validation guarantees carried kinds are in the table, so a GetPayload miss stops as a master contradiction
+                var entry = OrbitalPayloadRate.GetPayload(MasterHolder.ItemMaster.GetItemGuid(carried.PayloadItemId));
+                var outputs = OrbitalPayloadRate.ScaledOutputs(entry, carried.CountPerTrip).Select(output => new ItemAmount(output.ItemId, (int)output.Count)).ToList();
+                return new OrbitalCargoChoice(carried.PayloadItemId, carried.CountPerTrip, outputs, SpaceElevatorCableItems.Contains(carried.PayloadItemId));
             }
 
             #endregion

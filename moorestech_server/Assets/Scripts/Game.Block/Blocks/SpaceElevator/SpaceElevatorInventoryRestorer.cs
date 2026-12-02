@@ -31,37 +31,37 @@ namespace Game.Block.Blocks.SpaceElevator
             for (var i = 0; i < slotCount && i < items.Count; i++) inventory.SetItemWithoutEvent(i, items[i].ToItemStack());
         }
 
-        // ロード時に昇降中の積荷を1便ぶんへ正規化する。昇らせない分は入口・出口へ戻し、入らなければ消す
-        // Normalize a climbing payload to one launch on load; return the rest to the inlet or outlets and discard what does not fit
-        internal static IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload, IReadOnlyDictionary<ItemId, int> countPerLaunchByCarriedPayload, OpenableInventoryItemDataStoreService inventory, IReadOnlyList<int> outputSlots, BlockInstanceId instanceId)
+        // ロード時に昇降中の積荷を1回の昇降ぶんへ正規化する。昇らせない分は入口・出口へ戻し、入らなければ消す
+        // Normalize a climbing payload to one climb on load; return the rest to the inlet or outlets and discard what does not fit
+        internal static IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload, IReadOnlyDictionary<ItemId, int> countPerClimbByCarriedPayload, OpenableInventoryItemDataStoreService inventory, IReadOnlyList<int> outputSlots, BlockInstanceId instanceId)
         {
             var factory = ServerContext.ItemStackFactory;
 
             // 運ぶ積荷から外れた積荷は頂上で軌道到着サービスが例外を出すので、昇降を取り消して全量を戻す
             // A payload no longer carried would make the orbital service throw at the top, so cancel the climb and return all of it
-            if (!countPerLaunchByCarriedPayload.TryGetValue(savedPayload.Id, out var countPerLaunch))
+            if (!countPerClimbByCarriedPayload.TryGetValue(savedPayload.Id, out var countPerClimb))
             {
                 Debug.LogError($"[SpaceElevatorBase] 昇降中の衛星 {savedPayload.Id} は今のマスタで運ぶ積荷ではないため、昇降を取り消して入口へ戻します BlockInstanceId:{instanceId}");
                 ReturnPayloadOnLoadWithoutEvent(savedPayload);
                 return factory.CreatEmpty();
             }
 
-            // 1便に足りない積荷は頂上で例外になるので、昇降を取り消して全量を戻す
+            // 1回の昇降に足りない積荷は頂上で例外になるので、昇降を取り消して全量を戻す
             // A short payload would throw at the top, so cancel the climb and return all of it
-            if (savedPayload.Count < countPerLaunch)
+            if (savedPayload.Count < countPerClimb)
             {
-                Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷 {savedPayload.Id} が {savedPayload.Count} 個で1便の {countPerLaunch} 個に足りないため、昇降を取り消して入口へ戻します BlockInstanceId:{instanceId}");
+                Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷 {savedPayload.Id} が {savedPayload.Count} 個で1回の昇降の {countPerClimb} 個に足りないため、昇降を取り消して入口へ戻します BlockInstanceId:{instanceId}");
                 ReturnPayloadOnLoadWithoutEvent(savedPayload);
                 return factory.CreatEmpty();
             }
 
-            // 1便より多いときは1便ぶんだけ昇らせ、余りを戻す
-            // With more than one launch, keep one launch climbing and return the rest
-            if (countPerLaunch < savedPayload.Count)
+            // 1回の昇降より多いときは1回の昇降ぶんだけ昇らせ、余りを戻す
+            // With more than one climb, keep one climb climbing and return the rest
+            if (countPerClimb < savedPayload.Count)
             {
-                Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷が {savedPayload.Count} 個セーブにあるため、1便の {countPerLaunch} 個だけ昇らせ残りを入口へ戻します BlockInstanceId:{instanceId}");
-                ReturnPayloadOnLoadWithoutEvent(factory.Create(savedPayload.Id, savedPayload.Count - countPerLaunch));
-                return factory.Create(savedPayload.Id, countPerLaunch);
+                Debug.LogError($"[SpaceElevatorBase] 昇降中の積荷が {savedPayload.Count} 個セーブにあるため、1回の昇降の {countPerClimb} 個だけ昇らせ残りを入口へ戻します BlockInstanceId:{instanceId}");
+                ReturnPayloadOnLoadWithoutEvent(factory.Create(savedPayload.Id, savedPayload.Count - countPerClimb));
+                return factory.Create(savedPayload.Id, countPerClimb);
             }
             return savedPayload;
 

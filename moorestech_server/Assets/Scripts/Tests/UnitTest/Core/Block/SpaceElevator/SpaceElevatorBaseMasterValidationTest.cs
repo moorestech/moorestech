@@ -41,9 +41,22 @@ namespace Tests.UnitTest.Core.Block.SpaceElevator
         [Test]
         public void 運ぶ積荷にケーブルを入れるとマスタ読込で止まる()
         {
-            var container = CreateWith(param => param["carriedPayloadItemGuids"] = new JArray(CableGuid));
+            var container = CreateWith(param => param["carriedPayloads"] = new JArray(new JObject { ["payloadItemGuid"] = CableGuid, ["countPerClimb"] = 50 }));
             var error = Assert.Throws<InvalidOperationException>(() => MasterHolder.Load(container));
             StringAssert.Contains("must not carry its own cable item", error.Message);
+        }
+
+        // 4番目の積荷（大口・単位3・成果は報酬7）の1回の個数を変える。出口は1枠で報酬のスタックは100
+        // Edits the per-climb count of the 4th payload (bulk, unit 3, 7 rewards); one outlet slot with a reward stack of 100
+        [TestCase(4, "count 4 must be a positive multiple of unitCount 3")]
+        [TestCase(0, "count 0 must be a positive multiple of unitCount 3")]
+        [TestCase(102, "count 102 exceeds level-1 stack 100")]
+        [TestCase(45, "outputSlotCount 1 cannot hold one trip of payload")]
+        public void 拠点の1回の個数がレートや枠に合わないとマスタ読込で止まる(int countPerClimb, string message)
+        {
+            var container = CreateWith(param => param["carriedPayloads"][3]["countPerClimb"] = countPerClimb);
+            var error = Assert.Throws<InvalidOperationException>(() => MasterHolder.Load(container));
+            StringAssert.Contains(message, error.Message);
         }
 
         [TestCase("cablesPerElevator", 0, "cablesPerElevator must be >= 1")]

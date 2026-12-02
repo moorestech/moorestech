@@ -152,7 +152,7 @@ namespace Core.Master
 
         // 同一品目を先に合算し、レベル1の容量で必要枠数を数える
         // Aggregate identical items before counting slots at level-one capacity
-        public long CountRequiredSlotsAtLevelOne(IEnumerable<(ItemId ItemId, int Count)> counts)
+        public long CountRequiredSlotsAtLevelOne(IEnumerable<(ItemId ItemId, long Count)> counts)
         {
             var totals = new Dictionary<ItemId, long>();
             foreach (var (itemId, count) in counts) totals[itemId] = totals.GetValueOrDefault(itemId) + count;
