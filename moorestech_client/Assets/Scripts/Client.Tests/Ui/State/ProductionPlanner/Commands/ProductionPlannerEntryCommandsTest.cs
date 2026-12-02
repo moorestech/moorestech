@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using Cysharp.Threading.Tasks;
 using Server.Event.EventReceive.ProductionPlan;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -12,7 +11,7 @@ using Client.Tests.Ui.Screens;
 using Client.Tests.Ui.State.Recipe.Source;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
-using Client.Ui.State.Routing;
+using static Client.Tests.Ui.State.ProductionPlanner.Commands.ProductionPlannerEntryTestDoubles;
 using Core.Master;
 using NUnit.Framework;
 using Server.Boot;
@@ -47,7 +46,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _lists = new ListSource();
             _store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
             _store.Apply(Array.Empty<ProductionPlanMessagePack>());
-            _commands = new ProductionPlannerEntryCommands(_store, _session, _sender, new CatalogFromUnlock(_unlock), _requester, Toaster);
+            _commands = new ProductionPlannerEntryCommands(_store, _session, _sender, new EntryTestProductionCatalog(_unlock), _requester, Toaster);
         }
 
         [Test]
@@ -76,6 +75,27 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _store.Apply(new[] { ProductionPlanWireWriter.ToWire(_sender.Updates.Single()) });
             Assert.AreEqual(existing.PlanGuid, _sender.Updates.Single().PlanGuid);
             Assert.IsEmpty(_sender.Creates);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 既存計画への追加は編集待ち中に画面を閉じても送信する(bool waitAtEntry)
+        {
+            var existing = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "Existing");
+            _store.Apply(new[] { ProductionPlanWireWriter.ToWire(existing) });
+            _unlock.SetItem(_item, true);
+            using var lifetime = new CancellationTokenSource();
+            using (_store.EnterEdit(waitAtEntry ? Guid.Empty : existing.PlanGuid).GetAwaiter().GetResult())
+            {
+                _commands.AddTargetAndOpen(_item, lifetime.Token);
+                lifetime.Cancel();
+                Assert.IsEmpty(_sender.Updates);
+            }
+            var updated = _sender.Updates.Single();
+            Assert.AreEqual(existing.PlanGuid, updated.PlanGuid);
+            Assert.AreEqual(MinedItem, updated.Targets.Single().ItemGuid);
+            _store.Apply(new[] { ProductionPlanWireWriter.ToWire(updated) });
+            Assert.IsEmpty(_requester.Requested);
         }
 
         [Test]
@@ -120,7 +140,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             _store = new ClientProductionPlanStore(_lists, TimeSpan.Zero);
             _store.Apply(Array.Empty<ProductionPlanMessagePack>());
-            _commands = new ProductionPlannerEntryCommands(_store, _session, _sender, new CatalogFromUnlock(_unlock), _requester, Toaster);
+            _commands = new ProductionPlannerEntryCommands(_store, _session, _sender, new EntryTestProductionCatalog(_unlock), _requester, Toaster);
             _unlock.SetItem(_item, true);
             _lists.Plans = null;
             using var first = new CancellationTokenSource();
@@ -163,37 +183,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _commands.AddTargetAndOpen(_item, CancellationToken.None);
             Assert.AreEqual(1, ShownToasts.Count);
             Assert.AreEqual(0, _requester.Requested.Count);
-        }
-        // 呼ばれた時点の解放状態からカタログを組む偽（本番の ProductionCatalogSource と同じ組み立て）
-        // Fake catalog built from current unlocks.
-        private sealed class CatalogFromUnlock : Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup
-        {
-            private readonly FakeGameUnlockStateData _unlock;
-
-            public CatalogFromUnlock(FakeGameUnlockStateData unlock)
-            {
-                _unlock = unlock;
-            }
-
-            public Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalog GetCurrent() => Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalogFromMaster.Build(_unlock, 1, new FixedCraftCapLookup(), new Client.Tests.Ui.State.ItemMove.FixedMaxStackLookup(64));
-        }
-
-        private sealed class ListSource : IProductionPlanListSource
-        {
-            internal List<ProductionPlanMessagePack> Plans = new();
-
-            public UniTask<List<ProductionPlanMessagePack>> GetAll(CancellationToken ct) => UniTask.FromResult(Plans);
-        }
-
-        private sealed class RecordingTransitionRequester : IUiStateTransitionRequester
-        {
-            public List<UIStateEnum> Requested { get; } = new();
-
-            public bool RequestTransition(UIStateEnum requested)
-            {
-                Requested.Add(requested);
-                return true;
-            }
         }
     }
 }

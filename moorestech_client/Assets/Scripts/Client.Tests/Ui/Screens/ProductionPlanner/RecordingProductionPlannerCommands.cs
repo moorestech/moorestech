@@ -5,6 +5,7 @@ using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Commands;
 using UnityEngine;
+using Cysharp.Threading.Tasks;
 
 namespace Client.Tests.Ui.Screens.ProductionPlanner
 {
@@ -17,11 +18,19 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void SelectTab(ProductionPlannerTab tab) => Record($"selectTab:{tab}");
         public void SetShowPower(bool showPower) => Record($"setShowPower:{showPower}");
         public void SelectProcess(MaterialKey material) => Record($"selectProcess:{material.ToNodeKey()}");
-        public Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute)
+        private UniTaskCompletionSource<bool> _targetResponse;
+
+        public UniTaskCompletionSource<bool> HoldTargetResponse()
         {
-            if (!ProductionPlanEditGuard.IsValidTargetRate(perMinute)) return Cysharp.Threading.Tasks.UniTask.FromResult(false);
+            _targetResponse = new UniTaskCompletionSource<bool>();
+            return _targetResponse;
+        }
+
+        public UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute)
+        {
+            if (!ProductionPlanEditGuard.IsValidTargetRate(perMinute)) return UniTask.FromResult(false);
             Record($"setTarget:{itemGuid}:{perMinute}");
-            return Cysharp.Threading.Tasks.UniTask.FromResult(true);
+            return _targetResponse?.Task ?? UniTask.FromResult(true);
         }
         public void RemoveTarget(Guid itemGuid) => Record($"removeTarget:{itemGuid}");
         public void AddTarget(Guid itemGuid) => Record($"addTarget:{itemGuid}");
