@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Game.Block.Blocks.CleanRoom.Machine.Yield;
 using NUnit.Framework;
@@ -10,8 +11,8 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         // The no-module table and the tier-1 full-module table (Lv1..Lv5) with the failed die
         private static readonly float[] NoModuleLevels = { 0.2f, 0f, 0f, 0f, 0f };
         private const float NoModuleFailed = 0.8f;
-        private static readonly float[] Tier1Levels = { 0.83125f, 0.11875f, 0f, 0f, 0f };
-        private const float Tier1Failed = 0.05f;
+        private static readonly double[] Tier1Levels = { 0.83125, 0.11875, 0, 0, 0 };
+        private const double Tier1Failed = 0.05;
 
         [Test]
         public void ReducedRateClampsQualityReductionTest()
@@ -79,17 +80,41 @@ namespace Tests.UnitTest.Game.CleanRoomYield
         {
             // どの重みでも Tier t で Lv t+2 以上は0、合計は1（Tier2の表で確かめる）
             // At any weight, tier t keeps Lv t+2 and above at zero and the sum at one (checked on the tier-2 table)
-            var tier2Levels = new[] { 0.025f, 0.83125f, 0.11875f, 0f, 0f };
+            var tier2Levels = new[] { 0.025, 0.83125, 0.11875, 0, 0 };
             foreach (var weight in new[] { 0.0, 0.1, 0.5, 0.9, 1.0 })
             {
-                var rates = ChipYieldFormula.DicingRates(NoModuleLevels, NoModuleFailed, tier2Levels, 0.025f, 0.45, 0.8, weight, out _, out var failedRate);
+                var rates = ChipYieldFormula.DicingRates(NoModuleLevels, NoModuleFailed, tier2Levels, 0.025, 0.45, 0.8, weight, out _, out var failedRate);
                 Assert.AreEqual(0.0, rates[3], 1e-12, $"weight {weight} Lv4");
                 Assert.AreEqual(0.0, rates[4], 1e-12, $"weight {weight} Lv5");
                 Assert.AreEqual(1.0, rates.Sum() + failedRate, 1e-6, $"weight {weight} sum");
             }
         }
 
+        [Test]
+        public void TierMixedFullModuleRatesSplitsByWeightGapsTest()
+        {
+            // 上位の重み0なら最下位Lvの表そのもの、全0もモジュール無しとして最下位Lvの表
+            // With no upper weight it is the lowest tier table; all-zero weights also fall back to that table
+            AssertRates(TierMix(1.0, 0.0), 0.7, 0.1, 0.0, 0.2);
+            AssertRates(TierMix(0.0, 0.0), 0.7, 0.1, 0.0, 0.2);
+
+            // w1=0.8・w2=0.4なら Lv1表とLv2表が半々
+            // With w1=0.8 and w2=0.4 the tier-1 and tier-2 tables split half and half
+            AssertRates(TierMix(0.8, 0.4), 0.4, 0.4, 0.05, 0.15);
+            AssertRates(TierMix(0.5, 0.5), 0.1, 0.7, 0.1, 0.1);
+        }
+
         #region TestHelper
+
+        // Lv1表[0.7,0.1,0]失敗0.2とLv2表[0.1,0.7,0.1]失敗0.1を混ぜ、[Lv1..Lv3,失敗]に並べる
+        // Mix the tier-1 and tier-2 test tables by the given weights, laid out as [Lv1..Lv3, failed]
+        private static double[] TierMix(double tier1Weight, double tier2Weight)
+        {
+            var levels = new IReadOnlyList<float>[] { new[] { 0.7f, 0.1f, 0f }, new[] { 0.1f, 0.7f, 0.1f } };
+            var rates = ChipYieldFormula.TierMixedFullModuleRates(new[] { tier1Weight, tier2Weight }, levels, new[] { 0.2f, 0.1f }, out var failedRate);
+            return rates.Append(failedRate).ToArray();
+        }
+
 
         // 混合結果を[Lv1..Lv5,失敗]に並べる
         // Lay the lossless tier-1 blend out as [Lv1..Lv5, failed die]

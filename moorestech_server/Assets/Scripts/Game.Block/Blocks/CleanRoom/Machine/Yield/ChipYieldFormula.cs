@@ -17,9 +17,42 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             return 1d - Math.Exp(-effectiveQuality / qualityApproachScale);
         }
 
+        // Lvごとの近づき度の差で各Lvの表を混ぜ、十分入れた状態の表を算出
+        // Mix the per-tier tables by the gaps between at-or-above approach weights into the full-module table (index 0 is tier 1)
+        public static double[] TierMixedFullModuleRates(IReadOnlyList<double> approachWeightAtOrAboveTier, IReadOnlyList<IReadOnlyList<float>> tierLevelRates, IReadOnlyList<float> tierFailedRates, out double mixedFailedRate)
+        {
+            var tierCount = tierLevelRates.Count;
+            var levelCount = tierLevelRates[0].Count;
+            var lowestTierWeight = approachWeightAtOrAboveTier[0];
+            var mixed = new double[levelCount];
+            mixedFailedRate = 0d;
+
+            // LvKの取り分は (w_K − w_{K+1}) ÷ w_1。上のLvほど自分以上のモジュールでしか伸びない
+            // Tier K takes (w_K - w_{K+1}) / w_1, so each tier grows only with modules at or above it
+            for (var tierIndex = 0; tierIndex < tierCount; tierIndex++)
+            {
+                var share = TierShare(tierIndex);
+                for (var level = 0; level < levelCount; level++) mixed[level] += tierLevelRates[tierIndex][level] * share;
+                mixedFailedRate += tierFailedRates[tierIndex] * share;
+            }
+            return mixed;
+
+            #region Internal
+
+            double TierShare(int tierIndex)
+            {
+                // silent-ok: 品質モジュール無しでは十分入れた側の重みが0でこの表は使われない / 機械UIにはモジュール無しの表がそのまま出る
+                if (lowestTierWeight <= 0d) return tierIndex == 0 ? 1d : 0d;
+                var upperWeight = tierIndex + 1 < tierCount ? approachWeightAtOrAboveTier[tierIndex + 1] : 0d;
+                return (approachWeightAtOrAboveTier[tierIndex] - upperWeight) / lowestTierWeight;
+            }
+
+            #endregion
+        }
+
         // 近づき度で損失率と振り分けを算出
         // Mix no-module and full-module states by the approach weight into the loss rate and per-survivor split
-        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<float> tierLevelRates, float tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
+        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<double> tierLevelRates, double tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
         {
             // 損失率と生き残りはここで1回だけ導出する。十分入れた状態の損失は maxLossReduction だけ減る
             // Derive the loss and survival only here; the full-module state loses maxLossReduction less

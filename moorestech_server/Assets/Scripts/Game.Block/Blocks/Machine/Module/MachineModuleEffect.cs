@@ -23,13 +23,30 @@ namespace Game.Block.Blocks.Machine.Module
         // Highest tier among effective quality modules; 0 without any (clean-room dicing uses it to pick the die table)
         public readonly int HighestQualityModuleTier;
 
-        private MachineModuleEffect(float processingTimeMultiplier, float powerMultiplier, float extraOutputChance, float qualityShift, int highestQualityModuleTier)
+        // tierごとの品質効果合計（効果値×個数）
+        // Quality effect sum (effect value x count) per module tier
+        private readonly Dictionary<int, float> _qualityShiftByTier;
+
+        private MachineModuleEffect(float processingTimeMultiplier, float powerMultiplier, float extraOutputChance, float qualityShift, int highestQualityModuleTier, Dictionary<int, float> qualityShiftByTier)
         {
             ProcessingTimeMultiplier = processingTimeMultiplier;
             PowerMultiplier = powerMultiplier;
             ExtraOutputChance = extraOutputChance;
             QualityShift = qualityShift;
             HighestQualityModuleTier = highestQualityModuleTier;
+            _qualityShiftByTier = qualityShiftByTier;
+        }
+
+        // tier以上の品質モジュールの効果合計（下限0）
+        // Summed quality effect of modules at or above the tier, floored at zero
+        public float QualityShiftAtOrAboveTier(int tier)
+        {
+            var sum = 0f;
+            foreach (var (moduleTier, effect) in _qualityShiftByTier)
+            {
+                if (tier <= moduleTier) sum += effect;
+            }
+            return Math.Max(sum, 0f);
         }
 
         public static MachineModuleEffect Aggregate(IReadOnlyList<EquippedModule> modules)
@@ -44,6 +61,7 @@ namespace Game.Block.Blocks.Machine.Module
             var qualitySum = 0f;
             var qualityTradeoff = 0f;
             var highestQualityTier = 0;
+            var qualityShiftByTier = new Dictionary<int, float>();
             foreach (var equipped in modules)
             {
                 var module = equipped.Module;
@@ -65,6 +83,7 @@ namespace Game.Block.Blocks.Machine.Module
                         qualitySum += module.EffectValue * count;
                         qualityTradeoff += module.TradeoffValue * count;
                         if (0 < count) highestQualityTier = Math.Max(highestQualityTier, module.Tier);
+                        qualityShiftByTier[module.Tier] = qualityShiftByTier.GetValueOrDefault(module.Tier) + module.EffectValue * count;
                         break;
                     default:
                         break;
@@ -86,7 +105,7 @@ namespace Game.Block.Blocks.Machine.Module
             // Only floor here; the output side clamps the max
             var qualityShift = Math.Max(qualitySum, 0f);
 
-            return new MachineModuleEffect(processingTimeMultiplier, powerMultiplier, extraOutputChance, qualityShift, highestQualityTier);
+            return new MachineModuleEffect(processingTimeMultiplier, powerMultiplier, extraOutputChance, qualityShift, highestQualityTier, qualityShiftByTier);
         }
 
         /// <summary>

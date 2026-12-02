@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Game.Block.Blocks.CleanRoom.Machine.Yield;
 using NUnit.Framework;
@@ -112,25 +113,66 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             // Adding one Lv5 to eight Lv4 (top tier switches 4 to 5) never lowers the good total, for every class
             foreach (var classRow in ClassRows)
             {
-                var eightLv4 = GoodDieSharesForEffectSum(classRow, 4, EffectValueByTier[4] * 8).Sum();
-                var eightLv4PlusLv5 = GoodDieSharesForEffectSum(classRow, 5, EffectValueByTier[4] * 8 + EffectValueByTier[5]).Sum();
+                var eightLv4 = GoodDieSharesForSlots(classRow, (4, 8)).Sum();
+                var eightLv4PlusLv5 = GoodDieSharesForSlots(classRow, (4, 8), (5, 1)).Sum();
                 Assert.Less(eightLv4, eightLv4PlusLv5, $"class {classRow}");
             }
         }
 
-        // 本番の式でウェハー1枚あたりの良品割合を出す
-        // Run the production formulas (approach weight, then loss and table blend) for the good-die share per diced wafer by level
-        private static double[] GoodDieShares((double qualityMultiplier, double dieLossRate) classRow, int tier, int moduleCount)
+        [Test]
+        public void ReplacingLowerTierWithUpperRaisesUpperLevelWithShrinkingGainsTest()
         {
-            return GoodDieSharesForEffectSum(classRow, tier, EffectValueByTier[tier] * moduleCount);
+            // クラスC・9枠で下位Lvを1個ずつ上位Lvへ替えると、上位Lvのチップは毎回増え、増分は縮む（Lv1→Lv2、Lv2→Lv3）
+            // In class C with nine slots, swapping lower-tier modules for upper ones raises the upper level every time with shrinking gains
+            foreach (var (lowerTier, upperTier) in new[] { (1, 2), (2, 3) })
+            {
+                var previousShare = 0d;
+                var previousGain = double.MaxValue;
+                for (var upperCount = 0; upperCount <= 9; upperCount++)
+                {
+                    var share = GoodDieSharesForSlots(ClassRows[2], (lowerTier, 9 - upperCount), (upperTier, upperCount))[upperTier - 1];
+                    if (0 < upperCount)
+                    {
+                        var gain = share - previousShare;
+                        Assert.Greater(gain, 0d, $"Lv{upperTier} count {upperCount}");
+                        Assert.LessOrEqual(gain, previousGain + 1e-12, $"Lv{upperTier} count {upperCount}");
+                        previousGain = gain;
+                    }
+                    previousShare = share;
+                }
+            }
+
+            // Lv1×8+Lv2×1でLv2は約21.25%（表の切り替えで57%へ跳ねない）、Lv2×9は今と同じ約65.63%
+            // Eight Lv1 plus one Lv2 gives Lv2 about 21.25% instead of jumping to 57%; nine Lv2 stays at about 65.63%
+            Assert.AreEqual(0.2125, GoodDieSharesForSlots(ClassRows[2], (1, 8), (2, 1))[1], 5e-4);
+            Assert.AreEqual(0.6563, GoodDieSharesForSlots(ClassRows[2], (2, 9))[1], 5e-4);
         }
 
-        // 最高Tierと効果合計を別々に渡して良品割合を出す
-        // Same as above but with the top tier and the summed module effect given separately (mixed-tier slots)
-        private static double[] GoodDieSharesForEffectSum((double qualityMultiplier, double dieLossRate) classRow, int tier, double effectSum)
+        // 1種類のTierだけを入れたときの良品割合
+        // Good-die share per level with modules of a single tier only
+        private static double[] GoodDieShares((double qualityMultiplier, double dieLossRate) classRow, int tier, int moduleCount)
         {
-            var weight = ChipYieldFormula.ApproachWeight(effectSum, classRow.qualityMultiplier, QualityApproachScale);
-            var rates = ChipYieldFormula.DicingRates(TierTables[0].levels, TierTables[0].failed, TierTables[tier].levels, TierTables[tier].failed, classRow.dieLossRate, MaxLossReduction, weight, out var dieLossRate, out _);
+            return GoodDieSharesForSlots(classRow, (tier, moduleCount));
+        }
+
+        // 本番と同じ順（Lv別の近づき度→表の混ぜ合わせ→損失と振り分け）でウェハー1枚あたりの良品割合を出す
+        // Run the production order (per-tier approach weights, table mix, then loss and split) for the good-die share per diced wafer
+        private static double[] GoodDieSharesForSlots((double qualityMultiplier, double dieLossRate) classRow, params (int tier, int count)[] slots)
+        {
+            var topTier = TierTables.Length - 1;
+            var approachWeights = new double[topTier];
+            var tierLevelRates = new IReadOnlyList<float>[topTier];
+            var tierFailedRates = new float[topTier];
+            for (var tier = 1; tier <= topTier; tier++)
+            {
+                var atOrAboveSum = slots.Where(slot => tier <= slot.tier).Sum(slot => EffectValueByTier[slot.tier] * slot.count);
+                approachWeights[tier - 1] = ChipYieldFormula.ApproachWeight(atOrAboveSum, classRow.qualityMultiplier, QualityApproachScale);
+                tierLevelRates[tier - 1] = TierTables[tier].levels;
+                tierFailedRates[tier - 1] = TierTables[tier].failed;
+            }
+
+            var fullModuleRates = ChipYieldFormula.TierMixedFullModuleRates(approachWeights, tierLevelRates, tierFailedRates, out var fullModuleFailedRate);
+            var rates = ChipYieldFormula.DicingRates(TierTables[0].levels, TierTables[0].failed, fullModuleRates, fullModuleFailedRate, classRow.dieLossRate, MaxLossReduction, approachWeights[0], out var dieLossRate, out _);
             return rates.Select(rate => rate * (1d - dieLossRate)).ToArray();
         }
     }
