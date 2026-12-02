@@ -4110,3 +4110,2027 @@ git add moorestech_client/Assets/Scripts/Client.Network moorestech_client/Assets
 git commit -m "生産計画の一覧をログイン時に取り、放送で差し替え、編集を送るクライアント側を足す"
 ```
 
+### Task 5: 画面の骨組み（UI 状態・経路・セッション・モデル・計画の新規/名前変更/削除・タブ・レシピビューアの入口）
+
+画面を開いて閉じられ、計画を選び・作り・消せ、タブを切り替えられるところまで。タブの中身（Task 6・7）と右の列の設定（Task 8）はこの骨組みの容器へ後から入れる。前例は研究画面（`ResearchTreeState`・`ResearchTreePresenter`・`ResearchTreeView`・`ResearchScreenVisibility`・`ResearchTreeModel`）。
+
+**Files:**
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/UIStateEnum.cs`（末尾に `ProductionPlanner`）
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/State/ProductionPlannerState.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/UIStateDictionary.cs`・`moorestech_client/Assets/Scripts/Client.Starter/Registration/MainGameInteractionRegistration.cs`（`ResearchTreeState` の行の直後に `builder.Register<ProductionPlannerState>(Lifetime.Singleton);`）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/Routing/UiScreen.cs`・`UiScreenRouting.cs`・`UiScreenTraits.cs`・`UiStateTransitionRules.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerTab.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerSession.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerScreenVisibility.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerModel.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionPlannerViewModel.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionPlannerViewModelFactory.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/MaterialRef.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionNumberText.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlanEditing.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlanEditReporter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/IProductionPlannerCommands.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlannerCommands.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlannerPlanListCommands.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/IProductionPlannerEntryCommands.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlannerEntryCommands.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/Commands/UiCommandRejectReason.cs`・`UiCommandRejectReasonTable.cs`（拒否理由 5 つ）
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerPresenter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerView.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlannerTopBar.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionMaterialPresenter.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlanner.uss`
+- Modify: `moorestech_client/Assets/UI Toolkit/GameUi/GameUiTheme.tss`（研究の行の直後に `@import url("project://database/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/ProductionPlanner.uss");`）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/Recipe/RecipeViewerView.cs`・`Parts/CraftRecipeEntryView.cs`（`RecipeEntryPartsContext` に入口のコマンド）・`RecipeScreenPresenter.cs`・`moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/Recipe/RecipeScreenFixtures.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Starter/Registration/GameUi/Screens/ProductionPlanner/ProductionPlannerGameUiRegistration.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Starter/Registration/MainGameUiRegistration.cs`（`ChallengeGameUiRegistration.Register(builder);` の直後に 1 行）
+- Modify: `Localization/localization.csv`・`moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs`
+- Modify: `.agents/skills/ref-uitk-design/references/visual-vocabulary.md`（§1 の全画面の例外に 1 行）
+- Modify（新しい状態・画面の宣言漏れを落とすテスト。ResearchTree の行を写して ProductionPlanner の行を足す）: `UIStateMovementLockDeclarationTest`・`UIStateSprintToggleDeclarationTest`・`UiStateTransitionRulesTest`（`AllowedPairs` に `(PlayerInventory, ProductionPlanner)` と `(ProductionPlanner, PlayerInventory)`）・`UiScreenRoutingTest`・`UiActiveLayerTest`・`ScreenBackdropViewTest`・`TrainRidingHudViewModelTest`・`HotbarViewModelFactoryTest`・`UiScreenTraitsStageLeftPaddingTest`・`InventoryScreenVisibilityTest`（場所は `git grep -l "<クラス名>" moorestech_client/Assets/Scripts/Client.Tests`）
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlanEditingTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlannerEntryCommandsTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/FakeProductionPlanEditSender.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/ProductionNumberTextTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerScreenTestKit.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/RecordingProductionPlannerCommands.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerViewLayoutTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/EditModeInPlayingTest/Ui/ProductionPlanner/ProductionPlannerScreenOpenCloseTest.cs`
+
+**Interfaces:**
+- Consumes: Task 1〜4 の全部、`IUiStateTransitionRequester.RequestTransition(UIStateEnum)`、`IUiCommandResultToaster.Report(string, UiCommandResult)`、`UiCommandAccepted.Instance`・`UiCommandRejected.Of(UiCommandRejectReason)`、`ModalRequestService.RequestInputModal(title, message, buttonText, ct)`／`RequestModal(title, message, buttonText, ModalVariant.Confirm, ct)` と `ModalRequestHandle.Response`（`(ModalResult, string)`）・`ModalLogic.HasConfirmableText`、`UiRoutingState.Current`（`UiRoutingSnapshot.Screen`）、`GameUiRoot.GetLayer(UiLayer.OverlayPanel, UiFamily.Stage)`、`GamePanel`・`ModeSwitch<T>`・`IconButton`・`FormButton`・`LocalizedLabel`・`GameIcon`、`GameContentPresentation.Item/Block/Fluid/ItemName`、`UiText.FromContent(ContentLocalizationKeys.BlockName(guid)/FluidName(guid))`
+- Produces（`Client.Ui.State.ProductionPlanner`）:
+  - `enum ProductionPlannerTab { Graph, MergedList, Tree, RawTable }`
+  - `sealed class ProductionPlannerSession`（`void SelectPlan(Guid)`・`bool TryGetSelectedPlanGuid(out Guid)`・`void SelectTab(ProductionPlannerTab)`・`ProductionPlannerTab Tab`・`void SelectProcess(MaterialKey)`・`void ClearProcessSelection()`・`bool TryGetSelectedProcess(out MaterialKey)`・`void SetShowPower(bool)`・`bool ShowPower`・`IObservable<Unit> OnChanged`）
+  - `static class ProductionPlannerScreenVisibility { static bool IsShown(UiRoutingSnapshot) }`
+  - `sealed class ProductionPlannerModel : IInitializable`（`IReadOnlyReactiveProperty<ProductionPlannerViewModel> Current`）
+  - ViewModel: `sealed class ProductionPlannerViewModel(IReadOnlyList<PlanListEntry> plans, PlannerPlanState plan, ProductionPlannerTab tab)`（`static Empty`）、`sealed class PlanListEntry(Guid planGuid, string name, bool isSelected)`、`abstract class PlannerPlanState`・`sealed class NoPlanState`（`Instance`）・`sealed class PlanReadyState(PlanContext context)`、`sealed class PlanContext(ProductionPlanSnapshot plan, ProductionPlanResult result, ProductionCatalog catalog, bool hasSelectedProcess, MaterialKey selectedProcess, bool showPower)`（`bool TryGetSelectedProcess(out MaterialKey)`）
+  - `abstract class MaterialRef`・`ItemMaterialRef(ItemId)`・`FluidMaterialRef(FluidId)`・`UnresolvedMaterialRef(MaterialKey)`、`static class MaterialRefResolver { static MaterialRef Resolve(MaterialKey) }`
+  - `static class ProductionNumberText`（`static UiText PerMinute(double)`・`static UiText MachineCount(double exact, int ceiling)`・`static string Decimal(double)`）
+  - Commands: `static class ProductionPlanEditing`（純関数: `AddTarget`・`SetTargetPerMinute`・`RemoveTarget`・`SetProcessSetting`・`SetBelt`・`SetNodePosition`・`Rename`・`CreateEmpty`）、`interface IProductionPlannerCommands`（下の Step 6）、`interface IProductionPlannerEntryCommands { void AddTargetAndOpen(ItemId itemId); void ReturnToInventoryForTarget(); }`
+  - `UiCommandRejectReason` に `ProductionPlanInvalid`・`ProductionPlanNotFound`・`ProductionPlanTooMany`・`ProductionPlanRequestFailed`・`ProductionPlanTargetLocked`
+- Produces（`Client.Ui.Screens.ProductionPlanner`）: `ProductionPlannerPresenter : IInitializable`、`ProductionPlannerView : VisualElement`（`Render(ProductionPlannerViewModel)`・`SetShown(bool)`・`VisualElement TabContent(ProductionPlannerTab)`・`VisualElement SideColumn`・`VisualElement GraphFooter`）、`ProductionMaterialPresenter`（`UiIcon Icon(MaterialRef)`・`UiText Name(MaterialRef)`・`UiIcon MachineIcon(ProductionMachine)`・`UiText MachineName(ProductionMachine)`）
+
+- [ ] **Step 1: 失敗するテストを書く**
+
+`ProductionPlanEditingTest.cs`:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Commands;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    public class ProductionPlanEditingTest
+    {
+        private static readonly Guid ItemA = Guid.Parse("00000000-0000-0000-0000-00000000a001");
+        private static readonly Guid ItemB = Guid.Parse("00000000-0000-0000-0000-00000000a002");
+
+        [Test]
+        public void 目標の追加は同じアイテムなら足さず毎分量の変更と削除ができる()
+        {
+            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
+            plan = ProductionPlanEditing.AddTarget(plan, ItemA, 10);
+            plan = ProductionPlanEditing.AddTarget(plan, ItemA, 10);
+            plan = ProductionPlanEditing.AddTarget(plan, ItemB, 10);
+            Assert.AreEqual(2, plan.Targets.Count);
+
+            plan = ProductionPlanEditing.SetTargetPerMinute(plan, ItemB, 45);
+            Assert.AreEqual(45d, plan.Targets.Single(t => t.ItemGuid == ItemB).PerMinute);
+
+            plan = ProductionPlanEditing.RemoveTarget(plan, ItemA);
+            Assert.AreEqual(ItemB, plan.Targets.Single().ItemGuid);
+        }
+
+        [Test]
+        public void 工程の設定は既定へ戻すと一覧から消える()
+        {
+            var material = MaterialKey.Item(ItemA);
+            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
+            plan = ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply));
+            Assert.AreEqual(1, plan.Processes.Count);
+            plan = ProductionPlanEditing.SetProcessSetting(plan, PlanProcessSetting.Default(material));
+            Assert.AreEqual(0, plan.Processes.Count);
+        }
+
+        [Test]
+        public void 箱の位置は同じ素材なら上書きする()
+        {
+            var material = MaterialKey.Item(ItemA);
+            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
+            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(1, 2));
+            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(3, 4));
+            Assert.IsTrue(plan.TryGetNodePosition(material, out var position));
+            Assert.AreEqual(new Vector2(3, 4), position);
+            Assert.AreEqual(1, plan.NodePositions.Count);
+        }
+    }
+}
+```
+
+`FakeProductionPlanEditSender.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Cysharp.Threading.Tasks;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 送った計画を記録し、決めた結果を返す偽
+    /// Fake that records sent plans and returns a preset outcome
+    /// </summary>
+    public sealed class FakeProductionPlanEditSender : IProductionPlanEditSender
+    {
+        public List<ProductionPlanSnapshot> Upserts { get; } = new();
+        public List<Guid> Deletes { get; } = new();
+        public ProductionPlanEditOutcome NextOutcome { get; private set; } = ProductionPlanEditOutcome.Success;
+
+        public void SetNextOutcome(ProductionPlanEditOutcome outcome)
+        {
+            NextOutcome = outcome;
+        }
+
+        public UniTask<ProductionPlanEditOutcome> Upsert(ProductionPlanSnapshot plan, CancellationToken ct)
+        {
+            Upserts.Add(plan);
+            return UniTask.FromResult(NextOutcome);
+        }
+
+        public UniTask<ProductionPlanEditOutcome> Delete(Guid planGuid, CancellationToken ct)
+        {
+            Deletes.Add(planGuid);
+            return UniTask.FromResult(NextOutcome);
+        }
+    }
+}
+```
+
+`ProductionPlannerEntryCommandsTest.cs`（解放済みなら選択中の計画へ毎分 10 で足して開く・計画が無ければ作る・未解放と送信失敗はトーストで止まる）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.UI.UIState;
+using Client.Tests.Ui.Screens;
+using Client.Tests.Ui.State.Recipe.Source;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.Routing;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Commands
+{
+    public class ProductionPlannerEntryCommandsTest : ScreenTestHost
+    {
+        private FakeProductionPlanEditSender _sender;
+        private FakeGameUnlockStateData _unlock;
+        private RecordingTransitionRequester _requester;
+        private ProductionPlannerSession _session;
+        private ProductionPlannerEntryCommands _commands;
+        private ItemId _item;
+
+        [SetUp]
+        public void SetUp()
+        {
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            _item = MasterHolder.ItemMaster.GetItemAllIds().First();
+            _sender = new FakeProductionPlanEditSender();
+            _unlock = new FakeGameUnlockStateData();
+            _requester = new RecordingTransitionRequester();
+            _session = new ProductionPlannerSession();
+            _commands = new ProductionPlannerEntryCommands(new ClientProductionPlanStore(), _session, _sender, _unlock, _requester, Toaster);
+        }
+
+        [Test]
+        public void 計画が無ければ作って目標を足し画面を開く()
+        {
+            _unlock.SetItem(_item, true);
+            _commands.AddTargetAndOpen(_item);
+
+            var sent = _sender.Upserts.Single();
+            Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(_item), sent.Targets.Single().ItemGuid);
+            Assert.AreEqual(ProductionPlannerEntryCommands.DefaultPerMinute, sent.Targets.Single().PerMinute);
+            Assert.IsTrue(_session.TryGetSelectedPlanGuid(out var selected));
+            Assert.AreEqual(sent.PlanGuid, selected);
+            CollectionAssert.AreEqual(new[] { UIStateEnum.ProductionPlanner }, _requester.Requested);
+        }
+
+        [Test]
+        public void 未解放のアイテムは足さずトーストを出す()
+        {
+            _unlock.SetItem(_item, false);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(0, _sender.Upserts.Count);
+            Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual(0, _requester.Requested.Count);
+        }
+
+        [Test]
+        public void 送信に失敗したら画面を開かずトーストを出す()
+        {
+            _unlock.SetItem(_item, true);
+            _sender.SetNextOutcome(ProductionPlanEditOutcome.RequestFailed);
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("productionPlanner"));
+            _commands.AddTargetAndOpen(_item);
+            Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual(0, _requester.Requested.Count);
+        }
+
+        private sealed class RecordingTransitionRequester : IUiStateTransitionRequester
+        {
+            public List<UIStateEnum> Requested { get; } = new();
+
+            public bool RequestTransition(UIStateEnum requested)
+            {
+                Requested.Add(requested);
+                return true;
+            }
+        }
+    }
+}
+```
+
+`FakeProductionPlanEditSender` は同期に完了する `UniTask` を返すので、`AddTargetAndOpen` の中の `await` はその場で進み、テストは待たずに結果を見られる。
+
+`ProductionNumberTextTest.cs`（英語に固定して文字列を見る。`ScreenTestHost` が `english` に固定する）:
+
+```csharp
+using Client.Localization;
+using Client.Tests.Ui.Screens;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using NUnit.Framework;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
+{
+    public class ProductionNumberTextTest : ScreenTestHost
+    {
+        [TestCase(2.4d, 3, "3 machines (2.4)")]
+        [TestCase(2d, 2, "2 machines (2.0)")]
+        [TestCase(0.125d, 1, "1 machines (0.1)")]
+        public void 台数は切り上げと小数1桁を併記する(double exact, int ceiling, string expected)
+        {
+            Assert.AreEqual(expected, ProductionNumberText.MachineCount(exact, ceiling).Resolve());
+        }
+
+        [TestCase(30d, "30/min")]
+        [TestCase(7.5d, "7.5/min")]
+        [TestCase(0.333333d, "0.33/min")]
+        public void 毎分量は整数なら整数で小数は2桁まで(double value, string expected)
+        {
+            Assert.AreEqual(expected, ProductionNumberText.PerMinute(value).Resolve());
+        }
+    }
+}
+```
+
+`UiText` を文字列にする口（ここでは `Resolve()`）は実ファイル `Client.Ui.State/Text/UiText.cs` の名前に合わせる（無ければ `Localize.GetFormatted(key, params)` を直接呼んで比べる）。
+
+`ProductionPlannerScreenTestKit.cs`（L1 の部品。マスタを読み、偽のカタログと計画から VM を作る）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.Screens.Research;
+using Client.Tests.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.Content;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Core.Master;
+using UnityEngine;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画画面の L1 用の VM と表示素材
+    /// View models and display material for planner L1 tests
+    /// </summary>
+    public static class ProductionPlannerScreenTestKit
+    {
+        public static readonly Guid PlanGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
+
+        public static GameContentPresentation LoadMasterAndContent(Texture2D texture) => ResearchScreenTestKit.LoadMasterAndContent(texture);
+
+        // テスト mod の実在アイテムを鉱石チェーンの3素材に当てた計画（名前と画像が引けるように）
+        // A plan mapping the ore chain's three materials onto real test-mod items (so names and icons resolve)
+        public static ProductionPlannerViewModel OreChainPlan(ProductionPlannerTab tab, bool showPower)
+        {
+            var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
+            var ore = MaterialKey.Item(items[0]);
+            var dust = MaterialKey.Item(items[1]);
+            var ingot = MaterialKey.Item(items[2]);
+            var catalog = ProductionCatalogFixture.Catalog(new[]
+            {
+                ProductionCatalogFixture.Recipe(ProductionCatalogFixture.CrushRecipe, ProductionCatalogFixture.Crusher, 4, new[] { ProductionCatalogFixture.Amount(ore, 1) }, new[] { ProductionCatalogFixture.Amount(dust, 2) }),
+                ProductionCatalogFixture.Recipe(ProductionCatalogFixture.SmeltRecipe, ProductionCatalogFixture.Furnace, 8, new[] { ProductionCatalogFixture.Amount(dust, 1) }, new[] { ProductionCatalogFixture.Amount(ingot, 2) }),
+            }, new[] { new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(ProductionCatalogFixture.Miner, ore, 60) });
+            var plan = new ProductionPlanSnapshot(PlanGuid, "Iron", new[] { new PlanTarget(ingot.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, default, showPower);
+            return new ProductionPlannerViewModel(new[] { new PlanListEntry(PlanGuid, "Iron", true) }, new PlanReadyState(context), tab);
+        }
+    }
+}
+```
+
+`ProductionCatalogFixture` の機械は `new BlockId(1..5)` を持つ。テスト mod に BlockId 1..5 のブロックが無い場合は、`MasterHolder.BlockMaster.Blocks.Data` の先頭 5 件の `BlockId` を使う版 `ProductionCatalogFixture.MachinesFromMaster()` を足して置き換える（画像の引き当てで落ちないように）。
+
+`RecordingProductionPlannerCommands.cs`（`IProductionPlannerCommands` の全メソッドを `Record("<名前>:<引数>")` で記録する。前例 `RecordingResearchTreeCommands`。メソッドは Step 6 の interface と同じ並び）。
+
+`ProductionPlannerViewLayoutTest.cs`（舞台いっぱい・上の帯・4 つのタブ・右の列・持ち物が出ないこと）:
+
+```csharp
+using System.Linq;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.Content;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    public class ProductionPlannerViewLayoutTest : ScreenTestHost
+    {
+        private Texture2D _texture;
+        private ProductionPlannerView _view;
+        private RecordingProductionPlannerCommands _commands;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
+            var content = Kit.LoadMasterAndContent(_texture);
+            _commands = new RecordingProductionPlannerCommands();
+            _view = new ProductionPlannerView(_commands, new ProductionMaterialPresenter(content), new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f)));
+            _view.Render(Kit.OreChainPlan(ProductionPlannerTab.Graph, false));
+            _view.SetShown(true);
+            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Object.DestroyImmediate(_texture);
+        }
+
+        [Test]
+        public void 舞台いっぱいに上の帯とタブと右の列が出る()
+        {
+            var panel = _view.Q("production-planner-panel");
+            var stage = panel.parent.parent.worldBound;
+            Assert.AreEqual(stage.width, panel.worldBound.width, 1f, "左右いっぱい");
+            Assert.IsNotNull(_view.Q("production-planner-tab-graph"));
+            Assert.IsNotNull(_view.Q("production-planner-tab-merged"));
+            Assert.IsNotNull(_view.Q("production-planner-tab-tree"));
+            Assert.IsNotNull(_view.Q("production-planner-tab-raw"));
+            Assert.Greater(_view.TabContent(ProductionPlannerTab.Graph).worldBound.width, _view.SideColumn.worldBound.width * 2f, "左の大部分がタブの中身");
+        }
+
+        [Test]
+        public void タブを押すとコマンドへ渡る()
+        {
+            ClickTab("production-planner-tab-tree");
+            CollectionAssert.Contains(_commands.Recorded.ToList(), "selectTab:Tree");
+        }
+
+        private void ClickTab(string testid)
+        {
+            var tab = _view.Q(testid);
+            using var down = PointerDownEvent.GetPooled();
+            down.target = tab;
+            tab.SendEvent(down);
+            using var up = PointerUpEvent.GetPooled();
+            up.target = tab;
+            tab.SendEvent(up);
+        }
+    }
+}
+```
+
+タブを押す手段は、既存の `ModeSwitch` の L1（`git grep -l "ModeSwitch" moorestech_client/Assets/Scripts/Client.Tests/Ui`）が使う押し方に合わせる（上の `ClickTab` はその形が無い場合の既定）。`CommandRecorder<T>` の記録の読み口（`Recorded`）は `Client.Tests/Ui/TestDoubles/CommandRecorder.cs` の実名に合わせる。
+
+`ProductionPlannerScreenOpenCloseTest.cs`（L3。前例 `Stage4ScreenSetGameUiTest` の前段と同じ）:
+
+```csharp
+using System.Collections;
+using System.Linq;
+using Client.Game.InGame.Context;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.UI.UIState;
+using Client.Playtest.Operations;
+using Client.Playtest.Operations.Ui;
+using Client.Ui.Foundation.Root;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Core.Master;
+using Cysharp.Threading.Tasks;
+using Game.UnlockState;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine.TestTools;
+using VContainer;
+using static Client.Tests.EditModeInPlayingTest.Util.EditModeInPlayingTestUtil;
+using static Client.Tests.EditModeInPlayingTest.Ui.UiStateTransitionWait;
+
+namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
+{
+    [Category("CiShardClientPlay1")]
+    public class ProductionPlannerScreenOpenCloseTest
+    {
+        [UnityTest]
+        public IEnumerator レシピビューアの入口で計画ができて画面が開きインベントリへ戻れる()
+        {
+            EnterPlayModeUtil();
+
+            // yield return new EnterPlayMode は必ず[UnityTest]関数の直下で呼び出すこと
+            // Always call yield return new EnterPlayMode directly under the [UnityTest] function
+            yield return new EnterPlayMode(expectDomainReload: true);
+            LogAssert.ignoreFailingMessages = true;
+            yield return TestBody().ToCoroutine();
+            yield return new ExitPlayMode();
+            SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
+
+            #region Internal
+
+            async UniTask TestBody()
+            {
+                await LoadMainGame();
+                await UniTask.DelayFrame(5);
+                var resolver = ClientDIContext.DIContainer.DIContainerResolver;
+                var uiStateControl = resolver.Resolve<UIStateControl>();
+                var root = GameUiRoot.Instance.GetRootElement();
+                await PlaytestSetup.CreateFlatGroundAndWarp();
+                await PlaytestSkitOps.SkipOpeningSkitIfPlaying(5f);
+
+                // 解放済みのアイテムを1つ選び、インベントリから入口のコマンドで開く
+                // Pick one unlocked item and open the planner from the inventory through the entry command
+                var unlocked = resolver.Resolve<IGameUnlockStateData>().ItemUnlockStateInfos.First(pair => pair.Value.IsUnlocked).Key;
+                await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
+                resolver.Resolve<IProductionPlannerEntryCommands>().AddTargetAndOpen(unlocked);
+                await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.ProductionPlanner).Timeout(System.TimeSpan.FromSeconds(10));
+                await WaitScreenSettled(root, UIStateEnum.ProductionPlanner);
+
+                // 計画がサーバーから戻り、画面に出ている
+                // The plan came back from the server and the screen shows it
+                var store = resolver.Resolve<ClientProductionPlanStore>();
+                await UniTask.WaitUntil(() => store.Plans.Value.Count == 1).Timeout(System.TimeSpan.FromSeconds(10));
+                Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(unlocked), store.Plans.Value[0].Targets.Single().ItemGuid);
+                Assert.IsTrue(root.Q("production-planner-panel").resolvedStyle.display == UnityEngine.UIElements.DisplayStyle.Flex);
+                Assert.IsNull(root.Q("inventory-panel")?.worldBound.width > 0 ? root.Q("inventory-panel") : null, "持ち物は出ない");
+
+                // インベントリへ戻る
+                // Return to the inventory
+                await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
+                await WaitScreenSettled(root, UIStateEnum.PlayerInventory);
+                Assert.AreEqual(UIStateEnum.PlayerInventory, uiStateControl.CurrentState);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`WaitScreenSettled` が新しい状態の「整った」条件を知らなければ、`UiStateTransitionWait.cs` の画面ごとの条件表へ `ProductionPlanner`（`production-planner-panel` が表示）を足す。持ち物パネルの testid は `git grep -n "\"inventory" moorestech_client/Assets/Scripts/Client.Ui/Screens/Inventory` で確かめて置き換える。
+
+- [ ] **Step 2: テストが失敗することを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `UIStateEnum.ProductionPlanner` などが無いコンパイルエラー
+
+- [ ] **Step 3: UI 状態と経路を足す**
+
+`UIStateEnum.cs` の末尾に `ProductionPlanner,`。
+
+`ProductionPlannerState.cs`（前例 `ResearchTreeState`。閉じ先はインベントリ。右短押しは画面全体が UI なので「UI の外」の判定をせず受ける）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.Control;
+using Client.Game.InGame.UI.UIState.State.CancelInput;
+using Client.Input;
+using Mooresmaster.Localization.Generated;
+
+namespace Client.Game.InGame.UI.UIState.State
+{
+    /// <summary>
+    /// 生産計画画面のステート。Esc と右短押しでインベントリへ戻る
+    /// UI state of the production planner; Esc and a right short press return to the inventory
+    /// </summary>
+    public class ProductionPlannerState : IUIState
+    {
+        private readonly RightShortPressInputService _rightShortPressInputService;
+
+        public ProductionPlannerState(RightShortPressInputService rightShortPressInputService)
+        {
+            _rightShortPressInputService = rightShortPressInputService;
+        }
+
+        public void OnEnter(UITransitContext context)
+        {
+            // 他ステート滞在中の古い押下を捨て、カーソルを出す
+            // Drop stale presses from other states and show the cursor
+            _rightShortPressInputService.ResetPressState();
+            InputManager.MouseCursorVisible(true);
+        }
+
+        public UITransitContext GetNextUpdate()
+        {
+            // 画面は舞台いっぱいで「UI の外」が無いので、右短押しは UI の上でも閉じる
+            // The screen covers the stage with no "outside the UI", so a right short press closes even over the UI
+            var isRightShortPressed = _rightShortPressInputService.TryConsumeShortPressOutsideUi(false);
+            if (InputManager.UI.CloseUI.GetKeyDown || isRightShortPressed) return new UITransitContext(UIStateEnum.PlayerInventory);
+            return null;
+        }
+
+        public void OnExit()
+        {
+            InputManager.MouseCursorVisible(false);
+        }
+
+        public bool AllowsSprintToggle() => false;
+
+        public bool LocksPlayerMovement() => false;
+
+        public IReadOnlyList<KeyHint> GetKeyHints() => ProductionPlannerStateHints.Hints;
+    }
+
+    internal static class ProductionPlannerStateHints
+    {
+        public static readonly IReadOnlyList<KeyHint> Hints = new[]
+        {
+            new KeyHint(LocalizationKeys.Ui.KeyHint.Key.Esc, LocalizationKeys.Ui.KeyHint.Text.Close),
+        };
+    }
+}
+```
+
+`LocalizationKeys.Ui.KeyHint.Key.Esc` が無ければ、既存のキー表示の中から Esc を指すキー（`git grep -n "KeyHint.Key\." moorestech_client/Assets/Scripts/Client.Game/InGame/UI/UIState/State`）を使う。右ボタンのドラッグでグラフをパンしないこと（`UiPressGesture` は左ボタンだけを受ける）は Task 9 の録画テストで確かめる。
+
+`UIStateDictionary.cs`: ctor 引数の最後に `ProductionPlannerState productionPlannerState` を足し、`_stateDictionary.Add(UIStateEnum.ProductionPlanner, productionPlannerState);`。
+
+`UiScreen.cs`: 末尾に `ProductionPlanner,`。`UiScreenRouting.cs`: `case UIStateEnum.ProductionPlanner: return UiScreen.ProductionPlanner;`（ResearchTree の行の直後）。`UiScreenTraits.cs` の表（ResearchTree の行の直後。研究と同じく全面を覆い、常時 HUD を出さない）:
+
+```csharp
+                { UiScreen.ProductionPlanner, new UiScreenTraits(false, false, true, true, false, false, true, true) },
+```
+
+（`grab` は false。この画面は持ち物を出さず、掴んだアイテムの表示が要らない。）
+
+`UiStateTransitionRules.cs`:
+
+```csharp
+                UIStateEnum.PlayerInventory => requested == UIStateEnum.GameScreen || requested == UIStateEnum.ProductionPlanner,
+                UIStateEnum.ProductionPlanner => requested == UIStateEnum.PlayerInventory,
+```
+
+宣言漏れを落とすテスト（Files の Modify 一覧）を ResearchTree の行を写して直す。`UiStateTransitionRulesTest` は `AllowedPairs` に 2 組を足す。
+
+- [ ] **Step 4: セッションと見え方の判定を書く**
+
+`ProductionPlannerTab.cs`:
+
+```csharp
+namespace Client.Ui.State.ProductionPlanner
+{
+    public enum ProductionPlannerTab
+    {
+        Graph,
+        MergedList,
+        Tree,
+        RawTable,
+    }
+}
+```
+
+`ProductionPlannerScreenVisibility.cs`:
+
+```csharp
+using Client.Ui.State.Routing;
+
+namespace Client.Ui.State.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画画面を出すかの判定の 1 か所
+    /// The single planner screen visibility predicate
+    /// </summary>
+    public static class ProductionPlannerScreenVisibility
+    {
+        public static bool IsShown(UiRoutingSnapshot snapshot) => snapshot.Screen == UiScreen.ProductionPlanner;
+    }
+}
+```
+
+`ProductionPlannerSession.cs`（保存しない画面の選択。選択中の計画・タブ・押した工程・電力の表示）:
+
+```csharp
+using System;
+using Client.Game.InGame.ProductionPlan.Model;
+using UniRx;
+
+namespace Client.Ui.State.ProductionPlanner
+{
+    /// <summary>
+    /// セッション中だけ保つ生産計画画面の選択（セーブもサーバーも持たない）
+    /// Planner selections kept only for the session (neither the save nor the server holds them)
+    /// </summary>
+    public sealed class ProductionPlannerSession
+    {
+        private readonly Subject<Unit> _onChanged = new();
+        private bool _hasPlan;
+        private Guid _planGuid;
+        private bool _hasProcess;
+        private MaterialKey _process;
+
+        public ProductionPlannerTab Tab { get; private set; } = ProductionPlannerTab.Graph;
+        public bool ShowPower { get; private set; }
+        public IObservable<Unit> OnChanged => _onChanged;
+
+        public void SelectPlan(Guid planGuid)
+        {
+            // 計画を替えたら押していた工程は外す
+            // Switching plans clears the selected process
+            _hasPlan = true;
+            _planGuid = planGuid;
+            _hasProcess = false;
+            _onChanged.OnNext(Unit.Default);
+        }
+
+        public bool TryGetSelectedPlanGuid(out Guid planGuid)
+        {
+            planGuid = _planGuid;
+            return _hasPlan;
+        }
+
+        public void SelectTab(ProductionPlannerTab tab)
+        {
+            Tab = tab;
+            _onChanged.OnNext(Unit.Default);
+        }
+
+        public void SelectProcess(MaterialKey material)
+        {
+            _hasProcess = true;
+            _process = material;
+            _onChanged.OnNext(Unit.Default);
+        }
+
+        public void ClearProcessSelection()
+        {
+            _hasProcess = false;
+            _onChanged.OnNext(Unit.Default);
+        }
+
+        public bool TryGetSelectedProcess(out MaterialKey material)
+        {
+            material = _process;
+            return _hasProcess;
+        }
+
+        public void SetShowPower(bool showPower)
+        {
+            ShowPower = showPower;
+            _onChanged.OnNext(Unit.Default);
+        }
+    }
+}
+```
+
+- [ ] **Step 5: VM・素材の参照・数の文言を書く**
+
+`MaterialRef.cs`（マスタから消えた Guid を「解決できない素材」として見せるため、引けない場合を型で分ける）:
+
+```csharp
+using Client.Game.InGame.ProductionPlan.Model;
+using Core.Master;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel
+{
+    /// <summary>
+    /// 表示用の素材の参照（アイテム・液体・マスタで引けない Guid）
+    /// Display reference to a material (item, fluid, or a Guid the master cannot resolve)
+    /// </summary>
+    public abstract class MaterialRef
+    {
+    }
+
+    public sealed class ItemMaterialRef : MaterialRef
+    {
+        public ItemId ItemId { get; }
+        public ItemMaterialRef(ItemId itemId) { ItemId = itemId; }
+    }
+
+    public sealed class FluidMaterialRef : MaterialRef
+    {
+        public FluidId FluidId { get; }
+        public FluidMaterialRef(FluidId fluidId) { FluidId = fluidId; }
+    }
+
+    public sealed class UnresolvedMaterialRef : MaterialRef
+    {
+        public MaterialKey Material { get; }
+        public UnresolvedMaterialRef(MaterialKey material) { Material = material; }
+    }
+
+    public static class MaterialRefResolver
+    {
+        public static MaterialRef Resolve(MaterialKey material)
+        {
+            // マスタから消えた素材は計画に残したまま「解決できない」と出し、開発者向けにも残す
+            // A material removed from the master stays in the plan, shown as unresolved and logged for developers
+            if (material.Kind == MaterialKind.Item && MasterHolder.ItemMaster.GetItemIdOrNull(material.Guid) is { } itemId) return new ItemMaterialRef(itemId);
+            if (material.Kind == MaterialKind.Fluid && MasterHolder.FluidMaster.GetFluidIdOrNull(material.Guid) is { } fluidId) return new FluidMaterialRef(fluidId);
+            UnityEngine.Debug.LogWarning($"[ProductionPlanner] material {material} is not in the master; shown as unresolved");
+            return new UnresolvedMaterialRef(material);
+        }
+    }
+}
+```
+
+`ProductionNumberText.cs`:
+
+```csharp
+using System;
+using System.Globalization;
+using Client.Localization;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel
+{
+    /// <summary>
+    /// 生産計画の数の文言（毎分量・台数）
+    /// Planner number texts (per-minute amounts and machine counts)
+    /// </summary>
+    public static class ProductionNumberText
+    {
+        public static UiText PerMinute(double perMinute)
+        {
+            return new UiText(LocalizationKeys.Ui.ProductionPlanner.PerMinute, new[] { new LocalizationTextParam("value", Decimal(perMinute)) });
+        }
+
+        public static UiText MachineCount(double exact, int ceiling)
+        {
+            // 「3台（2.4）」: 切り上げと小数1桁を併記する
+            // "3 machines (2.4)": the rounded-up count with one decimal
+            var parameters = new[] { new LocalizationTextParam("count", ceiling.ToString(CultureInfo.InvariantCulture)), new LocalizationTextParam("exact", exact.ToString("0.0", CultureInfo.InvariantCulture)) };
+            return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
+        }
+
+        // 整数は整数で、それ以外は小数2桁まで
+        // Integers as integers, otherwise up to two decimals
+        public static string Decimal(double value)
+        {
+            return Math.Abs(value - Math.Round(value)) < 1e-9 ? Math.Round(value).ToString(CultureInfo.InvariantCulture) : value.ToString("0.##", CultureInfo.InvariantCulture);
+        }
+    }
+}
+```
+
+`ProductionPlannerViewModel.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel
+{
+    /// <summary>
+    /// 生産計画画面の VM（計画の一覧・選んだ計画の計算済みの文脈・タブ）
+    /// Planner screen VM (plan list, the selected plan's calculated context, tab)
+    /// </summary>
+    public sealed class ProductionPlannerViewModel
+    {
+        public static readonly ProductionPlannerViewModel Empty = new(Array.Empty<PlanListEntry>(), NoPlanState.Instance, ProductionPlannerTab.Graph);
+
+        public IReadOnlyList<PlanListEntry> Plans { get; }
+        public PlannerPlanState Plan { get; }
+        public ProductionPlannerTab Tab { get; }
+
+        public ProductionPlannerViewModel(IReadOnlyList<PlanListEntry> plans, PlannerPlanState plan, ProductionPlannerTab tab)
+        {
+            Plans = plans;
+            Plan = plan;
+            Tab = tab;
+        }
+    }
+
+    public sealed class PlanListEntry
+    {
+        public Guid PlanGuid { get; }
+        public string Name { get; }
+        public bool IsSelected { get; }
+
+        public PlanListEntry(Guid planGuid, string name, bool isSelected)
+        {
+            PlanGuid = planGuid;
+            Name = name;
+            IsSelected = isSelected;
+        }
+    }
+
+    public abstract class PlannerPlanState
+    {
+    }
+
+    public sealed class NoPlanState : PlannerPlanState
+    {
+        public static readonly NoPlanState Instance = new();
+        private NoPlanState() { }
+    }
+
+    public sealed class PlanReadyState : PlannerPlanState
+    {
+        public PlanContext Context { get; }
+        public PlanReadyState(PlanContext context) { Context = context; }
+    }
+
+    /// <summary>
+    /// 選んだ計画1件の計算済みの文脈。各タブと右の列はここから自分の行を組む
+    /// Calculated context of the selected plan; each tab and the side column build their rows from it
+    /// </summary>
+    public sealed class PlanContext
+    {
+        private readonly bool _hasSelectedProcess;
+        private readonly MaterialKey _selectedProcess;
+
+        public ProductionPlanSnapshot Plan { get; }
+        public ProductionPlanResult Result { get; }
+        public ProductionCatalog Catalog { get; }
+        public bool ShowPower { get; }
+
+        public PlanContext(ProductionPlanSnapshot plan, ProductionPlanResult result, ProductionCatalog catalog, bool hasSelectedProcess, MaterialKey selectedProcess, bool showPower)
+        {
+            Plan = plan;
+            Result = result;
+            Catalog = catalog;
+            _hasSelectedProcess = hasSelectedProcess;
+            _selectedProcess = selectedProcess;
+            ShowPower = showPower;
+        }
+
+        public bool TryGetSelectedProcess(out MaterialKey material)
+        {
+            material = _selectedProcess;
+            return _hasSelectedProcess;
+        }
+    }
+}
+```
+
+`ProductionPlannerViewModelFactory.cs`（選択中の計画が無ければ先頭、一覧が空なら計画なし）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.ViewModel
+{
+    /// <summary>
+    /// 計画一覧・カタログ・セッションから画面の VM を組む純関数
+    /// Pure builder of the screen VM from the plan list, catalog and session
+    /// </summary>
+    public static class ProductionPlannerViewModelFactory
+    {
+        public static ProductionPlannerViewModel Build(IReadOnlyList<ProductionPlanSnapshot> plans, ProductionCatalog catalog, ProductionPlannerSession session)
+        {
+            // 選んだ計画が消えていたら先頭を見せる（他者の削除）
+            // Fall back to the first plan when the selected one is gone (deleted by someone else)
+            var selected = PickSelected();
+            var entries = new List<PlanListEntry>();
+            foreach (var plan in plans) entries.Add(new PlanListEntry(plan.PlanGuid, plan.Name, plan == selected));
+            if (selected == null) return new ProductionPlannerViewModel(entries, NoPlanState.Instance, session.Tab);
+
+            var hasProcess = session.TryGetSelectedProcess(out var process);
+            var context = new PlanContext(selected, ProductionPlanCalculator.Calculate(catalog, selected), catalog, hasProcess, process, session.ShowPower);
+            return new ProductionPlannerViewModel(entries, new PlanReadyState(context), session.Tab);
+
+            #region Internal
+
+            ProductionPlanSnapshot PickSelected()
+            {
+                if (plans.Count == 0) return null;
+                if (!session.TryGetSelectedPlanGuid(out var guid)) return plans[0];
+                foreach (var plan in plans) if (plan.PlanGuid == guid) return plan;
+                return plans[0];
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProductionPlannerModel.cs`（前例 `ResearchTreeModel`。表示中だけ組み直す）:
+
+```csharp
+using System;
+using Client.Game.InGame.ProductionPlan;
+using Client.Localization;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Routing;
+using UniRx;
+using VContainer.Unity;
+
+namespace Client.Ui.State.ProductionPlanner
+{
+    /// <summary>
+    /// 計画一覧・カタログ・セッション・言語の変化で画面の VM を組み直す（表示中だけ）
+    /// Rebuilds the screen VM on plan, catalog, session and language changes (only while shown)
+    /// </summary>
+    public sealed class ProductionPlannerModel : IInitializable
+    {
+        private readonly ClientProductionPlanStore _store;
+        private readonly ProductionCatalogSource _catalog;
+        private readonly ProductionPlannerSession _session;
+        private readonly UiRoutingState _routing;
+        private readonly ReactiveProperty<ProductionPlannerViewModel> _current = new(ProductionPlannerViewModel.Empty);
+        private bool _shown;
+
+        public IReadOnlyReactiveProperty<ProductionPlannerViewModel> Current => _current;
+
+        public ProductionPlannerModel(ClientProductionPlanStore store, ProductionCatalogSource catalog, ProductionPlannerSession session, UiRoutingState routing)
+        {
+            _store = store;
+            _catalog = catalog;
+            _session = session;
+            _routing = routing;
+        }
+
+        public void Initialize()
+        {
+            // 開くたびに組み直すので、自動選定の工程は開くたびに最新の解放へ付け替わる（ADR）
+            // Rebuilt on every open, so auto-picked processes follow the latest unlocks each time (ADR)
+            _store.Plans.Subscribe(_ => RebuildWhileShown());
+            _catalog.Current.Subscribe(_ => RebuildWhileShown());
+            _session.OnChanged.Subscribe(_ => RebuildWhileShown());
+            Localize.OnLanguageChanged.Subscribe(_ => RebuildWhileShown());
+            _routing.Current.Select(ProductionPlannerScreenVisibility.IsShown).DistinctUntilChanged().Subscribe(shown =>
+            {
+                _shown = shown;
+                RebuildWhileShown();
+            });
+
+            #region Internal
+
+            void RebuildWhileShown()
+            {
+                // silent-ok: 隠れている間は組まない / 開いた瞬間に上の購読が組み直す
+                if (!_shown) return;
+                _current.Value = ProductionPlannerViewModelFactory.Build(_store.Plans.Value, _catalog.Current.Value, _session);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+- [ ] **Step 6: コマンドを書く**
+
+`ProductionPlanEditing.cs`（計画モデルを新しい値で作り直す純関数。サーバーへ送る前の形をここで作る）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 計画を編集した新しい値を作る純関数（元の計画は変えない）
+    /// Pure functions that return an edited copy of a plan (the original is untouched)
+    /// </summary>
+    public static class ProductionPlanEditing
+    {
+        public static ProductionPlanSnapshot CreateEmpty(Guid planGuid, string name)
+        {
+            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+        }
+
+        public static ProductionPlanSnapshot AddTarget(ProductionPlanSnapshot plan, Guid itemGuid, double perMinute)
+        {
+            // 既にある目標は足さない（毎分量も変えない）
+            // An existing target is not added again (its amount stays)
+            if (plan.Targets.Any(t => t.ItemGuid == itemGuid)) return plan;
+            return With(plan, plan.Targets.Append(new PlanTarget(itemGuid, perMinute)).ToList());
+        }
+
+        public static ProductionPlanSnapshot SetTargetPerMinute(ProductionPlanSnapshot plan, Guid itemGuid, double perMinute)
+        {
+            return With(plan, plan.Targets.Select(t => t.ItemGuid == itemGuid ? new PlanTarget(itemGuid, perMinute) : t).ToList());
+        }
+
+        public static ProductionPlanSnapshot RemoveTarget(ProductionPlanSnapshot plan, Guid itemGuid)
+        {
+            return With(plan, plan.Targets.Where(t => t.ItemGuid != itemGuid).ToList());
+        }
+
+        public static ProductionPlanSnapshot SetProcessSetting(ProductionPlanSnapshot plan, PlanProcessSetting setting)
+        {
+            // 既定に戻した工程は持たない（自動は保存しない）
+            // A process returned to default is dropped (auto is never pinned)
+            var processes = plan.Processes.Where(p => !p.Material.Equals(setting.Material)).ToList();
+            if (!setting.IsDefault) processes.Add(setting);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.NodePositions);
+        }
+
+        public static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.Processes, plan.NodePositions);
+        }
+
+        public static ProductionPlanSnapshot SetNodePosition(ProductionPlanSnapshot plan, MaterialKey material, Vector2 position)
+        {
+            var nodes = plan.NodePositions.Where(n => !n.Material.Equals(material)).Append(new PlanNodePosition(material, position)).ToList();
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
+        }
+
+        public static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.Processes, plan.NodePositions);
+        }
+
+        private static ProductionPlanSnapshot With(ProductionPlanSnapshot plan, IReadOnlyList<PlanTarget> targets)
+        {
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.Processes, plan.NodePositions);
+        }
+    }
+}
+```
+
+`ProductionPlanEditReporter.cs`（送った結果をトーストへ。失敗の理由はログにも出す）:
+
+```csharp
+using Client.Game.InGame.ProductionPlan;
+using Client.Ui.State.Commands;
+using Client.Ui.State.Toast;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 計画の編集結果を UiCommandResult にしてトーストへ出す
+    /// Turns plan edit outcomes into UiCommandResult and reports them as toasts
+    /// </summary>
+    public static class ProductionPlanEditReporter
+    {
+        public static bool Report(IUiCommandResultToaster toaster, string commandName, ProductionPlanEditOutcome outcome)
+        {
+            if (outcome == ProductionPlanEditOutcome.Success)
+            {
+                toaster.Report(commandName, UiCommandAccepted.Instance);
+                return true;
+            }
+            var reason = outcome switch
+            {
+                ProductionPlanEditOutcome.NotFound => UiCommandRejectReason.ProductionPlanNotFound,
+                ProductionPlanEditOutcome.TooManyPlans => UiCommandRejectReason.ProductionPlanTooMany,
+                ProductionPlanEditOutcome.RequestFailed => UiCommandRejectReason.ProductionPlanRequestFailed,
+                _ => UiCommandRejectReason.ProductionPlanInvalid,
+            };
+            Debug.LogWarning($"[{commandName}] rejected: {outcome}");
+            toaster.Report(commandName, UiCommandRejected.Of(reason));
+            return false;
+        }
+    }
+}
+```
+
+拒否理由 5 つを `UiCommandRejectReason.cs` の末尾へ足し、`UiCommandRejectReasonTable.cs` に行を足す（どれも良性でない＝トーストに出す）:
+
+```csharp
+                { UiCommandRejectReason.ProductionPlanInvalid, new UiCommandRejectReasonRow(false, "production_plan_invalid", LocalizationKeys.Ui.CommandRejected.ProductionPlanInvalid) },
+                { UiCommandRejectReason.ProductionPlanNotFound, new UiCommandRejectReasonRow(false, "production_plan_not_found", LocalizationKeys.Ui.CommandRejected.ProductionPlanNotFound) },
+                { UiCommandRejectReason.ProductionPlanTooMany, new UiCommandRejectReasonRow(false, "production_plan_too_many", LocalizationKeys.Ui.CommandRejected.ProductionPlanTooMany) },
+                { UiCommandRejectReason.ProductionPlanRequestFailed, new UiCommandRejectReasonRow(false, "production_plan_request_failed", LocalizationKeys.Ui.CommandRejected.ProductionPlanRequestFailed) },
+                { UiCommandRejectReason.ProductionPlanTargetLocked, new UiCommandRejectReasonRow(false, "production_plan_target_locked", LocalizationKeys.Ui.CommandRejected.ProductionPlanTargetLocked) },
+```
+
+`UiCommandRejectReasonTable.cs` は今 101 行。200 行を超えない。
+
+`IProductionPlannerCommands.cs`（画面の全操作。Task 6〜8 の操作もここで先に宣言し、実装は同じクラスへ足す）:
+
+```csharp
+using System;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 生産計画画面の操作
+    /// Production planner screen operations
+    /// </summary>
+    public interface IProductionPlannerCommands
+    {
+        // 計画の選択・新規・名前変更・削除
+        // Plan selection, creation, rename and deletion
+        void SelectPlan(Guid planGuid);
+        void CreatePlan();
+        void RenameSelectedPlan();
+        void DeleteSelectedPlan();
+
+        // 表示の切り替え（保存しない）
+        // View switches (not saved)
+        void SelectTab(ProductionPlannerTab tab);
+        void SetShowPower(bool showPower);
+        void SelectProcess(MaterialKey material);
+        void ClearProcessSelection();
+
+        // 目標
+        // Targets
+        void SetTargetPerMinute(Guid itemGuid, double perMinute);
+        void RemoveTarget(Guid itemGuid);
+        void AddTargetFromInventory();
+
+        // 工程・ベルト・箱の位置
+        // Process, belt and box positions
+        void ChooseCandidate(MaterialKey material, ResolvedProcess candidate);
+        void ChooseAuto(MaterialKey material);
+        void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint);
+        void SetModules(MaterialKey material, Guid[] moduleItemGuids);
+        void SetBelt(PlanBeltChoice belt);
+        void MoveNode(MaterialKey material, Vector2 treePosition);
+    }
+}
+```
+
+`ProductionPlannerPlanListCommands.cs`（新規・名前変更・削除。入力と確認はモーダル。前例 `BlueprintNameInputModalBridge`）:
+
+```csharp
+using System;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan;
+using Client.Localization;
+using Client.Ui.State.Modal;
+using Client.Ui.State.Modal.Logic;
+using Client.Ui.State.Toast;
+using Cysharp.Threading.Tasks;
+using Mooresmaster.Localization.Generated;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 計画の新規・名前変更・削除（名前の入力と削除の確認はモーダル）
+    /// Plan create, rename and delete (name input and delete confirmation use modals)
+    /// </summary>
+    public sealed class ProductionPlannerPlanListCommands
+    {
+        public const string CreateCommandName = "productionPlanner.createPlan";
+        public const string RenameCommandName = "productionPlanner.renamePlan";
+        public const string DeleteCommandName = "productionPlanner.deletePlan";
+
+        private readonly ClientProductionPlanStore _store;
+        private readonly ProductionPlannerSession _session;
+        private readonly IProductionPlanEditSender _sender;
+        private readonly ModalRequestService _modal;
+        private readonly IUiCommandResultToaster _toaster;
+
+        public ProductionPlannerPlanListCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, ModalRequestService modal, IUiCommandResultToaster toaster)
+        {
+            _store = store;
+            _session = session;
+            _sender = sender;
+            _modal = modal;
+            _toaster = toaster;
+        }
+
+        public async UniTaskVoid Create()
+        {
+            // 名前を聞いて空の計画を作り、作った計画を選ぶ
+            // Ask for a name, create an empty plan and select it
+            if (!TryReadName(await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.NewPlanTitle), string.Empty), out var name)) return;
+            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
+            if (ProductionPlanEditReporter.Report(_toaster, CreateCommandName, await _sender.Upsert(plan, CancellationToken.None))) _session.SelectPlan(plan.PlanGuid);
+        }
+
+        public async UniTaskVoid Rename()
+        {
+            if (!TrySelected(out var plan)) return;
+            if (!TryReadName(await AskName(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.RenamePlanTitle), plan.Name), out var name)) return;
+            ProductionPlanEditReporter.Report(_toaster, RenameCommandName, await _sender.Upsert(ProductionPlanEditing.Rename(plan, name), CancellationToken.None));
+        }
+
+        public async UniTaskVoid Delete()
+        {
+            if (!TrySelected(out var plan)) return;
+            using var request = _modal.RequestModal(Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanTitle), plan.Name, Localize.Get(LocalizationKeys.Ui.ProductionPlanner.DeletePlanConfirm), ModalVariant.Confirm, CancellationToken.None);
+            var (result, _) = await request.Response;
+            // silent-ok: 確認で取り消した / 利用者自身の操作なので知らせる相手はいない
+            if (result != ModalResult.Confirm) return;
+            ProductionPlanEditReporter.Report(_toaster, DeleteCommandName, await _sender.Delete(plan.PlanGuid, CancellationToken.None));
+        }
+
+        private async UniTask<(ModalResult result, string text)> AskName(string title, string current)
+        {
+            using var request = _modal.RequestInputModal(title, current, Localize.Get(LocalizationKeys.Ui.ProductionPlanner.NameConfirm), CancellationToken.None);
+            return await request.Response;
+        }
+
+        private static bool TryReadName((ModalResult result, string text) response, out string name)
+        {
+            // 空白だけの名前はモーダルの確定ボタンが押せない形と同じ規則で弾く
+            // Whitespace-only names are refused by the same rule the modal's confirm button uses
+            name = response.text?.Trim();
+            return response.result == ModalResult.Confirm && ModalLogic.HasConfirmableText(response.text);
+        }
+
+        private bool TrySelected(out Game.InGame.ProductionPlan.Model.ProductionPlanSnapshot plan)
+        {
+            plan = null;
+            if (_session.TryGetSelectedPlanGuid(out var guid) && _store.TryGetPlan(guid, out plan)) return true;
+            // 計画が無い状態ではボタンが出ないので、ここへ来るのは描画とのずれ
+            // Buttons are hidden without a plan, so reaching here means drift from the rendering
+            UnityEngine.Debug.LogWarning("[productionPlanner] no selected plan for the plan-list command; ignored");
+            return false;
+        }
+    }
+}
+```
+
+`RequestInputModal` の 2 つ目の引数（message）に今の名前を入れる。入力欄の初期値を渡す口が `ModalRequestService` にあればそれを使う（無ければ message に今の名前を見せ、入力は空から始める）。名前の長さの上限（40 文字）はサーバーの `ProductionPlanValidator` が持ち、超えたら `Invalid` のトーストになる。
+
+`ProductionPlannerCommands.cs`（`IProductionPlannerCommands` の実装。計画を変える操作は「今の計画→編集した計画→送る」の 1 本道）:
+
+```csharp
+using System;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Game.InGame.UI.UIState;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.Routing;
+using Client.Ui.State.Toast;
+using Cysharp.Threading.Tasks;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 生産計画画面の操作。計画の変更は送ってサーバーのエコーで反映する（楽観更新しない）
+    /// Planner screen operations; plan changes are sent and reflected by the server echo (no optimistic update)
+    /// </summary>
+    public sealed class ProductionPlannerCommands : IProductionPlannerCommands
+    {
+        public const string EditCommandName = "productionPlanner.edit";
+
+        private readonly ClientProductionPlanStore _store;
+        private readonly ProductionPlannerSession _session;
+        private readonly IProductionPlanEditSender _sender;
+        private readonly ProductionPlannerPlanListCommands _planList;
+        private readonly IUiStateTransitionRequester _requester;
+        private readonly IUiCommandResultToaster _toaster;
+
+        public ProductionPlannerCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, ProductionPlannerPlanListCommands planList, IUiStateTransitionRequester requester, IUiCommandResultToaster toaster)
+        {
+            _store = store;
+            _session = session;
+            _sender = sender;
+            _planList = planList;
+            _requester = requester;
+            _toaster = toaster;
+        }
+
+        public void SelectPlan(Guid planGuid) => _session.SelectPlan(planGuid);
+        public void CreatePlan() => _planList.Create().Forget();
+        public void RenameSelectedPlan() => _planList.Rename().Forget();
+        public void DeleteSelectedPlan() => _planList.Delete().Forget();
+        public void SelectTab(ProductionPlannerTab tab) => _session.SelectTab(tab);
+        public void SetShowPower(bool showPower) => _session.SetShowPower(showPower);
+        public void SelectProcess(MaterialKey material) => _session.SelectProcess(material);
+        public void ClearProcessSelection() => _session.ClearProcessSelection();
+
+        public void SetTargetPerMinute(Guid itemGuid, double perMinute)
+        {
+            // 0 以下・非数は送らない（入力途中の値）。理由はログへ
+            // Do not send non-positive or NaN values (mid-typing); the reason is logged
+            if (double.IsNaN(perMinute) || perMinute <= 0d)
+            {
+                Debug.LogWarning($"[{EditCommandName}] perMinute {perMinute} for {itemGuid} is not positive; not sent");
+                return;
+            }
+            Edit(plan => ProductionPlanEditing.SetTargetPerMinute(plan, itemGuid, perMinute));
+        }
+
+        public void RemoveTarget(Guid itemGuid) => Edit(plan => ProductionPlanEditing.RemoveTarget(plan, itemGuid));
+
+        // 目標の追加はインベントリのレシピビューアから行う（画面内に品目の選択を作らない）
+        // Targets are added from the inventory's recipe viewer (no item picker inside the screen)
+        public void AddTargetFromInventory() => _requester.RequestTransition(UIStateEnum.PlayerInventory);
+
+        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate)
+        {
+            PlanMachineChoice machine = candidate switch
+            {
+                RecipeProcess recipe => new ManualRecipeChoice(recipe.Recipe.RecipeGuid),
+                SourceProcess source => new ManualSourceChoice(source.Source.Machine.BlockGuid),
+                _ => AutoMachineChoice.Instance,
+            };
+            EditProcess(material, setting => new PlanProcessSetting(material, machine, setting.ModuleItemGuids, ProcessEndpoint.Produce));
+        }
+
+        public void ChooseAuto(MaterialKey material) => EditProcess(material, setting => new PlanProcessSetting(material, AutoMachineChoice.Instance, setting.ModuleItemGuids, ProcessEndpoint.Produce));
+        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => EditProcess(material, setting => new PlanProcessSetting(material, setting.Machine, setting.ModuleItemGuids, endpoint));
+        public void SetModules(MaterialKey material, Guid[] moduleItemGuids) => EditProcess(material, setting => new PlanProcessSetting(material, setting.Machine, moduleItemGuids, setting.Endpoint));
+        public void SetBelt(PlanBeltChoice belt) => Edit(plan => ProductionPlanEditing.SetBelt(plan, belt));
+        public void MoveNode(MaterialKey material, Vector2 treePosition) => Edit(plan => ProductionPlanEditing.SetNodePosition(plan, material, treePosition));
+
+        private void EditProcess(MaterialKey material, ProcessSettingEdit edit)
+        {
+            Edit(plan => ProductionPlanEditing.SetProcessSetting(plan, edit(plan.GetProcessSetting(material))));
+        }
+
+        private void Edit(PlanEdit edit)
+        {
+            if (!_session.TryGetSelectedPlanGuid(out var guid) || !_store.TryGetPlan(guid, out var plan))
+            {
+                Debug.LogWarning($"[{EditCommandName}] no selected plan; edit ignored");
+                return;
+            }
+            Send(edit(plan)).Forget();
+
+            #region Internal
+
+            async UniTaskVoid Send(ProductionPlanSnapshot edited)
+            {
+                // 成功のトーストは出さない（反映はエコーで見える）。失敗だけ出す
+                // No toast on success (the echo shows the change); only failures toast
+                var outcome = await _sender.Upsert(edited, CancellationToken.None);
+                if (outcome != ProductionPlanEditOutcome.Success) ProductionPlanEditReporter.Report(_toaster, EditCommandName, outcome);
+            }
+
+            #endregion
+        }
+
+        private delegate ProductionPlanSnapshot PlanEdit(ProductionPlanSnapshot plan);
+
+        private delegate PlanProcessSetting ProcessSettingEdit(PlanProcessSetting setting);
+    }
+}
+```
+
+（`Func<>` の代わりに private delegate を使っているのは、編集の種類ごとにクラスを作るより読みやすいため。AGENTS.md の `Func<>` 禁止は「コールバックを渡す設計」を戒める規則で、ここはクラス内に閉じた編集関数の受け渡しだけ。レビューで差し戻されたら、各メソッドで `ProductionPlanEditing` を呼んでから `Send` を呼ぶ形に展開する。判断記録 D11。）
+
+`SelectPlan` は選んだ計画を出すため、`ProductionPlannerModel` が `session.OnChanged` で組み直す。`SetShowPower`・`SelectTab` も同じ。
+
+`IProductionPlannerEntryCommands.cs`:
+
+```csharp
+using Core.Master;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// レシピビューアから生産計画へ入る操作
+    /// Entry from the recipe viewer into the production planner
+    /// </summary>
+    public interface IProductionPlannerEntryCommands
+    {
+        void AddTargetAndOpen(ItemId itemId);
+    }
+}
+```
+
+`ProductionPlannerEntryCommands.cs`:
+
+```csharp
+using System;
+using System.Threading;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.UI.UIState;
+using Client.Localization;
+using Client.Ui.State.Commands;
+using Client.Ui.State.Routing;
+using Client.Ui.State.Toast;
+using Core.Master;
+using Cysharp.Threading.Tasks;
+using Game.UnlockState;
+using Mooresmaster.Localization.Generated;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Commands
+{
+    /// <summary>
+    /// 選んだ計画（無ければ新しい計画）の目標にアイテムを毎分10で足し、生産計画画面を開く
+    /// Adds the item at 10/min to the selected plan (or a new one) and opens the planner
+    /// </summary>
+    public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
+    {
+        public const string CommandName = "productionPlanner.addTarget";
+        public const double DefaultPerMinute = 10d;
+
+        private readonly ClientProductionPlanStore _store;
+        private readonly ProductionPlannerSession _session;
+        private readonly IProductionPlanEditSender _sender;
+        private readonly IGameUnlockStateData _unlock;
+        private readonly IUiStateTransitionRequester _requester;
+        private readonly IUiCommandResultToaster _toaster;
+
+        public ProductionPlannerEntryCommands(ClientProductionPlanStore store, ProductionPlannerSession session, IProductionPlanEditSender sender, IGameUnlockStateData unlock, IUiStateTransitionRequester requester, IUiCommandResultToaster toaster)
+        {
+            _store = store;
+            _session = session;
+            _sender = sender;
+            _unlock = unlock;
+            _requester = requester;
+            _toaster = toaster;
+        }
+
+        public void AddTargetAndOpen(ItemId itemId)
+        {
+            Run().Forget();
+
+            #region Internal
+
+            async UniTaskVoid Run()
+            {
+                // 未解放は目標にできない
+                // Locked items cannot become targets
+                if (!_unlock.ItemUnlockStateInfos.TryGetValue(itemId, out var info) || !info.IsUnlocked)
+                {
+                    Debug.LogWarning($"[{CommandName}] item {itemId} is locked; not added");
+                    _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanTargetLocked));
+                    return;
+                }
+
+                // 選択中の計画へ足す。無ければ「計画 N」を作る
+                // Add to the selected plan, or create "Plan N" when there is none
+                var plan = SelectedOrNew();
+                var edited = ProductionPlanEditing.AddTarget(plan, MasterHolder.ItemMaster.GetItemGuid(itemId), DefaultPerMinute);
+                var outcome = await _sender.Upsert(edited, CancellationToken.None);
+                if (outcome != ProductionPlanEditOutcome.Success)
+                {
+                    ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
+                    return;
+                }
+                _session.SelectPlan(edited.PlanGuid);
+                _requester.RequestTransition(UIStateEnum.ProductionPlanner);
+            }
+
+            Game.InGame.ProductionPlan.Model.ProductionPlanSnapshot SelectedOrNew()
+            {
+                if (_session.TryGetSelectedPlanGuid(out var guid) && _store.TryGetPlan(guid, out var selected)) return selected;
+                if (0 < _store.Plans.Value.Count) return _store.Plans.Value[0];
+                var name = Localize.GetFormatted(LocalizationKeys.Ui.ProductionPlanner.DefaultPlanName, new[] { new LocalizationTextParam("number", "1") });
+                return ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), name);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProductionPlannerEntryCommandsTest` の `LogAssert.Expect(... "productionPlanner")` はこの `[productionPlanner.addTarget]` の警告に当たる。
+
+- [ ] **Step 7: 画面を描く**
+
+`ProductionMaterialPresenter.cs`（素材と機械の画像・名前の引き当てを 1 か所に。解決できない素材は Guid の頭 8 文字と「解決できない素材」）:
+
+```csharp
+using Client.Ui.Content;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using Client.Localization;
+
+namespace Client.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画の素材と機械の画像・名前を表示素材へ引く
+    /// Resolves planner materials and machines into icons and names
+    /// </summary>
+    public sealed class ProductionMaterialPresenter
+    {
+        private readonly GameContentPresentation _content;
+
+        public ProductionMaterialPresenter(GameContentPresentation content)
+        {
+            _content = content;
+        }
+
+        public bool TryIcon(MaterialRef material, out UiIcon icon)
+        {
+            icon = material switch
+            {
+                ItemMaterialRef item => _content.Item(item.ItemId),
+                FluidMaterialRef fluid => _content.Fluid(fluid.FluidId),
+                _ => null,
+            };
+            return icon != null;
+        }
+
+        public UiText Name(MaterialRef material)
+        {
+            return material switch
+            {
+                ItemMaterialRef item => _content.ItemName(item.ItemId),
+                FluidMaterialRef fluid => UiText.FromContent(ContentLocalizationKeys.FluidName(Core.Master.MasterHolder.FluidMaster.GetFluidGuid(fluid.FluidId))),
+                UnresolvedMaterialRef unresolved => new UiText(LocalizationKeys.Ui.ProductionPlanner.UnresolvedMaterial, new[] { new LocalizationTextParam("id", unresolved.Material.Guid.ToString().Substring(0, 8)) }),
+                _ => UiText.Empty,
+            };
+        }
+
+        public UiIcon MachineIcon(ProductionMachine machine) => _content.Block(machine.BlockId);
+
+        public UiText MachineName(ProductionMachine machine) => UiText.FromContent(ContentLocalizationKeys.BlockName(machine.BlockGuid));
+    }
+}
+```
+
+`ContentLocalizationKeys` の namespace は `GameContentPresentation.cs` の using に合わせる。
+
+`ProductionPlannerTopBar.cs`（題・計画の選択と新規/名前変更/削除・タブ・閉じる案内）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Ui.Components.Controls;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UniRx;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 上の帯（計画の選択と操作・タブ・閉じる案内）
+    /// Top bar (plan selection and actions, tabs, close hint)
+    /// </summary>
+    public sealed class ProductionPlannerTopBar : VisualElement
+    {
+        private readonly IProductionPlannerCommands _commands;
+        private readonly IUiOsCursor _osCursor;
+        private readonly VisualElement _planHost;
+        private readonly ModeSwitch<ProductionPlannerTab> _tabs;
+        private readonly VisualElement _planActions;
+        private readonly CompositeDisposable _planSubscriptions = new();
+
+        public ProductionPlannerTopBar(IProductionPlannerCommands commands, IUiOsCursor osCursor)
+        {
+            _commands = commands;
+            _osCursor = osCursor;
+            AddToClassList("production-planner__top-bar");
+
+            // 計画の切り替え（計画ごとのボタン）と新規・名前変更・削除
+            // Plan switch (one button per plan) plus create, rename and delete
+            _planHost = new VisualElement { name = "production-planner-plans" };
+            _planHost.AddToClassList("production-planner__plans");
+            Add(_planHost);
+            _planActions = new VisualElement();
+            _planActions.AddToClassList("production-planner__plan-actions");
+            _planActions.Add(ActionButton("production-planner-plan-rename", LocalizationKeys.Ui.ProductionPlanner.Rename, commands.RenameSelectedPlan));
+            _planActions.Add(ActionButton("production-planner-plan-delete", LocalizationKeys.Ui.ProductionPlanner.Delete, commands.DeleteSelectedPlan));
+            Add(ActionButton("production-planner-plan-new", LocalizationKeys.Ui.ProductionPlanner.NewPlan, commands.CreatePlan));
+            Add(_planActions);
+
+            // タブ
+            // Tabs
+            _tabs = new ModeSwitch<ProductionPlannerTab>("production-planner-tabs", ModeSwitchOrientation.Horizontal, ModeSwitchRole.Tablist, new[]
+            {
+                new ModeSwitchOption<ProductionPlannerTab>("production-planner-tab-graph", ProductionPlannerTab.Graph, new UiText(LocalizationKeys.Ui.ProductionPlanner.TabGraph)),
+                new ModeSwitchOption<ProductionPlannerTab>("production-planner-tab-merged", ProductionPlannerTab.MergedList, new UiText(LocalizationKeys.Ui.ProductionPlanner.TabMergedList)),
+                new ModeSwitchOption<ProductionPlannerTab>("production-planner-tab-tree", ProductionPlannerTab.Tree, new UiText(LocalizationKeys.Ui.ProductionPlanner.TabTree)),
+                new ModeSwitchOption<ProductionPlannerTab>("production-planner-tab-raw", ProductionPlannerTab.RawTable, new UiText(LocalizationKeys.Ui.ProductionPlanner.TabRawTable)),
+            }, osCursor);
+            _tabs.AddToClassList("production-planner__tabs");
+            _tabs.OnOptionSelected.Subscribe(commands.SelectTab);
+            Add(_tabs);
+
+            var closeHint = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.CloseHint));
+            closeHint.AddToClassList(UiTypographyClass.TextSm);
+            closeHint.AddToClassList(UiTypographyClass.TextDimmed);
+            closeHint.AddToClassList("production-planner__close-hint");
+            Add(closeHint);
+        }
+
+        public void Render(ProductionPlannerViewModel vm)
+        {
+            // 計画のボタンは一覧が変わるたびに作り直す（計画は数件）
+            // Plan buttons are rebuilt whenever the list changes (a handful of plans)
+            _planSubscriptions.Clear();
+            _planHost.Clear();
+            foreach (var plan in vm.Plans)
+            {
+                var button = new FormButton($"production-planner-plan-{plan.PlanGuid}", UiText.FromVerbatim(plan.Name), plan.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+                var planGuid = plan.PlanGuid;
+                _planSubscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SelectPlan(planGuid)));
+                _planHost.Add(button);
+            }
+            UiDisplay.SetShown(_planActions, vm.Plan is PlanReadyState);
+            _tabs.SetSelected(vm.Tab);
+        }
+
+        private PanelActionButton ActionButton(string testid, Client.Localization.LocalizationKey label, System.Action onClick)
+        {
+            var button = new PanelActionButton(testid, new UiText(label), _osCursor);
+            button.OnClicked.Subscribe(_ => onClick());
+            return button;
+        }
+    }
+}
+```
+
+（`ActionButton` の `System.Action` は呼び出し先のメソッド群を 1 つに束ねるための引数で、イベントの発火ではない。気になる場合は 3 つのボタンを個別に組む。）
+
+`ProductionPlannerView.cs`（舞台いっぱいのパネル。上の帯・左のタブの中身 4 つ・右の列・グラフ下の帯の容器を持つ。中身は Task 6〜8 の View が入れる）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Ui.Components.Panels;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layout;
+using Client.Ui.Foundation.Text;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Client.Ui.State.Text;
+using Mooresmaster.Localization.Generated;
+using UnityEngine.UIElements;
+
+namespace Client.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画画面（舞台いっぱい。上の帯・左のタブの中身・右の列）
+    /// Production planner screen (full stage: top bar, tab content on the left, side column on the right)
+    /// </summary>
+    public sealed class ProductionPlannerView : VisualElement
+    {
+        private readonly ProductionPlannerTopBar _topBar;
+        private readonly Dictionary<ProductionPlannerTab, VisualElement> _tabContents = new();
+        private readonly LocalizedLabel _noPlan;
+        private readonly VisualElement _body;
+        private readonly List<IProductionPlannerSection> _sections = new();
+
+        public VisualElement SideColumn { get; }
+        public VisualElement GraphFooter { get; }
+
+        public ProductionPlannerView(IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
+        {
+            name = "production-planner";
+            AddToClassList("production-planner");
+            pickingMode = PickingMode.Ignore;
+
+            var panel = new GamePanel("production-planner-panel", GamePanelFrame.Default);
+            panel.AddToClassList("production-planner__panel");
+            panel.SetTitle(new UiText(LocalizationKeys.Ui.ProductionPlanner.Title));
+            _topBar = new ProductionPlannerTopBar(commands, osCursor);
+            panel.Add(_topBar);
+
+            // 計画が無いときの案内
+            // Guidance when there is no plan
+            _noPlan = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.NoPlan)) { name = "production-planner-no-plan" };
+            _noPlan.AddToClassList(UiTypographyClass.TextDimmed);
+            _noPlan.AddToClassList("production-planner__no-plan");
+            panel.Add(_noPlan);
+
+            // 左の大部分にタブの中身、右に列
+            // Tab content takes most of the left; the column sits on the right
+            _body = new VisualElement();
+            _body.AddToClassList("production-planner__body");
+            var main = new VisualElement();
+            main.AddToClassList("production-planner__main");
+            foreach (ProductionPlannerTab tab in System.Enum.GetValues(typeof(ProductionPlannerTab)))
+            {
+                var content = new VisualElement { name = $"production-planner-content-{tab}" };
+                content.AddToClassList("production-planner__tab-content");
+                _tabContents[tab] = content;
+                main.Add(content);
+            }
+            GraphFooter = new VisualElement { name = "production-planner-graph-footer" };
+            GraphFooter.AddToClassList("production-planner__graph-footer");
+            _tabContents[ProductionPlannerTab.Graph].Add(GraphFooter);
+            SideColumn = new VisualElement { name = "production-planner-side" };
+            SideColumn.AddToClassList("production-planner__side");
+            _body.Add(main);
+            _body.Add(SideColumn);
+            panel.Add(_body);
+            Add(panel);
+        }
+
+        public VisualElement TabContent(ProductionPlannerTab tab) => _tabContents[tab];
+
+        // タブの中身と右の列の部品は Task 6〜8 がここへ登録し、計画があるときだけ描かれる
+        // Tab and side-column parts from Tasks 6-8 register here and are drawn only when a plan exists
+        public void AddSection(IProductionPlannerSection section)
+        {
+            _sections.Add(section);
+        }
+
+        public void Render(ProductionPlannerViewModel vm)
+        {
+            _topBar.Render(vm);
+            var ready = vm.Plan as PlanReadyState;
+            UiDisplay.SetShown(_noPlan, ready == null);
+            UiDisplay.SetShown(_body, ready != null);
+            foreach (var (tab, content) in _tabContents) UiDisplay.SetShown(content, tab == vm.Tab);
+            // silent-ok: 計画が無ければ中身は描かない / _noPlan の案内が見えている
+            if (ready == null) return;
+            foreach (var section in _sections) section.Render(ready.Context, vm.Tab);
+        }
+
+        public void SetShown(bool shown)
+        {
+            UiDisplay.SetShown(this, shown);
+        }
+    }
+
+    /// <summary>
+    /// 画面の一区画（タブの中身・右の列の部品）。選んだ計画の文脈で描く
+    /// One screen section (tab content or side-column part); draws from the selected plan's context
+    /// </summary>
+    public interface IProductionPlannerSection
+    {
+        void Render(PlanContext context, ProductionPlannerTab tab);
+    }
+}
+```
+
+`ProductionPlannerPresenter.cs`（前例 `ResearchTreePresenter`。区画の組み立ては Task 6〜8 でここへ 1 行ずつ足す）:
+
+```csharp
+using Client.Ui.Content;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Foundation.Root;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.Routing;
+using UniRx;
+using VContainer.Unity;
+
+namespace Client.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// 生産計画画面の登録・表示・描画
+    /// Mounts, shows and draws the production planner
+    /// </summary>
+    public sealed class ProductionPlannerPresenter : IInitializable
+    {
+        private readonly GameUiRoot _gameUiRoot;
+        private readonly ProductionPlannerModel _model;
+        private readonly UiRoutingState _routing;
+        private readonly IProductionPlannerCommands _commands;
+        private readonly GameContentPresentation _content;
+        private readonly IUiOsCursor _osCursor;
+        private readonly SerialDisposable _modelSubscription = new();
+
+        public ProductionPlannerPresenter(GameUiRoot gameUiRoot, ProductionPlannerModel model, UiRoutingState routing, IProductionPlannerCommands commands, GameContentPresentation content, IUiOsCursor osCursor)
+        {
+            _gameUiRoot = gameUiRoot;
+            _model = model;
+            _routing = routing;
+            _commands = commands;
+            _content = content;
+            _osCursor = osCursor;
+        }
+
+        public void Initialize()
+        {
+            // 研究と同じ舞台の重ね層に載せ、表示中だけモデルを購読する
+            // Mount on the same stage overlay layer as research and follow the model only while shown
+            var materials = new ProductionMaterialPresenter(_content);
+            var view = new ProductionPlannerView(_commands, materials, _osCursor);
+            view.Render(_model.Current.Value);
+            _gameUiRoot.GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(view);
+            _routing.Current.Select(ProductionPlannerScreenVisibility.IsShown).DistinctUntilChanged().Subscribe(SetShown);
+
+            #region Internal
+
+            void SetShown(bool shown)
+            {
+                view.SetShown(shown);
+                _modelSubscription.Disposable = shown ? _model.Current.Subscribe(view.Render) : Disposable.Empty;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+`ProductionPlanner.uss`（色はトークンだけ。舞台の端から端まで）:
+
+```css
+/* 生産計画画面: 舞台いっぱい（研究と違い持ち物を出さない。visual-vocabulary §1 の例外・ADR 0108） */
+/* Production planner: covers the whole stage (unlike research, no inventory; visual-vocabulary §1 exception, ADR 0108) */
+.production-planner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    flex-direction: column;
+}
+
+.production-planner__panel {
+    flex-grow: 1;
+}
+
+.production-planner__top-bar {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: var(--mantine-spacing-sm);
+}
+
+.production-planner__plans {
+    flex-direction: row;
+    flex-shrink: 1;
+    overflow: hidden;
+}
+
+.production-planner__plan-actions {
+    flex-direction: row;
+    margin-left: var(--mantine-spacing-xs);
+}
+
+.production-planner__tabs {
+    margin-left: var(--mantine-spacing-lg);
+}
+
+.production-planner__close-hint {
+    margin-left: auto;
+}
+
+.production-planner__no-plan {
+    margin-top: var(--mantine-spacing-xl);
+    -unity-text-align: middle-center;
+}
+
+.production-planner__body {
+    flex-grow: 1;
+    flex-direction: row;
+    min-height: 0;
+}
+
+.production-planner__main {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.production-planner__tab-content {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.production-planner__graph-footer {
+    flex-direction: row;
+    flex-shrink: 0;
+    padding-top: var(--mantine-spacing-xs);
+    border-top-width: 1px;
+    border-top-color: var(--mantine-color-default-border);
+}
+
+.production-planner__side {
+    width: 300px;
+    flex-shrink: 0;
+    margin-left: var(--stage-column-gap);
+    border-left-width: 1px;
+    border-left-color: var(--mantine-color-default-border);
+    padding-left: var(--mantine-spacing-sm);
+}
+```
+
+`GameUiTheme.tss` に 1 行 `@import`（`UiThemeImportBundleTest` が漏れを落とす）。
+
+`visual-vocabulary.md` §1（全画面の UI は研究だけ、の行）の直後に 1 行:
+
+```markdown
+- 例外: 生産計画（`Client.Ui/Screens/ProductionPlanner`）は持ち物を出さず舞台いっぱいに出す（ADR 0108・画面案第3版）。工程のグラフと右の列を同時に見るため。
+```
+
+- [ ] **Step 8: レシピビューアに入口を足す**
+
+`Parts/CraftRecipeEntryView.cs` の `RecipeEntryPartsContext` に `IProductionPlannerEntryCommands EntryCommands { get; }` と ctor 引数（最後）を足す。`RecipeScreenPresenter.cs:30` と `RecipeScreenFixtures.cs:28` の `new RecipeEntryPartsContext(...)` に引数を足す（Presenter は ctor で `IProductionPlannerEntryCommands` を受ける。Fixtures は何もしない偽 `new RecordingEntryCommands()` をファイル内の private クラスとして持つ）。
+
+`RecipeViewerView.cs` の `RebuildContent` で `_content.Add(header);` の直後に足す（ボタンは見出しの下。アイテムを選んでいるときだけ組まれる）:
+
+```csharp
+                // 生産計画の目標に足して開く（未解放の判定と拒否のトーストはコマンドが持つ）
+                // Add as a production-plan target and open it (the command owns the lock check and the refusal toast)
+                var planButton = new FormButton("recipe-viewer-add-to-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddToPlan), FormButtonVariant.Subtle);
+                planButton.AddToClassList("recipe-viewer__add-to-plan");
+                var itemId = selected.ItemId;
+                planButton.OnClicked.Subscribe(_ => _context.EntryCommands.AddTargetAndOpen(itemId));
+                _content.Add(planButton);
+```
+
+（`using Client.Ui.Components.Controls;`・`using UniRx;` を足す。ボタンは `_content.Clear()` で外れるので購読も一緒に捨てられる。）R1 の「解放済みのとき出る」は、レシピビューアの品目一覧が解放済みのアイテムだけを並べるので、選べる品目は解放済みになる。念のための未解放はコマンドがトーストで止める（判断記録 D12）。
+
+- [ ] **Step 9: 文言を足す**
+
+`Localization/localization.csv` の末尾に足す（列 `key,Source,english,japanese,german,korean`）:
+
+```csv
+ui.productionPlanner.title,Production plan,Production plan,生産計画,Produktionsplan,생산 계획
+ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
+ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
+ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
+ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
+ui.productionPlanner.closeHint,Esc to close,Esc to close,Esc で閉じる,Esc zum Schließen,Esc로 닫기
+ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
+ui.productionPlanner.rename,Rename,Rename,名前を変える,Umbenennen,이름 변경
+ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제
+ui.productionPlanner.newPlanTitle,Name the new plan,Name the new plan,新しい計画の名前,Name des neuen Plans,새 계획 이름
+ui.productionPlanner.renamePlanTitle,Rename the plan,Rename the plan,計画の名前を変える,Plan umbenennen,계획 이름 변경
+ui.productionPlanner.nameConfirm,OK,OK,決定,OK,확인
+ui.productionPlanner.deletePlanTitle,Delete this plan?,Delete this plan?,この計画を削除しますか？,Diesen Plan löschen?,이 계획을 삭제할까요?
+ui.productionPlanner.deletePlanConfirm,Delete,Delete,削除する,Löschen,삭제
+ui.productionPlanner.defaultPlanName,Plan {number},Plan {number},計画 {number},Plan {number},계획 {number}
+ui.productionPlanner.noPlan,Open the recipe viewer in the inventory and press "Add to production plan",Open the recipe viewer in the inventory and press "Add to production plan",インベントリのレシピビューアで「生産計画に追加」を押すと計画ができます,Öffne die Rezeptansicht im Inventar und drücke „Zum Produktionsplan hinzufügen“,인벤토리의 레시피 뷰어에서 '생산 계획에 추가'를 누르세요
+ui.productionPlanner.addToPlan,Add to production plan,Add to production plan,生産計画に追加,Zum Produktionsplan hinzufügen,생산 계획에 추가
+ui.productionPlanner.perMinute,{value}/min,{value}/min,{value}/分,{value}/min,{value}/분
+ui.productionPlanner.machineCount,{count} machines ({exact}),{count} machines ({exact}),{count}台（{exact}）,{count} Maschinen ({exact}),{count}대 ({exact})
+ui.productionPlanner.unresolvedMaterial,Unknown material {id},Unknown material {id},解決できない素材 {id},Unbekanntes Material {id},알 수 없는 재료 {id}
+ui.commandRejected.productionPlanInvalid,The plan could not be saved,The plan could not be saved,計画を保存できませんでした,Der Plan konnte nicht gespeichert werden,계획을 저장할 수 없습니다
+ui.commandRejected.productionPlanNotFound,The plan was already deleted,The plan was already deleted,計画はすでに削除されています,Der Plan wurde bereits gelöscht,계획이 이미 삭제되었습니다
+ui.commandRejected.productionPlanTooMany,This world has too many plans,This world has too many plans,このワールドの計画が多すぎます,Diese Welt hat zu viele Pläne,이 월드에 계획이 너무 많습니다
+ui.commandRejected.productionPlanRequestFailed,Could not reach the server to save the plan,Could not reach the server to save the plan,計画をサーバーへ送れませんでした,Der Plan konnte nicht an den Server gesendet werden,계획을 서버에 보낼 수 없습니다
+ui.commandRejected.productionPlanTargetLocked,This item is not unlocked yet,This item is not unlocked yet,このアイテムはまだ解放されていません,Dieser Gegenstand ist noch nicht freigeschaltet,이 아이템은 아직 해금되지 않았습니다
+```
+
+CSV の値に `,` を含むもの（`noPlan` のドイツ語・韓国語など）は無い。`“”` は全角なので区切りにならない。`_CompileRequester.cs` の `dummyText` を `PP-2026-12-02-5` に書き換える。
+
+- [ ] **Step 10: DI を登録する**
+
+`ProductionPlannerGameUiRegistration.cs`（前例 `ChallengeGameUiRegistration`）:
+
+```csharp
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.Commands;
+using VContainer;
+using VContainer.Unity;
+
+namespace Client.Starter.Registration.GameUi.Screens.ProductionPlanner
+{
+    // 生産計画画面の GameUi 登録（計画の写しと送信は MainGameModelRegistration）
+    // Registers the production planner GameUi (the plan copy and sender live in MainGameModelRegistration)
+    internal static class ProductionPlannerGameUiRegistration
+    {
+        public static void Register(ContainerBuilder builder)
+        {
+            builder.RegisterEntryPoint<ProductionCatalogSource>().AsSelf();
+            builder.Register<ProductionPlannerSession>(Lifetime.Singleton);
+            builder.RegisterEntryPoint<ProductionPlannerModel>().AsSelf();
+            builder.Register<ProductionPlannerPlanListCommands>(Lifetime.Singleton);
+            builder.Register<ProductionPlannerCommands>(Lifetime.Singleton).As<IProductionPlannerCommands>();
+            builder.Register<ProductionPlannerEntryCommands>(Lifetime.Singleton).As<IProductionPlannerEntryCommands>();
+            builder.RegisterEntryPoint<ProductionPlannerPresenter>();
+        }
+    }
+}
+```
+
+`MainGameUiRegistration.cs`: `ChallengeGameUiRegistration.Register(builder);` の直後に `ProductionPlannerGameUiRegistration.Register(builder);` と using。
+
+- [ ] **Step 11: コンパイルしテストを実行して通ることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlanner|UIState|UiState|UiScreen|UiActiveLayer|ScreenBackdrop|TrainRidingHud|HotbarViewModelFactory|InventoryScreenVisibility|Recipe|UiThemeImportBundle|UiCommandRejectReason"`
+Expected: ErrorCount 0 / 全 PASS。続けて L3: `uloop run-tests --project-path ./moorestech_client --filter-type class --filter-value "Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner.ProductionPlannerScreenOpenCloseTest" --timeout-seconds 1200`（終わった後のドメインリロード中は 45 秒待って再試行）
+
+- [ ] **Step 12: コミットする**
+
+```bash
+git add moorestech_client "Localization/localization.csv" .agents/skills/ref-uitk-design/references/visual-vocabulary.md
+git commit -m "生産計画画面の骨組み（UI状態・経路・計画の新規/名前変更/削除・タブ）とレシピビューアの入口を足す"
+```
+
