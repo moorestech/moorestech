@@ -30,19 +30,6 @@ namespace Client.Game.InGame.ProductionPlan.Model
         // Graph node key ("Item:<guid>"); round-trippable so taps map back to the material
         public string ToNodeKey() => $"{Kind}:{Guid}";
 
-        public static bool TryParseNodeKey(string key, out MaterialKey material)
-        {
-            material = default;
-            // 外から届いたキーは、ノードに使う2種類の接頭辞だけを受け付ける
-            // Accept only the two prefixes used by graph nodes
-            var parts = key?.Split(':');
-            if (parts == null || parts.Length != 2 || !Guid.TryParse(parts[1], out var guid)) return false; // silent-ok: 不正なキーを結果で表す / 呼び出し側が false を扱う
-            if (parts[0] != nameof(MaterialKind.Item) && parts[0] != nameof(MaterialKind.Fluid)) return false; // silent-ok: 未知の素材種別を結果で表す / 呼び出し側が false を扱う
-            var kind = parts[0] == nameof(MaterialKind.Item) ? MaterialKind.Item : MaterialKind.Fluid;
-            material = new MaterialKey(kind, guid);
-            return true;
-        }
-
         public bool Equals(MaterialKey other) => Kind == other.Kind && Guid == other.Guid;
         public override bool Equals(object obj) => obj is MaterialKey other && Equals(other);
         public override int GetHashCode() => HashCode.Combine((int)Kind, Guid);

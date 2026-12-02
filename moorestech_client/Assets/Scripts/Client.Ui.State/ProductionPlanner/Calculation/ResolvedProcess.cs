@@ -10,12 +10,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     public abstract class ResolvedProcess
     {
         public MaterialKey Material { get; }
-        public bool IsAuto { get; }
 
-        protected ResolvedProcess(MaterialKey material, bool isAuto)
+        protected ResolvedProcess(MaterialKey material)
         {
             Material = material;
-            IsAuto = isAuto;
         }
 
         public abstract bool SameChoiceAs(ResolvedProcess other);
@@ -25,19 +23,19 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         public ProductionRecipe Recipe { get; }
 
-        public RecipeProcess(MaterialKey material, bool isAuto, ProductionRecipe recipe) : base(material, isAuto)
+        internal RecipeProcess(MaterialKey material, ProductionRecipe recipe) : base(material)
         {
             Recipe = recipe;
         }
 
-        public override bool SameChoiceAs(ResolvedProcess other) => other is RecipeProcess r && r.Recipe.RecipeGuid == Recipe.RecipeGuid;
+        public override bool SameChoiceAs(ResolvedProcess other) => other is RecipeProcess r && r.Recipe == Recipe;
     }
 
     public sealed class SourceProcess : ResolvedProcess
     {
         public ProductionSource Source { get; }
 
-        public SourceProcess(MaterialKey material, bool isAuto, ProductionSource source) : base(material, isAuto)
+        internal SourceProcess(ProductionSource source) : base(source.Material)
         {
             Source = source;
         }
@@ -47,7 +45,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
     public sealed class SuppliedProcess : ResolvedProcess
     {
-        public SuppliedProcess(MaterialKey material) : base(material, false)
+        internal SuppliedProcess(MaterialKey material) : base(material)
         {
         }
 
@@ -56,7 +54,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
     public sealed class LockedProcess : ResolvedProcess
     {
-        public LockedProcess(MaterialKey material) : base(material, true)
+        internal LockedProcess(MaterialKey material) : base(material)
         {
         }
 

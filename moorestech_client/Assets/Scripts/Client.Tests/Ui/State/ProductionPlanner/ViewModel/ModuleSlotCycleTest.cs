@@ -23,6 +23,16 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _speed = ModuleNamed("TestSpeedModule");
             _quality = ModuleNamed("TestQualityModule");
+
+            #region Internal
+
+            ProductionModule ModuleNamed(string name)
+            {
+                var master = MasterHolder.ItemMaster.Items.Modules.Single(m => m.Name == name);
+                return new ProductionModule(MasterHolder.ItemMaster.GetItemId(master.ItemGuid), master, 1);
+            }
+
+            #endregion
         }
 
         [Test]
@@ -44,10 +54,5 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             CollectionAssert.IsEmpty(slots, "速度の次の品質を飛ばして空へ戻る");
         }
 
-        private static ProductionModule ModuleNamed(string name)
-        {
-            var master = MasterHolder.ItemMaster.Items.Modules.Single(m => m.Name == name);
-            return new ProductionModule(master.ItemGuid, MasterHolder.ItemMaster.GetItemId(master.ItemGuid), master);
-        }
     }
 }

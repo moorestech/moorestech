@@ -9,11 +9,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// 自動選定で再生レシピ（入力がその素材を食う工程でしか賄えずループに陥るもの）を見分ける
     /// Detects recycling recipes for auto selection (an input only obtainable by consuming the material, which loops)
     /// </summary>
-    public static class RecyclingRecipeFilter
+    internal static class RecyclingRecipeFilter
     {
         private static readonly IReadOnlyDictionary<MaterialKey, ResolvedProcess> NoSelections = new Dictionary<MaterialKey, ResolvedProcess>();
 
-        public static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
         {
             return FeedsWithoutConsuming(catalog, recipe, material, NoSelections);
         }

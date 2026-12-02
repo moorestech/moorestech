@@ -2,11 +2,13 @@ using System.Collections;
 using System.Linq;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
 using Client.Game.InGame.UI.UIState;
 using Client.Playtest.Operations;
 using Client.Playtest.Operations.Ui;
 using Client.Ui.Foundation.Root;
-using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Playtest.Input;
+using UnityEngine.InputSystem;
 using Core.Master;
 using Cysharp.Threading.Tasks;
 using Game.UnlockState;
@@ -56,38 +58,61 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 var catalog = resolver.Resolve<Client.Ui.State.ProductionPlanner.Catalog.IProductionCatalogLookup>();
                 await UniTask.WaitUntil(() => catalog.GetCurrent().CanBeTarget(guid)).Timeout(System.TimeSpan.FromSeconds(10));
                 await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
-                resolver.Resolve<IProductionPlannerEntryCommands>().AddTargetAndOpen(unlocked);
-                await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.ProductionPlanner).Timeout(System.TimeSpan.FromSeconds(10));
-                await UniTask.WaitUntil(() => IsShown("production-planner-panel")).Timeout(System.TimeSpan.FromSeconds(5));
+                await OpenFromRecipe(unlocked, uiStateControl);
+                await UniTask.WaitUntil(() => IsShown(root, "production-planner-panel")).Timeout(System.TimeSpan.FromSeconds(5));
 
                 // 計画がサーバーから戻り、画面に出ている
                 // The plan came back from the server and the screen shows it
                 var store = resolver.Resolve<ClientProductionPlanStore>();
                 await UniTask.WaitUntil(() => store.Plans.Value.Count == 1).Timeout(System.TimeSpan.FromSeconds(10));
                 Assert.AreEqual(MasterHolder.ItemMaster.GetItemGuid(unlocked), store.Plans.Value[0].Targets.Single().ItemGuid);
-                Assert.IsFalse(IsShown("inventory-panel"), "持ち物は出ない");
+                Assert.IsFalse(IsShown(root, "inventory-panel"), "持ち物は出ない");
 
-                // インベントリへ戻る
-                // Return to the inventory
-                await TransitionTo(uiStateControl, UIStateEnum.PlayerInventory);
-                await UniTask.WaitUntil(() => !IsShown("production-planner-panel") && IsShown("inventory-panel")).Timeout(System.TimeSpan.FromSeconds(5));
-
-                #region Internal
-
-                // 祖先まで display が Flex で、幅がある
-                // Display is Flex up the ancestors and the element has width
-                bool IsShown(string testid)
+                // 新規参加時の全量取得と、接続済み画面の全量放送の両方で同じ2件を受ける
+                // Compare both plans through an initial fetch and through the live full-list broadcast
+                var first = store.Plans.Value.Single();
+                var second = new ProductionPlanSnapshot(System.Guid.NewGuid(), "別の計画", new[] { new PlanTarget(guid, 23) }, first.Belt, first.Processes, first.NodePositions);
+                var token = System.Threading.CancellationToken.None;
+                Assert.AreEqual(ProductionPlanEditOutcome.Success, await resolver.Resolve<IProductionPlanEditSender>().Create(second, token));
+                await UniTask.WaitUntil(() => store.Plans.Value.Count == 2).Timeout(System.TimeSpan.FromSeconds(10));
+                var joining = new ClientProductionPlanStore();
+                Assert.IsTrue(await joining.EnsureComplete(token));
+                foreach (var received in new[] { store.Plans.Value, joining.Plans.Value })
                 {
-                    var element = root.Q(testid);
-                    if (element == null || element.worldBound.width <= 0f) return false;
-                    for (var current = element; current != null; current = current.parent)
-                    {
-                        if (current.resolvedStyle.display == UnityEngine.UIElements.DisplayStyle.None) return false;
-                    }
-                    return true;
+                    CollectionAssert.AreEqual(new[] { first.PlanGuid, second.PlanGuid }, received.Select(plan => plan.PlanGuid));
+                    CollectionAssert.AreEqual(new[] { 10d, 23d }, received.Select(plan => plan.Targets.Single().PerMinute));
                 }
 
-                #endregion
+                // 画面にカーソルを重ねた右短押しとEscを実入力で確認する
+                // Exercise both right tap over the screen and Escape via the input path
+                await PlaytestUiElementOps.HoverUi("production-planner-viewport");
+                SemanticInput.MouseButtonDown(1);
+                await UniTask.DelayFrame(2);
+                SemanticInput.MouseButtonUp(1);
+                await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.PlayerInventory).Timeout(System.TimeSpan.FromSeconds(5));
+                await OpenFromRecipe(unlocked, uiStateControl);
+                await SemanticInput.TapKey(Key.Escape);
+                await UniTask.WaitUntil(() => !IsShown(root, "production-planner-panel") && IsShown(root, "inventory-panel")).Timeout(System.TimeSpan.FromSeconds(5));
+            }
+
+            async UniTask OpenFromRecipe(ItemId unlocked, UIStateControl uiStateControl)
+            {
+                await PlaytestUiElementOps.ClickUi($"item-list-cell-{unlocked.AsPrimitive()}");
+                await PlaytestUiElementOps.ClickUi("recipe-viewer-add-to-plan");
+                await UniTask.WaitUntil(() => uiStateControl.CurrentState == UIStateEnum.ProductionPlanner).Timeout(System.TimeSpan.FromSeconds(10));
+            }
+
+            // 祖先まで display が Flex で、幅がある
+            // Display is Flex up the ancestors and the element has width
+            bool IsShown(VisualElement root, string testid)
+            {
+                var element = root.Q(testid);
+                if (element == null || element.worldBound.width <= 0f) return false;
+                for (var current = element; current != null; current = current.parent)
+                {
+                    if (current.resolvedStyle.display == UnityEngine.UIElements.DisplayStyle.None) return false;
+                }
+                return true;
             }
 
             #endregion

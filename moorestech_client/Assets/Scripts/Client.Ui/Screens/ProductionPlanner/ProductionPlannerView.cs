@@ -21,6 +21,7 @@ namespace Client.Ui.Screens.ProductionPlanner
     {
         private readonly ProductionPlannerTopBar _topBar;
         private readonly Dictionary<ProductionPlannerTab, VisualElement> _tabContents = new();
+        private readonly LocalizedLabel _notConverged;
         private readonly LocalizedLabel _noPlan;
         private readonly VisualElement _body;
         private readonly List<IProductionPlannerSection> _sections = new();
@@ -47,6 +48,9 @@ namespace Client.Ui.Screens.ProductionPlanner
             _noPlan.AddToClassList(UiTypographyClass.TextDimmed);
             _noPlan.AddToClassList("production-planner__no-plan");
             panel.Add(_noPlan);
+            _notConverged = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.NotConverged)) { name = "production-planner-not-converged" };
+            _notConverged.AddToClassList("plan-graph__warning");
+            panel.Add(_notConverged);
 
             // 左の大部分にタブの中身、右に列
             // Tab content takes most of the left; the column sits on the right
@@ -85,13 +89,15 @@ namespace Client.Ui.Screens.ProductionPlanner
         public void Render(ProductionPlannerViewModel vm)
         {
             _topBar.Render(vm);
-            var ready = vm.Plan as PlanReadyState;
+            var ready = vm.Plan as PlanContext;
+            if (ready == null) _noPlan.SetText(new UiText(vm.Plan is UnavailablePlanState ? LocalizationKeys.Ui.CommandRejected.ProductionPlanRequestFailed : LocalizationKeys.Ui.ProductionPlanner.NoPlan));
             UiDisplay.SetShown(_noPlan, ready == null);
             UiDisplay.SetShown(_body, ready != null);
+            UiDisplay.SetShown(_notConverged, ready?.Result.Status == Client.Ui.State.ProductionPlanner.Calculation.DemandSolveStatus.NotConverged);
             foreach (var (tab, content) in _tabContents) UiDisplay.SetShown(content, tab == vm.Tab);
             // silent-ok: 計画が無ければ中身は描かない / _noPlan の案内が見えている
             if (ready == null) return;
-            foreach (var section in _sections) section.Render(ready.Context, vm.Tab);
+            foreach (var section in _sections) section.Render(ready, vm.Tab);
         }
 
         public void SetShown(bool shown)

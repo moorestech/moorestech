@@ -29,13 +29,18 @@ namespace Client.Ui.State.Tutorial.Overlay
             // 生産計画を開くと非表示にし、閉じると現在の進行状態から復元する
             // Hide during planning and restore the latest progress on return
             _routing.Current.Select(snapshot => snapshot.Screen == UiScreen.ProductionPlanner).DistinctUntilChanged().Subscribe(_ => Rebuild());
+
+            #region Internal
+
+            void Rebuild()
+            {
+                _current.Value = _routing.Current.Value.Screen == UiScreen.ProductionPlanner
+                    ? TutorialOverlayViewModel.Empty
+                    : _projection.Project(_store.GetCurrent());
+            }
+
+            #endregion
         }
 
-        private void Rebuild()
-        {
-            _current.Value = _routing.Current.Value.Screen == UiScreen.ProductionPlanner
-                ? TutorialOverlayViewModel.Empty
-                : _projection.Project(_store.GetCurrent());
-        }
     }
 }

@@ -22,8 +22,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void SelectTab(ProductionPlannerTab tab) => Record($"selectTab:{tab}");
         public void SetShowPower(bool showPower) => Record($"setShowPower:{showPower}");
         public void SelectProcess(MaterialKey material) => Record($"selectProcess:{material.ToNodeKey()}");
-        public void ClearProcessSelection() => Record("clearProcess");
-        public void SetTargetPerMinute(Guid itemGuid, double perMinute) => Record($"setTarget:{itemGuid}:{perMinute}");
+        public Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute)
+        {
+            if (!ProductionPlanEditGuard.IsValidTargetRate(perMinute)) return Cysharp.Threading.Tasks.UniTask.FromResult(false);
+            Record($"setTarget:{itemGuid}:{perMinute}");
+            return Cysharp.Threading.Tasks.UniTask.FromResult(true);
+        }
         public void RemoveTarget(Guid itemGuid) => Record($"removeTarget:{itemGuid}");
         public void AddTarget(Guid itemGuid) => Record($"addTarget:{itemGuid}");
         public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");

@@ -38,15 +38,25 @@ namespace Client.Game.InGame.ProductionPlan.Model
 
         // 全部空の枠も既定に数える（枠を一巡して空へ戻した工程を保存から外すため）
         // All-empty slots also count as default (so a process cycled back to empty slots is dropped from the save)
-        public bool IsDefault => Machine is AutoMachineChoice && HasNoModule() && Endpoint == ProcessEndpoint.Produce;
-
-        private bool HasNoModule()
+        public bool IsDefault
         {
-            foreach (var guid in ModuleItemGuids)
+            get
             {
-                if (guid != Guid.Empty) return false;
+                return Machine is AutoMachineChoice && HasNoModule() && Endpoint == ProcessEndpoint.Produce;
+
+                #region Internal
+
+                bool HasNoModule()
+                {
+                    foreach (var guid in ModuleItemGuids)
+                    {
+                        if (guid != Guid.Empty) return false;
+                    }
+                    return true;
+                }
+
+                #endregion
             }
-            return true;
         }
     }
 }

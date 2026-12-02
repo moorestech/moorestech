@@ -8,6 +8,6 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     /// </summary>
     public interface IProductionPlannerEntryCommands
     {
-        void AddTargetAndOpen(ItemId itemId);
+        void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime);
     }
 }

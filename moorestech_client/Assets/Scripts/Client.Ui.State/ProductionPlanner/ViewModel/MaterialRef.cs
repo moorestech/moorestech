@@ -14,19 +14,19 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
     public sealed class ItemMaterialRef : MaterialRef
     {
         public ItemId ItemId { get; }
-        public ItemMaterialRef(ItemId itemId) { ItemId = itemId; }
+        internal ItemMaterialRef(ItemId itemId) { ItemId = itemId; }
     }
 
     public sealed class FluidMaterialRef : MaterialRef
     {
         public FluidId FluidId { get; }
-        public FluidMaterialRef(FluidId fluidId) { FluidId = fluidId; }
+        internal FluidMaterialRef(FluidId fluidId) { FluidId = fluidId; }
     }
 
     public sealed class UnresolvedMaterialRef : MaterialRef
     {
         public MaterialKey Material { get; }
-        public UnresolvedMaterialRef(MaterialKey material) { Material = material; }
+        internal UnresolvedMaterialRef(MaterialKey material) { Material = material; }
     }
 
     public static class MaterialRefResolver

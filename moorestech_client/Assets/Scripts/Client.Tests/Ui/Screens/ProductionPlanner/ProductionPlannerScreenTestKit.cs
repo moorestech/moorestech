@@ -54,16 +54,21 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
                 Fixture.BuildRecipe(Fixture.CrushRecipe, crusher, 4, new[] { Fixture.Amount(ore, 1) }, new[] { Fixture.Amount(dust, 2) }),
                 Fixture.BuildRecipe(Fixture.SmeltRecipe, furnace, 8, new[] { Fixture.Amount(dust, 1) }, new[] { Fixture.Amount(ingot, 2) }),
             };
-            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(miner, ore, 60) }, new[] { new ProductionBelt(blocks[0], MasterHolder.BlockMaster.GetBlockId(blocks[0]), 0, 120) }, Array.Empty<ProductionModule>(), 1, new System.Collections.Generic.HashSet<Guid> { ore.Guid, dust.Guid, ingot.Guid });
+            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(miner, ore, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, Array.Empty<ProductionModule>(), 1, new System.Collections.Generic.HashSet<Guid> { ore.Guid, dust.Guid, ingot.Guid });
             var targets = MasterHolder.ItemMaster.GetItemAllIds().Select(MasterHolder.ItemMaster.GetItemGuid).Where(id => id != ingot.Guid).Prepend(ingot.Guid).Take(targetCount).Select(id => new PlanTarget(id, perMinute)).ToArray();
             var plan = new ProductionPlanSnapshot(PlanGuid, "Iron", targets, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectTarget, ingot, showPower);
-            return new ProductionPlannerViewModel(new[] { new PlanListEntry(PlanGuid, "Iron", true) }, new PlanReadyState(context), tab);
+            return new ProductionPlannerViewModel(new[] { new PlanListEntry(PlanGuid, "Iron", true) }, context, tab);
+
+            #region Internal
+
+            ProductionMachine Machine(Guid blockGuid, double watts, int slots)
+            {
+                return new ProductionMachine(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
+            }
+
+            #endregion
         }
 
-        private static ProductionMachine Machine(Guid blockGuid, double watts, int slots)
-        {
-            return new ProductionMachine(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
-        }
     }
 }

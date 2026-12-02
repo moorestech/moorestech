@@ -14,7 +14,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 目標から原料まで字下げでたどる()
         {
             var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
-            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets, out _);
             CollectionAssert.AreEqual(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
             CollectionAssert.AreEqual(new[] { 0, 1, 2 }, rows.Select(r => r.Depth));
             Assert.AreEqual(15d, rows[1].PerMinute, 1e-9);
@@ -28,7 +28,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             // 粉 15/分（インゴット用）と粉 30/分（目標）: 粉砕機は合計 1.5 台、インゴット側の行は 0.5 台
             // Dust 15/min for ingot and dust 30/min as a target: 1.5 crushers total, 0.5 on the ingot row
             var plan = Plan(new[] { Target(Ingot, 30), Target(Dust, 30) }, Array.Empty<PlanProcessSetting>());
-            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan), plan.Targets, out _);
             var dustRows = rows.Where(r => r.Material.Equals(Dust)).ToList();
             Assert.AreEqual(2, dustRows.Count);
             Assert.AreEqual(0.5d, dustRows.Single(r => r.Depth == 1).MachineCount, 1e-9);
@@ -39,7 +39,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 循環はたどりかけた素材で止めて印を付ける()
         {
             var plan = Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>());
-            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(TankCycle(), plan), plan.Targets);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(TankCycle(), plan), plan.Targets, out _);
             Assert.AreEqual(EmptyTank, rows.Single(r => r.IsCycle).Material);
             Assert.LessOrEqual(rows.Count, PlanTreeBuilder.MaxRows);
         }
@@ -62,7 +62,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 副産物だけで賄う目標から供給元と鉱石までたどる()
         {
             var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
-            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(Splitter(), plan), plan.Targets);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(Splitter(), plan), plan.Targets, out _);
             var branch = rows.SkipWhile(row => row.Depth != 0 || !row.Material.Equals(Slag)).ToArray();
             CollectionAssert.AreEqual(new[] { Slag, Dust, Ore }, branch.Select(row => row.Material));
             Assert.AreEqual(0d, branch[0].MachineCount);
@@ -73,7 +73,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 副産物と直接生産を併用するとき直属の原料は直接生産分だけを数える()
         {
             var plan = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
-            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), plan), plan.Targets);
+            var rows = PlanTreeBuilder.Build(ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), plan), plan.Targets, out _);
             var branch = rows.SkipWhile(row => row.Depth != 0 || !row.Material.Equals(Slag)).ToArray();
             var children = branch.Where(row => row.Depth == 1).ToArray();
             Assert.AreEqual(5d, children.Single(row => row.Material.Equals(Ore)).PerMinute, 1e-9);

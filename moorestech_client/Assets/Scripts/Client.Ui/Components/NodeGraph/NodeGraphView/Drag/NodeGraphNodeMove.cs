@@ -11,7 +11,7 @@ namespace Client.Ui.Components.NodeGraph
         public string Key { get; }
         public Vector2 TreePosition { get; }
 
-        public NodeGraphNodeMove(string key, Vector2 treePosition)
+        internal NodeGraphNodeMove(string key, Vector2 treePosition)
         {
             Key = key;
             TreePosition = treePosition;

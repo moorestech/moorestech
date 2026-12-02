@@ -21,7 +21,6 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
     {
         public const string CommandName = "productionPlanner.addTarget";
-        public const double DefaultPerMinute = 10d;
 
         private readonly ClientProductionPlanStore _store;
         private readonly ProductionPlannerSession _session;
@@ -42,8 +41,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             _toaster = toaster;
         }
 
-        public void AddTargetAndOpen(ItemId itemId)
+        public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime)
         {
+            var selection = _session.SelectionVersion;
             Run().Forget();
 
             #region Internal
@@ -52,16 +52,27 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             {
                 // 選択中の計画へ足す。無ければ「計画 N」を作る。未解放・機械で作れない・目標の上限は画面内の一覧と同じ規則で弾く
                 // Add to the selected plan, or create "Plan N"; locked, not machine-made and the target limit use the same rule as the in-screen list
+                var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
+                if (cancelled || lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 入口は閉じられた / 現在の選択を保つ
+                if (!complete)
+                {
+                    ProductionPlanEditReporter.Report(_toaster, CommandName, ProductionPlanEditOutcome.RequestFailed);
+                    return;
+                }
                 var isNew = _store.Plans.Value.Count == 0;
                 var plan = SelectedOrNew();
                 var itemGuid = MasterHolder.ItemMaster.GetItemGuid(itemId);
-                if (!ProductionPlanEditGuard.TryAcceptTarget(_catalog.GetCurrent(), plan, itemGuid, out var reason))
+                if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
                 {
                     Debug.LogWarning($"[{CommandName}] item {itemId} refused: {reason}; not added");
                     _toaster.Report(CommandName, UiCommandRejected.Of(reason));
                     return;
                 }
-                var edited = ProductionPlanEditing.AddTarget(plan, itemGuid, DefaultPerMinute);
+                if (edited == plan)
+                {
+                    Open(plan.PlanGuid);
+                    return;
+                }
                 // 最初の作成が返るまで、同じ入口から二つ目の計画を作らせない
                 // Coalesce repeated entry presses until the outstanding edit completes
                 if (_sending)
@@ -84,8 +95,15 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     ProductionPlanEditReporter.Report(_toaster, CommandName, outcome);
                     return;
                 }
-                _session.SelectPlan(edited.PlanGuid);
-                _requester.RequestTransition(UIStateEnum.ProductionPlanner);
+                await _store.WaitForTarget(edited.PlanGuid, itemGuid, lifetime);
+                if (lifetime.IsCancellationRequested || selection != _session.SelectionVersion) return; // silent-ok: 画面か選択が変わった / 現在の画面を保つ
+                Open(edited.PlanGuid);
+            }
+
+            void Open(Guid planGuid)
+            {
+                if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) _session.SelectPlan(planGuid);
+                else _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
             }
 
             Game.InGame.ProductionPlan.Model.ProductionPlanSnapshot SelectedOrNew()

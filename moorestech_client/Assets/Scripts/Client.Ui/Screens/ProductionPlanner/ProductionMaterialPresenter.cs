@@ -23,7 +23,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             _content = content;
         }
 
-        public bool TryIcon(MaterialRef material, out UiIcon icon)
+        internal bool TryIcon(MaterialRef material, out UiIcon icon)
         {
             icon = material switch
             {
@@ -34,7 +34,7 @@ namespace Client.Ui.Screens.ProductionPlanner
             return icon != null;
         }
 
-        public UiText Name(MaterialRef material)
+        internal UiText Name(MaterialRef material)
         {
             return material switch
             {
@@ -45,19 +45,19 @@ namespace Client.Ui.Screens.ProductionPlanner
             };
         }
 
-        public UiIcon MachineIcon(ProductionMachine machine) => _content.Block(machine.BlockId);
+        internal UiIcon MachineIcon(ProductionMachine machine) => _content.Block(machine.BlockId);
 
-        public UiText MachineName(ProductionMachine machine) => BlockName(machine.BlockGuid);
+        internal UiText MachineName(ProductionMachine machine) => BlockName(machine.BlockGuid);
 
-        public bool TryBlockIcon(Guid blockGuid, out UiIcon icon)
+        internal bool TryBlockIcon(Guid blockGuid, out UiIcon icon)
         {
             var id = MasterHolder.BlockMaster.GetBlockIdOrNull(blockGuid);
             icon = id.HasValue ? _content.Block(id.Value) : null;
             return icon != null;
         }
 
-        public UiText BlockName(Guid blockGuid) => UiText.FromContent(ContentLocalizationKeys.BlockName(blockGuid));
+        internal UiText BlockName(Guid blockGuid) => UiText.FromContent(ContentLocalizationKeys.BlockName(blockGuid));
 
-        public UiIcon ItemIcon(ItemId itemId) => _content.Item(itemId);
+        internal UiIcon ItemIcon(ItemId itemId) => _content.Item(itemId);
     }
 }

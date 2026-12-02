@@ -27,7 +27,7 @@ namespace Client.Tests.Ui.Screens.Recipe
             // Names resolve through the master, so load the test mod; without a texture the ID text stands in
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var content = new GameContentPresentation(new FakeContentTextureSource(null, null, null));
-            return new RecipeEntryPartsContext(content, commands, selection, new RecordingEntryCommands());
+            return new RecipeEntryPartsContext(content, commands, selection);
         }
 
         public static RecipeViewerItemSelected Selected(int itemId, params RecipeEntryViewModel[] entries)
@@ -70,6 +70,6 @@ namespace Client.Tests.Ui.Screens.Recipe
     /// </summary>
     public sealed class RecordingEntryCommands : CommandRecorder<ItemId>, IProductionPlannerEntryCommands
     {
-        public void AddTargetAndOpen(ItemId itemId) => Record(itemId);
+        public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime) => Record(itemId);
     }
 }

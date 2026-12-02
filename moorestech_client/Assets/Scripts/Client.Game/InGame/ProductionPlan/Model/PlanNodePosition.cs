@@ -9,7 +9,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
     public sealed class PlanNodePosition
     {
         public MaterialKey Material { get; }
-        public Vector2 Position { get; }
+        internal Vector2 Position { get; }
 
         public PlanNodePosition(MaterialKey material, Vector2 position)
         {

@@ -24,11 +24,10 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         void SelectTab(ProductionPlannerTab tab);
         void SetShowPower(bool showPower);
         void SelectProcess(MaterialKey material);
-        void ClearProcessSelection();
 
         // 目標
         // Targets
-        void SetTargetPerMinute(Guid itemGuid, double perMinute);
+        Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute);
         void RemoveTarget(Guid itemGuid);
         void AddTarget(Guid itemGuid);
 

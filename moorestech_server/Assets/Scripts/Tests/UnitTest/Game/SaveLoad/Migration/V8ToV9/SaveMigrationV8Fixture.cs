@@ -31,13 +31,17 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration
                     PlacedBlock(2, new JObject { [CleanRoomKey] = packaging })),
                 ["gameUnlockState"] = JObject.Parse($"{{\"itemUnlockStateInfos\":[{{\"guid\":\"{TransistorWaferG1}\",\"isUnlocked\":true}},{{\"guid\":\"{TransistorWaferG3}\",\"isUnlocked\":false}}]}}"),
             };
-        }
 
-        // 水平北・座標・guidを持つ最小ブロック（guidは架空）
-        // Minimal block with flat north, position, guid (guid is fictional)
-        private static JObject PlacedBlock(int x, JObject state)
-        {
-            return new JObject { ["blockGuid"] = $"00000000-0000-0000-0000-00000000000{x}", ["instanceId"] = x, ["X"] = x, ["Y"] = 0, ["Z"] = 0, ["direction"] = 4, ["state"] = state };
+            #region Internal
+
+            // 水平北・座標・guidを持つ最小ブロック（guidは架空）
+            // Minimal block with flat north, position, guid (guid is fictional)
+            JObject PlacedBlock(int x, JObject state)
+            {
+                return new JObject { ["blockGuid"] = $"00000000-0000-0000-0000-00000000000{x}", ["instanceId"] = x, ["X"] = x, ["Y"] = 0, ["Z"] = 0, ["direction"] = 4, ["state"] = state };
+            }
+
+            #endregion
         }
 
         internal static JObject Pending(JObject save)

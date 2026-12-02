@@ -11087,7 +11087,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - **D42 強6（クライアントがサーバーの `ProductionPlanValidator`・`ProductionPlanJsonObject` を使う）は直さない。** 検証をサーバーとクライアントで 1 本にするため（受信した計画も同じ規則で弾く。D24 の上限の定数もここから読む）。Interface 層を新設すると型が増えるだけで、参照の向き（Client → Game）は既存と同じ。
 - **D43 強7 は D23 で直した。**
 - **D44 弱4（`GetAll` が通信失敗で null を返す）は据え置く。** 呼び手（初期データの取得）が null を見てログを出し、空の一覧で続ける（既に plan に書いてある）。帰結: 「未着」と「計画が 0 件」は戻り値の型では区別されないが、ログで区別できる。
-- **D45 弱6（`GetSaveJsonObject` が `List` を返す）は据え置く。** 前例 `Game.Blueprint/BlueprintDatastore.cs:34`・`IBlueprintDatastore.cs:19` と同じ署名で、呼び手はセーブの組み立て 1 か所。帰結: 呼び手が書き換えられる型のままだが、呼び手は読むだけ。
+- **D45 セーブ組み立ては IProductionPlanLookup.Plans から独立した一覧を取得する。** AssembleSaveJsonText はこの読み取り口を使用する。未使用の ProductionPlanDatastore.GetSaveJsonObject は削除する。
 - **D46 弱10(f)（データストアの `FindIndex` 3 か所）は据え置く。** 同じクラスの中の 1 行の検索で、private メソッドにしても行数も読みやすさも変わらない。帰結: 検索の条件を変えるときは 3 か所を一緒に直す。
 - **D47 弱1（`Guid.Empty` と D5 の文）・弱2（固定ベルトの表示）は D17・D7・D5 の書き換えと D25 で直した。**
 - **D48 ベルトの選択肢の「自動でベルト無し」は種別 `BeltChoiceKind.AutoNoBelt` で表す（agent前提。再検査 W2・検査5-A）。** `BeltChoiceRow` は判別子 `Kind` と null の `Belt` を併用していた。`Belt` を読むのは null の判定だけだったので欄ごと消し、行は `Kind`・`BlockGuid`・`IsSelected` だけを持つ。名前は名前を出す種別でだけ引く。プレイヤーに見える差は無い。却下: 種別ごとの型に分ける（前例 `RailConnectionEditRequest`・`BlueprintRequest`。行は 4 種で欄が 2 つしかなく、判別子だけで閉じる）。

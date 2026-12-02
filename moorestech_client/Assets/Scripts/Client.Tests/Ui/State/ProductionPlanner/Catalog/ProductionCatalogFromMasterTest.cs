@@ -4,6 +4,9 @@ using Client.Game.InGame.ProductionPlan.Model;
 using Client.Tests.Ui.State.Recipe.Source;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using Core.Master;
+using Core.Item.Interface;
+using Game.Block.Interface.MachineUpgrade;
+using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Server.Boot;
 using Tests.Module.TestMod;
@@ -20,24 +23,40 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         private static readonly Guid FastBelt = Guid.Parse("7b3e1a10-0001-4000-8000-000000000013");
         private static readonly Guid BeltConveyorSplitter = Guid.Parse("00000000-0000-0000-0000-0000000000b1");
         private FakeGameUnlockStateData _unlock;
+        private ServiceProvider _services;
 
         [SetUp]
         public void SetUp()
         {
             // テスト用 mod をロードし、ブロック・アイテム・レシピを全部解放した偽を作る
             // Load the test mod and build a fake with every block, item and recipe unlocked
-            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            (_, _services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _unlock = new FakeGameUnlockStateData();
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, true);
             foreach (var itemId in MasterHolder.ItemMaster.GetItemAllIds()) _unlock.SetItem(itemId, true);
             foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) _unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
         }
 
+        private ProductionCatalog BuildCatalog() => ProductionCatalogFromMaster.Build(_unlock, 3, _services.GetService<ILevelInheritanceCraftCapLookup>(), _services.GetService<IItemStackLevelLookup>());
+
+        [Test]
+        public void 製作上限の解放で対応する継承素材が候補になる()
+        {
+            var target = MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(ForUnitTestLevelInheritanceIds.CappedTarget(2)));
+            var input = MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(ForUnitTestLevelInheritanceIds.Source(2)));
+            Assert.IsEmpty(BuildCatalog().RecipesProducing(target));
+            _services.GetService<ILevelInheritanceCraftCapUnlocker>().ApplyUnlockLevelInheritanceCraftLevelAction(MasterHolder.ResearchMaster.GetResearch(ForUnitTestLevelInheritanceIds.CraftCapResearchGuid).ClearedActions.items[0]);
+            var catalog = BuildCatalog();
+            Assert.IsTrue(catalog.CanBeTarget(target.Guid));
+            var recipe = catalog.RecipesProducing(target).Single(row => row.RecipeGuid == ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid);
+            Assert.IsTrue(0d < recipe.InputPerCraft(input));
+        }
+
         [Test]
         public void 解放済みのレシピは1回あたりの量と機械の定格で入る()
         {
-            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
-            Assert.IsTrue(catalog.TryGetRecipe(Recipe1, out var recipe));
+            var catalog = BuildCatalog();
+            var recipe = catalog.RecipesProducing(MaterialKey.Item(Item3)).Single(r => r.RecipeGuid == Recipe1);
             Assert.AreEqual(1.5d, recipe.Seconds, 1e-9);
             Assert.AreEqual(3d, recipe.InputPerCraft(MaterialKey.Item(Item1)), 1e-9);
             Assert.AreEqual(1d, recipe.OutputPerCraft(MaterialKey.Item(Item3)), 1e-9);
@@ -51,25 +70,25 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         public void 未解放のレシピと未解放の機械のレシピは入らない()
         {
             _unlock.SetMachineRecipe(Recipe1, false);
-            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).TryGetRecipe(Recipe1, out _), "レシピが未解放");
+            Assert.IsFalse(BuildCatalog().RecipesProducing(MaterialKey.Item(Item3)).Any(r => r.RecipeGuid == Recipe1), "レシピが未解放");
 
             _unlock.SetMachineRecipe(Recipe1, true);
             _unlock.SetBlock(TestElectricMachine, false);
-            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).TryGetRecipe(Recipe1, out _), "機械が未解放");
+            Assert.IsFalse(BuildCatalog().RecipesProducing(MaterialKey.Item(Item3)).Any(r => r.RecipeGuid == Recipe1), "機械が未解放");
         }
 
         [Test]
         public void 目標には品目と作り方の両方の解放が必要()
         {
-            Assert.IsTrue(ProductionCatalogFromMaster.Build(_unlock, 3).CanBeTarget(Item3));
+            Assert.IsTrue(BuildCatalog().CanBeTarget(Item3));
 
             var itemId = MasterHolder.ItemMaster.GetItemId(Item3);
             _unlock.SetItem(itemId, false);
-            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).CanBeTarget(Item3));
+            Assert.IsFalse(BuildCatalog().CanBeTarget(Item3));
 
             _unlock.SetItem(itemId, true);
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, false);
-            Assert.IsFalse(ProductionCatalogFromMaster.Build(_unlock, 3).CanBeTarget(Item3));
+            Assert.IsFalse(BuildCatalog().CanBeTarget(Item3));
         }
 
         [TestCase(2d, true)]
@@ -91,7 +110,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         [Test]
         public void 採掘機とポンプは毎分の取り方になる()
         {
-            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            var catalog = BuildCatalog();
             Assert.IsTrue(catalog.TryGetSource(TestElectricMiner, MaterialKey.Item(Item1), out var miner));
             Assert.AreEqual(60d, miner.PerMinutePerMachine, 1e-9);
             var water = catalog.SourcesFor(MaterialKey.Fluid(Item1));
@@ -101,7 +120,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         [Test]
         public void ベルトは直進1出口だけで既定は同点なら最速()
         {
-            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            var catalog = BuildCatalog();
             Assert.IsFalse(catalog.TryGetBelt(BeltConveyorSplitter, out _), "分岐器は数えない");
             Assert.IsTrue(catalog.TryGetDefaultBelt(out var belt));
             Assert.AreEqual(FastBelt, belt.BlockGuid);
@@ -112,7 +131,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
         public void ブロックが1つも解放されていなければベルトの既定は無い()
         {
             foreach (var block in MasterHolder.BlockMaster.Blocks.Data) _unlock.SetBlock(block.BlockGuid, false);
-            var catalog = ProductionCatalogFromMaster.Build(_unlock, 3);
+            var catalog = BuildCatalog();
             Assert.IsFalse(catalog.TryGetDefaultBelt(out _));
             Assert.AreEqual(0, catalog.Belts.Count);
         }

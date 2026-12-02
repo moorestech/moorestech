@@ -56,11 +56,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var row = _view.Q(className: "plan-side__picker-row");
             Assert.IsNotNull(row, "Kit の解放済みで機械で作れる品目が並ぶ");
             Submit(row.name);
-            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("addTarget:")));
+            CollectionAssert.Contains(_commands.Issued, $"addTarget:{row.name.Substring("production-planner-target-pick-".Length)}");
             Assert.AreEqual(DisplayStyle.None, _view.Q("production-planner-target-picker").resolvedStyle.display);
 
-            Submit(_view.Q(className: "plan-side__target-remove").name);
-            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("removeTarget:")));
+            var remove = _view.Q(className: "plan-side__target-remove");
+            Submit(remove.name);
+            CollectionAssert.Contains(_commands.Issued, $"removeTarget:{remove.name.Substring("production-planner-target-remove-".Length)}");
         }
 
         [Test]
@@ -117,8 +118,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         [Test]
         public void 有効な入力をEnterで送ったあと離れても二重送信しない()
         {
-            Render(Kit.TargetRate(30d));
-            var field = TargetField();
+            var vm = Kit.FullSideColumn();
+            Render(vm);
+            var item = ((PlanContext)vm.Plan).Plan.Targets[1].ItemGuid;
+            var field = _view.Q($"production-planner-target-{item}").Q<TextField>();
             field.Focus();
             simulate.FrameUpdate();
             field.value = "0.001";
@@ -127,18 +130,18 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             field.SendEvent(enter);
             field.Blur();
             simulate.FrameUpdate();
-            Assert.AreEqual(1, _commands.Issued.Count(c => c.StartsWith("setTarget:") && c.EndsWith(":0.001")));
+            Assert.AreEqual(1, _commands.Issued.Count(c => c == $"setTarget:{item}:0.001"));
         }
 
         [Test]
         public void 目標32件の末尾から追加と工程設定までスクロールして押せる()
         {
-            Render(Kit.FullSideColumn());
+            var vm = Kit.FullSideColumn();
+            Render(vm);
             var removes = _view.Query(className: "plan-side__target-remove").ToList();
             Assert.AreEqual(32, removes.Count);
-            var last = removes.Last();
-            ScrollToAndClick(last.name);
-            Assert.IsTrue(_commands.Issued.Any(c => c.StartsWith("removeTarget:")));
+            ScrollToAndClick(removes.Last().name);
+            CollectionAssert.Contains(_commands.Issued, $"removeTarget:{((PlanContext)vm.Plan).Plan.Targets[31].ItemGuid}");
             ScrollToAndClick("production-planner-stop-here");
             Assert.IsTrue(_commands.Issued.Any(c => c.EndsWith(":Supply")));
             ScrollToAndClick("production-planner-target-add");
@@ -177,7 +180,6 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsTrue(slots.All(slot => side.xMin <= slot.worldBound.xMin && slot.worldBound.xMax <= side.xMax));
             Assert.Greater(slots.Last().worldBound.y, slots.First().worldBound.y);
         }
-
         private TextField TargetField() => _view.Q(className: "plan-side__target-field").Q<TextField>();
 
         private void Render(ProductionPlannerViewModel vm)
@@ -186,9 +188,6 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             simulate.FrameUpdate();
             simulate.FrameUpdate();
         }
-
-        // 押し方は FormButtonTest と同じ（中心をクリック）
-        // Pressed the same way as FormButtonTest (click the center)
         private void Submit(string testid)
         {
             simulate.Click(_view.Q(testid).worldBound.center);

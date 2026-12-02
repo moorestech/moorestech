@@ -12,13 +12,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public readonly struct ProcessModifiers
     {
-        public static readonly ProcessModifiers None = new(1d, 1d, 0d);
+        internal static readonly ProcessModifiers None = new(1d, 1d, 0d);
 
-        public double TimeMultiplier { get; }
-        public double PowerMultiplier { get; }
-        public double ExtraOutputChance { get; }
+        internal double TimeMultiplier { get; }
+        internal double PowerMultiplier { get; }
+        private double ExtraOutputChance { get; }
 
-        public ProcessModifiers(double timeMultiplier, double powerMultiplier, double extraOutputChance)
+        private ProcessModifiers(double timeMultiplier, double powerMultiplier, double extraOutputChance)
         {
             TimeMultiplier = timeMultiplier;
             PowerMultiplier = powerMultiplier;
@@ -27,9 +27,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         // 追加出力はアイテムだけに効く（液体の出力は増えない）
         // Extra output applies to items only (fluid outputs do not grow)
-        public double YieldOf(MaterialKey material) => material.Kind == MaterialKind.Item ? 1d + ExtraOutputChance : 1d;
+        internal double YieldOf(MaterialKey material) => material.Kind == MaterialKind.Item ? 1d + ExtraOutputChance : 1d;
 
-        public static ProcessModifiers From(ProductionCatalog catalog, ProductionMachine machine, IReadOnlyList<System.Guid> moduleItemGuids)
+        internal static ProcessModifiers From(ProductionCatalog catalog, ProductionMachine machine, IReadOnlyList<System.Guid> moduleItemGuids)
         {
             // 1 スロットにスタック上限まで挿した前提。枠を超える分は数えず、空でないモジュールを捨てたときだけログへ（自動の機械が替わったときに起きる）
             // Assume full stacks per slot; entries beyond the slots are ignored, logged only when a real module is dropped (happens when auto switches machines)
@@ -56,7 +56,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     Debug.LogWarning($"[ProcessModifiers] quality module {module.ItemGuid} is not accepted by machine {machine.BlockGuid}; ignored in the calculation");
                     continue;
                 }
-                equipped.Add(new MachineModuleEffect.EquippedModule(module.Master, catalog.ModuleStackLimit));
+                equipped.Add(new MachineModuleEffect.EquippedModule(module.Master, System.Math.Min(module.ItemStackLimit, catalog.ModuleStackLimit)));
             }
             if (equipped.Count == 0) return None;
             var effect = MachineModuleEffect.Aggregate(equipped);

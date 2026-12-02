@@ -21,8 +21,23 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
         public PlanPowerFooter(VisualElement footer)
         {
-            _electric = Create(footer, "production-planner-power-electric");
-            _gear = Create(footer, "production-planner-power-gear");
+            _electric = Create("production-planner-power-electric");
+            _gear = Create("production-planner-power-gear");
+
+            #region Internal
+
+            LocalizedLabel Create(string testid)
+            {
+                // 計画が無い間は Render が来ないので、空の文で載せる（文の無い LocalizedLabel は載せた時に LogError を出す）
+                // Render does not run without a plan, so attach with empty text (a text-less LocalizedLabel logs an error on attach)
+                var label = new LocalizedLabel(UiText.Empty) { name = testid };
+                label.AddToClassList(UiTypographyClass.TextSm);
+                label.AddToClassList("production-planner__power");
+                footer.Add(label);
+                return label;
+            }
+
+            #endregion
         }
 
         public void Render(PlanContext context, ProductionPlannerTab tab)
@@ -41,15 +56,5 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             _gear.SetText(new UiText(LocalizationKeys.Ui.ProductionPlanner.GearPower, new[] { new LocalizationTextParam("total", ProductionNumberText.Decimal(power.GearPower)), new LocalizationTextParam("detail", perRpm) }));
         }
 
-        private static LocalizedLabel Create(VisualElement footer, string testid)
-        {
-            // 計画が無い間は Render が来ないので、空の文で載せる（文の無い LocalizedLabel は載せた時に LogError を出す）
-            // Render does not run without a plan, so attach with empty text (a text-less LocalizedLabel logs an error on attach)
-            var label = new LocalizedLabel(UiText.Empty) { name = testid };
-            label.AddToClassList(UiTypographyClass.TextSm);
-            label.AddToClassList("production-planner__power");
-            footer.Add(label);
-            return label;
-        }
     }
 }

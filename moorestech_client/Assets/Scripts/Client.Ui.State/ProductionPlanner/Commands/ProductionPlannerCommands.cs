@@ -43,19 +43,29 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public void DeleteSelectedPlan() => _planList.Delete().Forget();
         public void SelectTab(ProductionPlannerTab tab) => _session.SelectTab(tab);
         public void SetShowPower(bool showPower) => _session.SetShowPower(showPower);
-        public void SelectProcess(MaterialKey material) => _session.SelectProcess(material);
-        public void ClearProcessSelection() => _session.ClearProcessSelection();
+        public void SelectProcess(MaterialKey material)
+        {
+            if (TryGetSelected(out _)) _session.SelectProcess(material);
+        }
 
-        public void SetTargetPerMinute(Guid itemGuid, double perMinute)
+        public async Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute)
         {
             // 0 以下・非数は送らない（入力途中の値）。理由はログへ
             // Do not send non-positive or NaN values (mid-typing); the reason is logged
             if (!ProductionPlanEditGuard.IsValidTargetRate(perMinute))
             {
                 Debug.LogWarning($"[{EditCommandName}] perMinute {perMinute} for {itemGuid} is out of range; not sent");
-                return;
+                return false;
             }
-            if (TryGetSelected(out var plan)) Send(ProductionPlanEditing.SetTargetPerMinute(plan, itemGuid, perMinute)).Forget();
+            if (!TryGetSelected(out var plan) || plan.PlanGuid != planGuid)
+            {
+                Debug.LogWarning($"[{EditCommandName}] target rate edit belongs to an inactive plan {planGuid}");
+                return false;
+            }
+            var outcome = await _sender.Update(ProductionPlanEditing.SetTargetPerMinute(plan, itemGuid, perMinute), CancellationToken.None);
+            if (outcome == ProductionPlanEditOutcome.Success) return true;
+            ProductionPlanEditReporter.Report(_toaster, EditCommandName, outcome);
+            return false;
         }
 
         public void RemoveTarget(Guid itemGuid)
@@ -68,13 +78,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public void AddTarget(Guid itemGuid)
         {
             if (!TryGetSelected(out var plan)) return;
-            if (!ProductionPlanEditGuard.TryAcceptTarget(_catalog.GetCurrent(), plan, itemGuid, out var reason))
+            if (!ProductionPlanEditing.TryAddTarget(_catalog.GetCurrent(), plan, itemGuid, out var edited, out var reason))
             {
                 Debug.LogWarning($"[{EditCommandName}] target {itemGuid} refused before sending: {reason}");
                 _toaster.Report(EditCommandName, UiCommandRejected.Of(reason));
                 return;
             }
-            Send(ProductionPlanEditing.AddTarget(plan, itemGuid, ProductionPlannerEntryCommands.DefaultPerMinute)).Forget();
+            if (edited != plan) Send(edited).Forget();
         }
 
         public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate, IReadOnlyList<Guid> fittedModules)

@@ -27,15 +27,13 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
     public sealed class PlanGraphTabView : IProductionPlannerSection
     {
         private readonly NodeGraphView _graph;
-        private readonly LocalizedLabel _notConverged;
+        private System.Guid? _shownPlan;
         private readonly ProductionMaterialPresenter _materials;
         private readonly Dictionary<string, MaterialKey> _materialsByNodeKey = new();
 
         public PlanGraphTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
         {
             _materials = materials;
-            _notConverged = new LocalizedLabel(new UiText(LocalizationKeys.Ui.ProductionPlanner.NotConverged)) { name = "production-planner-not-converged" };
-            _notConverged.AddToClassList("plan-graph__warning");
             _graph = new NodeGraphView("production-planner", osCursor);
             _graph.AddToClassList("plan-graph");
             _graph.EnableNodeDrag();
@@ -53,7 +51,17 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             // 下の帯（GraphFooter）より前に入れる
             // Insert before the footer (GraphFooter)
             host.Insert(0, _graph);
-            host.Insert(0, _notConverged);
+
+            #region Internal
+
+            bool TryGetMaterial(string key, out MaterialKey material)
+            {
+                if (_materialsByNodeKey.TryGetValue(key, out material)) return true;
+                Debug.LogWarning($"[ProductionPlanner] node '{key}' is not in the rendered plan");
+                return false;
+            }
+
+            #endregion
         }
 
         public void Render(PlanContext context, ProductionPlannerTab tab)
@@ -61,7 +69,11 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             // silent-ok: 見えていないタブは描かない / タブを切り替えた Render で描く
             if (tab != ProductionPlannerTab.Graph) return;
             var graph = PlanGraphBuilder.Build(context);
-            UiDisplay.SetShown(_notConverged, graph.Status == DemandSolveStatus.NotConverged);
+            if (_shownPlan != context.Plan.PlanGuid)
+            {
+                _shownPlan = context.Plan.PlanGuid;
+                _graph.ResetInitialFocus();
+            }
 
             // 計画が切り替わったら、同素材でも以前の押下は新しい計画へ引き継がない
             // A press from a previous plan must never act on the same material in the new plan
@@ -83,29 +95,6 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
             string Key(string materialKey) => $"{prefix}/{materialKey}";
 
-            #endregion
-        }
-
-        private bool TryGetMaterial(string key, out MaterialKey material)
-        {
-            if (_materialsByNodeKey.TryGetValue(key, out material)) return true;
-            Debug.LogWarning($"[ProductionPlanner] node '{key}' is not in the rendered plan");
-            return false;
-        }
-
-        private static VisualElement EdgeLabel(PlanGraphEdgeViewModel edge)
-        {
-            // 「N/分」と、アイテムの矢印なら「ベルト N本」
-            // "N/min", plus "N belts" on item arrows
-            var box = new VisualElement();
-            box.AddToClassList("plan-graph__edge-label");
-            box.Add(Line(ProductionNumberText.PerMinute(edge.PerMinute)));
-            if (edge.Belt is ItemBeltLoad belts) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltCount, new[] { new LocalizationTextParam("count", belts.Belts.ToString(CultureInfo.InvariantCulture)) })));
-            if (edge.Belt is NoBeltLoad) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt)));
-            return box;
-
-            #region Internal
-
             LocalizedLabel Line(UiText text)
             {
                 var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
@@ -114,7 +103,20 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
                 return label;
             }
 
+            VisualElement EdgeLabel(PlanGraphEdgeViewModel edge)
+            {
+                // 「N/分」と、アイテムの矢印なら「ベルト N本」
+                // "N/min", plus "N belts" on item arrows
+                var box = new VisualElement();
+                box.AddToClassList("plan-graph__edge-label");
+                box.Add(Line(ProductionNumberText.PerMinute(edge.PerMinute)));
+                if (edge.Belt is ItemBeltLoad belts) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.BeltCount, new[] { new LocalizationTextParam("count", belts.Belts.ToString(CultureInfo.InvariantCulture)) })));
+                if (edge.Belt is NoBeltLoad) box.Add(Line(new UiText(LocalizationKeys.Ui.ProductionPlanner.NoBelt)));
+                return box;
+            }
+
             #endregion
         }
+
     }
 }

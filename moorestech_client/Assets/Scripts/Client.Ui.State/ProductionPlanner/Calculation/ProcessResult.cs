@@ -1,4 +1,4 @@
-using System;
+using Client.Game.InGame.ProductionPlan.Model;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
@@ -11,10 +11,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public static readonly ProcessPower None = new(0d, 0d, 0d);
 
         public double ElectricWatts { get; }
-        public double GearTorque { get; }
-        public double GearRpm { get; }
+        internal double GearTorque { get; }
+        internal double GearRpm { get; }
 
-        public ProcessPower(double electricWatts, double gearTorque, double gearRpm)
+        internal static ProcessPower Electric(double watts) => new(watts, 0d, 0d);
+        internal static ProcessPower Gear(double torque, double rpm) => new(0d, torque, rpm);
+
+        private ProcessPower(double electricWatts, double gearTorque, double gearRpm)
         {
             ElectricWatts = electricWatts;
             GearTorque = gearTorque;
@@ -29,6 +32,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     public sealed class ProcessResult
     {
         public ResolvedProcess Process { get; }
+        public MaterialKey EquipmentOwner { get; }
         public double ProducedPerMinute { get; }
         public double DemandPerMinute { get; }
         public double SurplusPerMinute { get; }
@@ -36,9 +40,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public ProcessPower Power { get; }
         public bool IsTarget { get; }
 
-        public ProcessResult(ResolvedProcess process, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)
+        public ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)
         {
             Process = process;
+            EquipmentOwner = equipmentOwner;
             ProducedPerMinute = producedPerMinute;
             DemandPerMinute = demandPerMinute;
             SurplusPerMinute = surplusPerMinute;
@@ -49,6 +54,6 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）
         // Rounding up goes through ProcessMachineMath (the same rule as tables, the side column and power)
-        public int MachineCountCeiling => ProcessMachineMath.Ceiling(MachineCount);
+        public double MachineCountCeiling => ProcessMachineMath.Ceiling(MachineCount);
     }
 }

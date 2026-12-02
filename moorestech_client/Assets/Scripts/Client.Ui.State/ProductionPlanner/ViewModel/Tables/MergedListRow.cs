@@ -9,7 +9,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         public double ReceivedByproductPerMinute { get; }
         public MaterialKey Material => Process.Process.Material;
 
-        public MergedListRow(ProcessResult process, double receivedByproductPerMinute)
+        internal MergedListRow(ProcessResult process, double receivedByproductPerMinute)
         {
             Process = process;
             ReceivedByproductPerMinute = receivedByproductPerMinute;

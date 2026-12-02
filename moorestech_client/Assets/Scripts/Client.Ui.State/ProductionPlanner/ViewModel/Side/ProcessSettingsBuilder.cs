@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
@@ -24,13 +25,10 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             // 自動の印は ResolveAuto と同じ選択に付ける（循環する候補は先頭でも付かない）
             // The auto mark goes to the same choice as ResolveAuto (a looping candidate never gets it, even when first)
             var setting = context.Plan.GetProcessSetting(material);
+            var modules = context.Plan.GetProcessSetting(current.EquipmentOwner).ModuleItemGuids;
             var isAuto = setting.Machine is AutoMachineChoice;
             var autoPick = ProcessResolver.ResolveAuto(context.Catalog, material);
             var candidates = ProcessResolver.ListCandidates(context.Catalog, material);
-            // 現在の計画で自分へ戻す分を除き、全候補で同じ正味量を比較する
-            // Compare all candidates against net output after the current process feeds itself
-            var selfInput = context.Result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input && edge.From.Equals(material) && edge.To.Equals(material)).Sum(edge => edge.PerMinute);
-            var netOutput = current.ProducedPerMinute - selfInput;
             var rows = new List<ProcessCandidateRow>();
             foreach (var candidate in candidates)
             {
@@ -38,7 +36,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 // Mark the candidate with the same choice only when manual (auto marks the "Auto" row)
                 var isSelected = !isAuto && candidate.SameChoiceAs(current.Process);
                 var fitted = Fit(candidate);
-                rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), CountFor(candidate, fitted), fitted));
+                rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), CountFor(candidate, fitted), fitted, candidate is RecipeProcess recipe && 1 < candidates.OfType<RecipeProcess>().Count(other => other.Recipe.Machine.BlockGuid == recipe.Recipe.Machine.BlockGuid)));
             }
 
             // 表示する枠の数も、候補へ収める枠の数も同じ頭打ちの数（送った列がサーバーで拒否されない）
@@ -46,7 +44,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             var hasMachine = ProcessMachineMath.TryGetMachine(current.Process, out var machine);
             var slots = hasMachine ? CappedSlots(machine) : 0;
             var allowQuality = hasMachine && machine.AllowQualityModule;
-            settings = new ProcessSettingsViewModel(material, current, isAuto, rows, setting.Endpoint, slots, allowQuality, setting.ModuleItemGuids, Fit(autoPick));
+            settings = new ProcessSettingsViewModel(material, current.EquipmentOwner, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, Fit(autoPick), CountForAuto());
             return true;
 
             #region Internal
@@ -55,7 +53,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             {
                 // その候補の機械の枠に今のモジュールを収める（機械が無い候補はモジュールを持たない）
                 // Fit the current modules to the candidate's machine (a candidate without a machine holds none)
-                return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(setting.ModuleItemGuids, CappedSlots(target), target.AllowQualityModule, context.Catalog) : Array.Empty<Guid>();
+                return ProcessMachineMath.TryGetMachine(candidate, out var target) ? ProcessMachineMath.FitModules(modules, CappedSlots(target), target.AllowQualityModule, context.Catalog) : Array.Empty<Guid>();
             }
 
             int CappedSlots(ProductionMachine target)
@@ -69,11 +67,26 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 
             double CountFor(ResolvedProcess candidate, IReadOnlyList<Guid> fitted)
             {
-                // 今の工程が出している毎分を、その候補で出すときの台数（グラフの箱と同じ式）
-                // Machines this candidate needs for the current per-minute output (same rule as the graph box)
-                if (!ProcessMachineMath.TryGetMachine(candidate, out var target)) return 0d;
-                var modifiers = ProcessModifiers.From(context.Catalog, target, fitted);
-                return ProcessMachineMath.MachineCount(candidate, ProcessMachineMath.RunRateFor(candidate, netOutput, modifiers), modifiers);
+                var choice = candidate switch
+                {
+                    RecipeProcess recipe => (PlanMachineChoice)new ManualRecipeChoice(recipe.Recipe.RecipeGuid),
+                    SourceProcess source => new ManualSourceChoice(source.Source.Machine.BlockGuid),
+                    _ => AutoMachineChoice.Instance,
+                };
+                return CountPlan(choice, fitted);
+            }
+
+            double CountForAuto() => CountPlan(AutoMachineChoice.Instance, Fit(autoPick));
+
+            double CountPlan(PlanMachineChoice choice, IReadOnlyList<Guid> fitted)
+            {
+                var preview = ProductionPlanEditing.SetProcessSetting(context.Plan, new PlanProcessSetting(material, choice, fitted, ProcessEndpoint.Produce));
+                var result = ProductionPlanCalculator.Calculate(context.Catalog, preview);
+                // silent-ok: 候補へ切り替えて需要も産出も消えた素材には設備が要らない / 候補に0台と表示する
+                if (!result.TryGetProcess(material, out var output)) return 0d;
+                if (!result.TryGetProcess(output.EquipmentOwner, out var owner))
+                    throw new InvalidOperationException($"Candidate preview lost equipment owner {output.EquipmentOwner}");
+                return owner.MachineCount;
             }
 
             #endregion

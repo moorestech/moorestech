@@ -11,7 +11,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public Guid ItemGuid { get; }
         public ItemId ItemId { get; }
 
-        public TargetPickerRow(Guid itemGuid, ItemId itemId)
+        internal TargetPickerRow(Guid itemGuid, ItemId itemId)
         {
             ItemGuid = itemGuid;
             ItemId = itemId;

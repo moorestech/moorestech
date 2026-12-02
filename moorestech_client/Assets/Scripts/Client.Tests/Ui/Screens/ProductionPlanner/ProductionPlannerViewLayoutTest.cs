@@ -93,6 +93,18 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         {
             ClickTab("production-planner-tab-tree");
             CollectionAssert.Contains(_commands.Issued.ToList(), "selectTab:Tree");
+
+            #region Internal
+
+            // 押し方は ModeSwitchTest と同じ（選択肢の Button の中心をクリック）
+            // Pressed the same way as ModeSwitchTest (click the option Button's center)
+            void ClickTab(string testid)
+            {
+                simulate.Click(_view.Q<Button>(testid).worldBound.center);
+                simulate.FrameUpdate();
+            }
+
+            #endregion
         }
 
         [Test]
@@ -125,12 +137,5 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsTrue(list.Q<FormButton>($"production-planner-plan-{last.PlanGuid}").ClassListContains(FormButton.FilledUssClassName));
         }
 
-        // 押し方は ModeSwitchTest と同じ（選択肢の Button の中心をクリック）
-        // Pressed the same way as ModeSwitchTest (click the option Button's center)
-        private void ClickTab(string testid)
-        {
-            simulate.Click(_view.Q<Button>(testid).worldBound.center);
-            simulate.FrameUpdate();
-        }
     }
 }

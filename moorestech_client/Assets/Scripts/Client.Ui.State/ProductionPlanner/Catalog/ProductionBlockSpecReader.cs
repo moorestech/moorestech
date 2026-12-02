@@ -1,4 +1,8 @@
 using System.Collections.Generic;
+using System.Linq;
+using Core.BeltTransport;
+using Core.Update;
+using Game.Block.Blocks.BeltConveyor.Topology;
 using Client.Game.InGame.ProductionPlan.Model;
 using Core.Master;
 using Mooresmaster.Model.BlocksModule;
@@ -36,11 +40,11 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             {
                 case ElectricMinerBlockParam p:
                     var electricMiner = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
-                    foreach (var setting in p.MineSettings.items) sources.Add(Mining(electricMiner, setting.ItemGuid, setting.Time));
+                    foreach (var group in p.MineSettings.items.GroupBy(setting => setting.ItemGuid)) sources.Add(Mining(electricMiner, group.Key, group.Max(setting => setting.Time)));
                     break;
                 case GearMinerBlockParam p:
                     var gearMiner = Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0, false);
-                    foreach (var setting in p.MineSettings.items) sources.Add(Mining(gearMiner, setting.ItemGuid, setting.Time));
+                    foreach (var group in p.MineSettings.items.GroupBy(setting => setting.ItemGuid)) sources.Add(Mining(gearMiner, group.Key, group.Max(setting => setting.Time)));
                     break;
                 case ElectricPumpBlockParam p:
                     var electricPump = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
@@ -52,11 +56,15 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                     break;
             }
             return sources;
+
+            #region Internal
+
+            ProductionSource Mining(ProductionMachine machine, System.Guid itemGuid, double seconds) => new(machine, MaterialKey.Item(itemGuid), 60d / GameUpdater.TicksToSeconds(System.Math.Max(1u, GameUpdater.SecondsToTicks(seconds))));
+
+            ProductionSource Pumping(ProductionMachine machine, System.Guid fluidGuid, double amount, double generateSeconds) => new(machine, MaterialKey.Fluid(fluidGuid), amount / generateSeconds * 60d);
+
+            #endregion
         }
-
-        private static ProductionSource Mining(ProductionMachine machine, System.Guid itemGuid, double seconds) => new(machine, MaterialKey.Item(itemGuid), 60d / seconds);
-
-        private static ProductionSource Pumping(ProductionMachine machine, System.Guid fluidGuid, double amount, double generateSeconds) => new(machine, MaterialKey.Fluid(fluidGuid), amount / generateSeconds * 60d);
 
         // 直進で出口が1つのベルトだけを数える（坂と分岐器を除く。分岐器は直進でも出口が3つ）
         // Count only straight belts with a single exit (slopes and splitters excluded; splitters are straight but have three exits)
@@ -64,11 +72,20 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         {
             belt = block.BlockParam switch
             {
-                BeltConveyorBlockParam p when p.SlopeType == BeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(block, p.BeltSpeedPerSecond),
-                GearBeltConveyorBlockParam p when p.SlopeType == GearBeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(block, p.BeltSpeedPerSecond),
+                BeltConveyorBlockParam p when p.SlopeType == BeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(p.BeltSpeedPerSecond),
+                GearBeltConveyorBlockParam p when p.SlopeType == GearBeltConveyorBlockParam.SlopeTypeConst.Straight && p.InventoryConnectors.OutputConnects.Length == 1 => CreateBelt(p.BeltSpeedPerSecond),
                 _ => null,
             };
             return belt != null;
+
+            #region Internal
+
+            ProductionBelt CreateBelt(double beltSpeedPerSecond)
+            {
+                return new ProductionBelt(block.BlockGuid, SortPriorityOf(block), 60d * BeltSpeedConversion.ToPerTick(beltSpeedPerSecond) * GameUpdater.TicksPerSecond / BeltConstants.ItemWidth);
+            }
+
+            #endregion
         }
 
         private static ProductionMachine Create(BlockMasterElement block, MachinePowerSpec power, int moduleSlotCount, bool allowQualityModule)
@@ -77,11 +94,6 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             // Electric machines with zero draw (kilns etc.) count as needing no power
             if (power is ElectricPowerSpec electric && electric.Watts <= 0) power = NoPowerSpec.Instance;
             return new ProductionMachine(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), SortPriorityOf(block), power, moduleSlotCount, allowQualityModule);
-        }
-
-        private static ProductionBelt CreateBelt(BlockMasterElement block, double beltSpeedPerSecond)
-        {
-            return new ProductionBelt(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), SortPriorityOf(block), beltSpeedPerSecond * 60d);
         }
 
         // sortPriority はスキーマで optional・default: 0 なので生成物は int?。?? 0 はスキーマの既定値そのもので、欠損の補完ではない（前例 UnlockedElectricPoleLister）

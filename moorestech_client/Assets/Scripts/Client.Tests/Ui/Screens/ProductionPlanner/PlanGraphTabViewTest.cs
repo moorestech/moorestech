@@ -35,7 +35,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
             var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
             var vm = Kit.OreChainPlan(ProductionPlannerTab.Graph, false);
-            _context = ((PlanReadyState)vm.Plan).Context;
+            _context = (PlanContext)vm.Plan;
             _session = new ProductionPlannerSession();
             _sender = new FakeProductionPlanEditSender();
             var store = new ClientProductionPlanStore();

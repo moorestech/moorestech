@@ -15,7 +15,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var process = ProcessResolver.Resolve(OreChainWithNewFurnace(), PlanProcessSetting.Default(Ingot));
             var recipe = (RecipeProcess)process;
             Assert.AreEqual(NewSmeltFastRecipe, recipe.Recipe.RecipeGuid);
-            Assert.IsTrue(process.IsAuto);
         }
 
         [Test]
@@ -46,7 +45,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var process = ProcessResolver.Resolve(OreChainWithNewFurnace(), setting);
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)process).Recipe.RecipeGuid);
-            Assert.IsFalse(process.IsAuto);
         }
 
         [Test]

@@ -12,7 +12,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
     /// </summary>
     public sealed class ProductionPlannerViewModel
     {
-        public static readonly ProductionPlannerViewModel Empty = new(Array.Empty<PlanListEntry>(), NoPlanState.Instance, ProductionPlannerTab.Graph);
+        internal static readonly ProductionPlannerViewModel Unavailable = new(Array.Empty<PlanListEntry>(), UnavailablePlanState.Instance, ProductionPlannerTab.Graph);
 
         public IReadOnlyList<PlanListEntry> Plans { get; }
         public PlannerPlanState Plan { get; }
@@ -44,23 +44,23 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
     {
     }
 
+    public sealed class UnavailablePlanState : PlannerPlanState
+    {
+        public static readonly UnavailablePlanState Instance = new();
+        private UnavailablePlanState() { }
+    }
+
     public sealed class NoPlanState : PlannerPlanState
     {
         public static readonly NoPlanState Instance = new();
         private NoPlanState() { }
     }
 
-    public sealed class PlanReadyState : PlannerPlanState
-    {
-        public PlanContext Context { get; }
-        public PlanReadyState(PlanContext context) { Context = context; }
-    }
-
     /// <summary>
     /// 選んだ計画1件の計算済みの文脈。各タブと右の列はここから自分の行を組む
     /// Calculated context of the selected plan; each tab and the side column build their rows from it
     /// </summary>
-    public sealed class PlanContext
+    public sealed class PlanContext : PlannerPlanState
     {
         private readonly bool _hasSelectedProcess;
         private readonly MaterialKey _selectedProcess;
@@ -80,7 +80,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             ShowPower = showPower;
         }
 
-        public bool TryGetSelectedProcess(out MaterialKey material)
+        internal bool TryGetSelectedProcess(out MaterialKey material)
         {
             material = _selectedProcess;
             return _hasSelectedProcess;

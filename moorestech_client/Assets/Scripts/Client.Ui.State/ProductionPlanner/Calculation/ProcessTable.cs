@@ -22,7 +22,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             _plan = plan;
         }
 
-        public ResolvedProcess Get(MaterialKey material)
+        internal ResolvedProcess Get(MaterialKey material)
         {
             if (_processes.TryGetValue(material, out var cached)) return cached;
             var process = ProcessResolver.Resolve(_catalog, _plan.GetProcessSetting(material));
@@ -30,7 +30,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return process;
         }
 
-        public ProcessModifiers ModifiersOf(MaterialKey material)
+        internal ProcessModifiers ModifiersOf(MaterialKey material)
         {
             if (_modifiers.TryGetValue(material, out var cached)) return cached;
             var modifiers = Get(material) is RecipeProcess recipe ? ProcessModifiers.From(_catalog, recipe.Recipe.Machine, _plan.GetProcessSetting(material).ModuleItemGuids) : ProcessModifiers.None;
@@ -38,17 +38,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return modifiers;
         }
 
-        public bool TryGetBelt(out ProductionBelt belt, out bool isAuto)
+        internal bool TryGetBelt(out ProductionBelt belt)
         {
             // 固定したベルトが解放から外れていたら既定へ戻し、そのことをログに出す
             // If the fixed belt is no longer unlocked, fall back to the default and log it
-            isAuto = _plan.Belt is AutoBeltChoice;
-            if (_plan.Belt is FixedBeltChoice fixedBelt)
-            {
-                if (_catalog.TryGetBelt(fixedBelt.BlockGuid, out belt)) return true;
-                Debug.LogWarning($"[ProcessTable] fixed belt {fixedBelt.BlockGuid} is not unlocked; counting with the default belt");
-                isAuto = true;
-            }
+            if (_plan.Belt is AutoBeltChoice) return _catalog.TryGetDefaultBelt(out belt);
+            var fixedBelt = (FixedBeltChoice)_plan.Belt;
+            if (_catalog.TryGetBelt(fixedBelt.BlockGuid, out belt)) return true;
+            Debug.LogWarning($"[ProcessTable] fixed belt {fixedBelt.BlockGuid} is not unlocked; counting with the default belt");
             return _catalog.TryGetDefaultBelt(out belt);
         }
     }

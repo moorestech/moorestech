@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Game.InGame.ProductionPlan.Model;
 using UnityEngine;
 
@@ -11,27 +13,35 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public static class DemandSolver
     {
-        public const int MaxIterations = 200;
+        private const int MaxIterations = 200;
         private const double Epsilon = 1e-9;
 
         public static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table)
         {
             var rate = new Dictionary<MaterialKey, double>();
             var order = new List<MaterialKey>();
+            var discovered = new HashSet<MaterialKey>();
+            var (gross, credit, ownRecipeCredit, ownRecipeDemand) = Accumulate(rate);
             for (var iteration = 0; iteration < MaxIterations; iteration++)
             {
                 // 今の稼働量から総需要と副産物を数え、正味の需要で次の稼働量を出す
                 // Count gross demand and by-products from the current rates, then derive the next rates from net demand
-                var (gross, credit, ownRecipeCredit, ownRecipeDemand) = Accumulate(rate);
-                foreach (var material in gross.Keys) if (!order.Contains(material)) order.Add(material);
+                foreach (var material in gross.Keys) if (discovered.Add(material)) order.Add(material);
                 var next = NextRates(gross, credit, ownRecipeCredit, ownRecipeDemand);
-                if (IsSame(rate, next)) return new DemandSolution(DemandSolveStatus.Converged, next, gross, credit, Present(gross, credit));
+                var totals = Accumulate(next);
+                if (!Finite(next) || !Finite(totals.Item1) || !Finite(totals.Item2) || !Finite(totals.Item3) || !Finite(totals.Item4) || !CanDisplay(next, totals.Item2))
+                {
+                    Debug.LogWarning("[DemandSolver] demand exceeded finite precision; showing the last finite iteration");
+                    return new DemandSolution(DemandSolveStatus.NotConverged, rate, gross, credit, Present(gross, credit));
+                }
+                var converged = IsSame(rate, next);
                 rate = next;
+                (gross, credit, ownRecipeCredit, ownRecipeDemand) = totals;
+                if (converged) return new DemandSolution(DemandSolveStatus.Converged, rate, gross, credit, Present(gross, credit));
             }
 
             Debug.LogWarning($"[DemandSolver] demand did not converge in {MaxIterations} iterations (a recipe cycle needs more than it returns)");
-            var (lastGross, lastCredit, _, _) = Accumulate(rate);
-            return new DemandSolution(DemandSolveStatus.NotConverged, rate, lastGross, lastCredit, Present(lastGross, lastCredit));
+            return new DemandSolution(DemandSolveStatus.NotConverged, rate, gross, credit, Present(gross, credit));
 
             #region Internal
 
@@ -67,15 +77,39 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 return (gross, credit, ownRecipeCredit, ownRecipeDemand);
             }
 
-            bool UsesSameRecipe(MaterialKey material, RecipeProcess recipe) => table.Get(material) is RecipeProcess other && other.Recipe.RecipeGuid == recipe.Recipe.RecipeGuid;
+            bool CanDisplay(Dictionary<MaterialKey, double> rates, Dictionary<MaterialKey, double> credits)
+            {
+                // 収支が有限でも設備・動力や主出力で桁あふれする反復は採用しない
+                // Reject even finite flows if counts, drive, or primary output would overflow
+                double machines = 0, watts = 0, torque = 0, gearPower = 0;
+                foreach (var (material, runs) in rates)
+                {
+                    var process = table.Get(material);
+                    if (!ProcessMachineMath.TryGetMachine(process, out var machine)) continue;
+                    var modifiers = table.ModifiersOf(material);
+                    var produced = process is RecipeProcess recipe ? runs * recipe.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material) : runs;
+                    if (double.IsInfinity(produced + Value(credits, material))) return false;
+                    var count = ProcessMachineMath.Ceiling(ProcessMachineMath.MachineCount(process, runs, modifiers));
+                    var drive = machine.Power.ForMachines(count, modifiers.PowerMultiplier);
+                    machines += count;
+                    watts += drive.ElectricWatts;
+                    torque += drive.GearTorque;
+                    gearPower += drive.GearTorque * drive.GearRpm;
+                }
+                return !(double.IsInfinity(machines) || double.IsInfinity(watts) || double.IsInfinity(torque) || double.IsInfinity(gearPower));
+            }
+
+            static bool Finite(Dictionary<MaterialKey, double> values) => values.Values.All(value => !double.IsNaN(value) && !double.IsInfinity(value));
+
+            bool UsesSameRecipe(MaterialKey material, RecipeProcess recipe) => table.Get(material) is RecipeProcess other && other.Recipe == recipe.Recipe;
 
             Dictionary<MaterialKey, double> NextRates(Dictionary<MaterialKey, double> gross, Dictionary<MaterialKey, double> credit, Dictionary<MaterialKey, double> ownRecipeCredit, Dictionary<MaterialKey, double> ownRecipeDemand)
             {
                 // 同じレシピの素材は、先に見つかった素材（持ち主）の稼働量にまとめ、各素材の必要回数の最大を採る
                 // Materials of one recipe share the run rate of the first-found one (the owner), taking the largest required crafts
                 var next = new Dictionary<MaterialKey, double>();
-                var runsByRecipe = new Dictionary<Guid, double>();
-                var ownerByRecipe = new Dictionary<Guid, MaterialKey>();
+                var runsByRecipe = new Dictionary<ProductionRecipe, double>();
+                var ownerByRecipe = new Dictionary<ProductionRecipe, MaterialKey>();
                 foreach (var material in order)
                 {
                     if (!gross.TryGetValue(material, out var demand)) continue;
@@ -83,15 +117,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (process is not RecipeProcess recipe)
                     {
                         var rest = demand - Value(credit, material);
-                        if (Epsilon < rest) next[material] = rest;
+                        if (0d < rest) next[material] = rest;
                         continue;
                     }
-                    var guid = recipe.Recipe.RecipeGuid;
+                    var guid = recipe.Recipe;
                     if (!ownerByRecipe.TryGetValue(guid, out var owner)) ownerByRecipe[guid] = owner = material;
                     // 同じレシピの中で戻す量は純増の式で差し引くため、外からの需要だけで稼働量を決める
                     // The rate formula deducts internal recycling, so base the run rate on external demand
                     var need = demand - Value(ownRecipeDemand, material) - (Value(credit, material) - Value(ownRecipeCredit, material));
-                    if (need <= Epsilon) continue;
+                    if (need <= 0d) continue;
                     var runs = ProcessMachineMath.RunRateFor(process, need, table.ModifiersOf(owner));
                     runsByRecipe[guid] = Math.Max(Value(runsByRecipe, guid), runs);
                 }
@@ -104,7 +138,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (a.Count != b.Count) return false;
                 foreach (var (material, value) in b)
                 {
-                    if (!a.TryGetValue(material, out var previous) || Epsilon * Math.Max(1d, Math.Abs(value)) < Math.Abs(previous - value)) return false;
+                    if (!a.TryGetValue(material, out var previous) || Epsilon * Math.Max(Math.Abs(previous), Math.Abs(value)) < Math.Abs(previous - value)) return false;
                 }
                 return true;
             }
@@ -113,24 +147,17 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // 目標を先頭に、需要が見つかった順（目標から近い順）、最後に誰も使わない副産物（余剰の箱）
                 // Targets first, then discovery order (closest first), then unused by-products (surplus boxes)
-                var materials = new List<MaterialKey>();
-                foreach (var target in targets)
-                {
-                    var key = MaterialKey.Item(target.ItemGuid);
-                    if (!materials.Contains(key)) materials.Add(key);
-                }
-                foreach (var material in order) if (!materials.Contains(material)) materials.Add(material);
-                foreach (var material in gross.Keys) if (!materials.Contains(material)) materials.Add(material);
-                foreach (var material in credit.Keys) if (!materials.Contains(material)) materials.Add(material);
-                return materials;
+                return targets.Select(target => MaterialKey.Item(target.ItemGuid))
+                    .Concat(order.Where(material => gross.ContainsKey(material) || credit.ContainsKey(material) || rate.ContainsKey(material)))
+                    .Concat(gross.Keys).Concat(credit.Keys).Distinct().ToList();
+            }
+
+            void Add(Dictionary<MaterialKey, double> map, MaterialKey material, double amount)
+            {
+                map[material] = Value(map, material) + amount;
             }
 
             #endregion
-        }
-
-        private static void Add(Dictionary<MaterialKey, double> map, MaterialKey material, double amount)
-        {
-            map[material] = Value(map, material) + amount;
         }
 
         private static double Value<TKey>(Dictionary<TKey, double> map, TKey key) => map.TryGetValue(key, out var value) ? value : 0d;

@@ -19,18 +19,22 @@ namespace Client.Game.InGame.ProductionPlan
             var processes = plan.Processes.Where(p => !p.IsDefault).Select(ToJson).ToList();
             var nodes = plan.NodePositions.Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Material), n.Material.Guid, n.Position.x, n.Position.y)).ToList();
             return ProductionPlanMessagePack.FromJson(new ProductionPlanJsonObject(plan.PlanGuid, plan.Name, targets, belt, processes, nodes));
-        }
 
-        private static ProductionPlanProcessJsonObject ToJson(PlanProcessSetting process)
-        {
-            var (mode, choice) = process.Machine switch
+            #region Internal
+
+            ProductionPlanProcessJsonObject ToJson(PlanProcessSetting process)
             {
-                ManualRecipeChoice recipe => (PlanMachineModeJson.Recipe, recipe.RecipeGuid.ToString()),
-                ManualSourceChoice source => (PlanMachineModeJson.Source, source.BlockGuid.ToString()),
-                _ => (PlanMachineModeJson.Auto, (string)null),
-            };
-            var endpoint = process.Endpoint == ProcessEndpoint.Supply ? PlanEndpointJson.Supply : PlanEndpointJson.Produce;
-            return new ProductionPlanProcessJsonObject(Kind(process.Material), process.Material.Guid, mode, choice, process.ModuleItemGuids.Select(g => g.ToString()).ToList(), endpoint);
+                var (mode, choice) = process.Machine switch
+                {
+                    ManualRecipeChoice recipe => (PlanMachineModeJson.Recipe, recipe.RecipeGuid.ToString()),
+                    ManualSourceChoice source => (PlanMachineModeJson.Source, source.BlockGuid.ToString()),
+                    _ => (PlanMachineModeJson.Auto, (string)null),
+                };
+                var endpoint = process.Endpoint == ProcessEndpoint.Supply ? PlanEndpointJson.Supply : PlanEndpointJson.Produce;
+                return new ProductionPlanProcessJsonObject(Kind(process.Material), process.Material.Guid, mode, choice, process.ModuleItemGuids.Select(g => g.ToString()).ToList(), endpoint);
+            }
+
+            #endregion
         }
 
         private static PlanMaterialKindJson Kind(MaterialKey material) => material.Kind == MaterialKind.Fluid ? PlanMaterialKindJson.Fluid : PlanMaterialKindJson.Item;

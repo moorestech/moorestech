@@ -23,12 +23,17 @@ namespace Client.Game.InGame.ProductionPlan
         public void Initialize()
         {
             _vanillaApiEvent.SubscribeEventResponse(ProductionPlanEventPacket.EventTag, OnPlansReceived);
+
+            #region Internal
+
+            void OnPlansReceived(byte[] payload)
+            {
+                var packet = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(payload);
+                _store.Apply(packet?.Plans);
+            }
+
+            #endregion
         }
 
-        private void OnPlansReceived(byte[] payload)
-        {
-            var packet = MessagePackSerializer.Deserialize<ProductionPlanListMessagePack>(payload);
-            _store.Apply(packet?.Plans);
-        }
     }
 }

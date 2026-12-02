@@ -15,9 +15,9 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
     /// 工程の箱（機械のアイコン・台数・機械名・素材のアイコンと名前・毎分・供給/未解放/余剰）。押下は NodeGraphView へ渡す
     /// Process box (machine icon, count, machine name, material icon and name, per minute, supplied/locked/surplus); passes presses through to NodeGraphView
     /// </summary>
-    public static class PlanNodeCard
+    internal static class PlanNodeCard
     {
-        public static VisualElement Create(PlanGraphNodeViewModel node, ProductionMaterialPresenter materials)
+        internal static VisualElement Create(PlanGraphNodeViewModel node, ProductionMaterialPresenter materials)
         {
             var card = new VisualElement { name = $"plan-node-{node.Key}", pickingMode = PickingMode.Position };
             card.AddToClassList("plan-node-card");
@@ -51,34 +51,39 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             name.Add(Text(materials.Name(display), "plan-node-card__name"));
             card.Add(name);
             card.Add(Text(ProductionNumberText.PerMinute(node.Result.ProducedPerMinute + node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
-            if (node.ReceivedByproductPerMinute > 0d)
+            if (0d < node.ReceivedByproductPerMinute)
             {
                 card.Add(Text(ProductionNumberText.ReceivedByproductPerMinute(node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
             }
             if (0d < node.Result.SurplusPerMinute) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Surplus, new[] { new Client.Localization.LocalizationTextParam("value", ProductionNumberText.Decimal(node.Result.SurplusPerMinute)) }), "plan-node-card__surplus"));
             return card;
+
+            #region Internal
+
+            VisualElement Row(string className)
+            {
+                var row = new VisualElement { pickingMode = PickingMode.Ignore };
+                row.AddToClassList(className);
+                return row;
+            }
+
+            GameIcon Icon(UiIcon icon)
+            {
+                var element = new GameIcon { pickingMode = PickingMode.Ignore };
+                element.AddToClassList("plan-node-card__icon");
+                element.SetIcon(icon, GameIconFallback.IdText);
+                return element;
+            }
+
+            LocalizedLabel Text(UiText text, string className)
+            {
+                var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList(className);
+                return label;
+            }
+
+            #endregion
         }
 
-        private static VisualElement Row(string className)
-        {
-            var row = new VisualElement { pickingMode = PickingMode.Ignore };
-            row.AddToClassList(className);
-            return row;
-        }
-
-        private static GameIcon Icon(UiIcon icon)
-        {
-            var element = new GameIcon { pickingMode = PickingMode.Ignore };
-            element.AddToClassList("plan-node-card__icon");
-            element.SetIcon(icon, GameIconFallback.IdText);
-            return element;
-        }
-
-        private static LocalizedLabel Text(UiText text, string className)
-        {
-            var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
-            label.AddToClassList(className);
-            return label;
-        }
     }
 }

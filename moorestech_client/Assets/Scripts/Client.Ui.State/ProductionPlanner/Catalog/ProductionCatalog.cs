@@ -11,11 +11,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     /// </summary>
     public sealed class ProductionCatalog
     {
-        public static readonly ProductionCatalog Empty = new(Array.Empty<ProductionRecipe>(), Array.Empty<ProductionSource>(), Array.Empty<ProductionBelt>(), Array.Empty<ProductionModule>(), 0, new HashSet<Guid>());
+        internal static readonly ProductionCatalog Empty = new(Array.Empty<ProductionRecipe>(), Array.Empty<ProductionSource>(), Array.Empty<ProductionBelt>(), Array.Empty<ProductionModule>(), 0, new HashSet<Guid>());
 
         private readonly Dictionary<MaterialKey, IReadOnlyList<ProductionRecipe>> _recipesByOutput;
         private readonly Dictionary<MaterialKey, IReadOnlyList<ProductionSource>> _sourcesByMaterial;
-        private readonly Dictionary<Guid, ProductionRecipe> _recipeByGuid = new();
         private readonly HashSet<Guid> _unlockedItemGuids;
 
         public IReadOnlyList<ProductionBelt> Belts { get; }
@@ -30,7 +29,6 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             var recipesByOutput = new Dictionary<MaterialKey, List<ProductionRecipe>>();
             foreach (var recipe in recipes)
             {
-                _recipeByGuid[recipe.RecipeGuid] = recipe;
                 foreach (var output in recipe.Outputs)
                 {
                     if (recipe.OutputPerCraft(output.Material) <= recipe.InputPerCraft(output.Material)) continue; // silent-ok: 純増しない素材は生産候補外 / 工程の候補一覧に出ない
@@ -57,7 +55,6 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             return _sourcesByMaterial.TryGetValue(material, out var list) ? list : Array.Empty<ProductionSource>();
         }
 
-        public bool TryGetRecipe(Guid recipeGuid, out ProductionRecipe recipe) => _recipeByGuid.TryGetValue(recipeGuid, out recipe);
 
         public bool TryGetSource(Guid blockGuid, MaterialKey material, out ProductionSource source)
         {
@@ -85,7 +82,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             return module != null;
         }
 
-        public bool IsItemUnlocked(Guid itemGuid) => _unlockedItemGuids.Contains(itemGuid);
+        internal bool IsItemUnlocked(Guid itemGuid) => _unlockedItemGuids.Contains(itemGuid);
 
         // 目標にできるか: 解放済みで、機械のレシピか採掘・ポンプで作れる（手作りだけの品目は機械の計画に乗らないので外す）
         // Whether it can be a target: unlocked and made by a machine recipe or a miner/pump (hand-craft-only items are excluded)

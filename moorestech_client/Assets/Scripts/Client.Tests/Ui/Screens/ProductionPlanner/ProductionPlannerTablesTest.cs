@@ -97,18 +97,18 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void ツリーは循環する行と上限で打ち切った理由を表示する()
         {
             var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
-            var baseContext = ((PlanReadyState)vm.Plan).Context;
+            var baseContext = (PlanContext)vm.Plan;
             var baseResult = baseContext.Result;
             var edge = baseResult.Edges.Single(input => input.To.Equals(baseResult.Processes.Single(process => process.IsTarget).Process.Material));
             // 既知素材の閉路を作り、ルートの入力を増やして表示上限も越える
             // Close a loop using known materials and repeat the root input to exceed the display limit
             var loop = new PlanEdge(edge.To, edge.From, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
             var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
-            var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power, baseResult.Belt);
+            var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power);
             var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
             LogAssert.Expect(LogType.Warning, $"[ProductionPlanner] tree truncated at {PlanTreeBuilder.MaxRows} rows");
 
-            _view.Render(new ProductionPlannerViewModel(vm.Plans, new PlanReadyState(context), vm.Tab));
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
             simulate.FrameUpdate();
 
             Assert.AreEqual(PlanTreeBuilder.MaxRows, _view.Query(className: "plan-tree__row").ToList().Count);
@@ -121,17 +121,17 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 副産物だけで満たす目標に需要分の受取量と内訳を表示する(ProductionPlannerTab tab)
         {
             var vm = Kit.OreChainPlan(tab, false);
-            var baseContext = ((PlanReadyState)vm.Plan).Context;
+            var baseContext = (PlanContext)vm.Plan;
             var baseResult = baseContext.Result;
             var target = baseResult.Processes.Single(process => process.IsTarget);
             var producer = baseResult.Processes.First(process => !process.IsTarget);
-            var coproduct = new ProcessResult(target.Process, 0d, 30d, 10d, 0d, ProcessPower.None, true);
+            var coproduct = new ProcessResult(target.Process, target.Process.Material, 0d, 30d, 10d, 0d, ProcessPower.None, true);
             var byproductEdge = new PlanEdge(producer.Process.Material, target.Process.Material, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
             var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
-            var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power, baseResult.Belt);
+            var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power);
             var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
 
-            _view.Render(new ProductionPlannerViewModel(vm.Plans, new PlanReadyState(context), vm.Tab));
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
             simulate.FrameUpdate();
 
             var resultRow = tab == ProductionPlannerTab.MergedList

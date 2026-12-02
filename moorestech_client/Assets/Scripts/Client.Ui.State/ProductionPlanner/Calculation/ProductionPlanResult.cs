@@ -31,41 +31,23 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         }
     }
 
-    public sealed class EdgeBeltSummary
-    {
-        public bool HasBelt { get; }
-        public ProductionBelt Belt { get; }
-        public bool IsAuto { get; }
-
-        public EdgeBeltSummary(bool hasBelt, ProductionBelt belt, bool isAuto)
-        {
-            HasBelt = hasBelt;
-            Belt = belt;
-            IsAuto = isAuto;
-        }
-    }
-
     /// <summary>
     /// 計画1件の計算結果
     /// Calculation result of one plan
     /// </summary>
     public sealed class ProductionPlanResult
     {
-        public static readonly ProductionPlanResult Empty = new(DemandSolveStatus.Converged, Array.Empty<ProcessResult>(), Array.Empty<PlanEdge>(), new PowerTotals(0d, Array.Empty<GearRpmTotal>()), new EdgeBeltSummary(false, null, true));
-
         public DemandSolveStatus Status { get; }
         public IReadOnlyList<ProcessResult> Processes { get; }
         public IReadOnlyList<PlanEdge> Edges { get; }
         public PowerTotals Power { get; }
-        public EdgeBeltSummary Belt { get; }
 
-        public ProductionPlanResult(DemandSolveStatus status, IReadOnlyList<ProcessResult> processes, IReadOnlyList<PlanEdge> edges, PowerTotals power, EdgeBeltSummary belt)
+        public ProductionPlanResult(DemandSolveStatus status, IReadOnlyList<ProcessResult> processes, IReadOnlyList<PlanEdge> edges, PowerTotals power)
         {
             Status = status;
             Processes = processes;
             Edges = edges;
             Power = power;
-            Belt = belt;
         }
 
         public bool TryGetProcess(MaterialKey material, out ProcessResult process)

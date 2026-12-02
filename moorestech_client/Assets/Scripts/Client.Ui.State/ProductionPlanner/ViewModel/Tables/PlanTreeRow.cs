@@ -10,22 +10,20 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
     /// </summary>
     public sealed class PlanTreeRow
     {
-        public int Depth { get; }
+        public int Depth => AncestorHasNext.Count;
         public IReadOnlyList<bool> AncestorHasNext { get; }
         public bool HasNextSibling { get; }
-        public MaterialKey Material { get; }
+        public MaterialKey Material => Process.Process.Material;
         public ProcessResult Process { get; }
         public double PerMinute { get; }
         public double MachineCount { get; }
         public bool IsCycle { get; }
         public bool IsByproductSource { get; }
 
-        public PlanTreeRow(int depth, IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, MaterialKey material, ProcessResult process, double perMinute, double machineCount, bool isCycle, bool isByproductSource)
+        internal PlanTreeRow(IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, ProcessResult process, double perMinute, double machineCount, bool isCycle, bool isByproductSource)
         {
-            Depth = depth;
             AncestorHasNext = ancestorHasNext;
             HasNextSibling = hasNextSibling;
-            Material = material;
             Process = process;
             PerMinute = perMinute;
             MachineCount = machineCount;

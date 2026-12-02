@@ -17,7 +17,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
     /// 「＋目標を追加」で開く、検索つきの品目一覧（解放済みで機械か採掘で作れる品目だけ）
     /// Searchable item list opened by "+ Add target" (only unlocked, machine- or miner-made items)
     /// </summary>
-    public sealed class TargetPickerPanel : VisualElement
+    internal sealed class TargetPickerPanel : VisualElement
     {
         private readonly IProductionPlannerCommands _commands;
         private readonly ProductionMaterialPresenter _materials;
@@ -29,7 +29,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         private string _query = string.Empty;
         private bool _open;
 
-        public TargetPickerPanel(IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
+        internal TargetPickerPanel(IProductionPlannerCommands commands, ProductionMaterialPresenter materials)
         {
             _commands = commands;
             _materials = materials;
@@ -55,7 +55,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             UiDisplay.SetShown(this, false);
         }
 
-        public void Toggle()
+        internal void Toggle()
         {
             // 開くたびに検索語を空にして全件から始める
             // Each open starts from the full list with an empty query
@@ -68,7 +68,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             RebuildRows();
         }
 
-        public void Render(PlanContext context)
+        internal void Render(PlanContext context)
         {
             // 計画が変わったら（足した目標が消える等）開いている一覧を合わせる
             // When the plan changes (e.g. the added target leaves the list), sync the open list
@@ -85,28 +85,33 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             var rows = TargetPickerRowsBuilder.Build(_context, _query);
             UiDisplay.SetShown(_empty, rows.Count == 0);
             foreach (var row in rows) _list.Add(CreateRow(row));
+
+            #region Internal
+
+            VisualElement CreateRow(TargetPickerRow row)
+            {
+                // 行はアイコンと名前。押すと目標に足して一覧を閉じる（重複・上限はコマンドがトーストで止める）
+                // A row is icon and name; pressing adds the target and closes the list (duplicates and limits are refused by the command with a toast)
+                var button = new FormButton($"production-planner-target-pick-{row.ItemGuid}", UiText.Empty, FormButtonVariant.Subtle);
+                button.AddToClassList("plan-side__picker-row");
+                var icon = new GameIcon { pickingMode = PickingMode.Ignore };
+                icon.AddToClassList("plan-side__icon");
+                icon.SetIcon(_materials.ItemIcon(row.ItemId), GameIconFallback.IdText);
+                button.Add(icon);
+                var label = new LocalizedLabel(_materials.Name(MaterialRefResolver.Resolve(Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(row.ItemGuid)))) { pickingMode = PickingMode.Ignore };
+                button.Add(label);
+                var itemGuid = row.ItemGuid;
+                _rowSubscriptions.Add(button.OnClicked.Subscribe(_ =>
+                {
+                    _commands.AddTarget(itemGuid);
+                    _open = false;
+                    UiDisplay.SetShown(this, false);
+                }));
+                return button;
+            }
+
+            #endregion
         }
 
-        private VisualElement CreateRow(TargetPickerRow row)
-        {
-            // 行はアイコンと名前。押すと目標に足して一覧を閉じる（重複・上限はコマンドがトーストで止める）
-            // A row is icon and name; pressing adds the target and closes the list (duplicates and limits are refused by the command with a toast)
-            var button = new FormButton($"production-planner-target-pick-{row.ItemGuid}", UiText.Empty, FormButtonVariant.Subtle);
-            button.AddToClassList("plan-side__picker-row");
-            var icon = new GameIcon { pickingMode = PickingMode.Ignore };
-            icon.AddToClassList("plan-side__icon");
-            icon.SetIcon(_materials.ItemIcon(row.ItemId), GameIconFallback.IdText);
-            button.Add(icon);
-            var label = new LocalizedLabel(_materials.Name(MaterialRefResolver.Resolve(Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(row.ItemGuid)))) { pickingMode = PickingMode.Ignore };
-            button.Add(label);
-            var itemGuid = row.ItemGuid;
-            _rowSubscriptions.Add(button.OnClicked.Subscribe(_ =>
-            {
-                _commands.AddTarget(itemGuid);
-                _open = false;
-                UiDisplay.SetShown(this, false);
-            }));
-            return button;
-        }
     }
 }

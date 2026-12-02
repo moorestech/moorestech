@@ -10,17 +10,19 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public ResolvedProcess Candidate { get; }
         public bool IsSelected { get; }
         public bool IsAutoPick { get; }
+        public bool ShowRecipe { get; }
         public double MachineCount { get; }
 
         public IReadOnlyList<Guid> FittedModules { get; }
 
-        public ProcessCandidateRow(ResolvedProcess candidate, bool isSelected, bool isAutoPick, double machineCount, IReadOnlyList<Guid> fittedModules)
+        internal ProcessCandidateRow(ResolvedProcess candidate, bool isSelected, bool isAutoPick, double machineCount, IReadOnlyList<Guid> fittedModules, bool showRecipe)
         {
             Candidate = candidate;
             IsSelected = isSelected;
             IsAutoPick = isAutoPick;
             MachineCount = machineCount;
             FittedModules = fittedModules;
+            ShowRecipe = showRecipe;
         }
     }
 
@@ -31,8 +33,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     public sealed class ProcessSettingsViewModel
     {
         public MaterialKey Material { get; }
-        public ProcessResult Current { get; }
+        public MaterialKey EquipmentOwner { get; }
         public bool IsAuto { get; }
+        public double AutoMachineCount { get; }
         public IReadOnlyList<ProcessCandidateRow> Candidates { get; }
         public ProcessEndpoint Endpoint { get; }
         public int ModuleSlotCount { get; }
@@ -40,10 +43,10 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public IReadOnlyList<Guid> ModuleItemGuids { get; }
         public IReadOnlyList<Guid> AutoFittedModules { get; }
 
-        public ProcessSettingsViewModel(MaterialKey material, ProcessResult current, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, bool allowQualityModule, IReadOnlyList<Guid> moduleItemGuids, IReadOnlyList<Guid> autoFittedModules)
+        internal ProcessSettingsViewModel(MaterialKey material, MaterialKey equipmentOwner, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, bool allowQualityModule, IReadOnlyList<Guid> moduleItemGuids, IReadOnlyList<Guid> autoFittedModules, double autoMachineCount)
         {
             Material = material;
-            Current = current;
+            EquipmentOwner = equipmentOwner;
             IsAuto = isAuto;
             Candidates = candidates;
             Endpoint = endpoint;
@@ -51,6 +54,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             AllowQualityModule = allowQualityModule;
             ModuleItemGuids = moduleItemGuids;
             AutoFittedModules = autoFittedModules;
+            AutoMachineCount = autoMachineCount;
         }
     }
 }

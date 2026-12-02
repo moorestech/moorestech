@@ -150,7 +150,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
         public static ProductionBelt Belt(int id, int sortPriority, double itemsPerMinute)
         {
-            return new ProductionBelt(Guid.Parse($"00000000-0000-0000-0000-0000000c{id:D4}"), new BlockId(100 + id), sortPriority, itemsPerMinute);
+            return new ProductionBelt(Guid.Parse($"00000000-0000-0000-0000-0000000c{id:D4}"), sortPriority, itemsPerMinute);
         }
 
         public static ProductionCatalog WithBelts(ProductionCatalog source, IReadOnlyList<ProductionRecipe> recipes, IReadOnlyList<ProductionSource> sources, IReadOnlyList<ProductionBelt> belts)

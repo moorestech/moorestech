@@ -12,11 +12,11 @@ namespace Game.ProductionPlan
         public const int MaxPlans = 64;
         public const int MaxNameLength = 40;
         public const int MaxTargets = 32;
-        public const int MaxProcesses = 512;
+        private const int MaxProcesses = 512;
         public const int MaxModulesPerProcess = 16;
-        public const double MaxPerMinute = 1_000_000d;
+        private const double MaxPerMinute = 1_000_000d;
 
-        public static bool IsValidPerMinute(double value) => value > 0d && value <= MaxPerMinute;
+        public static bool IsValidPerMinute(double value) => 0d < value && value <= MaxPerMinute;
 
         public static bool TryValidate(ProductionPlanJsonObject plan, out string reason)
         {
@@ -85,11 +85,12 @@ namespace Game.ProductionPlan
                 return null;
             }
 
+            bool IsGuid(string value) => Guid.TryParse(value, out var guid) && guid != Guid.Empty;
+
+            bool IsGuidOrEmptySlot(string value) => Guid.TryParse(value, out _);
+
             #endregion
         }
 
-        private static bool IsGuid(string value) => Guid.TryParse(value, out var guid) && guid != Guid.Empty;
-
-        private static bool IsGuidOrEmptySlot(string value) => Guid.TryParse(value, out _);
     }
 }

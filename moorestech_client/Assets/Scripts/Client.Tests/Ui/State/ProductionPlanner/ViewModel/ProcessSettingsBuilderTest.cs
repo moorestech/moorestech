@@ -72,8 +72,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             // 同じ ProcessMachineMath の式を通すので、モジュールの倍率を含めて一致する（裁定「5件とも直す」の⑤）
             // Both go through ProcessMachineMath, so they agree including module multipliers (ruling item 5)
-            Assert.IsTrue(ProcessSettingsBuilder.TryBuild(Context(Array.Empty<PlanProcessSetting>(), true), out var settings));
-            Assert.AreEqual(settings.Current.MachineCount, settings.Candidates.Single(c => c.IsAutoPick).MachineCount, 1e-9);
+            var context = Context(Array.Empty<PlanProcessSetting>(), true);
+            Assert.IsTrue(ProcessSettingsBuilder.TryBuild(context, out var settings));
+            Assert.IsTrue(context.Result.TryGetProcess(Ingot, out var current));
+            Assert.AreEqual(current.MachineCount, settings.Candidates.Single(c => c.IsAutoPick).MachineCount, 1e-9);
         }
 
         [Test]
@@ -90,9 +92,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, true, Ingot, false);
 
             Assert.IsTrue(ProcessSettingsBuilder.TryBuild(context, out var settings));
-            Assert.AreEqual(3000d, settings.Current.ProducedPerMinute, 1e-9);
-            Assert.AreEqual(1.5d, settings.Current.MachineCount, 1e-9);
-            Assert.AreEqual(settings.Current.MachineCount, settings.Candidates.Single(c => c.IsSelected).MachineCount, 1e-9);
+            Assert.IsTrue(context.Result.TryGetProcess(Ingot, out var current));
+            Assert.AreEqual(3000d, current.ProducedPerMinute, 1e-9);
+            Assert.AreEqual(1.5d, current.MachineCount, 1e-9);
+            Assert.AreEqual(current.MachineCount, settings.Candidates.Single(c => c.IsSelected).MachineCount, 1e-9);
             Assert.AreEqual(1d, settings.Candidates.Single(c => !c.IsSelected).MachineCount, 1e-9);
         }
 

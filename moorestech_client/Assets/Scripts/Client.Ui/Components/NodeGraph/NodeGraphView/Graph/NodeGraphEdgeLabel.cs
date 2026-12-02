@@ -122,7 +122,7 @@ namespace Client.Ui.Components.NodeGraph
                     // 同じ中点を通る線は安定した向きの法線上で分け、反対向きでも重ならないようにする
                     // Use a canonical normal so crossing and antiparallel routes have distinct badge positions.
                     var normal = new Vector2(-axis.y, axis.x);
-                    if (0 > normal.y || 0 == normal.y && 0 > normal.x) normal = -normal;
+                    if (normal.y < 0 || normal.y == 0 && normal.x < 0) normal = -normal;
                     middle = (from + to) * 0.5f + normal * (_lane * 62f);
                     Segment(from, middle);
                     Segment(middle, to);

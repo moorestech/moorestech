@@ -11,7 +11,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     {
         public Guid BlockGuid { get; }
         public BlockId BlockId { get; }
-        public int SortPriority { get; }
+        internal int SortPriority { get; }
         public MachinePowerSpec Power { get; }
         public int ModuleSlotCount { get; }
         // 品質モジュールを受けるか（ゲームの機械と同じく、受けない機械では品質モジュールは効かない）

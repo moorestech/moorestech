@@ -1,5 +1,4 @@
 using System;
-using Core.Master;
 
 namespace Client.Ui.State.ProductionPlanner.Catalog
 {
@@ -10,14 +9,12 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     public sealed class ProductionBelt
     {
         public Guid BlockGuid { get; }
-        public BlockId BlockId { get; }
-        public int SortPriority { get; }
+        internal int SortPriority { get; }
         public double ItemsPerMinute { get; }
 
-        public ProductionBelt(Guid blockGuid, BlockId blockId, int sortPriority, double itemsPerMinute)
+        public ProductionBelt(Guid blockGuid, int sortPriority, double itemsPerMinute)
         {
             BlockGuid = blockGuid;
-            BlockId = blockId;
             SortPriority = sortPriority;
             ItemsPerMinute = itemsPerMinute;
         }

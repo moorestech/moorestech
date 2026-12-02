@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.ProductionPlan.Model;
@@ -18,44 +19,63 @@ namespace Client.Game.InGame.ProductionPlan
     {
         private readonly ReactiveProperty<IReadOnlyList<ProductionPlanSnapshot>> _plans = new(Array.Empty<ProductionPlanSnapshot>());
 
+        private enum ListState { NotFetched, Incomplete, Complete }
+        private ListState _state;
+        private int _revision;
+        public bool HasCompleteList => _state == ListState.Complete;
+
         public IReadOnlyReactiveProperty<IReadOnlyList<ProductionPlanSnapshot>> Plans => _plans;
 
         public void Apply(IReadOnlyList<ProductionPlanMessagePack> plans)
         {
             // 壊れた一覧で直前の計画を消さない
             // Preserve the previous plans when a malformed list arrives
+            _revision++;
             if (plans == null)
             {
+                _state = ListState.Incomplete;
+                _plans.SetValueAndForceNotify(_plans.Value);
                 Debug.LogWarning("[ClientProductionPlanStore] received a production plan broadcast without a list; keeping the previous list");
                 return;
             }
-            _plans.Value = ProductionPlanSnapshotConverter.FromWire(plans);
-        }
-
-        public async UniTask Refresh(CancellationToken ct)
-        {
-            // 取れなければ空のまま始め、次の放送で揃う。取れなかった事実はログに残す
-            // If the fetch fails, start empty and catch up on the next broadcast; the failure is logged
-            var plans = await ClientContext.VanillaApi.Response.ProductionPlan.GetAll(ct);
-            if (plans == null)
+            var converted = ProductionPlanSnapshotConverter.FromWire(plans);
+            if (converted.Count != plans.Count || global::Game.ProductionPlan.ProductionPlanValidator.MaxPlans < plans.Count ||
+                new HashSet<Guid>(System.Linq.Enumerable.Select(converted, plan => plan.PlanGuid)).Count != plans.Count)
             {
-                Debug.LogError("[ClientProductionPlanStore] failed to fetch production plans at login; the planner shows none until the next change");
+                _state = ListState.Incomplete;
+                _plans.SetValueAndForceNotify(_plans.Value);
+                Debug.LogWarning("[ClientProductionPlanStore] incomplete production plan list; keeping the last complete list");
                 return;
             }
-            ct.ThrowIfCancellationRequested();
-            Apply(plans);
+            _state = ListState.Complete;
+            _plans.Value = converted;
         }
 
-        public bool TryGetPlan(Guid planGuid, out ProductionPlanSnapshot plan)
+        public async UniTask WaitForTarget(Guid planGuid, Guid itemGuid, CancellationToken lifetime)
         {
-            foreach (var candidate in _plans.Value)
+            // 応答と放送の到着順を問わず、要求した計画と目標が届いてから表示する
+            // Display only once the requested plan and target arrive, regardless of response/broadcast order.
+            await Plans.Where(plans => plans.Any(plan =>
+                plan.PlanGuid == planGuid && (itemGuid == Guid.Empty || plan.Targets.Any(target => target.ItemGuid == itemGuid))))
+                .First().ToUniTask(cancellationToken: lifetime).SuppressCancellationThrow();
+        }
+
+        public async UniTask<bool> EnsureComplete(CancellationToken ct)
+        {
+            if (_state == ListState.Complete) return true;
+            var revision = _revision;
+            var plans = await ClientContext.VanillaApi.Response.ProductionPlan.GetAll(ct);
+            ct.ThrowIfCancellationRequested();
+            // 取得中に受けた全量放送を古い応答で上書きしない
+            // A newer broadcast takes precedence over an in-flight response
+            if (revision != _revision) return _state == ListState.Complete;
+            if (plans == null)
             {
-                if (candidate.PlanGuid != planGuid) continue;
-                plan = candidate;
-                return true;
+                Debug.LogError("[ClientProductionPlanStore] could not fetch production plans; retry on planner entry");
+                return false;
             }
-            plan = null;
-            return false;
+            Apply(plans);
+            return _state == ListState.Complete;
         }
     }
 }

@@ -9,9 +9,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     /// 計画の編集結果を UiCommandResult にしてトーストへ出す
     /// Turns plan edit outcomes into UiCommandResult and reports them as toasts
     /// </summary>
-    public static class ProductionPlanEditReporter
+    internal static class ProductionPlanEditReporter
     {
-        public static bool Report(IUiCommandResultToaster toaster, string commandName, ProductionPlanEditOutcome outcome)
+        internal static bool Report(IUiCommandResultToaster toaster, string commandName, ProductionPlanEditOutcome outcome)
         {
             if (outcome == ProductionPlanEditOutcome.Success)
             {

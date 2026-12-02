@@ -19,13 +19,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
             // 箱の前のキーは、その箱へ入ってくる矢印の出どころ
             // A box's previous keys are the sources of arrows entering it
             var byproducts = new ProductionByproductFlow(result);
+            var incoming = result.Edges.ToLookup(edge => edge.To, edge => edge.From.ToNodeKey());
             var nodes = new List<PlanGraphNodeViewModel>();
             foreach (var process in result.Processes)
             {
                 var material = process.Process.Material;
                 var position = context.Plan.TryGetNodePosition(material, out var saved) ? saved : auto[material];
-                var previous = result.Edges.Where(e => e.To.Equals(material)).Select(e => e.From.ToNodeKey()).Distinct().ToList();
-                nodes.Add(new PlanGraphNodeViewModel(material, process, position, previous, hasSelection && selected.Equals(material), byproducts.ReceivedPerMinute(process)));
+                var previous = incoming[material].Distinct().ToList();
+                nodes.Add(new PlanGraphNodeViewModel(process, position, previous, hasSelection && selected.Equals(material), byproducts.ReceivedPerMinute(process)));
             }
             var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.From.ToNodeKey(), e.To.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
             return new PlanGraphViewModel(nodes, edges, result.Status);

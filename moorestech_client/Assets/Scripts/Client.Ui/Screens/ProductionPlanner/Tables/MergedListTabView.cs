@@ -66,7 +66,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
                 var rates = new VisualElement { pickingMode = PickingMode.Ignore };
                 rates.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.Process.ProducedPerMinute + row.ReceivedByproductPerMinute), "plan-table__per-minute"));
-                if (row.ReceivedByproductPerMinute > 0d)
+                if (0d < row.ReceivedByproductPerMinute)
                 {
                     rates.Add(ProcessMachineCell.Label(ProductionNumberText.ReceivedByproductPerMinute(row.ReceivedByproductPerMinute), "plan-table__per-minute"));
                 }

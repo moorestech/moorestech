@@ -19,7 +19,18 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public Guid BlockGuid { get; }
         public bool IsSelected { get; }
 
-        public BeltChoiceRow(BeltChoiceKind kind, Guid blockGuid, bool isSelected)
+        public static BeltChoiceRow AutoNoBelt(bool selected) => new(BeltChoiceKind.AutoNoBelt, Guid.Empty, selected);
+        public static BeltChoiceRow Auto(Guid guid, bool selected) => Named(BeltChoiceKind.Auto, guid, selected);
+        public static BeltChoiceRow Unlocked(Guid guid, bool selected) => Named(BeltChoiceKind.Unlocked, guid, selected);
+        public static BeltChoiceRow LockedFixed(Guid guid) => Named(BeltChoiceKind.LockedFixed, guid, true);
+
+        private static BeltChoiceRow Named(BeltChoiceKind kind, Guid guid, bool selected)
+        {
+            if (guid == Guid.Empty) throw new ArgumentException("Named belt choices require a block GUID", nameof(guid));
+            return new BeltChoiceRow(kind, guid, selected);
+        }
+
+        private BeltChoiceRow(BeltChoiceKind kind, Guid blockGuid, bool isSelected)
         {
             Kind = kind;
             BlockGuid = blockGuid;
@@ -40,19 +51,19 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             var hasAutoBelt = context.Catalog.TryGetDefaultBelt(out var autoBelt);
             var fixedGuid = context.Plan.Belt is FixedBeltChoice fixedBelt ? fixedBelt.BlockGuid : Guid.Empty;
             var isAuto = context.Plan.Belt is AutoBeltChoice;
-            var autoRow = hasAutoBelt ? new BeltChoiceRow(BeltChoiceKind.Auto, autoBelt.BlockGuid, isAuto) : new BeltChoiceRow(BeltChoiceKind.AutoNoBelt, Guid.Empty, isAuto);
+            var autoRow = hasAutoBelt ? BeltChoiceRow.Auto( autoBelt.BlockGuid, isAuto) : BeltChoiceRow.AutoNoBelt( isAuto);
             var rows = new List<BeltChoiceRow> { autoRow };
             var fixedIsUnlocked = false;
             foreach (var belt in context.Catalog.Belts)
             {
                 var isFixed = belt.BlockGuid == fixedGuid;
                 fixedIsUnlocked |= isFixed;
-                rows.Add(new BeltChoiceRow(BeltChoiceKind.Unlocked, belt.BlockGuid, isFixed));
+                rows.Add(BeltChoiceRow.Unlocked( belt.BlockGuid, isFixed));
             }
 
             // 計画に固定が残っているのに解放から外れた: 記録を見せ、計算は自動へ落ちていることを行の文で示す
             // Fixed in the plan but no longer unlocked: show the record, and the row text says the calculation fell back to auto
-            if (fixedGuid != Guid.Empty && !fixedIsUnlocked) rows.Add(new BeltChoiceRow(BeltChoiceKind.LockedFixed, fixedGuid, true));
+            if (fixedGuid != Guid.Empty && !fixedIsUnlocked) rows.Add(BeltChoiceRow.LockedFixed(fixedGuid));
             return rows;
         }
     }

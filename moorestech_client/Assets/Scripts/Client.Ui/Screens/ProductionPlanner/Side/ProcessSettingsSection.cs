@@ -68,6 +68,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // 先頭は「自動」の行（解放が進むと付け替わる）。候補を押すとその候補に手動で固定する
             // The first row is "Auto" (follows new unlocks); pressing a candidate pins it manually
             var auto = new FormButton("production-planner-candidate-auto", new UiText(LocalizationKeys.Ui.ProductionPlanner.AutoChoice), settings.IsAuto && !supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
+            auto.Add(Label(ProductionNumberText.MachineCount(settings.AutoMachineCount, Client.Ui.State.ProductionPlanner.Calculation.ProcessMachineMath.Ceiling(settings.AutoMachineCount)), "plan-side__candidate-count"));
             auto.AddToClassList("plan-side__candidate");
             _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseAuto(material, settings.AutoFittedModules)));
             candidates.Add(auto);
@@ -102,29 +103,34 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                     var guid = slot < settings.ModuleItemGuids.Count ? settings.ModuleItemGuids[slot] : System.Guid.Empty;
                     var button = new FormButton($"production-planner-module-{slot}", UiText.Empty, FormButtonVariant.Subtle);
                     button.AddToClassList("plan-side__module-slot");
-                    if (context.Catalog.TryGetModule(guid, out var module))
+                    if (context.Catalog.TryGetModule(guid, out var module) && module.WorksOn(settings.AllowQualityModule))
                     {
                         var icon = new GameIcon { pickingMode = PickingMode.Ignore };
                         icon.AddToClassList("plan-side__icon");
                         icon.SetIcon(_materials.ItemIcon(module.ItemId), GameIconFallback.IdText);
                         button.Add(icon);
                     }
+                    else if (guid != System.Guid.Empty)
+                    {
+                        button.SetLabel(UiText.FromVerbatim($"⚠ {guid}"));
+                    }
                     var index = slot;
-                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SetModules(material, ModuleSlotCycle.Next(settings.ModuleItemGuids, index, settings.ModuleSlotCount, settings.AllowQualityModule, context.Catalog.Modules).ToArray())));
+                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.SetModules(settings.EquipmentOwner, ModuleSlotCycle.Next(settings.ModuleItemGuids, index, settings.ModuleSlotCount, settings.AllowQualityModule, context.Catalog.Modules).ToArray())));
                     slots.Add(button);
                 }
                 return slots;
             }
 
+            LocalizedLabel Label(UiText text, string className)
+            {
+                var label = new LocalizedLabel(text);
+                label.AddToClassList(className);
+                label.AddToClassList(UiTypographyClass.TextBold);
+                return label;
+            }
+
             #endregion
         }
 
-        private static LocalizedLabel Label(UiText text, string className)
-        {
-            var label = new LocalizedLabel(text);
-            label.AddToClassList(className);
-            label.AddToClassList(UiTypographyClass.TextBold);
-            return label;
-        }
     }
 }

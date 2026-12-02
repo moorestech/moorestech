@@ -17,18 +17,19 @@ namespace Client.Ui.Screens.ProductionPlanner
     /// 上の帯（計画の選択と操作・タブ・閉じる案内）
     /// Top bar (plan selection and actions, tabs, close hint)
     /// </summary>
-    public sealed class ProductionPlannerTopBar : VisualElement
+    internal sealed class ProductionPlannerTopBar : VisualElement
     {
         private readonly IProductionPlannerCommands _commands;
         private readonly IUiOsCursor _osCursor;
         private readonly FormButton _planSelector;
         private bool _listOpen;
-        public GameScrollView PlanList { get; }
+        private IReadOnlyList<PlanListEntry> _plans;
+        internal GameScrollView PlanList { get; }
         private readonly ModeSwitch<ProductionPlannerTab> _tabs;
         private readonly VisualElement _planActions;
         private readonly CompositeDisposable _planSubscriptions = new();
 
-        public ProductionPlannerTopBar(IProductionPlannerCommands commands, IUiOsCursor osCursor)
+        internal ProductionPlannerTopBar(IProductionPlannerCommands commands, IUiOsCursor osCursor)
         {
             _commands = commands;
             _osCursor = osCursor;
@@ -78,21 +79,37 @@ namespace Client.Ui.Screens.ProductionPlanner
             closeHint.AddToClassList(UiTypographyClass.TextDimmed);
             closeHint.AddToClassList("production-planner__close-hint");
             Add(closeHint);
+
+            #region Internal
+
+            PanelActionButton ActionButton(string testid, LocalizationKey label)
+            {
+                return new PanelActionButton(testid, new UiText(label), _osCursor);
+            }
+
+            #endregion
         }
 
-        public void Render(ProductionPlannerViewModel vm)
+        internal void Render(ProductionPlannerViewModel vm)
         {
-            // 計画のボタンは一覧が変わるたびに作り直す
-            // Plan buttons are rebuilt whenever the list changes
+            _plans = vm.Plans;
+            UiDisplay.SetShown(_planSelector, 0 < _plans.Count);
+            if (_plans.Count == 0) SetListOpen(false);
+            foreach (var plan in _plans)
+                if (plan.IsSelected) _planSelector.SetLabel(UiText.FromVerbatim(plan.Name));
+            if (_listOpen) RebuildList();
+            UiDisplay.SetShown(_planActions, vm.Plan is PlanContext);
+            _tabs.SetSelected(vm.Tab);
+        }
+
+        private void RebuildList()
+        {
             _planSubscriptions.Clear();
             PlanList.Clear();
-            UiDisplay.SetShown(_planSelector, vm.Plans.Count > 0);
-            if (vm.Plans.Count == 0) SetListOpen(false);
-            foreach (var plan in vm.Plans)
+            foreach (var plan in _plans)
             {
                 var button = new FormButton($"production-planner-plan-{plan.PlanGuid}", UiText.FromVerbatim(plan.Name), plan.IsSelected ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
                 var planGuid = plan.PlanGuid;
-                if (plan.IsSelected) _planSelector.SetLabel(UiText.FromVerbatim(plan.Name));
                 _planSubscriptions.Add(button.OnClicked.Subscribe(_ =>
                 {
                     SetListOpen(false);
@@ -100,21 +117,21 @@ namespace Client.Ui.Screens.ProductionPlanner
                 }));
                 PlanList.Add(button);
             }
-            UiDisplay.SetShown(_planActions, vm.Plan is PlanReadyState);
-            _tabs.SetSelected(vm.Tab);
         }
 
-        public void ClosePlanList() => SetListOpen(false);
+        internal void ClosePlanList() => SetListOpen(false);
 
         private void SetListOpen(bool open)
         {
             _listOpen = open;
+            if (open) RebuildList();
+            else
+            {
+                _planSubscriptions.Clear();
+                PlanList.Clear();
+            }
             UiDisplay.SetShown(PlanList, open);
         }
 
-        private PanelActionButton ActionButton(string testid, LocalizationKey label)
-        {
-            return new PanelActionButton(testid, new UiText(label), _osCursor);
-        }
     }
 }

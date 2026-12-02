@@ -2,6 +2,10 @@ using System;
 using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Core.Master;
+using Core.Item.Interface;
+using Game.Block.Interface.MachineUpgrade;
+using Client.Ui.State.Recipe.Source;
+using Client.Ui.State.Recipe.Data;
 using Game.UnlockState;
 using UnityEngine;
 
@@ -13,7 +17,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     /// </summary>
     public static class ProductionCatalogFromMaster
     {
-        public static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)
+        public static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit, ILevelInheritanceCraftCapLookup craftCap, IItemStackLevelLookup itemStacks)
         {
             // 解放済みのブロックを加工機・取り方・ベルトへ振り分ける
             // Sort unlocked blocks into processors, sources and belts
@@ -48,28 +52,43 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                         Debug.LogWarning($"[ProductionCatalogFromMaster] recipe {recipe.MachineRecipeGuid} points at block {recipe.BlockGuid}, which is not a processing machine; skipped");
                         continue;
                     }
-                    recipes.Add(new ProductionRecipe(recipe.MachineRecipeGuid, machine, recipe.Time, Inputs(), Outputs()));
+                    var inheritance = MachineRecipeLevelInheritanceConversion.Convert(recipe, craftCap);
+                    if (inheritance is LevelInheritanceMapping mapping)
+                    {
+                        for (var level = 1; level <= mapping.MaxCraftableLevel; level++) AddVariant(level);
+                    }
+                    else AddVariant(null);
 
-                    List<MaterialAmount> Inputs()
+                    void AddVariant(int? level)
+                    {
+                        recipes.Add(new ProductionRecipe(recipe.MachineRecipeGuid, machine, recipe.Time, Inputs(level), Outputs(level)));
+                    }
+
+                    List<MaterialAmount> Inputs(int? level)
                     {
                         // 消費しない入力（isRemain）は需要に入れない
                         // Inputs that are not consumed (isRemain) add no demand
                         var list = new List<MaterialAmount>();
-                        foreach (var input in recipe.InputItems)
+                        for (var index = 0; index < recipe.InputItems.Length; index++)
                         {
+                            var input = recipe.InputItems[index];
                             if (input.IsRemain.HasValue && input.IsRemain.Value) continue; // silent-ok: 消費されない投入物は必要量に入れない / 画面では消費量のみ表示する
-                            list.Add(new MaterialAmount(MaterialKey.Item(input.ItemGuid), input.Count));
+                            list.Add(new MaterialAmount(MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(MachineRecipeLevelInheritanceUtil.ResolveInputItemId(recipe, index, level))), input.Count));
                         }
                         foreach (var input in recipe.InputFluids) list.Add(new MaterialAmount(MaterialKey.Fluid(input.FluidGuid), input.Amount));
                         return list;
                     }
 
-                    List<MaterialAmount> Outputs()
+                    List<MaterialAmount> Outputs(int? level)
                     {
                         // アイテムは count、液体は amount。ゲーム（MachineOutputFactoryUtil）は percent を見ず count をそのまま出すので、計画もそれに合わせる
                         // Items use count and fluids amount; the game (MachineOutputFactoryUtil) ignores percent and emits count as is, so the plan follows it
                         var list = new List<MaterialAmount>();
-                        foreach (var output in recipe.OutputItems) list.Add(new MaterialAmount(MaterialKey.Item(output.ItemGuid), output.Count));
+                        for (var index = 0; index < recipe.OutputItems.Length; index++)
+                        {
+                            var item = MachineRecipeLevelInheritanceUtil.ResolveOutputItemId(recipe, index, level);
+                            list.Add(new MaterialAmount(MaterialKey.Item(MasterHolder.ItemMaster.GetItemGuid(item)), recipe.OutputItems[index].Count));
+                        }
                         foreach (var output in recipe.OutputFluids) list.Add(new MaterialAmount(MaterialKey.Fluid(output.FluidGuid), output.Amount));
                         return list;
                     }
@@ -88,7 +107,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
                 {
                     var itemId = MasterHolder.ItemMaster.GetItemId(module.ItemGuid);
                     if (!unlock.ItemUnlockStateInfos.TryGetValue(itemId, out var info) || !info.IsUnlocked) continue; // silent-ok: 未解放のモジュールは候補外 / 解放後に工程の候補へ出る
-                    modules.Add(new ProductionModule(module.ItemGuid, itemId, module));
+                    modules.Add(new ProductionModule(itemId, module, itemStacks.GetMaxStack(itemId)));
                 }
                 return modules;
             }

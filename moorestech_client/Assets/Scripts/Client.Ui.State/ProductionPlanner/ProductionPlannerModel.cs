@@ -19,7 +19,8 @@ namespace Client.Ui.State.ProductionPlanner
         private readonly ProductionCatalogSource _catalog;
         private readonly ProductionPlannerSession _session;
         private readonly UiRoutingState _routing;
-        private readonly ReactiveProperty<ProductionPlannerViewModel> _current = new(ProductionPlannerViewModel.Empty);
+        private readonly ReactiveProperty<ProductionPlannerViewModel> _current = new(ProductionPlannerViewModel.Unavailable);
+        private readonly ProductionPlannerViewModelFactory _factory = new();
         private bool _shown;
 
         public IReadOnlyReactiveProperty<ProductionPlannerViewModel> Current => _current;
@@ -42,6 +43,7 @@ namespace Client.Ui.State.ProductionPlanner
             Localize.OnLanguageChanged.Subscribe(_ => RebuildWhileShown());
             _routing.Current.Select(ProductionPlannerScreenVisibility.IsShown).DistinctUntilChanged().Subscribe(shown =>
             {
+                _session.SetShown(shown);
                 _shown = shown;
                 RebuildWhileShown();
             });
@@ -52,7 +54,12 @@ namespace Client.Ui.State.ProductionPlanner
             {
                 // silent-ok: 隠れている間は組まない / 開いた瞬間に上の購読が組み直す
                 if (!_shown) return;
-                _current.Value = ProductionPlannerViewModelFactory.Build(_store.Plans.Value, _catalog.Current.Value, _session);
+                if (!_store.HasCompleteList && _store.Plans.Value.Count == 0)
+                {
+                    _current.Value = ProductionPlannerViewModel.Unavailable;
+                    return;
+                }
+                _current.Value = _factory.Build(_store.Plans.Value, _catalog.Current.Value, _session);
             }
 
             #endregion

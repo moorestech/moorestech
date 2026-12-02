@@ -27,10 +27,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 case ManualRecipeChoice manual:
                     var recipe = catalog.RecipesProducing(material).FirstOrDefault(candidate => candidate.RecipeGuid == manual.RecipeGuid);
-                    if (recipe != null) return new RecipeProcess(material, false, recipe);
+                    if (recipe != null) return new RecipeProcess(material, recipe);
                     return Unavailable($"manual recipe {manual.RecipeGuid}");
                 case ManualSourceChoice manual:
-                    if (catalog.TryGetSource(manual.BlockGuid, material, out var source)) return new SourceProcess(material, false, source);
+                    if (catalog.TryGetSource(manual.BlockGuid, material, out var source)) return new SourceProcess(source);
                     return Unavailable($"manual source block {manual.BlockGuid}");
                 default:
                     return ResolveAuto(catalog, material);
@@ -63,8 +63,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             // 機械の sortPriority が大きい順 → 1 台あたり毎分出力の多い順 → Guid 順
             // Larger machine sortPriority first, then higher per-machine output, then Guid order
             var candidates = new List<(ResolvedProcess process, int priority, double perMinute, string key)>();
-            foreach (var recipe in catalog.RecipesProducing(material)) candidates.Add((new RecipeProcess(material, true, recipe), recipe.Machine.SortPriority, recipe.PerMinutePerMachine(material), recipe.RecipeGuid.ToString()));
-            foreach (var source in catalog.SourcesFor(material)) candidates.Add((new SourceProcess(material, true, source), source.Machine.SortPriority, source.PerMinutePerMachine, source.Machine.BlockGuid.ToString()));
+            foreach (var recipe in catalog.RecipesProducing(material)) candidates.Add((new RecipeProcess(material, recipe), recipe.Machine.SortPriority, recipe.PerMinutePerMachine(material), recipe.RecipeGuid.ToString()));
+            foreach (var source in catalog.SourcesFor(material)) candidates.Add((new SourceProcess(source), source.Machine.SortPriority, source.PerMinutePerMachine, source.Machine.BlockGuid.ToString()));
             return candidates
                 .OrderByDescending(c => c.priority)
                 .ThenByDescending(c => c.perMinute)

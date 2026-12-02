@@ -7,7 +7,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 {
     public sealed class PlanGraphNodeViewModel
     {
-        public MaterialKey Material { get; }
+        public MaterialKey Material => Result.Process.Material;
         public ProcessResult Result { get; }
         public double ReceivedByproductPerMinute { get; }
         public Vector2 TreePosition { get; }
@@ -15,9 +15,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public bool IsSelected { get; }
         public string Key => Material.ToNodeKey();
 
-        public PlanGraphNodeViewModel(MaterialKey material, ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)
+        internal PlanGraphNodeViewModel(ProcessResult result, Vector2 treePosition, IReadOnlyList<string> previousKeys, bool isSelected, double receivedByproductPerMinute)
         {
-            Material = material;
             Result = result;
             TreePosition = treePosition;
             PreviousKeys = previousKeys;
@@ -33,7 +32,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public double PerMinute { get; }
         public EdgeBeltLoad Belt { get; }
 
-        public PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)
+        internal PlanGraphEdgeViewModel(string fromKey, string toKey, double perMinute, EdgeBeltLoad belt)
         {
             FromKey = fromKey;
             ToKey = toKey;
@@ -48,7 +47,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public IReadOnlyList<PlanGraphEdgeViewModel> Edges { get; }
         public DemandSolveStatus Status { get; }
 
-        public PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)
+        internal PlanGraphViewModel(IReadOnlyList<PlanGraphNodeViewModel> nodes, IReadOnlyList<PlanGraphEdgeViewModel> edges, DemandSolveStatus status)
         {
             Nodes = nodes;
             Edges = edges;

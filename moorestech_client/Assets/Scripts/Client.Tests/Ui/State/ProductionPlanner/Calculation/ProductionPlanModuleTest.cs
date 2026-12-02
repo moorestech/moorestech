@@ -15,6 +15,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
     {
         private ProductionModule _speed;
         private ProductionModule _productivity;
+        private ProductionModule _quality;
 
         [SetUp]
         public void SetUp()
@@ -22,16 +23,27 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _speed = ModuleNamed("TestSpeedModule");
             _productivity = ModuleNamed("TestProductivityModule");
+            _quality = ModuleNamed("TestQualityModule");
+
+            #region Internal
+
+            ProductionModule ModuleNamed(string name)
+            {
+                var master = MasterHolder.ItemMaster.Items.Modules.Single(m => m.Name == name);
+                return new ProductionModule(MasterHolder.ItemMaster.GetItemId(master.ItemGuid), master, 1);
+            }
+
+            #endregion
         }
 
         [Test]
         public void 速度モジュールは処理時間を縮め電力を増やす()
         {
-            // 処理時間 1/1.5・電力 1.5 倍 → 炉 2.0 台が 1.333 台（2 台）、電力 2 × 30 × 1.5
-            // Time ×1/1.5 and power ×1.5 → furnace 2.0 becomes 1.333 (2 machines), power 2 × 30 × 1.5
+            // 処理時間 1/1.5・電力 1.5 倍 → 炉 2.0 台が 1.3375 台（2 台）、電力 2 × 30 × 1.5
+            // Time ×1/1.5 and power ×1.5 → furnace 2.0 becomes 1.3375 (2 machines), power 2 × 30 × 1.5
             var result = Calculate(_speed);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
-            Assert.AreEqual(4d / 3d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(1.3375d, ingot.MachineCount, 1e-6);
             Assert.AreEqual(90d, ingot.Power.ElectricWatts, 1e-6);
         }
 
@@ -54,7 +66,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             // Slot 0 empty and slot 1 a speed module gives the same count as one speed module
             var result = Calculate(_speed, new[] { Guid.Empty, _speed.ItemGuid });
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
-            Assert.AreEqual(4d / 3d, ingot.MachineCount, 1e-6);
+            Assert.AreEqual(1.3375d, ingot.MachineCount, 1e-6);
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
 
@@ -67,6 +79,26 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog).Count);
             CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
             Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
+        }
+
+        [Test]
+        public void 候補と自動選択は枠数と品質条件に合うモジュールだけを引き継ぐ()
+        {
+            var source = OreChain();
+            var recipes = source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList();
+            var catalog = new ProductionCatalog(recipes, source.SourcesFor(Ore), source.Belts, new[] { _speed, _quality }, 9, Array.Empty<Guid>());
+            var modules = new[] { _speed.ItemGuid, _quality.ItemGuid, _speed.ItemGuid };
+            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), modules, ProcessEndpoint.Produce);
+            var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(plan, result, catalog, true, Ingot, false);
+            Assert.IsTrue(Client.Ui.State.ProductionPlanner.ViewModel.Side.ProcessSettingsBuilder.TryBuild(context, out var settings));
+            var expected = new[] { _speed.ItemGuid, Guid.Empty };
+            CollectionAssert.AreEqual(expected, settings.AutoFittedModules);
+            var manual = settings.Candidates.Single(row => row.IsSelected);
+            CollectionAssert.AreEqual(expected, manual.FittedModules);
+            Assert.AreEqual(1.3375d, manual.MachineCount, 1e-6);
+            Assert.AreEqual(manual.MachineCount, settings.AutoMachineCount);
         }
 
         private ProductionPlanResult Calculate(ProductionModule module) => Calculate(module, new[] { module.ItemGuid });
@@ -84,10 +116,5 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return new ProductionCatalog(source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList(), source.SourcesFor(Ore), source.Belts, new[] { module }, 1, new System.Collections.Generic.HashSet<Guid>());
         }
 
-        private static ProductionModule ModuleNamed(string name)
-        {
-            var master = MasterHolder.ItemMaster.Items.Modules.Single(m => m.Name == name);
-            return new ProductionModule(master.ItemGuid, MasterHolder.ItemMaster.GetItemId(master.ItemGuid), master);
-        }
     }
 }

@@ -21,7 +21,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public IReadOnlyDictionary<MaterialKey, double> ByproductCredit { get; }
         public IReadOnlyList<MaterialKey> Materials { get; }
 
-        public DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials)
+        internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials)
         {
             Status = status;
             RunRate = runRate;

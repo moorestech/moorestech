@@ -19,6 +19,6 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 .Select(p => new MergedListRow(p, byproducts.ReceivedPerMinute(p))).ToList();
         }
 
-        public static int TotalMachines(IReadOnlyList<MergedListRow> rows) => rows.Sum(r => r.Process.MachineCountCeiling);
+        public static double TotalMachines(IReadOnlyList<MergedListRow> rows) => rows.Sum(r => r.Process.MachineCountCeiling);
     }
 }

@@ -130,26 +130,45 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var baseCatalog = OreChain();
             var slow = Belt(2, 9, 60);
             var fast = Belt(3, 1, 600);
-            var catalog = WithBelts(baseCatalog, RecipesOf(baseCatalog), baseCatalog.SourcesFor(Ore).ToList(), new[] { fast, slow });
-            var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
-            Assert.AreEqual(slow.BlockGuid, ProductionPlanCalculator.Calculate(catalog, plan).Belt.Belt.BlockGuid);
+            var catalog = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { fast, slow });
+            var plan = Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>());
+            Assert.AreEqual(3, ((ItemBeltLoad)ProductionPlanCalculator.Calculate(catalog, plan).Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
 
             var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.Processes, plan.NodePositions);
             var result = ProductionPlanCalculator.Calculate(catalog, fixedPlan);
-            Assert.AreEqual(fast.BlockGuid, result.Belt.Belt.BlockGuid);
-            Assert.IsFalse(result.Belt.IsAuto);
+            Assert.AreEqual(1, ((ItemBeltLoad)result.Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
+
+            var locked = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { slow });
+            var fallback = ProductionPlanCalculator.Calculate(locked, fixedPlan);
+            var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(fixedPlan, fallback, locked, false, default, false);
+            var rows = Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceRowsBuilder.Build(context);
+            Assert.AreEqual(fast.BlockGuid, rows.Single(row => row.IsSelected && row.Kind == Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceKind.LockedFixed).BlockGuid);
+            Assert.AreEqual(3, ((ItemBeltLoad)fallback.Edges.Single(edge => edge.To.Equals(Ingot)).Belt).Belts);
+
+            #region Internal
+
+            System.Collections.Generic.List<Client.Ui.State.ProductionPlanner.Catalog.ProductionRecipe> RecipesOf()
+            {
+                return baseCatalog.RecipesProducing(Dust).Concat(baseCatalog.RecipesProducing(Ingot)).ToList();
+            }
+
+            #endregion
         }
 
         [Test]
         public void 歯車機械は回転数ごとにトルクを合計する()
         {
-            var result = ProductionPlanCalculator.Calculate(OreChainWithNewFurnace(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>()));
-            // 速いレシピ 3 秒で 15 回/分 → 0.75 台 → 1 台。トルク 10 を 100 rpm で
-            // Fast recipe 3 s at 15 crafts/min → 0.75 machines → 1; torque 10 at 100 rpm
-            var gear = result.Power.GearByRpm.Single();
-            Assert.AreEqual(100d, gear.Rpm, 1e-9);
-            Assert.AreEqual(10d, gear.Torque, 1e-9);
-            Assert.AreEqual(1000d, result.Power.GearPower, 1e-9);
+            var slow = new Client.Ui.State.ProductionPlanner.Catalog.ProductionMachine(Crusher.BlockGuid, Crusher.BlockId, 0, new Client.Ui.State.ProductionPlanner.Catalog.GearPowerSpec(5, 20), 0, false);
+            var catalog = BuildCatalog(new[]
+            {
+                BuildRecipe(CrushRecipe, slow, 1, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.MaterialAmount>(), new[] { Amount(Ore, 1) }),
+                BuildRecipe(SmeltRecipe, NewFurnace, 1, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.MaterialAmount>(), new[] { Amount(Ingot, 1) }),
+                BuildRecipe(SplitRecipe, NewFurnace, 1, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.MaterialAmount>(), new[] { Amount(Dust, 1) }),
+            }, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ore, 1), Target(Ingot, 1), Target(Dust, 1) }, Array.Empty<PlanProcessSetting>()));
+            CollectionAssert.AreEqual(new[] { 20d, 100d }, result.Power.GearByRpm.Select(group => group.Rpm));
+            CollectionAssert.AreEqual(new[] { 5d, 20d }, result.Power.GearByRpm.Select(group => group.Torque));
+            Assert.AreEqual(2100d, result.Power.GearPower, 1e-9);
         }
 
         [Test]
@@ -157,11 +176,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             var result = ProductionPlanCalculator.Calculate(DivergentCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.NotConverged, result.Status);
-        }
-
-        private static System.Collections.Generic.List<Client.Ui.State.ProductionPlanner.Catalog.ProductionRecipe> RecipesOf(Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalog catalog)
-        {
-            return catalog.RecipesProducing(Dust).Concat(catalog.RecipesProducing(Ingot)).ToList();
+            AssertCount(result, Ingot, 1000d / 60d, 17);
         }
 
         private static void AssertCount(ProductionPlanResult result, MaterialKey material, double expected, int ceiling)
