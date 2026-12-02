@@ -45,7 +45,7 @@ namespace Client.Network.API.Requests
                     PacketWaitCompletionReason.RequestFailed => InventoryRequestResult.RequestFailed,
                     _ => InventoryRequestResult.DeserializeFailed
                 };
-                UnityEngine.Debug.LogWarning($"Inventory request failed: {result}");
+                UnityEngine.Debug.LogWarning($"Inventory request failed: {reason}");
                 return new InventoryResponse(identifier, new List<IItemStack>(), new List<FluidMessagePack>(), result);
             }
             return new InventoryResponse(response.Identifier, CreateStacks(response.Items), response.Fluids.ToList(), response.Result);

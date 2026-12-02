@@ -1,11 +1,15 @@
 using System;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Client.Network.API;
+using Client.Tests.PlaceSystem.TrainCostIntegration;
+using Cysharp.Threading.Tasks;
 using MessagePack;
 using NUnit.Framework;
 using Server.Boot;
 using Server.Protocol.PacketResponse;
 using Server.Protocol.RequestFailure;
+using Server.Util.MessagePack;
 using Tests.Module.TestMod;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -50,6 +54,25 @@ namespace Client.Tests.Network
             Assert.AreEqual(PacketWaitCompletionReason.RequestFailed, result.Reason);
             Assert.IsTrue(result.TryGetServerFailure(out var kind));
             Assert.AreEqual(RequestFailureKind.Unknown, kind);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void サブ在庫は失敗結果を維持して実際の通信理由を記録する(bool trainInventory)
+        {
+            using var capture = new PlacementPacketCapture();
+            var identifier = trainInventory
+                ? InventoryIdentifierMessagePack.CreateTrainMessage(1)
+                : InventoryIdentifierMessagePack.CreateBlockMessage(Vector3Int.zero);
+            var pending = capture.Api.Response.Inventory.GetInventory(identifier, CancellationToken.None);
+            var sequenceId = ProtocolPacketHeader.Read(capture.ReadRequest()).SequenceId;
+
+            // 本番の受信振り分けを通し、診断と既存の取得結果をそれぞれ確かめる
+            // Exercise production dispatch and assert both the diagnostic and the existing query result
+            LogAssert.Expect(LogType.Warning, "Inventory request failed: RequestFailed");
+            capture.DispatchReceivedPacket(MessagePackSerializer.Serialize(new RequestFailureResponseMessagePack(RequestFailureKind.Unknown, sequenceId)));
+            Assert.AreEqual(UniTaskStatus.Succeeded, pending.Status);
+            Assert.AreEqual(InventoryRequestResult.RequestFailed, pending.GetAwaiter().GetResult().Result);
         }
 
         [Test]
