@@ -119,17 +119,17 @@
   - `sealed class PlanTarget(Guid itemGuid, double perMinute)`（`ItemGuid`・`PerMinute`）
   - `abstract class PlanMachineChoice`、`sealed class AutoMachineChoice`（`Instance`）、`sealed class ManualRecipeChoice(Guid recipeGuid)`、`sealed class ManualSourceChoice(Guid blockGuid)`
   - `abstract class PlanBeltChoice`、`sealed class AutoBeltChoice`（`Instance`）、`sealed class FixedBeltChoice(Guid blockGuid)`
-  - `enum ProcessEndpoint { Produce, Supply }`、`sealed class PlanProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)`（`static PlanProcessSetting Default(MaterialKey)`・`bool IsDefault`）
+  - `enum ProcessEndpoint { Produce, Supply }`、`sealed class PlanProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)`（`static PlanProcessSetting Default(MaterialKey)`・`bool IsDefault`〈機械が自動・モジュールが無いか全部空の枠・作る側〉）
   - `sealed class PlanNodePosition(MaterialKey material, Vector2 position)`
   - `sealed class ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanProcessSetting> processes, IReadOnlyList<PlanNodePosition> nodePositions)`（`PlanProcessSetting GetProcessSetting(MaterialKey)`〈無ければ `Default`〉・`bool TryGetNodePosition(MaterialKey, out Vector2)`）
 - Produces（`Client.Ui.State.ProductionPlanner.Catalog`）:
   - `abstract class MachinePowerSpec`、`sealed class NoPowerSpec`（`Instance`）、`sealed class ElectricPowerSpec(double watts)`、`sealed class GearPowerSpec(double torque, double rpm)`
-  - `sealed class ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount)`
+  - `sealed class ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount, bool allowQualityModule)`（`AllowQualityModule` は品質モジュールを受けるか。ゲームの `VanillaMachineModuleInventory.IsModuleEffective` と同じ判定に使う）
   - `readonly struct MaterialAmount(MaterialKey material, double amount)`、`sealed class ProductionRecipe(Guid recipeGuid, ProductionMachine machine, double seconds, IReadOnlyList<MaterialAmount> inputs, IReadOnlyList<MaterialAmount> outputs)`（`double OutputPerCraft(MaterialKey)`・`double PerMinutePerMachine(MaterialKey)`〈モジュール無し〉）
   - `sealed class ProductionSource(ProductionMachine machine, MaterialKey material, double perMinutePerMachine)`
   - `sealed class ProductionBelt(Guid blockGuid, BlockId blockId, int sortPriority, double itemsPerMinute)`
   - `sealed class ProductionModule(Guid itemGuid, ItemId itemId, ModuleMasterElement master)`
-  - `sealed class ProductionCatalog`（`IReadOnlyList<ProductionRecipe> RecipesProducing(MaterialKey)`・`IReadOnlyList<ProductionSource> SourcesFor(MaterialKey)`・`bool TryGetRecipe(Guid, out ProductionRecipe)`・`bool TryGetSource(Guid blockGuid, MaterialKey, out ProductionSource)`・`IReadOnlyList<ProductionBelt> Belts`・`bool TryGetBelt(Guid, out ProductionBelt)`・`bool TryGetDefaultBelt(out ProductionBelt)`・`IReadOnlyList<ProductionModule> Modules`・`bool TryGetModule(Guid, out ProductionModule)`・`int ModuleStackLimit`・`bool IsItemUnlocked(Guid)`・`static ProductionCatalog Empty`）
+  - `sealed class ProductionCatalog`（`IReadOnlyList<ProductionRecipe> RecipesProducing(MaterialKey)`・`IReadOnlyList<ProductionSource> SourcesFor(MaterialKey)`・`bool TryGetRecipe(Guid, out ProductionRecipe)`・`bool TryGetSource(Guid blockGuid, MaterialKey, out ProductionSource)`・`IReadOnlyList<ProductionBelt> Belts`・`bool TryGetBelt(Guid, out ProductionBelt)`・`bool TryGetDefaultBelt(out ProductionBelt)`・`IReadOnlyList<ProductionModule> Modules`・`bool TryGetModule(Guid, out ProductionModule)`・`int ModuleStackLimit`・`bool IsItemUnlocked(Guid)`・`bool CanBeTarget(Guid itemGuid)`〈解放済みで、機械のレシピか採掘・ポンプで作れる＝目標にできる〉・`static ProductionCatalog Empty`）
   - `static class ProductionCatalogFromMaster`（`static ProductionCatalog Build(IGameUnlockStateData unlock, int moduleStackLimit)`）
   - `sealed class ProductionCatalogSource : IInitializable`（`IReadOnlyReactiveProperty<ProductionCatalog> Current`）
 
@@ -316,8 +316,8 @@ namespace Client.Game.InGame.ProductionPlan.Model
     {
         public MaterialKey Material { get; }
         public PlanMachineChoice Machine { get; }
-        // スロット順に詰めたモジュールのアイテム。途中の空きは持たない
-        // Module items packed in slot order; no gaps in between
+        // 枠の順のモジュールのアイテム。空の枠は Guid.Empty（判断記録 D17）
+        // Module items in slot order; an empty slot is Guid.Empty (decision D17)
         public IReadOnlyList<Guid> ModuleItemGuids { get; }
         public ProcessEndpoint Endpoint { get; }
 
@@ -334,7 +334,18 @@ namespace Client.Game.InGame.ProductionPlan.Model
             return new PlanProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Produce);
         }
 
-        public bool IsDefault => Machine is AutoMachineChoice && ModuleItemGuids.Count == 0 && Endpoint == ProcessEndpoint.Produce;
+        // 全部空の枠も既定に数える（枠を一巡して空へ戻した工程を保存から外すため）
+        // All-empty slots also count as default (so a process cycled back to empty slots is dropped from the save)
+        public bool IsDefault => Machine is AutoMachineChoice && HasNoModule() && Endpoint == ProcessEndpoint.Produce;
+
+        private bool HasNoModule()
+        {
+            foreach (var guid in ModuleItemGuids)
+            {
+                if (guid != Guid.Empty) return false;
+            }
+            return true;
+        }
     }
 }
 ```
@@ -489,14 +500,18 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         public int SortPriority { get; }
         public MachinePowerSpec Power { get; }
         public int ModuleSlotCount { get; }
+        // 品質モジュールを受けるか（ゲームの機械と同じく、受けない機械では品質モジュールは効かない）
+        // Whether quality modules are accepted (as in the game, they have no effect on other machines)
+        public bool AllowQualityModule { get; }
 
-        public ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount)
+        public ProductionMachine(Guid blockGuid, BlockId blockId, int sortPriority, MachinePowerSpec power, int moduleSlotCount, bool allowQualityModule)
         {
             BlockGuid = blockGuid;
             BlockId = blockId;
             SortPriority = sortPriority;
             Power = power;
             ModuleSlotCount = moduleSlotCount;
+            AllowQualityModule = allowQualityModule;
         }
     }
 }
@@ -524,8 +539,8 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
     }
 
     /// <summary>
-    /// 解放済みの機械レシピ1件。量は1回の加工あたり（アイテムは count×percent、液体は amount）
-    /// One unlocked machine recipe; amounts are per craft (items count×percent, fluids amount)
+    /// 解放済みの機械レシピ1件。量は1回の加工あたり（アイテムは count、液体は amount。percent はゲームが使っていないので掛けない）
+    /// One unlocked machine recipe; amounts are per craft (items count, fluids amount; percent is not applied because the game ignores it)
     /// </summary>
     public sealed class ProductionRecipe
     {
@@ -750,6 +765,14 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         }
 
         public bool IsItemUnlocked(Guid itemGuid) => _unlockedItemGuids.Contains(itemGuid);
+
+        // 目標にできるか: 解放済みで、機械のレシピか採掘・ポンプで作れる（手作りだけの品目は機械の計画に乗らないので外す）
+        // Whether it can be a target: unlocked and made by a machine recipe or a miner/pump (hand-craft-only items are excluded)
+        public bool CanBeTarget(Guid itemGuid)
+        {
+            var material = MaterialKey.Item(itemGuid);
+            return IsItemUnlocked(itemGuid) && (0 < RecipesProducing(material).Count || 0 < SourcesFor(material).Count);
+        }
     }
 }
 ```
@@ -776,9 +799,9 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         {
             machine = block.BlockParam switch
             {
-                ElectricMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount),
-                CleanRoomMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount),
-                GearMachineBlockParam p => Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), p.ModuleSlotCount),
+                ElectricMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount, p.AllowQualityModule),
+                CleanRoomMachineBlockParam p => Create(block, new ElectricPowerSpec(p.RequiredPower), p.ModuleSlotCount, p.AllowQualityModule),
+                GearMachineBlockParam p => Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), p.ModuleSlotCount, p.AllowQualityModule),
                 _ => null,
             };
             return machine != null;
@@ -788,38 +811,34 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         // Expand miners and pumps into one source per material (mining 60/time per minute, pumps amount/generateTime×60)
         public static List<ProductionSource> ReadSources(BlockMasterElement block)
         {
+            // mineSettings・generateFluid は配列でなく .items を持つ入れ物（前例 VanillaMinerProcessorComponent・PumpFluidGenerationUtility）
+            // mineSettings and generateFluid are containers with .items, not arrays (precedents VanillaMinerProcessorComponent, PumpFluidGenerationUtility)
             var sources = new List<ProductionSource>();
             switch (block.BlockParam)
             {
                 case ElectricMinerBlockParam p:
-                    AddMining(Create(block, new ElectricPowerSpec(p.RequiredPower), 0), p.MineSettings);
+                    var electricMiner = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
+                    foreach (var setting in p.MineSettings.items) sources.Add(Mining(electricMiner, setting.ItemGuid, setting.Time));
                     break;
                 case GearMinerBlockParam p:
-                    AddMining(Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0), p.MineSettings);
+                    var gearMiner = Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0, false);
+                    foreach (var setting in p.MineSettings.items) sources.Add(Mining(gearMiner, setting.ItemGuid, setting.Time));
                     break;
                 case ElectricPumpBlockParam p:
-                    AddPumping(Create(block, new ElectricPowerSpec(p.RequiredPower), 0), p.GenerateFluid);
+                    var electricPump = Create(block, new ElectricPowerSpec(p.RequiredPower), 0, false);
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(electricPump, fluid.FluidGuid, fluid.Amount, fluid.GenerateTime));
                     break;
                 case GearPumpBlockParam p:
-                    AddPumping(Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0), p.GenerateFluid);
+                    var gearPump = Create(block, new GearPowerSpec(p.GearConsumption.BaseTorque, p.GearConsumption.BaseRpm), 0, false);
+                    foreach (var fluid in p.GenerateFluid.items) sources.Add(Pumping(gearPump, fluid.FluidGuid, fluid.Amount, fluid.GenerateTime));
                     break;
             }
             return sources;
-
-            #region Internal
-
-            void AddMining(ProductionMachine machine, MineSettingsMasterElement[] settings)
-            {
-                foreach (var setting in settings) sources.Add(new ProductionSource(machine, MaterialKey.Item(setting.ItemGuid), 60d / setting.Time));
-            }
-
-            void AddPumping(ProductionMachine machine, GenerateFluidElement[] fluids)
-            {
-                foreach (var fluid in fluids) sources.Add(new ProductionSource(machine, MaterialKey.Fluid(fluid.FluidGuid), fluid.Amount / fluid.GenerateTime * 60d));
-            }
-
-            #endregion
         }
+
+        private static ProductionSource Mining(ProductionMachine machine, System.Guid itemGuid, double seconds) => new(machine, MaterialKey.Item(itemGuid), 60d / seconds);
+
+        private static ProductionSource Pumping(ProductionMachine machine, System.Guid fluidGuid, double amount, double generateSeconds) => new(machine, MaterialKey.Fluid(fluidGuid), amount / generateSeconds * 60d);
 
         // 直進で出口が1つのベルトだけを数える（坂と分岐器を除く。分岐器は直進でも出口が3つ）
         // Count only straight belts with a single exit (slopes and splitters excluded; splitters are straight but have three exits)
@@ -834,23 +853,27 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             return belt != null;
         }
 
-        private static ProductionMachine Create(BlockMasterElement block, MachinePowerSpec power, int moduleSlotCount)
+        private static ProductionMachine Create(BlockMasterElement block, MachinePowerSpec power, int moduleSlotCount, bool allowQualityModule)
         {
             // 消費 0 の電気機械（石窯など）は動力不要として扱う
             // Electric machines with zero draw (kilns etc.) count as needing no power
             if (power is ElectricPowerSpec electric && electric.Watts <= 0) power = NoPowerSpec.Instance;
-            return new ProductionMachine(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), block.SortPriority, power, moduleSlotCount);
+            return new ProductionMachine(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), SortPriorityOf(block), power, moduleSlotCount, allowQualityModule);
         }
 
         private static ProductionBelt CreateBelt(BlockMasterElement block, double beltSpeedPerSecond)
         {
-            return new ProductionBelt(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), block.SortPriority, beltSpeedPerSecond * 60d);
+            return new ProductionBelt(block.BlockGuid, MasterHolder.BlockMaster.GetBlockId(block.BlockGuid), SortPriorityOf(block), beltSpeedPerSecond * 60d);
         }
+
+        // sortPriority はスキーマで optional・default: 0 なので生成物は int?。?? 0 はスキーマの既定値そのもので、欠損の補完ではない（前例 UnlockedElectricPoleLister）
+        // sortPriority is optional with default: 0 in the schema, so the generated type is int?; ?? 0 is that schema default, not gap-filling (precedent UnlockedElectricPoleLister)
+        private static int SortPriorityOf(BlockMasterElement block) => block.SortPriority ?? 0;
     }
 }
 ```
 
-生成物の型名（`SortPriority` は `default: 0` の任意キーで値型 `int` に生成される想定、`MineSettingsMasterElement`・`GenerateFluidElement`・`InventoryConnectors.OutputConnects` が配列か、数値が `double` か `float` か）はコンパイルエラーに従って生成物の名前・型へ合わせる（`Mooresmaster.Model.BlocksModule` を手で書かない。値の意味は変えない）。`float` の値は `double` 引数へ暗黙に広がる。
+生成物の形は実コードで確かめた: `MineSettings`・`GenerateFluid` は `.items` を持つ入れ物（`VanillaMinerProcessorComponent.cs:94`・`PumpFluidGenerationUtility.cs:35`）、`SortPriority` は `int?`（`UnlockedElectricPoleLister.cs:24`）、`AllowQualityModule` は 3 種の加工機が共通に持つ `IMachineParam` のキー（`BlockTemplateUtil.cs:67`）。要素の型名は `var` で受けて書かない。数値が `double` か `float` かだけはコンパイルエラーに従って合わせる（`float` は `double` 引数へ暗黙に広がる。値の意味は変えない）。
 
 `ProductionCatalogFromMaster.cs`:
 
@@ -923,10 +946,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
 
                     List<MaterialAmount> Outputs()
                     {
-                        // アイテムは count×percent の期待値、液体は amount
-                        // Items use the expected count×percent; fluids use amount
+                        // アイテムは count、液体は amount。ゲーム（MachineOutputFactoryUtil）は percent を見ず count をそのまま出すので、計画もそれに合わせる
+                        // Items use count and fluids amount; the game (MachineOutputFactoryUtil) ignores percent and emits count as is, so the plan follows it
                         var list = new List<MaterialAmount>();
-                        foreach (var output in recipe.OutputItems) list.Add(new MaterialAmount(MaterialKey.Item(output.ItemGuid), output.Count * output.Percent));
+                        foreach (var output in recipe.OutputItems) list.Add(new MaterialAmount(MaterialKey.Item(output.ItemGuid), output.Count));
                         foreach (var output in recipe.OutputFluids) list.Add(new MaterialAmount(MaterialKey.Fluid(output.FluidGuid), output.Amount));
                         return list;
                     }
@@ -1167,21 +1190,26 @@ git commit -m "生産計画の計画モデルと、マスタと解放状態か�
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/PlanEdge.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanResult.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanCalculator.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Rules/RecyclingRecipeFilter.cs`（`Calculation/` が 10 ファイルで満杯のためサブディレクトリ。名前空間は親と同じ `Client.Ui.State.ProductionPlanner.Calculation`）
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Rules/ProcessMachineMath.cs`（同上）
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionCatalogFixture.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/ProcessResolverTest.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/DemandSolverTest.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionPlanCalculatorTest.cs`
 - Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionPlanModuleTest.cs`
+- Test: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/V8/ProductionPlanV8ConvergenceTest.cs`（`[Explicit]`。v8 実マスタ全解放で全品目を解く確認。Global Constraints の「テストの数値は v8 マスタに依存させない」の唯一の例外で、CI では走らない）
 
 **Interfaces:**
 - Consumes: Task 1 の `ProductionCatalog`・`ProductionRecipe`・`ProductionSource`・`ProductionBelt`・`ProductionModule`・`MachinePowerSpec` 系・`ProductionPlanSnapshot`・`PlanProcessSetting`・`PlanMachineChoice` 系・`PlanBeltChoice` 系・`MaterialKey`、`Game.Block.Blocks.Machine.Module.MachineModuleEffect.Aggregate(IReadOnlyList<MachineModuleEffect.EquippedModule>)`
 - Produces（`Client.Ui.State.ProductionPlanner.Calculation`）:
   - `abstract class ResolvedProcess`（`MaterialKey Material`・`bool IsAuto`）と派生 `RecipeProcess(material, isAuto, ProductionRecipe recipe)`・`SourceProcess(material, isAuto, ProductionSource source)`・`SuppliedProcess(material)`・`LockedProcess(material)`。`ResolvedProcess` は `bool SameChoiceAs(ResolvedProcess other)` を持つ（候補の「選択中」判定）
-  - `static class ProcessResolver`（`static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)`・`static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)`〈自動の順位どおり、先頭が自動で選ばれるもの〉）
+  - `static class ProcessResolver`（`static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)`・`static ResolvedProcess ResolveAuto(ProductionCatalog catalog, MaterialKey material)`〈自動が今選ぶもの。循環する候補を飛ばした最初の候補〉・`static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)`〈自動の順位どおり。先頭が自動の選択とは限らない（循環する候補は自動では採らない）。「自動で選ばれる」の印は `ResolveAuto` と `SameChoiceAs` で付ける〉）
+  - `static class RecyclingRecipeFilter`（`static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)`〈そのレシピの入力がすべて、その素材を食わずに賄えるか〉）
+  - `static class ProcessMachineMath`（`static int Ceiling(double)`・`static bool TryGetMachine(ResolvedProcess, out ProductionMachine)`・`static double RunRateFor(ResolvedProcess, double perMinute, ProcessModifiers)`・`static double MachineCount(ResolvedProcess, double runRate, ProcessModifiers)`・`static double OutputPerMinute(MaterialAmount output, ProcessModifiers, double runRate)`・`static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, ProductionMachine machine, ProductionCatalog catalog)`。工程の機械・台数・切り上げ・モジュールの収まりの式の 1 か所で、グラフ・表・右の列・電力が共用する）
   - `readonly struct ProcessModifiers(double timeMultiplier, double powerMultiplier, double extraOutputChance)`（`static ProcessModifiers None`・`double YieldOf(MaterialKey)`〈アイテムは 1＋extra、液体は 1〉）
   - `sealed class ProcessTable(ProductionCatalog catalog, ProductionPlanSnapshot plan)`（`ResolvedProcess Get(MaterialKey)`・`ProcessModifiers ModifiersOf(MaterialKey)`・`ProductionBelt Belt`〈無ければ null ではなく `bool TryGetBelt(out ProductionBelt)`〉）
   - `enum DemandSolveStatus { Converged, NotConverged }`、`sealed class DemandSolution`（`DemandSolveStatus Status`・`IReadOnlyDictionary<MaterialKey, double> RunRate`〈レシピは毎分の加工回数、それ以外は毎分量〉・`IReadOnlyDictionary<MaterialKey, double> GrossDemand`・`IReadOnlyDictionary<MaterialKey, double> ByproductCredit`・`IReadOnlyList<MaterialKey> Materials`〈目標から近い順〉）
-  - `static class DemandSolver`（`const int MaxIterations = 200`・`static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table)`）
+  - `static class DemandSolver`（`const int MaxIterations = 200`・`static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table)`。同じレシピに解決された素材どうしは稼働量を共有し、先に需要が見つかった素材の箱が機械を持つ〈判断記録 D21〉）
   - `sealed class ProcessPower(double electricWatts, double gearTorque, double gearRpm)`（`static ProcessPower None`）
   - `sealed class ProcessResult(ResolvedProcess process, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessPower power, bool isTarget)`（`int MachineCountCeiling`）
   - `abstract class EdgeBeltLoad`、`sealed class ItemBeltLoad(int belts)`・`sealed class NoBeltLoad`（`Instance`。ベルトが1種も解放されていない）・`sealed class FluidLoad`（`Instance`）、`enum PlanEdgeKind { Input, Byproduct }`、`sealed class PlanEdge(MaterialKey from, MaterialKey to, double perMinute, PlanEdgeKind kind, EdgeBeltLoad belt)`
@@ -1216,6 +1244,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public static readonly MaterialKey EmptyTank = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a006"));
         public static readonly MaterialKey FullTank = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a007"));
         public static readonly MaterialKey Oxygen = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a008"));
+        public static readonly MaterialKey Graphene = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a009"));
+        public static readonly MaterialKey SpentIngot = MaterialKey.Item(Guid.Parse("00000000-0000-0000-0000-00000000a00a"));
 
         public static readonly ProductionMachine Miner = Machine(1, 0, new ElectricPowerSpec(50), 0);
         public static readonly ProductionMachine Crusher = Machine(2, 0, new ElectricPowerSpec(40), 0);
@@ -1228,6 +1258,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public static readonly Guid NewSmeltRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b003");
         public static readonly Guid NewSmeltFastRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b004");
         public static readonly Guid WetSmeltRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b005");
+        public static readonly Guid RegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b031");
+        public static readonly Guid SplitRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b041");
 
         // 採掘 60/分 → 粉砕 4 秒 1 鉱石→2 粉 → 精錬 8 秒 1 粉→2 インゴット
         // Mining 60/min → crushing 4 s 1 ore→2 dust → smelting 8 s 1 dust→2 ingot
@@ -1280,6 +1312,31 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return Catalog(recipes, Array.Empty<ProductionSource>());
         }
 
+        // 鉱石チェーンに、インゴットを食って使用済みを出す工程と、新しい炉の再生（使用済み→インゴット）を足す（v8 の銅板と電気炉の形）
+        // The ore chain plus a process that eats ingots and yields spent ones, and a newer-furnace regen (spent → ingot), like v8 copper plates
+        public static ProductionCatalog RegenCycle()
+        {
+            var recipes = new List<ProductionRecipe>
+            {
+                Recipe(CrushRecipe, Crusher, 4, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 2) }),
+                Recipe(SmeltRecipe, Furnace, 8, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 2) }),
+                Recipe(Guid.Parse("00000000-0000-0000-0000-00000000b032"), Crusher, 4, new[] { Amount(Ingot, 1) }, new[] { Amount(Graphene, 1), Amount(SpentIngot, 1) }),
+                Recipe(RegenRecipe, NewFurnace, 2, new[] { Amount(SpentIngot, 1) }, new[] { Amount(Ingot, 1) }),
+            };
+            return Catalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
+        }
+
+        // 1 回で粉と鉱滓を 1 つずつ出す分離（v8 の精密切断機の形）
+        // A splitter yielding one dust and one slag per craft (like v8's precision cutter)
+        public static ProductionCatalog Splitter()
+        {
+            var recipes = new List<ProductionRecipe>
+            {
+                Recipe(SplitRecipe, Crusher, 2, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 1), Amount(Slag, 1) }),
+            };
+            return Catalog(recipes, new[] { new ProductionSource(Miner, Ore, 60) });
+        }
+
         // 粉とインゴットが互いを 1:1 で要求し合い、需要が際限なく増える
         // Dust and ingot each require the other 1:1, so demand grows without bound
         public static ProductionCatalog DivergentCycle()
@@ -1323,7 +1380,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
         private static ProductionMachine Machine(int id, int sortPriority, MachinePowerSpec power, int slots)
         {
-            return new ProductionMachine(Guid.Parse($"00000000-0000-0000-0000-0000000e{id:D4}"), new BlockId(id), sortPriority, power, slots);
+            return new ProductionMachine(Guid.Parse($"00000000-0000-0000-0000-0000000e{id:D4}"), new BlockId(id), sortPriority, power, slots, false);
         }
     }
 }
@@ -1397,6 +1454,32 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         }
 
         [Test]
+        public void 自動は採ると循環する再生レシピを飛ばして次の候補を選ぶ()
+        {
+            // 再生（使用済み→インゴット）は新しい炉で順位が上だが、使用済みはインゴットを食う工程からしか出ない
+            // Regen ranks higher on the newer furnace, but spent ingots only come from a process that eats ingots
+            var process = ProcessResolver.Resolve(RegenCycle(), PlanProcessSetting.Default(Ingot));
+            Assert.AreEqual(SmeltRecipe, ((RecipeProcess)process).Recipe.RecipeGuid);
+            Assert.AreEqual(RegenRecipe, ((RecipeProcess)ProcessResolver.ListCandidates(RegenCycle(), Ingot)[0]).Recipe.RecipeGuid, "候補の並びは順位どおりで、再生は先頭に残る");
+        }
+
+        [Test]
+        public void 再生レシピも手動なら選べる()
+        {
+            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            Assert.AreEqual(RegenRecipe, ((RecipeProcess)ProcessResolver.Resolve(RegenCycle(), setting)).Recipe.RecipeGuid);
+        }
+
+        [Test]
+        public void 全候補が循環するなら先頭を採りログに出す()
+        {
+            // TankCycle は外からタンクを得る道が無く、空タンクの作り方は満タンを食う工程だけ
+            // TankCycle has no outside source of tanks; the only way to an empty tank eats a full one
+            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProcessResolver.*loops"));
+            Assert.IsInstanceOf<RecipeProcess>(ProcessResolver.Resolve(TankCycle(), PlanProcessSetting.Default(EmptyTank)));
+        }
+
+        [Test]
         public void 手動のレシピがカタログに無ければ未解放として出す()
         {
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProcessResolver"));
@@ -1445,10 +1528,35 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 往復する循環は収束する()
         {
+            // TankCycle は全候補が循環するので自動は先頭を採る（ProcessResolver の警告が出る）。酸素だけなら往復で賄える
+            // Every TankCycle candidate loops, so auto keeps the top one (ProcessResolver warns); oxygen alone is covered by the round trip
             var solution = Solve(TankCycle(), Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
             Assert.AreEqual(10d, solution.RunRate[FullTank], 1e-9);
             Assert.IsFalse(solution.RunRate.ContainsKey(EmptyTank), "空タンクは副産物で足りる");
+        }
+
+        [Test]
+        public void 同じレシピの2出力を目標にすると稼働量を共有して収束する()
+        {
+            // 粉 10・鉱滓 20 → 分離は 20 回。持ち主は先に見つかった粉で、鉱滓は副産物で賄い、粉は 10 余る
+            // Dust 10 and slag 20 → 20 splits; dust (found first) owns the run, slag is covered as a by-product and dust has 10 spare
+            var solution = Solve(Splitter(), Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
+            Assert.AreEqual(20d, solution.RunRate[Dust], 1e-9);
+            Assert.IsFalse(solution.RunRate.ContainsKey(Slag), "鉱滓の箱は機械を持たない（二重に数えない）");
+            Assert.AreEqual(20d, solution.RunRate[Ore], 1e-9);
+        }
+
+        [Test]
+        public void 再生レシピを自動で避けると収束し手動で選ぶと未収束になる()
+        {
+            var auto = Solve(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, auto.Status);
+            Assert.AreEqual(5d, auto.RunRate[Ingot], 1e-9, "精錬 1 回 2 個");
+
+            var regen = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            Assert.AreEqual(DemandSolveStatus.NotConverged, Solve(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, new[] { regen })).Status);
         }
 
         [Test]
@@ -1638,14 +1746,30 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             UnityEngine.TestTools.LogAssert.NoUnexpectedReceived();
         }
 
+        [Test]
+        public void 枠より多いモジュールは枠の数に切り詰め全部空なら既定の空の列にする()
+        {
+            // 炉は 2 枠。3 つ渡すと 2 つに切り、空の枠だけなら空の列（PlanProcessSetting.IsDefault になる）
+            // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanProcessSetting.IsDefault)
+            var catalog = CatalogWith(_speed);
+            Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace, catalog).Count);
+            CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.Empty, Guid.Empty }, Furnace, catalog));
+            Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
+        }
+
         private ProductionPlanResult Calculate(ProductionModule module) => Calculate(module, new[] { module.ItemGuid });
 
         private ProductionPlanResult Calculate(ProductionModule module, Guid[] slots)
         {
-            var source = OreChain();
-            var catalog = new ProductionCatalog(source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList(), source.SourcesFor(Ore), source.Belts, new[] { module }, 1, new System.Collections.Generic.HashSet<Guid>());
+            var catalog = CatalogWith(module);
             var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, slots, ProcessEndpoint.Produce);
             return ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, 30) }, new[] { setting }));
+        }
+
+        private static ProductionCatalog CatalogWith(ProductionModule module)
+        {
+            var source = OreChain();
+            return new ProductionCatalog(source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList(), source.SourcesFor(Ore), source.Belts, new[] { module }, 1, new System.Collections.Generic.HashSet<Guid>());
         }
 
         private static ProductionModule ModuleNamed(string name)
@@ -1770,8 +1894,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (catalog.TryGetSource(manual.BlockGuid, material, out var source)) return new SourceProcess(material, false, source);
                     return Unavailable($"manual source block {manual.BlockGuid}");
                 default:
-                    var candidates = ListCandidates(catalog, material);
-                    return candidates.Count == 0 ? new LockedProcess(material) : candidates[0];
+                    return ResolveAuto(catalog, material);
             }
 
             #region Internal
@@ -1785,6 +1908,23 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             }
 
             #endregion
+        }
+
+        public static ResolvedProcess ResolveAuto(ProductionCatalog catalog, MaterialKey material)
+        {
+            // 順位どおりに見て、採ると循環する（入力がこの素材を食う工程でしか賄えない）レシピは飛ばす。手動なら選べる
+            // Walk in rank order and skip recipes that would loop (an input only obtainable by consuming this material); manual picks still allow them
+            var candidates = ListCandidates(catalog, material);
+            if (candidates.Count == 0) return new LockedProcess(material);
+            foreach (var candidate in candidates)
+            {
+                if (candidate is not RecipeProcess recipe || RecyclingRecipeFilter.FeedsWithoutConsuming(catalog, recipe.Recipe, material)) return candidate;
+            }
+
+            // 全候補が循環する。先頭を採って計算を続け、需要が回り続ければ画面の「未収束」の帯で見え、ここでもログに残す
+            // Every candidate loops: keep the top one, so a runaway demand shows the "not converged" banner, and log it here too
+            Debug.LogWarning($"[ProcessResolver] every candidate for {material} loops back through a process that consumes it; auto keeps the top candidate");
+            return candidates[0];
         }
 
         public static IReadOnlyList<ResolvedProcess> ListCandidates(ProductionCatalog catalog, MaterialKey material)
@@ -1805,6 +1945,164 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
+`Rules/RecyclingRecipeFilter.cs`（裁定「再生レシピかどうか自動チェックし、ループに陥るなら採用しない」。判定は生産カタログだけで決まり、計画には依らない）:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 自動選定で再生レシピ（入力がその素材を食う工程でしか賄えずループに陥るもの）を見分ける
+    /// Detects recycling recipes for auto selection (an input only obtainable by consuming the material, which loops)
+    /// </summary>
+    public static class RecyclingRecipeFilter
+    {
+        public static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        {
+            // 入力から遡れる素材を集め、その素材を食わずに得られるものを不動点で広げる
+            // Collect materials reachable from the inputs, then grow the set obtainable without consuming the material to a fixed point
+            var reachable = CollectReachable();
+            var obtainable = new HashSet<MaterialKey>();
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var candidate in reachable)
+                {
+                    if (obtainable.Contains(candidate) || !IsObtainable(candidate)) continue;
+                    obtainable.Add(candidate);
+                    changed = true;
+                }
+            }
+            return AllInputsIn(recipe);
+
+            #region Internal
+
+            HashSet<MaterialKey> CollectReachable()
+            {
+                var found = new HashSet<MaterialKey>();
+                var queue = new Queue<MaterialKey>();
+                foreach (var input in recipe.Inputs) queue.Enqueue(input.Material);
+                while (0 < queue.Count)
+                {
+                    var next = queue.Dequeue();
+                    if (next.Equals(material) || !found.Add(next)) continue;
+                    foreach (var producer in catalog.RecipesProducing(next))
+                    {
+                        foreach (var input in producer.Inputs) queue.Enqueue(input.Material);
+                    }
+                }
+                return found;
+            }
+
+            bool IsObtainable(MaterialKey candidate)
+            {
+                // 採掘・ポンプがある、作り方が無い（未解放で止まる＝ループしない）、または入力が全部得られるレシピがある
+                // Has a miner/pump, has no way at all (stops as locked, so no loop), or has a recipe whose inputs are all obtainable
+                if (0 < catalog.SourcesFor(candidate).Count) return true;
+                var producers = catalog.RecipesProducing(candidate);
+                if (producers.Count == 0) return true;
+                foreach (var producer in producers)
+                {
+                    if (AllInputsIn(producer)) return true;
+                }
+                return false;
+            }
+
+            bool AllInputsIn(ProductionRecipe target)
+            {
+                foreach (var input in target.Inputs)
+                {
+                    if (input.Material.Equals(material) || !obtainable.Contains(input.Material)) return false;
+                }
+                return true;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+v8 実マスタ全解放（ピン 09e983db と 4e5f167f）でこの判定と下の `DemandSolver` を Python へ逐語移植して確かめた: 機械レシピの出力 69 品目を各 10/分で解いて未収束 0（判定なしでは 13）、全候補が循環する素材 0、自動の選択が変わるのは 銅板（電気炉の再生→電気汎用工作装置）・空気タンク（ふいご付き精錬炉→原始的な加工機）・ゼオライト（同じ炉の再生→新規生成）の 3 品目。実機での確認は Step 7 の `ProductionPlanV8ConvergenceTest`。
+
+`Rules/ProcessMachineMath.cs`（台数・切り上げ・機械の引き当て・モジュールの収まりの式の 1 か所。グラフの箱・表の欄・右の列の候補・電力が全部ここを通る）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Mooresmaster.Model.ItemsModule;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 工程の機械・台数・切り上げ・モジュールの収まりを決める式の 1 か所
+    /// Single home of the rules for a process's machine, count, round-up and module fit
+    /// </summary>
+    public static class ProcessMachineMath
+    {
+        // 浮動小数の誤差（2.0000000001 → 3）を避けて切り上げる。台数とベルト本数で共用
+        // Round up while ignoring float noise (2.0000000001 must not become 3); shared by machine and belt counts
+        public static int Ceiling(double value) => (int)Math.Ceiling(value - 1e-9);
+
+        public static bool TryGetMachine(ResolvedProcess process, out ProductionMachine machine)
+        {
+            machine = process switch
+            {
+                RecipeProcess r => r.Recipe.Machine,
+                SourceProcess s => s.Source.Machine,
+                _ => null,
+            };
+            return machine != null;
+        }
+
+        // 毎分 perMinute を得るのに要る稼働量（レシピは毎分の加工回数、それ以外は毎分量）
+        // Run rate needed for perMinute (crafts per minute for recipes, the amount itself otherwise)
+        public static double RunRateFor(ResolvedProcess process, double perMinute, ProcessModifiers modifiers)
+        {
+            return process is RecipeProcess r ? perMinute / (r.Recipe.OutputPerCraft(process.Material) * modifiers.YieldOf(process.Material)) : perMinute;
+        }
+
+        // レシピは 毎分の回数×秒×時間倍率÷60、取り方は 毎分量÷1 台の毎分量。供給・未解放は機械を数えない
+        // Recipes: crafts/min × seconds × time multiplier ÷ 60; sources: amount ÷ per-machine rate; supply and locked count none
+        public static double MachineCount(ResolvedProcess process, double runRate, ProcessModifiers modifiers)
+        {
+            return process switch
+            {
+                RecipeProcess r => runRate * r.Recipe.Seconds * modifiers.TimeMultiplier / 60d,
+                SourceProcess s => runRate / s.Source.PerMinutePerMachine,
+                _ => 0d,
+            };
+        }
+
+        // 出力 1 つの毎分量（追加出力はアイテムだけ）。需要の充当と矢印で共用
+        // Per-minute amount of one output (extra output applies to items only); shared by crediting and arrows
+        public static double OutputPerMinute(MaterialAmount output, ProcessModifiers modifiers, double runRate) => output.Amount * modifiers.YieldOf(output.Material) * runRate;
+
+        // 機械の枠に収まるモジュールの列。枠より多い分は切り、品質を受けない機械では品質を空の枠にする。全部空なら空の列（既定）
+        // Modules that fit the machine: cut beyond the slot count, empty quality slots on machines that refuse them; all empty becomes the empty list (default)
+        public static IReadOnlyList<Guid> FitModules(IReadOnlyList<Guid> moduleItemGuids, ProductionMachine machine, ProductionCatalog catalog)
+        {
+            var count = Math.Min(moduleItemGuids.Count, machine.ModuleSlotCount);
+            var fitted = new Guid[count];
+            var hasModule = false;
+            for (var i = 0; i < count; i++)
+            {
+                var guid = moduleItemGuids[i];
+                if (!machine.AllowQualityModule && catalog.TryGetModule(guid, out var module) && module.Master.EffectAxis == ModuleMasterElement.EffectAxisConst.Quality) guid = Guid.Empty;
+                fitted[i] = guid;
+                hasModule |= guid != Guid.Empty;
+            }
+            return hasModule ? fitted : Array.Empty<Guid>();
+        }
+    }
+}
+```
+
 - [ ] **Step 4: モジュールの倍率と工程表を書く**
 
 `ProcessModifiers.cs`:
@@ -1814,6 +2112,7 @@ using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using Game.Block.Blocks.Machine.Module;
+using Mooresmaster.Model.ItemsModule;
 using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
@@ -1843,8 +2142,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         public static ProcessModifiers From(ProductionCatalog catalog, ProductionMachine machine, IReadOnlyList<System.Guid> moduleItemGuids)
         {
-            // 1 スロットにスタック上限まで挿した前提で、スロット数を超える分は数えない
-            // Assume each slot holds a full stack at the current limit; entries beyond the slot count are ignored
+            // 1 スロットにスタック上限まで挿した前提。枠を超える分は数えずログへ（編集は FitModules で切り詰めるので、ここへ来るのは自動の機械が替わったとき）
+            // Assume each slot holds a full stack; entries beyond the slot count are ignored and logged (edits trim with FitModules, so this only happens when auto switches machines)
+            if (machine.ModuleSlotCount < moduleItemGuids.Count) Debug.LogWarning($"[ProcessModifiers] {moduleItemGuids.Count} modules saved for machine {machine.BlockGuid} with {machine.ModuleSlotCount} slots; the extra ones are ignored");
             var equipped = new List<MachineModuleEffect.EquippedModule>();
             for (var i = 0; i < moduleItemGuids.Count && i < machine.ModuleSlotCount; i++)
             {
@@ -1854,6 +2154,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (!catalog.TryGetModule(moduleItemGuids[i], out var module))
                 {
                     Debug.LogWarning($"[ProcessModifiers] module {moduleItemGuids[i]} is not unlocked; ignored in the calculation");
+                    continue;
+                }
+                // 品質を受けない機械の品質モジュールはゲームでも効かない（VanillaMachineModuleInventory.IsModuleEffective）
+                // A quality module on a machine that refuses it has no effect in the game either (VanillaMachineModuleInventory.IsModuleEffective)
+                if (!machine.AllowQualityModule && module.Master.EffectAxis == ModuleMasterElement.EffectAxisConst.Quality)
+                {
+                    Debug.LogWarning($"[ProcessModifiers] quality module {module.ItemGuid} is not accepted by machine {machine.BlockGuid}; ignored in the calculation");
                     continue;
                 }
                 equipped.Add(new MachineModuleEffect.EquippedModule(module.Master, catalog.ModuleStackLimit));
@@ -1968,7 +2275,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-`DemandSolver.cs`（不動点反復。循環があっても往復で賄えるなら収束し、需要が増え続けるなら 200 回で打ち切る）:
+`DemandSolver.cs`（不動点反復。循環があっても往復で賄えるなら収束し、需要が増え続けるなら 200 回で打ち切る。同じレシピに解決された素材は稼働量を共有する）:
 
 ```csharp
 using System;
@@ -1979,8 +2286,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     /// <summary>
-    /// 目標から各素材の毎分の稼働量を不動点反復で解く
-    /// Solves each material's per-minute run rate from the targets by fixed-point iteration
+    /// 目標から各素材の毎分の稼働量を不動点反復で解く。同じレシピに解決された素材は 1 つの稼働量を共有する
+    /// Solves per-minute run rates from the targets by fixed-point iteration; materials resolved to one recipe share one run rate
     /// </summary>
     public static class DemandSolver
     {
@@ -1995,29 +2302,26 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // 今の稼働量から総需要と副産物を数え、正味の需要で次の稼働量を出す
                 // Count gross demand and by-products from the current rates, then derive the next rates from net demand
-                var (gross, credit) = Accumulate(rate);
-                var next = new Dictionary<MaterialKey, double>();
-                foreach (var (material, demand) in gross)
-                {
-                    var need = demand - (credit.TryGetValue(material, out var c) ? c : 0d);
-                    if (need <= Epsilon) continue;
-                    next[material] = table.Get(material) is RecipeProcess recipe ? need / (recipe.Recipe.OutputPerCraft(material) * table.ModifiersOf(material).YieldOf(material)) : need;
-                    if (!order.Contains(material)) order.Add(material);
-                }
+                var (gross, credit, ownRecipeCredit) = Accumulate(rate);
+                foreach (var material in gross.Keys) if (!order.Contains(material)) order.Add(material);
+                var next = NextRates(gross, credit, ownRecipeCredit);
                 if (IsSame(rate, next)) return new DemandSolution(DemandSolveStatus.Converged, next, gross, credit, Present(gross, credit));
                 rate = next;
             }
 
             Debug.LogWarning($"[DemandSolver] demand did not converge in {MaxIterations} iterations (a recipe cycle needs more than it returns)");
-            var (lastGross, lastCredit) = Accumulate(rate);
+            var (lastGross, lastCredit, _) = Accumulate(rate);
             return new DemandSolution(DemandSolveStatus.NotConverged, rate, lastGross, lastCredit, Present(lastGross, lastCredit));
 
             #region Internal
 
-            (Dictionary<MaterialKey, double> gross, Dictionary<MaterialKey, double> credit) Accumulate(Dictionary<MaterialKey, double> current)
+            (Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>, Dictionary<MaterialKey, double>) Accumulate(Dictionary<MaterialKey, double> current)
             {
+                // ownRecipeCredit は「その素材自身と同じレシピ」から来た副産物（自分の稼働で賄う分なので需要から引かない）
+                // ownRecipeCredit is by-product from the material's own recipe (covered by its own run, so not subtracted from demand)
                 var gross = new Dictionary<MaterialKey, double>();
                 var credit = new Dictionary<MaterialKey, double>();
+                var ownRecipeCredit = new Dictionary<MaterialKey, double>();
                 foreach (var target in targets) Add(gross, MaterialKey.Item(target.ItemGuid), target.PerMinute);
                 foreach (var (material, runRate) in current)
                 {
@@ -2028,10 +2332,41 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     foreach (var input in recipe.Recipe.Inputs) Add(gross, input.Material, input.Amount * runRate);
                     foreach (var output in recipe.Recipe.Outputs)
                     {
-                        if (!output.Material.Equals(material)) Add(credit, output.Material, output.Amount * modifiers.YieldOf(output.Material) * runRate);
+                        if (output.Material.Equals(material)) continue;
+                        var amount = ProcessMachineMath.OutputPerMinute(output, modifiers, runRate);
+                        Add(credit, output.Material, amount);
+                        if (table.Get(output.Material) is RecipeProcess other && other.Recipe.RecipeGuid == recipe.Recipe.RecipeGuid) Add(ownRecipeCredit, output.Material, amount);
                     }
                 }
-                return (gross, credit);
+                return (gross, credit, ownRecipeCredit);
+            }
+
+            Dictionary<MaterialKey, double> NextRates(Dictionary<MaterialKey, double> gross, Dictionary<MaterialKey, double> credit, Dictionary<MaterialKey, double> ownRecipeCredit)
+            {
+                // 同じレシピの素材は、先に見つかった素材（持ち主）の稼働量にまとめ、各素材の必要回数の最大を採る
+                // Materials of one recipe share the run rate of the first-found one (the owner), taking the largest required crafts
+                var next = new Dictionary<MaterialKey, double>();
+                var runsByRecipe = new Dictionary<Guid, double>();
+                var ownerByRecipe = new Dictionary<Guid, MaterialKey>();
+                foreach (var material in order)
+                {
+                    if (!gross.TryGetValue(material, out var demand)) continue;
+                    var process = table.Get(material);
+                    if (process is not RecipeProcess recipe)
+                    {
+                        var rest = demand - Value(credit, material);
+                        if (Epsilon < rest) next[material] = rest;
+                        continue;
+                    }
+                    var need = demand - (Value(credit, material) - Value(ownRecipeCredit, material));
+                    if (need <= Epsilon) continue;
+                    var guid = recipe.Recipe.RecipeGuid;
+                    if (!ownerByRecipe.TryGetValue(guid, out var owner)) ownerByRecipe[guid] = owner = material;
+                    var runs = ProcessMachineMath.RunRateFor(process, need, table.ModifiersOf(owner));
+                    runsByRecipe[guid] = Math.Max(Value(runsByRecipe, guid), runs);
+                }
+                foreach (var (guid, runs) in runsByRecipe) next[ownerByRecipe[guid]] = runs;
+                return next;
             }
 
             bool IsSame(Dictionary<MaterialKey, double> a, Dictionary<MaterialKey, double> b)
@@ -2065,11 +2400,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         private static void Add(Dictionary<MaterialKey, double> map, MaterialKey material, double amount)
         {
-            map[material] = (map.TryGetValue(material, out var current) ? current : 0d) + amount;
+            map[material] = Value(map, material) + amount;
         }
+
+        private static double Value<TKey>(Dictionary<TKey, double> map, TKey key) => map.TryGetValue(key, out var value) ? value : 0d;
     }
 }
 ```
+
+同じレシピに解決された 2 つ目以降の素材は稼働量を持たず（`RunRate` に載らない）、持ち主の箱からの副産物の矢印で賄われる。箱は素材ごとに 1 つのまま（R15）で、機械と電力は持ち主の箱だけが数える（二重に数えない。判断記録 D21）。持ち主のモジュール倍率がその稼働の全出力に効く。
 
 `DemandSolverTest` の「鉱石チェーン」で `Materials` が `Ingot, Dust, Ore` になるのは、反復 1 回目で Ingot、2 回目で Dust、3 回目で Ore が `order` に入るため。
 
@@ -2127,9 +2466,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             IsTarget = isTarget;
         }
 
-        // 浮動小数の誤差（2.0000000001 → 3 台）を避けて切り上げる
-        // Round up while ignoring float noise (2.0000000001 must not become 3)
-        public int MachineCountCeiling => (int)Math.Ceiling(MachineCount - 1e-9);
+        // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）
+        // Rounding up goes through ProcessMachineMath (the same rule as tables, the side column and power)
+        public int MachineCountCeiling => ProcessMachineMath.Ceiling(MachineCount);
     }
 }
 ```
@@ -2330,7 +2669,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var modifiers = table.ModifiersOf(material);
                 var produced = process is RecipeProcess r ? runRate * r.Recipe.OutputPerCraft(material) * modifiers.YieldOf(material) : runRate;
                 var surplus = Math.Max(0d, produced + Value(solution.ByproductCredit, material) - demand);
-                var count = MachineCount(process, runRate, modifiers);
+                var count = ProcessMachineMath.MachineCount(process, runRate, modifiers);
                 return new ProcessResult(process, produced, demand, surplus < 1e-9 ? 0d : surplus, count, Power(process, count, modifiers), targets.Contains(material));
             }
 
@@ -2346,7 +2685,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     foreach (var input in recipe.Recipe.Inputs) edges.Add(Edge(input.Material, material, input.Amount * runRate, PlanEdgeKind.Input));
                     foreach (var output in recipe.Recipe.Outputs)
                     {
-                        if (!output.Material.Equals(material)) edges.Add(Edge(material, output.Material, output.Amount * modifiers.YieldOf(output.Material) * runRate, PlanEdgeKind.Byproduct));
+                        if (!output.Material.Equals(material)) edges.Add(Edge(material, output.Material, ProcessMachineMath.OutputPerMinute(output, modifiers, runRate), PlanEdgeKind.Byproduct));
                     }
                 }
                 return edges;
@@ -2358,7 +2697,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // Belts are counted only on arrows that carry items
                 var carried = kind == PlanEdgeKind.Input ? from : to;
                 EdgeBeltLoad load = carried.Kind == MaterialKind.Fluid ? FluidLoad.Instance
-                    : hasBelt ? new ItemBeltLoad((int)Math.Ceiling(perMinute / belt.ItemsPerMinute - 1e-9))
+                    : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(perMinute / belt.ItemsPerMinute))
                     : NoBeltLoad.Instance;
                 return new PlanEdge(from, to, perMinute, kind, load);
             }
@@ -2376,30 +2715,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             #endregion
         }
 
-        private static double MachineCount(ResolvedProcess process, double runRate, ProcessModifiers modifiers)
-        {
-            // レシピは 毎分の回数×秒×時間倍率÷60、取り方は 毎分量÷1 台の毎分量。供給・未解放は機械を数えない
-            // Recipes: crafts/min × seconds × time multiplier ÷ 60; sources: amount ÷ per-machine rate; supply and locked count none
-            return process switch
-            {
-                RecipeProcess r => runRate * r.Recipe.Seconds * modifiers.TimeMultiplier / 60d,
-                SourceProcess s => runRate / s.Source.PerMinutePerMachine,
-                _ => 0d,
-            };
-        }
-
         private static ProcessPower Power(ResolvedProcess process, double count, ProcessModifiers modifiers)
         {
-            // 電力は切り上げた台数で数える（稼働率で割り引かない）
-            // Drive is counted on the rounded-up machine count (not discounted by utilisation)
-            var machine = process switch
-            {
-                RecipeProcess r => r.Recipe.Machine,
-                SourceProcess s => s.Source.Machine,
-                _ => null,
-            };
-            if (machine == null) return ProcessPower.None;
-            var ceiling = Math.Ceiling(count - 1e-9);
+            // 電力は切り上げた台数で数える（稼働率で割り引かない。裁定「切り上げた台数で数える」）
+            // Drive is counted on the rounded-up machine count (not discounted by utilisation; ruling "count rounded-up machines")
+            if (!ProcessMachineMath.TryGetMachine(process, out var machine)) return ProcessPower.None;
+            var ceiling = ProcessMachineMath.Ceiling(count);
             return machine.Power switch
             {
                 ElectricPowerSpec e => new ProcessPower(ceiling * e.Watts * modifiers.PowerMultiplier, 0d, 0d),
@@ -2413,12 +2734,85 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-`ProcessResult.MachineCountCeiling` と `Power` の切り上げは同じ `-1e-9` を使う。
+台数・電力・ベルト本数の切り上げは全部 `ProcessMachineMath.Ceiling` を通す（Task 7 の表・Task 8 の右の列も同じ）。
+
+`V8/ProductionPlanV8ConvergenceTest.cs`（`[Explicit]`。裁定「ループに陥るなら採用しない」を v8 の実データで閉じる確認。サーバーのディレクトリは環境変数 `MOORES_PP_V8_SERVER_DIR`〈`<master のピン worktree>/server_v8`〉で受け、無ければ黙って通さず失敗する）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.Recipe.Source;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
+{
+    /// <summary>
+    /// v8 実マスタ全解放で、機械レシピの出力になる全品目を 10/分で解き、既定の自動選定で未収束が 0 件であることを確かめる
+    /// With the real v8 master fully unlocked, solves every machine-recipe output at 10/min and checks the default auto selection never fails to converge
+    /// </summary>
+    [Explicit("v8 の実マスタを読む確認。MOORES_PP_V8_SERVER_DIR を設定して手で流す")]
+    public class ProductionPlanV8ConvergenceTest
+    {
+        private const string ServerDirVariable = "MOORES_PP_V8_SERVER_DIR";
+
+        [TearDown]
+        public void RestoreTestMaster()
+        {
+            // 後続のテストが forUnitTest のマスタを前提にするので戻す
+            // Later tests assume the forUnitTest master, so restore it
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+        }
+
+        [Test]
+        public void v8全解放で全品目が既定の自動選定で収束する()
+        {
+            // マスタの場所が無ければ失敗させる（黙って通すと確認したことにならない）
+            // Fail when the master location is missing (passing silently would not be a check)
+            var serverDir = Environment.GetEnvironmentVariable(ServerDirVariable);
+            if (string.IsNullOrEmpty(serverDir)) Assert.Fail($"{ServerDirVariable} is not set; point it at <master pin worktree>/server_v8");
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(serverDir));
+
+            var unlock = new FakeGameUnlockStateData();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) unlock.SetBlock(block.BlockGuid, true);
+            foreach (var itemId in MasterHolder.ItemMaster.GetItemAllIds()) unlock.SetItem(itemId, true);
+            foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
+            var catalog = ProductionCatalogFromMaster.Build(unlock, 1);
+
+            // 機械レシピのアイテム出力を 1 品目ずつ目標にして解く
+            // Solve each machine-recipe item output as the only target
+            var outputs = MasterHolder.MachineRecipesMaster.MachineRecipes.Data.SelectMany(r => r.OutputItems).Select(o => o.ItemGuid).Distinct().ToList();
+            var notConverged = new List<string>();
+            foreach (var itemGuid in outputs)
+            {
+                var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "v8", new[] { new PlanTarget(itemGuid, 10) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+                if (ProductionPlanCalculator.Calculate(catalog, plan).Status == DemandSolveStatus.NotConverged) notConverged.Add(MasterHolder.ItemMaster.GetItemMaster(itemGuid).Name);
+            }
+            CollectionAssert.IsEmpty(notConverged, $"{outputs.Count} 品目中 {notConverged.Count} 品目が未収束: {string.Join(", ", notConverged)}");
+        }
+    }
+}
+```
 
 - [ ] **Step 7: コンパイルしテストを実行して通ることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^Client\.Tests\.Ui\.State\.ProductionPlanner\."`
 Expected: ErrorCount 0 / 全 PASS。期待値が合わないときは期待値を書き換えず、式（上のコメントの式）とテストのどちらが ADR と食い違うかを確かめてから直す。
+
+続けて v8 の確認（`[Explicit]` なので名前で指して流す）。環境変数は Editor のプロセスで読むので、`uloop execute-dynamic-code` で同じプロセスへ設定してから流す。ピンは `.moorestech-external-revisions.json` の moorestech_master の commitHash（今は `09e983db`）の worktree を使う（無ければ Global Constraints の手順で作る）:
+
+```bash
+uloop execute-dynamic-code --project-path ./moorestech_client --code 'System.Environment.SetEnvironmentVariable("MOORES_PP_V8_SERVER_DIR", "/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-09e983db/server_v8"); return "set";'
+uloop run-tests --project-path ./moorestech_client --filter-type class --filter-value "Client.Tests.Ui.State.ProductionPlanner.Calculation.V8.ProductionPlanV8ConvergenceTest"
+```
+
+Expected: PASS（未収束 0）。落ちたら失敗文の品目名を見て、`RecyclingRecipeFilter` が見逃した循環か、ゲームとして作れない連鎖（外から得られない素材）かを切り分ける。判定を緩めて通さない。
 
 - [ ] **Step 8: コミットする**
 
@@ -4502,7 +4896,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
 
         private static ProductionMachine Machine(Guid blockGuid, double watts, int slots)
         {
-            return new ProductionMachine(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots);
+            return new ProductionMachine(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
         }
     }
 }
