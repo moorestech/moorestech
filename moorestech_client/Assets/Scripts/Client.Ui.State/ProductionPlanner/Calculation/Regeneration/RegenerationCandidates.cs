@@ -30,12 +30,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (standard is RecipeProcess chosen && chosen.Recipe.BaseRecipeGuid == recipe.BaseRecipeGuid) continue;
                 if (recipe.Inputs.Any(input => input.Material.Equals(material))) continue;
                 var spent = new HashSet<MaterialKey>(RecyclingRecipeFilter.SpentInputs(catalog, recipe, material));
-                // 使用済み品を既に特定できたレシピでは、独立して調達できる燃料を回収原料へ取り違えない
-                // Preserve identifiable spent inputs; independently obtainable fuel stays auxiliary to that regeneration route.
-                if (spent.Count == 0)
+                // 戻りのない原料は個別に発生元を辿る。独立調達できる補助原料が加工で戻る場合は再投入に使う
+                // Trace each non-returned input to its active origin; independently obtainable auxiliary inputs can reuse their own returns.
+                foreach (var input in recipe.Inputs)
                 {
-                    foreach (var input in recipe.Inputs)
-                        if (ordinary.ComesFromConsuming(input.Material, material)) spent.Add(input.Material);
+                    if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.ComesFromConsuming(input.Material, material))
+                        spent.Add(input.Material);
                 }
                 if (spent.Count != 0) result.Add(new RegenerationCandidate(candidate, spent));
             }

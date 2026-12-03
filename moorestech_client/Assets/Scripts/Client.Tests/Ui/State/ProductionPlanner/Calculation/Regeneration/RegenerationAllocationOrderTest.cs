@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
@@ -11,6 +12,41 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 {
     public class RegenerationAllocationOrderTest
     {
+        [TestCase(true, false, 1d, 9d, 9d, 0d)]
+        [TestCase(true, true, 1d, 9d, 9d, 0d)]
+        [TestCase(false, true, 10d, 0d, 0d, 9d)]
+        public void 二つ目の入力が使用済み品か補助原料かは通常工程の発生元で決まる(bool fromZeolite, bool mineUnlocked,
+            double expectedReturned, double expectedNew, double expectedSurplus, double expectedMined)
+        {
+            // ゼオライトを消費する酸素タンクか、石だけで作る空気タンクから同じウェハが1個出る
+            // The same wafer comes from either a zeolite-consuming oxygen tank or an independent stone-fed air tank.
+            var outputs = new List<MaterialAmount> { Amount(OxygenTank, 1), Amount(SpentZeolite, 10) };
+            if (fromZeolite) outputs.Add(Amount(RejectedWafer, 1));
+            var recipes = new List<ProductionRecipe>
+            {
+                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 10) }, outputs.ToArray()),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 1), Amount(RejectedWafer, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var goals = new List<PlanTarget> { Target(OxygenTank, 1) };
+            if (!fromZeolite)
+            {
+                recipes.Add(BuildRecipe(DieRegenRecipe, Crusher, 10, new[] { Amount(Stone, 1) }, new[] { Amount(AirTank, 1), Amount(RejectedWafer, 1) }));
+                goals.Add(Target(AirTank, 1));
+            }
+            var sources = new List<ProductionSource> { new(Miner, Stone, 60) };
+            if (mineUnlocked) sources.Add(new ProductionSource(Miner, RejectedWafer, 60));
+
+            var result = ProductionPlanCalculator.Calculate(BuildCatalog(recipes, sources), Plan(goals, Array.Empty<PlanStandardProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var zeolite));
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.IsTrue(result.TryGetProcess(RejectedWafer, out var wafer));
+            var returned = result.Processes.Single(row => row.IsRegeneration).ProducedPerMinute;
+            Assert.AreEqual((expectedReturned, expectedNew, expectedSurplus, expectedMined),
+                (returned, zeolite.ProducedPerMinute, spent.SurplusPerMinute, wafer.ProducedPerMinute));
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void 共有設備の代表素材に関係なく余った使用済み品を回収する(bool spentFirst)
