@@ -131,7 +131,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.AreEqual(1, _sender.Updates.Count, "解放時に移動を一度だけ送る");
             var sent = _sender.Updates.Single();
             Assert.AreEqual(_context.Plan.PlanGuid, sent.PlanGuid);
-            Assert.IsTrue(sent.TryGetNodePosition(target.Material, out var position));
+            Assert.IsTrue(sent.TryGetNodePosition(ProcessKey.Standard(target.Material), out var position));
             Assert.AreEqual(target.TreePosition + new Vector2(delta.x, -delta.y), position);
             Assert.IsTrue(_session.TryGetSelectedProcess(out var selected));
             Assert.AreEqual(target.Material, selected);
@@ -146,8 +146,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var edge = viewport.Q(className: "plan-graph__edge-label");
             var before = card.worldBound.center;
             var plan = _context.Plan;
-            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes,
-                new[] { new PlanNodePosition(target.Material, target.TreePosition + new Vector2(-20f, 0f)) });
+            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings,
+                new[] { new PlanNodePosition(ProcessKey.Standard(target.Material), target.TreePosition + new Vector2(-20f, 0f)) });
             var context = new PlanContext(saved, _context.Result, _context.Catalog, false, default, false);
 
             _view.Render(new ProductionPlannerViewModel(new[] { new PlanListEntry(plan.PlanGuid, plan.Name, true) }, context, ProductionPlannerTab.Graph));

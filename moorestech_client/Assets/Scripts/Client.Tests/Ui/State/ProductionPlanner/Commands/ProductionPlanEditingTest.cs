@@ -42,7 +42,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void 箱の位置は同じ素材なら上書きする()
         {
-            var material = MaterialKey.Item(ItemA);
+            var material = ProcessKey.Standard(MaterialKey.Item(ItemA));
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
             plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(1, 2));
             plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(3, 4));

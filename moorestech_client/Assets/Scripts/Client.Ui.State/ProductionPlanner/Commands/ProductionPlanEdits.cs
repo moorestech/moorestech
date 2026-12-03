@@ -179,7 +179,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             reason = UiCommandRejectReason.ProductionPlanInvalid;
             var graph = ProductionPlanCalculator.Calculate(catalog.GetCurrent(), plan);
             if (!graph.TryGetProcess(_material, out _)) return null;
-            var edited = ProductionPlanEditing.SetNodePosition(plan, _material, _position);
+            var edited = ProductionPlanEditing.SetNodePosition(plan, ProcessKey.Standard(_material), _position);
             if (edited.NodePositions.Count <= global::Game.ProductionPlan.ProductionPlanValidator.MaxProcesses) return edited;
             reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
             return ProductionPlanEditing.RemoveUnusedPosition(edited, graph);

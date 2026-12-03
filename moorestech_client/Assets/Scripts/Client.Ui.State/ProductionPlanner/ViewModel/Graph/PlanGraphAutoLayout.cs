@@ -58,7 +58,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 
             // 列ごとに見つかった順で上から置く（Y 上向きなので下へ行くほど負）
             // Place top-down within each column in discovery order (Y up, so lower rows are negative)
-            var positions = saved.Where(node => component.ContainsKey(node.Material)).ToDictionary(node => node.Material, node => node.Position);
+            var positions = saved.Where(node => node.Process is StandardProcessKey && component.ContainsKey(node.Process.Material)).ToDictionary(node => node.Process.Material, node => node.Position);
             var reserved = positions.Values.ToArray();
             foreach (var column in materials.GroupBy(m => depth[component[m]]))
             {

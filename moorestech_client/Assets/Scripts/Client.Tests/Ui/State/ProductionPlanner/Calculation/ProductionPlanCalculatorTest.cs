@@ -134,7 +134,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var plan = Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>());
             Assert.AreEqual(3, ((ItemBeltLoad)ProductionPlanCalculator.Calculate(catalog, plan).Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
 
-            var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.Processes, plan.NodePositions);
+            var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.Processes, plan.RegenerationSettings, plan.NodePositions);
             var result = ProductionPlanCalculator.Calculate(catalog, fixedPlan);
             Assert.AreEqual(1, ((ItemBeltLoad)result.Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
 

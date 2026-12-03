@@ -28,7 +28,8 @@ namespace Client.Tests.ProductionPlan
                     new PlanProcessSetting(Ingot, new ManualRecipeChoice(Recipe), new[] { Module }, ProcessEndpoint.Produce),
                     new PlanProcessSetting(Water, new ManualSourceChoice(Recipe), new[] { Guid.Empty, Module }, ProcessEndpoint.Supply),
                 },
-                new[] { new PlanNodePosition(Ingot, new Vector2(12.5f, -3f)) });
+                Array.Empty<PlanRegenerationSetting>(),
+                new[] { new PlanNodePosition(ProcessKey.Standard(Ingot), new Vector2(12.5f, -3f)) });
 
             var payload = MessagePackSerializer.Serialize(ProductionPlanWireWriter.ToWire(plan));
             var wire = MessagePackSerializer.Deserialize<ProductionPlanMessagePack>(payload);
@@ -45,21 +46,21 @@ namespace Client.Tests.ProductionPlan
             Assert.AreEqual(Recipe, ((ManualSourceChoice)water.Machine).BlockGuid);
             CollectionAssert.AreEqual(new[] { Guid.Empty, Module }, water.ModuleItemGuids);
             Assert.AreEqual(ProcessEndpoint.Supply, water.Endpoint);
-            Assert.IsTrue(restored.TryGetNodePosition(Ingot, out var position));
+            Assert.IsTrue(restored.TryGetNodePosition(ProcessKey.Standard(Ingot), out var position));
             Assert.AreEqual(new Vector2(12.5f, -3f), position);
         }
 
         [Test]
         public void 既定のままの工程は書かない()
         {
-            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { PlanProcessSetting.Default(Ingot) }, Array.Empty<PlanNodePosition>());
+            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { PlanProcessSetting.Default(Ingot) }, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
             Assert.AreEqual(0, ProductionPlanWireWriter.ToWire(plan).Processes.Count);
         }
 
         [Test]
         public void 形の悪い計画は捨ててログに出す()
         {
-            var broken = ProductionPlanWireWriter.ToWire(new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>()));
+            var broken = ProductionPlanWireWriter.ToWire(new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>()));
             broken.PlanGuidStr = "not-a-guid";
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanSnapshotConverter"));
             Assert.AreEqual(0, ProductionPlanSnapshotConverter.FromWire(new[] { broken }).Count);

@@ -30,9 +30,9 @@ namespace Client.Tests.ProductionPlan
             var received = new List<int>();
             using var subscription = store.Plans.Subscribe(plans => received.Add(plans.Count));
             var planGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
-            var plan = new ProductionPlanSnapshot(planGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+            var plan = new ProductionPlanSnapshot(planGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
 
-            var second = new ProductionPlanSnapshot(Guid.NewGuid(), "銅", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+            var second = new ProductionPlanSnapshot(Guid.NewGuid(), "銅", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
             store.Apply(new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(plan), ProductionPlanWireWriter.ToWire(second) });
             Assert.AreEqual(second.PlanGuid, store.Plans.Value[1].PlanGuid);
             Assert.IsTrue(store.HasCompleteList);

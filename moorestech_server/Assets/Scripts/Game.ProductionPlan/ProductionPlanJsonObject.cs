@@ -17,6 +17,9 @@ namespace Game.ProductionPlan
         [JsonProperty("processes", Required = Required.Always)] public List<ProductionPlanProcessJsonObject> Processes;
         [JsonProperty("nodePositions", Required = Required.Always)] public List<ProductionPlanNodePositionJsonObject> NodePositions;
 
+        [JsonProperty("regenerationProcesses", Required = Required.Always)] public List<ProductionPlanRegenerationProcessJsonObject> RegenerationProcesses;
+        [JsonProperty("regenerationNodePositions", Required = Required.Always)] public List<ProductionPlanRegenerationNodePositionJsonObject> RegenerationNodePositions;
+
         // 検証済みの計画でだけ読む（検証は Guid の形を確かめる）
         // Read only on validated plans (validation checks the Guid shape)
         [JsonIgnore] public Guid PlanGuid => Guid.Parse(PlanGuidStr);
@@ -30,6 +33,8 @@ namespace Game.ProductionPlan
             copy.Belt = Belt.Copy();
             copy.Processes = Processes.ConvertAll(process => process.Copy());
             copy.NodePositions = NodePositions.ConvertAll(node => node.Copy());
+            copy.RegenerationProcesses = RegenerationProcesses.ConvertAll(process => process.Copy());
+            copy.RegenerationNodePositions = RegenerationNodePositions.ConvertAll(node => node.Copy());
             return copy;
         }
 
@@ -38,7 +43,9 @@ namespace Game.ProductionPlan
         {
         }
 
-        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt, List<ProductionPlanProcessJsonObject> processes, List<ProductionPlanNodePositionJsonObject> nodePositions)
+        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt,
+            List<ProductionPlanProcessJsonObject> processes, List<ProductionPlanNodePositionJsonObject> nodePositions,
+            List<ProductionPlanRegenerationProcessJsonObject> regenerationProcesses, List<ProductionPlanRegenerationNodePositionJsonObject> regenerationNodePositions)
         {
             PlanGuidStr = planGuid.ToString();
             Name = name;
@@ -46,6 +53,8 @@ namespace Game.ProductionPlan
             Belt = belt;
             Processes = processes;
             NodePositions = nodePositions;
+            RegenerationProcesses = regenerationProcesses;
+            RegenerationNodePositions = regenerationNodePositions;
         }
     }
 }

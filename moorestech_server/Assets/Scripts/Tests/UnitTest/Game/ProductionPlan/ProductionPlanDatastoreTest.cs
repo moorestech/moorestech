@@ -143,7 +143,9 @@ namespace Tests.UnitTest.Game.ProductionPlan
                 new List<ProductionPlanTargetJsonObject> { new(ItemA, perMinute) },
                 ProductionPlanBeltJsonObject.Auto(),
                 new List<ProductionPlanProcessJsonObject>(),
-                new List<ProductionPlanNodePositionJsonObject>());
+                new List<ProductionPlanNodePositionJsonObject>(),
+                new List<ProductionPlanRegenerationProcessJsonObject>(),
+                new List<ProductionPlanRegenerationNodePositionJsonObject>());
         }
     }
 }

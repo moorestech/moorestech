@@ -13,6 +13,7 @@ using Game.SaveLoad.Migration.Steps.V9ToV10;
 using Game.SaveLoad.Migration.Steps.V10ToV11;
 using Game.SaveLoad.Migration.Steps.V11ToV12;
 using Game.SaveLoad.Migration.Steps.V12ToV13;
+using Game.SaveLoad.Migration.Steps.V13ToV14;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -131,7 +132,7 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration
         // The same array as production (SaveAndEventServiceRegistration)
         private static SaveMigrationChain CurrentVersionChain()
         {
-            return SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13() });
+            return SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13(), new SaveMigrationStepV13ToV14() });
         }
 
         #endregion

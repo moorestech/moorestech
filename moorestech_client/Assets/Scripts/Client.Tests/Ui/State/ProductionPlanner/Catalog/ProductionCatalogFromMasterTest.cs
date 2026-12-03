@@ -76,7 +76,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             var second = candidates.Single(candidate => candidate.Recipe.RecipeGuid == levelTwo.RecipeGuid);
 
             var setting = new PlanProcessSetting(common, new ManualRecipeChoice(second.Recipe.RecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
-            var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "test", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { setting }, Array.Empty<PlanNodePosition>());
+            var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "test", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { setting }, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
             var save = JsonConvert.SerializeObject(ProductionPlanWireWriter.ToWire(plan).ToJson());
             var wire = ProductionPlanMessagePack.FromJson(JsonConvert.DeserializeObject<ProductionPlanJsonObject>(save));
             var restored = ProductionPlanSnapshotConverter.FromWire(new[] { wire }).Single();

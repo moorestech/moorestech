@@ -172,7 +172,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
         public static ProductionPlanSnapshot Plan(IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanProcessSetting> processes)
         {
-            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d001"), "test", targets, AutoBeltChoice.Instance, processes, Array.Empty<PlanNodePosition>());
+            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d001"), "test", targets, AutoBeltChoice.Instance, processes, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
         }
 
         public static PlanTarget Target(MaterialKey item, double perMinute) => new(item.Guid, perMinute);

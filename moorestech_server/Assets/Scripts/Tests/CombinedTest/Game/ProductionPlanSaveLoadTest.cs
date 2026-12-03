@@ -140,6 +140,9 @@ namespace Tests.CombinedTest.Game
             plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Recipe, Guid.NewGuid().ToString(), new System.Collections.Generic.List<string> { Guid.NewGuid().ToString(), Guid.Empty.ToString() }, PlanEndpointJson.Supply));
             plan.Belt = ProductionPlanBeltJsonObject.Fixed(Guid.NewGuid());
             plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
+            var recipeGuid = Guid.Parse("10000000-0000-4000-8000-0000000000a1");
+            plan.RegenerationProcesses.Add(new ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson.Item, planGuid, recipeGuid, new System.Collections.Generic.List<string> { Guid.NewGuid().ToString() }));
+            plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, recipeGuid, -40f, 8f));
             serviceProvider.GetService<IProductionPlanMutation>().Create(plan);
             var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
             StringAssert.Contains("\"productionPlans\"", saveJson);

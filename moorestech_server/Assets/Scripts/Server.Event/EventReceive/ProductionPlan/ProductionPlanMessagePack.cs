@@ -19,6 +19,8 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Key(3)] public ProductionPlanBeltMessagePack Belt { get; set; }
         [Key(4)] public List<ProductionPlanProcessMessagePack> Processes { get; set; }
         [Key(5)] public List<ProductionPlanNodePositionMessagePack> NodePositions { get; set; }
+        [Key(6)] public List<ProductionPlanRegenerationProcessMessagePack> RegenerationProcesses { get; set; }
+        [Key(7)] public List<ProductionPlanRegenerationNodePositionMessagePack> RegenerationNodePositions { get; set; }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanMessagePack()
@@ -36,6 +38,8 @@ namespace Server.Event.EventReceive.ProductionPlan
                 Belt = ProductionPlanBeltMessagePack.FromJson(plan.Belt),
                 Processes = plan.Processes.Select(ProductionPlanProcessMessagePack.FromJson).ToList(),
                 NodePositions = plan.NodePositions.Select(ProductionPlanNodePositionMessagePack.FromJson).ToList(),
+                RegenerationProcesses = plan.RegenerationProcesses.Select(ProductionPlanRegenerationProcessMessagePack.FromJson).ToList(),
+                RegenerationNodePositions = plan.RegenerationNodePositions.Select(ProductionPlanRegenerationNodePositionMessagePack.FromJson).ToList(),
             };
 #pragma warning restore CS0618
         }
@@ -48,7 +52,9 @@ namespace Server.Event.EventReceive.ProductionPlan
                 Targets?.Select(t => t?.ToJson()).ToList(),
                 Belt?.ToJson(),
                 Processes?.Select(p => p?.ToJson()).ToList(),
-                NodePositions?.Select(n => n?.ToJson()).ToList());
+                NodePositions?.Select(n => n?.ToJson()).ToList(),
+                RegenerationProcesses?.Select(p => p?.ToJson()).ToList(),
+                RegenerationNodePositions?.Select(n => n?.ToJson()).ToList());
         }
     }
 

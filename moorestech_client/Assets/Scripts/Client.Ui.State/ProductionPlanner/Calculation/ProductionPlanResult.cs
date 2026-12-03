@@ -51,5 +51,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             process = Processes.FirstOrDefault(p => p.Process.Material.Equals(material));
             return process != null;
         }
+
+        // 工程キーで引く。このタスクではまだ再生工程が無いので通常工程だけを引く
+        // Look up by process key; regeneration processes do not exist yet, so only standard ones resolve
+        public bool TryGetProcess(ProcessKey key, out ProcessResult process)
+        {
+            process = null;
+            return key is StandardProcessKey standard && TryGetProcess(standard.Material, out process);
+        }
     }
 }

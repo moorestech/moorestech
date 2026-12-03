@@ -17,8 +17,18 @@ namespace Client.Game.InGame.ProductionPlan
             var targets = plan.Targets.Select(t => new ProductionPlanTargetJsonObject(t.ItemGuid, t.PerMinute)).ToList();
             var belt = plan.Belt is FixedBeltChoice fixedBelt ? ProductionPlanBeltJsonObject.Fixed(fixedBelt.BlockGuid) : ProductionPlanBeltJsonObject.Auto();
             var processes = plan.Processes.Where(p => !p.IsDefault).Select(ToJson).ToList();
-            var nodes = plan.NodePositions.Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Material), n.Material.Guid, n.Position.x, n.Position.y)).ToList();
-            return ProductionPlanMessagePack.FromJson(new ProductionPlanJsonObject(plan.PlanGuid, plan.Name, targets, belt, processes, nodes));
+            // 通常と再生の位置をそれぞれの保存欄へ戻す
+            // Write standard and regeneration positions to their own save sections.
+            var nodes = plan.NodePositions.Where(n => n.Process is StandardProcessKey)
+                .Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Process.Material), n.Process.Material.Guid, n.Position.x, n.Position.y)).ToList();
+            var regenerationNodes = new List<ProductionPlanRegenerationNodePositionJsonObject>();
+            foreach (var node in plan.NodePositions)
+            {
+                if (node.Process is RegenerationProcessKey key) regenerationNodes.Add(new ProductionPlanRegenerationNodePositionJsonObject(Kind(key.Material), key.Material.Guid, key.RecipeGuid, node.Position.x, node.Position.y));
+            }
+            var regenerations = plan.RegenerationSettings.Where(r => !r.IsDefault)
+                .Select(r => new ProductionPlanRegenerationProcessJsonObject(Kind(r.Key.Material), r.Key.Material.Guid, r.Key.RecipeGuid, r.ModuleItemGuids.Select(g => g.ToString()).ToList())).ToList();
+            return ProductionPlanMessagePack.FromJson(new ProductionPlanJsonObject(plan.PlanGuid, plan.Name, targets, belt, processes, nodes, regenerations, regenerationNodes));
 
             #region Internal
 

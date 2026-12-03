@@ -90,9 +90,9 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await UniTask.DelayFrame(3);
     SemanticInput.MouseButtonUp(0);
     await p.WaitSeconds(0.5f);
-    await p.Until(() => store.Plans.Value[0].TryGetNodePosition(target, out _), 10f, "箱の位置が計画に保存される");
+    await p.Until(() => store.Plans.Value[0].TryGetNodePosition(ProcessKey.Standard(target), out _), 10f, "箱の位置が計画に保存される");
     p.Assert(Card(target).worldBound.center.x > start.x + 40f, "再描画後も目標の箱が右へ動いた位置に残る");
-    store.Plans.Value[0].TryGetNodePosition(target, out var savedPosition);
+    store.Plans.Value[0].TryGetNodePosition(ProcessKey.Standard(target), out var savedPosition);
     p.Note($"箱の座標: {start} → {Card(target).worldBound.center}、保存した座標 {savedPosition}");
     await CaptureScreen("02-moved");
 
