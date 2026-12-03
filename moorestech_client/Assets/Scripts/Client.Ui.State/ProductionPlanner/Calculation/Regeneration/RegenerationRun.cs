@@ -41,6 +41,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             => MaterialRunRatio.FromDouble(process.Recipe.OutputPerCraft(output)) * MaterialRunRatio.FromDouble(modifiers.YieldOf(output));
 
         internal IEnumerable<MaterialKey> InputMaterials => Process.Recipe.Inputs.Select(input => input.Material).Distinct();
+        internal IEnumerable<MaterialKey> SpentInputs => InputMaterials.Where(_spent.Contains);
         private IEnumerable<MaterialKey> OutputMaterials => Process.Recipe.Outputs.Select(output => output.Material).Distinct();
         internal IEnumerable<MaterialKey> CreditedOutputMaterials(ProcessTable table) => OutputMaterials.Where(table.IsAutoChoice);
 

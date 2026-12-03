@@ -13,6 +13,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     internal static class RegenerationAssignment
     {
         internal static RegenerationRuns Assign(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
+            => AssignWithinLimits(catalog, table, solution, current, false);
+
+        internal static RegenerationRuns RecheckAtCurrentRates(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
+            => AssignWithinLimits(catalog, table, solution, current, true);
+
+        private static RegenerationRuns AssignWithinLimits(ProductionCatalog catalog, ProcessTable table, DemandSolution solution,
+            RegenerationRuns current, bool retainCurrentOnly)
         {
             var ordinary = new RegenerationOrdinarySupply(solution, table);
             var inputs = new RegenerationInputBudget(solution, current, table, ordinary);
@@ -30,6 +37,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var owners = solution.RecipeOwners(table);
             var previousByMaterial = current.Runs.ToLookup(run => run.Key.Material);
             var candidates = solution.Materials.ToDictionary(material => material, material => RegenerationCandidate.For(catalog, table, ordinary, material));
+            var limits = current.Runs.ToDictionary(run => run.Key);
+            if (retainCurrentOnly)
+            {
+                // 再確認では、残す工程に含まれない新規供給を割り当てない
+                // During recheck, only retained runs may contribute regeneration supply.
+                foreach (var list in candidates.Values)
+                    list.RemoveAll(candidate => !limits.TryGetValue(ProcessKey.Regeneration(candidate.Recipe.Material, candidate.Recipe.Recipe.BaseRecipeGuid),
+                        out var limit) || limit.Process.Recipe != candidate.Recipe.Recipe);
+            }
             var restored = new HashSet<MaterialKey>();
             var used = new HashSet<RegenerationProcessKey>();
             var visiting = new HashSet<RegenerationCandidate>();
@@ -77,8 +93,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var constrained = recipe.Recipe.Inputs.Select(input => input.Material).Distinct()
                         .Where(input => !candidate.Spent.Contains(input) && IsConstrainedAuxiliary(input)).ToArray();
                     var modifiers = table.RegenerationModifiersOf(key, recipe);
-                    if (!candidate.Spent.Overlaps(assignedSpent) && 0 < need[material].Sign &&
-                        inputs.TryAssign(key, recipe, modifiers, need[material], candidate.Spent, constrained, out var run))
+                    var shortage = need[material];
+                    if (retainCurrentOnly && 0 < shortage.CompareTo(limits[key].Returned)) shortage = limits[key].Returned;
+                    if (!candidate.Spent.Overlaps(assignedSpent) && 0 < shortage.Sign &&
+                        inputs.TryAssign(key, recipe, modifiers, shortage, candidate.Spent, constrained, out var run))
                     {
                         runs.Add(run);
                         used.Add(key);

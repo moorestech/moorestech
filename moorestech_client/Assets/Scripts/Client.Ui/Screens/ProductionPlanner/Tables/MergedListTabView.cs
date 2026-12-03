@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using Client.Ui.Components.Controls;
 using Client.Ui.Foundation.Text;
 using Client.Ui.Foundation.Layout;
@@ -65,7 +66,14 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
                 var rates = new VisualElement { pickingMode = PickingMode.Ignore };
                 rates.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.AvailablePerMinute), "plan-table__per-minute"));
-                if (row.Process.IsRegeneration) rates.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
+                if (row.Process.IsRegeneration)
+                {
+                    // 回収原料名で、同じ素材に戻す複数の再生行を見分ける
+                    // Identify regeneration rows for the same output by their spent inputs.
+                    rates.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
+                    var inputs = UiText.Join(" + ", row.SpentInputs.Select(input => _materials.Name(MaterialRefResolver.Resolve(input))).ToArray());
+                    rates.Add(ProcessMachineCell.Label(inputs, "plan-table__per-minute"));
+                }
                 if (0d < row.ReceivedByproductPerMinute)
                 {
                     rates.Add(ProcessMachineCell.Label(ProductionNumberText.ReceivedByproductPerMinute(row.ReceivedByproductPerMinute), "plan-table__per-minute"));

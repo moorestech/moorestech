@@ -29,6 +29,7 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
         internal Guid BaseRecipeGuid { get; }
         public ProductionMachine Machine { get; }
         public double Seconds { get; }
+        internal IReadOnlyList<MaterialAmount> InputSlots { get; }
         internal IReadOnlyList<MaterialAmount> Inputs { get; }
         internal IReadOnlyList<MaterialAmount> Outputs { get; }
 
@@ -43,9 +44,10 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             RecipeGuid = VariantGuid(recipeGuid, level);
             Machine = machine;
             Seconds = seconds;
-            // 消費量ゼロの枠は通常需要にも再生の依存関係にも入れない
-            // Keep zero-consumption slots out of both ordinary demand and recycling dependencies.
-            Inputs = Array.AsReadOnly(inputs.Where(input => input.Amount != 0d).ToArray());
+            // 候補式には装着枠を残し、流量計算には消費する枠だけを使う
+            // Keep binding slots in the displayed formula and use only consuming slots for flows.
+            InputSlots = Array.AsReadOnly(inputs.ToArray());
+            Inputs = Array.AsReadOnly(InputSlots.Where(input => 0d < input.Amount).ToArray());
             Outputs = Array.AsReadOnly(outputs.ToArray());
         }
 

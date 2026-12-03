@@ -13,8 +13,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 
         public ProductionByproductFlow(ProductionPlanResult result)
         {
-            _byproductsByRecipient = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Byproduct).ToLookup(edge => edge.ToProcess);
-            _regenerationByRecipient = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Regeneration).ToLookup(edge => edge.ToProcess);
+            _byproductsByRecipient = result.Edges.Where(edge => edge.CreditsDemand && edge.Kind == PlanEdgeKind.Byproduct).ToLookup(edge => edge.ToProcess);
+            _regenerationByRecipient = result.Edges.Where(edge => edge.CreditsDemand && edge.Kind == PlanEdgeKind.Regeneration).ToLookup(edge => edge.ToProcess);
         }
 
         // 素材の供給元の矢印（副産物と再生）

@@ -41,15 +41,19 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             {
                 // 小数1桁→2桁の順に、切り上げ台数と食い違わない短い方を採る
                 // Take 1 then 2 decimals, whichever first agrees with the rounded-up count
+                var whole = (decimal)Math.Floor(exact);
+                var fraction = (decimal)(exact - (double)whole);
                 foreach (var format in new[] { "0.0", "0.00" })
                 {
-                    var text = exact.ToString(format, culture);
-                    if (decimal.Ceiling(decimal.Parse(text, culture)) == (decimal)ceiling) return text;
+                    var roundedFraction = decimal.Parse(fraction.ToString(format, culture), culture);
+                    if (decimal.Ceiling(whole + roundedFraction) != (decimal)ceiling) continue;
+                    var integral = whole + decimal.Truncate(roundedFraction);
+                    return integral.ToString("0", culture) + (roundedFraction % 1m).ToString(format, culture).Substring(1);
                 }
 
                 // 2桁でも整数に丸まるわずかな超過は「整数＋0.01」と出す
                 // A tiny excess that still rounds to an integer at 2 decimals reads as integer + 0.01
-                return new BigInteger(Math.Floor(exact)).ToString(culture) + ".01";
+                return whole.ToString("0", culture) + ".01";
             }
 
             #endregion

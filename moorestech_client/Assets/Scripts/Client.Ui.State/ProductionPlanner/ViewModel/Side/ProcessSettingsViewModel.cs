@@ -28,7 +28,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             ShowRecipe = showRecipe;
             if (showRecipe && candidate is RecipeProcess recipe)
             {
-                RecipeInputs = recipe.Recipe.Inputs.Select(input => (input.Material, input.Amount)).ToArray();
+                RecipeInputs = recipe.Recipe.InputSlots.Select(input => (input.Material, input.Amount)).ToArray();
                 RecipeOutputs = recipe.Recipe.Outputs.Select(output => (output.Material, output.Amount)).ToArray();
             }
             else

@@ -28,11 +28,15 @@ namespace Client.Playtest.Overlay
 
         public static IDisposable HideForScreenshot()
         {
-            if (_hiddenCaptures++ == 0)
+            // Viewのない撮影はカウントを変えずに拒否する
+            // Reject captures without a view before changing the counter.
+            if (_view == null) throw new InvalidOperationException("The playtest overlay has not been initialized.");
+            if (_hiddenCaptures == 0)
             {
                 _previouslyEnabled = _view.enabled;
                 _view.enabled = false;
             }
+            _hiddenCaptures++;
             return new HiddenCapture();
         }
 

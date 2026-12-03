@@ -79,7 +79,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 foreach (var run in regeneration.Runs)
                 {
                     foreach (var (input, perMinute) in run.Inputs()) flows.Add((ProcessKey.Standard(input), run.Key, perMinute, PlanEdgeKind.Input));
-                    foreach (var (output, perMinute) in run.CreditedOutputs(table))
+                    foreach (var (output, perMinute) in run.Outputs())
                     {
                         var kind = output.Equals(run.Key.Material) ? PlanEdgeKind.Regeneration : PlanEdgeKind.Byproduct;
                         flows.Add((run.Key, ProcessKey.Standard(output), perMinute, kind));
@@ -103,7 +103,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 EdgeBeltLoad load = carried.Kind == MaterialKind.Fluid ? FluidLoad.Instance
                     : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(perMinute.EquipmentCountForCapacity(belt.ItemsPerMinute, 1d)))
                     : NoBeltLoad.Instance;
-                return new PlanEdge(from, to, perMinute, kind, load);
+                // 手動素材への再生副産物も描き、需要への充当だけ止める
+                // Draw regeneration by-products for manual materials while excluding them from demand credit.
+                var creditsDemand = from is StandardProcessKey || kind == PlanEdgeKind.Input || table.IsAutoChoice(to.Material);
+                return new PlanEdge(from, to, perMinute, kind, load, creditsDemand);
             }
 
             PowerTotals SumPower()

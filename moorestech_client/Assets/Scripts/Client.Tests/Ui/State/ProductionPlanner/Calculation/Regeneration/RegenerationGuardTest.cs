@@ -12,6 +12,31 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
     public class RegenerationGuardTest
     {
         [Test]
+        public void 再生が上限まで交互に切り替わっても独立した再生を残す()
+        {
+            // 酸素を併産する再生は次の回に自身の回収原料を失う。インゴットへの回収原料は毎回出る
+            // The oxygen-producing route loses its own spent input on the next round. The ingot route keeps its spent supply.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(DieRegenRecipe, NewFurnace, 5, new[] { Amount(Zeolite, 1) }, new[] { Amount(AirTank, 1), Amount(BlankWafer, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                new ProductionRecipe(ZeoliteRegenRecipe, 1, Furnace, 1, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1), Amount(OxygenTank, 1) }),
+                new ProductionRecipe(ZeoliteRegenRecipe, 2, Furnace, 5, new[] { Amount(BlankWafer, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(SplitRecipe, NewFurnace, 5, new[] { Amount(Ingot, 1) }, new[] { Amount(Graphene, 1), Amount(SpentIngot, 1) }),
+                BuildRecipe(NewSmeltRecipe, NewFurnace, 5, new[] { Amount(Coal, 1) }, new[] { Amount(Ingot, 1) }),
+                BuildRecipe(RegenRecipe, Furnace, 5, new[] { Amount(SpentIngot, 1) }, new[] { Amount(Ingot, 1) }),
+            };
+            var goals = new[] { Target(OxygenTank, 10), Target(Zeolite, 10), Target(AirTank, 1), Target(Graphene, 1) };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(goals, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.RegenerationRoundLimitReached, result.Status);
+            Assert.AreEqual(1d, result.Processes.Single(row => row.Key.Equals(ProcessKey.Regeneration(Ingot, RegenRecipe))).ProducedPerMinute);
+            Assert.AreEqual(0d, result.Processes.Single(row => row.Key.Equals(ProcessKey.Standard(Ingot))).ProducedPerMinute);
+        }
+
+        [Test]
         public void 素材を計算しないにすると再生せず使用済みは余剰になる()
         {
             var supply = new PlanStandardProcessSetting(Zeolite, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);

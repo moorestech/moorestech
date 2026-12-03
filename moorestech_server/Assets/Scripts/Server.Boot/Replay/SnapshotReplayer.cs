@@ -6,6 +6,8 @@ using Game.PlayerConnection;
 using Game.Paths;
 using Game.SaveLoad.Interface;
 using Game.SaveLoad.Json;
+using Game.SaveLoad.Json.WorldVersions;
+using Newtonsoft.Json.Linq;
 using Game.SaveLoad.Snapshot;
 using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,10 +23,27 @@ namespace Server.Boot.Replay
     // Loads a snapshot, feeds recorded packets back at their original processing ticks, and advances to the target tick
     public static class SnapshotReplayer
     {
+        internal static string FindVersionMismatch(string snapshotJson)
+        {
+            // パケットと期待値はセーブ移行で変換されないため、記録版で再生する
+            // Packet payloads and expected snapshots are unaffected by migration, so replay on the recorded version.
+            var version = JObject.Parse(snapshotJson)["worldVersion"];
+            if (version?.Type == JTokenType.Integer && JToken.DeepEquals(version, new JValue(WorldSaveAllInfo.CurrentVersion))) return null;
+            var recorded = version?.ToString() ?? "worldVersion なし";
+            return $"記録されたセーブ版（{recorded}）は現在版 {WorldSaveAllInfo.CurrentVersion} と一致しません。記録時のコードで再生してください。";
+        }
+
         // 再生はプロセス全体の静的状態（ServerContext・MasterHolder・GameUpdater）を差し替えるため、稼働中サーバーと同一プロセスで呼んではいけない
         // Replay swaps process-wide statics (ServerContext, MasterHolder, GameUpdater), so it must never run in the same process as a live server
         public static ReplayResult Replay(ReplayRequest request)
         {
+            var mismatch = FindVersionMismatch(File.ReadAllText(request.SnapshotFilePath));
+            if (mismatch != null)
+            {
+                Debug.LogError(mismatch);
+                throw new InvalidOperationException(mismatch);
+            }
+
             Debug.LogWarning("再生はプロセス全体の静的状態（ServerContext・MasterHolder・GameUpdater）を差し替えます。稼働中サーバーと同一プロセスで呼ばないこと");
 
             // ロード経路は通常起動と同じ（save.jsonの位置にスナップショットを置く）。常時記録は開始しない

@@ -66,13 +66,37 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         public bool SameAs(RegenerationRuns other)
         {
-            if (Runs.Count != other.Runs.Count) return false;
+            if (!SameRecipesAs(other)) return false;
             for (var i = 0; i < Runs.Count; i++)
             {
-                if (!Runs[i].Key.Equals(other.Runs[i].Key) || Runs[i].Process.Recipe != other.Runs[i].Process.Recipe || Runs[i].Runs.CompareTo(other.Runs[i].Runs) != 0) return false;
+                if (Runs[i].Runs.CompareTo(other.Runs[i].Runs) != 0) return false;
             }
             return true;
         }
 
+        internal bool SameRecipesAs(RegenerationRuns other)
+        {
+            if (Runs.Count != other.Runs.Count) return false;
+            for (var i = 0; i < Runs.Count; i++)
+            {
+                if (!Runs[i].Key.Equals(other.Runs[i].Key) || Runs[i].Process.Recipe != other.Runs[i].Process.Recipe) return false;
+            }
+            return true;
+        }
+
+        internal RegenerationRuns SupportableSubsetOf(RegenerationRuns requested)
+        {
+            var available = Runs.ToDictionary(run => run.Key);
+            var supported = new List<RegenerationRun>();
+            // 直近の照合で支えられた工程に、照合時の回収・補助原料の区分を使う
+            // Keep supported rates and take their spent and auxiliary input classifications from the latest check.
+            foreach (var run in requested.Runs)
+            {
+                if (available.TryGetValue(run.Key, out var allocation) && allocation.Process.Recipe == run.Process.Recipe &&
+                    run.Runs.CompareTo(allocation.Runs) <= 0)
+                    supported.Add(allocation.WithRuns(run.Runs));
+            }
+            return new RegenerationRuns(supported);
+        }
     }
 }

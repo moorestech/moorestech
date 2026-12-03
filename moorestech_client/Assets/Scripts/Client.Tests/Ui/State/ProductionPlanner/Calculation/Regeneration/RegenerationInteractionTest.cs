@@ -13,6 +13,45 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
     public class RegenerationInteractionTest
     {
         [Test]
+        public void 二つの再生が互いの原料を補う収支を解く()
+        {
+            // 各再生が相手の主産物を9個使う。毎分1回ずつで目標分も満たす
+            // Each regeneration uses nine units of the other's output; one craft per minute also covers the targets.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 10) }),
+                BuildRecipe(SiliconNewRecipe, NewFurnace, 10, new[] { Amount(PolySilicon, 1) }, new[] { Amount(AirTank, 1), Amount(RejectedWafer, 10) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(PolySilicon, 9) }, new[] { Amount(Zeolite, 10) }),
+                BuildRecipe(WaferRegenRecipe, Furnace, 4, new[] { Amount(RejectedWafer, 1), Amount(Zeolite, 9) }, new[] { Amount(PolySilicon, 10) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Zeolite, 60), new ProductionSource(Miner, PolySilicon, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1), Target(AirTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.AreEqual(new[] { 10d, 10d }, result.Processes.Where(process => process.IsRegeneration).Select(process => process.ProducedPerMinute).ToArray());
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var zeolite));
+            Assert.IsTrue(result.TryGetProcess(PolySilicon, out var silicon));
+            Assert.AreEqual((0d, 0d), (zeolite.ProducedPerMinute, silicon.ProducedPerMinute));
+        }
+
+        [Test]
+        public void 通常の製法も回収原料を出す場合に台数と電力が収束する()
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 119.95d, new[] { Amount(SpentZeolite, 3) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var run = result.Processes.Single(process => process.IsRegeneration);
+            Assert.AreEqual((0.5d, 1d, 30d), (run.ProducedPerMinute, run.MachineCountCeiling, run.Power.ElectricWatts));
+        }
+
+        [Test]
         public void 他の再生工程が消費する石炭も使用済み品から戻す()
         {
             // タンク用とゼオライト再生用に石炭が1個ずつ必要。タンクの副産物から2個とも戻せる
@@ -95,7 +134,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(2d, silicon.ProducedPerMinute);
             Assert.AreEqual(2d, silicon.DemandPerMinute);
             Assert.AreEqual(isAuxiliary ? 1d : 2d, silicon.SurplusPerMinute);
-            Assert.IsFalse(result.Edges.Any(edge => edge.FromProcess.Equals(regeneration.Key) && edge.ToProcess.Material.Equals(PolySilicon)));
+            var byproduct = result.Edges.Single(edge => edge.FromProcess.Equals(regeneration.Key) && edge.ToProcess.Material.Equals(PolySilicon));
+            Assert.AreEqual((PlanEdgeKind.Byproduct, isAuxiliary ? 1d : 2d), (byproduct.Kind, byproduct.PerMinute));
             var siliconRow = PlanTreeBuilder.Build(result, targets, out _).Single(row => row.Material.Equals(PolySilicon));
             Assert.IsFalse(siliconRow.IsRecycled);
             Assert.AreEqual(2d, siliconRow.PerMinute);
