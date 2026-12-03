@@ -20,11 +20,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var need = new Dictionary<MaterialKey, MaterialRunRatio>();
             foreach (var material in solution.Materials)
             {
-                var credit = Value(solution.ExactCredit, material) - current.Flows.SupplyOf(material);
+                // 使用済み品は通常工程の余剰だけ、素材の不足には他の再生工程の副産物も充てる
+                // Reserve only standard-process surplus as spent feedstock, but credit other regeneration processes' co-products toward demand.
+                var credit = Value(solution.ExactCredit, material);
                 var demand = Value(solution.ExactDemand, material) - current.Flows.DemandOf(material);
-                var balance = credit - demand;
-                if (balance.Sign > 0) spare[material] = balance;
-                else if (balance.Sign < 0) need[material] = demand - credit;
+                var unused = credit - current.Flows.SupplyOf(material) - demand;
+                var shortfall = demand - credit + current.ReturnedTo(material);
+                if (unused.Sign > 0) spare[material] = unused;
+                if (shortfall.Sign > 0) need[material] = shortfall;
             }
 
             if (spare.Count == 0) return RegenerationRuns.None;
