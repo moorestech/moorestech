@@ -43,9 +43,12 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     SemanticInput.KeyUp(Key.F12);
     await UniTask.DelayFrame(3);
     p.Assert(keyReached && !Keyboard.current.f12Key.isPressed, "注入したキーの押下と解放が届く");
+    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
     await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
-    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
+    p.HideMapObjects();
+    p.WarpPlayer(new Vector3(0f, PlaytestSetup.GroundTopY + 1.5f, 0f));
+    await p.Until(() => Mathf.Abs(p.PlayerPosition.y - PlaytestSetup.GroundTopY) < 0.2f, 10f, "アバターが撮影用の足場に着地する");
     // 日本語の表示を実測し、共有の言語設定への保存を避ける
     // Apply Japanese for these observations without saving to shared preferences.
     var applyLanguage = typeof(Client.Localization.Localize).GetMethod("TryApplyLanguage", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
@@ -69,8 +72,6 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     await p.Until(() => clientUnlock.MachineRecipeUnlockStateInfos.TryGetValue(regenRecipe, out var info) && info.IsUnlocked, 10f, "再生レシピの解放がクライアントへ届く");
     await p.Until(() => clientUnlock.ItemUnlockStateInfos.TryGetValue(MasterHolder.ItemMaster.GetItemId(speedModule), out var info) && info.IsUnlocked, 10f, "速度モジュールの解放がクライアントへ届く");
 
-    // 1. 品目を選ばずに「生産計画を開く」→ 0 件の案内
-    // 1. "Open production plan" without picking an item -> the empty-state hint
     p.Note("品目を選ばずに生産計画を開く（0件）");
     await p.PressKey(Key.Tab);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 15f);
@@ -82,8 +83,6 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
 
-    // 2. 酸素タンクを目標に足す（毎分10）→ ゼオライトの再生の箱
-    // 2. Add oxygen tanks as a target (10/min) -> the zeolite regeneration box
     p.Note("酸素タンクを目標に足し、ゼオライトの再生の箱を見る");
     var itemCell = $"item-list-cell-{MasterHolder.ItemMaster.GetItemId(oxygenTank).AsPrimitive()}";
     await PlaytestUiElementOps.ScrollDownUntilUiElementIsClickable(itemCell, "item-list-scroll", 15f);
@@ -100,7 +99,12 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     var count = Card(regenKey).Q<LocalizedLabel>(className: "plan-node-card__count").SourceText;
     p.Assert(count == "2台（1.01）", $"再生 4 回/分 × 301 ティック ÷ 1200 = 1.0033… は「2台（1.01）」と出る（実際: {count}）");
     p.Assert(Card(standardKey).Q<LocalizedLabel>(className: "plan-node-card__per-minute").SourceText.StartsWith("20/"), "ゼオライトは再生分を合わせ毎分20");
-    p.Assert(Card(MaterialKey.Item(spentZeolite).ToNodeKey()).Q(className: "plan-node-card__surplus") == null, "使用済みゼオライトに余剰が出ない");
+    var spentCard = Card(MaterialKey.Item(spentZeolite).ToNodeKey());
+    p.Assert(spentCard.Q(className: "plan-node-card__surplus") == null, "使用済みゼオライトに余剰が出ない");
+    var warning = spentCard.Q<LocalizedLabel>(className: "plan-node-card__cycle");
+    var wrapped = warning.MeasureTextSize(warning.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
+    p.Assert(warning.MeasureSingleLineWidth() > warning.contentRect.width && wrapped.x <= warning.contentRect.width + 1f, $"循環の説明が折り返して欄内に収まる（描画 {wrapped}、欄幅 {warning.contentRect.width}）");
+    p.Assert(!spentCard.worldBound.Overlaps(Card(MaterialKey.Item(coal).ToNodeKey()).worldBound) && !Card(standardKey).worldBound.Overlaps(Card(MaterialKey.Item(airTank).ToNodeKey()).worldBound), $"同じ列の箱に重なりがない（使用済み {spentCard.worldBound}、石炭 {Card(MaterialKey.Item(coal).ToNodeKey()).worldBound}）");
     await CaptureScreen("02-graph-regeneration");
 
     // 3. ゼオライトの通常の箱を押す → 候補ボタン「自動」
@@ -138,8 +142,6 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     p.Assert(!Card(regenKey).Q<LocalizedLabel>(className: "plan-node-card__count").SourceText.Contains("1.01"), "速度モジュールを付けると必要台数が変わる");
     await CaptureScreen("03b-regeneration-settings");
 
-    // 4. 合算一覧とツリーにも再生の行
-    // 4. The merged list and tree also show the regeneration row
     p.Note("合算一覧とツリー");
     await p.ClickUi("production-planner-tab-merged");
     await p.Until(() => Shown("production-planner-merged-total"), 5f, "合算一覧が出る");
@@ -150,8 +152,6 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     p.Assert(HasBadge("plan-tree__row"), "ツリーに再生の行がある");
     await CaptureScreen("05-tree");
 
-    // 5. 閉じて「生産計画を開く」で開き直しても目標は増えない
-    // 5. Close and reopen with "Open production plan"; the target count stays the same
     p.Note("開き直しても目標は増えない");
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
@@ -173,7 +173,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
         await p.HoverUi("production-planner-viewport");
         SemanticInput.MouseWheel(-12f);
         await p.WaitSeconds(0.5f);
-        await p.HoverUi($"plan-node-{MaterialKey.Item(coal).ToNodeKey()}");
+        await p.HoverUi($"plan-node-{MaterialKey.Item(spentZeolite).ToNodeKey()}");
         SemanticInput.MouseWheel(8f);
         await p.WaitSeconds(0.5f);
         await p.UntilUiElement($"plan-node-{regenKey}", 10f);
