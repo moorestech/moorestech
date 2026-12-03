@@ -538,12 +538,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         public static readonly MaterialKey Stone = Item("00000000-0000-0000-0000-00000000a105");
         public static readonly MaterialKey Coal = Item("00000000-0000-0000-0000-00000000a106");
         public static readonly MaterialKey Sand = Item("00000000-0000-0000-0000-00000000a107");
-        public static readonly MaterialKey Silicon = Item("00000000-0000-0000-0000-00000000a108");
-        public static readonly MaterialKey Wafer = Item("00000000-0000-0000-0000-00000000a109");
-        public static readonly MaterialKey Chip = Item("00000000-0000-0000-0000-00000000a10a");
-        public static readonly MaterialKey FailedWafer = Item("00000000-0000-0000-0000-00000000a10b");
-        public static readonly MaterialKey Die = Item("00000000-0000-0000-0000-00000000a10c");
-        public static readonly MaterialKey FailedDie = Item("00000000-0000-0000-0000-00000000a10d");
+        public static readonly MaterialKey PolySilicon = Item("00000000-0000-0000-0000-00000000a108");
+        public static readonly MaterialKey BlankWafer = Item("00000000-0000-0000-0000-00000000a109");
+        public static readonly MaterialKey ExposedChip = Item("00000000-0000-0000-0000-00000000a10a");
+        public static readonly MaterialKey RejectedWafer = Item("00000000-0000-0000-0000-00000000a10b");
+        public static readonly MaterialKey CutDie = Item("00000000-0000-0000-0000-00000000a10c");
+        public static readonly MaterialKey RejectedDie = Item("00000000-0000-0000-0000-00000000a10d");
 
         public static readonly Guid OxygenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b101");
         public static readonly Guid ZeoliteNewRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b102");
@@ -571,12 +571,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             var recipes = new List<ProductionRecipe>
             {
-                BuildRecipe(SiliconNewRecipe, Furnace, 8, new[] { Amount(Sand, 2) }, new[] { Amount(Silicon, 1) }),
-                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b105"), Furnace, 8, new[] { Amount(Silicon, 10) }, new[] { Amount(Wafer, 1) }),
-                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b106"), NewFurnace, 10, new[] { Amount(Wafer, 1) }, new[] { Amount(Chip, 1), Amount(FailedWafer, 1) }),
-                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b107"), NewFurnace, 10, new[] { Amount(Chip, 1) }, new[] { Amount(Die, 300), Amount(FailedDie, 300) }),
-                BuildRecipe(WaferRegenRecipe, Crusher, 4, new[] { Amount(FailedWafer, 1) }, new[] { Amount(Silicon, 8) }),
-                BuildRecipe(DieRegenRecipe, Crusher, 4, new[] { Amount(FailedDie, 60) }, new[] { Amount(Silicon, 1) }),
+                BuildRecipe(SiliconNewRecipe, Furnace, 8, new[] { Amount(Sand, 2) }, new[] { Amount(PolySilicon, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b105"), Furnace, 8, new[] { Amount(PolySilicon, 10) }, new[] { Amount(BlankWafer, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b106"), NewFurnace, 10, new[] { Amount(BlankWafer, 1) }, new[] { Amount(ExposedChip, 1), Amount(RejectedWafer, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b107"), NewFurnace, 10, new[] { Amount(ExposedChip, 1) }, new[] { Amount(CutDie, 300), Amount(RejectedDie, 300) }),
+                BuildRecipe(WaferRegenRecipe, Crusher, 4, new[] { Amount(RejectedWafer, 1) }, new[] { Amount(PolySilicon, 8) }),
+                BuildRecipe(DieRegenRecipe, Crusher, 4, new[] { Amount(RejectedDie, 60) }, new[] { Amount(PolySilicon, 1) }),
             };
             return BuildCatalog(recipes, new[] { new ProductionSource(Miner, Sand, 60) });
         }
@@ -654,34 +654,34 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 再生レシピが複数あれば候補順に割り当て需要を超えない()
         {
-            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(Die, 300) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300) }, Array.Empty<PlanProcessSetting>()));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
-            CollectionAssert.AreEqual(new[] { ProcessKey.Regeneration(Silicon, WaferRegenRecipe), ProcessKey.Regeneration(Silicon, DieRegenRecipe) }, regens.Select(p => p.Key).ToArray(), "ウェハの再生（候補の先頭）から割り当てる");
+            CollectionAssert.AreEqual(new[] { ProcessKey.Regeneration(PolySilicon, WaferRegenRecipe), ProcessKey.Regeneration(PolySilicon, DieRegenRecipe) }, regens.Select(p => p.Key).ToArray(), "ウェハの再生（候補の先頭）から割り当てる");
             Assert.AreEqual(8d, regens[0].ProducedPerMinute, 1e-9, "失敗ウェハ 1 枚 → 8 個");
             Assert.AreEqual(2d, regens[1].ProducedPerMinute, 1e-9, "シリコンの需要 10 の残り 2 だけ");
-            Assert.IsTrue(result.TryGetProcess(Silicon, out var standard));
+            Assert.IsTrue(result.TryGetProcess(PolySilicon, out var standard));
             Assert.AreEqual(0d, standard.ProducedPerMinute, 1e-9);
-            Assert.IsTrue(result.TryGetProcess(FailedDie, out var dies));
+            Assert.IsTrue(result.TryGetProcess(RejectedDie, out var dies));
             Assert.AreEqual(180d, dies.SurplusPerMinute, 1e-9, "300 個のうち再生 2 回 × 60 個だけ使い、残りは余剰");
-            Assert.IsTrue(result.TryGetProcess(FailedWafer, out var wafers));
+            Assert.IsTrue(result.TryGetProcess(RejectedWafer, out var wafers));
             Assert.AreEqual(0d, wafers.SurplusPerMinute, 1e-9);
         }
 
         [Test]
         public void シリコンも目標にすると再生と新規が両方動く()
         {
-            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(Die, 300), Target(Silicon, 30) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300), Target(PolySilicon, 30) }, Array.Empty<PlanProcessSetting>()));
 
             var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
             Assert.AreEqual(8d, regens[0].ProducedPerMinute, 1e-9);
             Assert.AreEqual(5d, regens[1].ProducedPerMinute, 1e-9, "失敗ダイ 300 個 ÷ 60 = 5 回");
-            Assert.IsTrue(result.TryGetProcess(Silicon, out var standard));
+            Assert.IsTrue(result.TryGetProcess(PolySilicon, out var standard));
             Assert.AreEqual(27d, standard.ProducedPerMinute, 1e-9, "需要 40 − 再生 13");
             Assert.IsTrue(result.TryGetProcess(Sand, out var sand));
             Assert.AreEqual(54d, sand.ProducedPerMinute, 1e-9);
-            Assert.IsTrue(result.TryGetProcess(FailedDie, out var dies));
+            Assert.IsTrue(result.TryGetProcess(RejectedDie, out var dies));
             Assert.AreEqual(0d, dies.SurplusPerMinute, 1e-9);
         }
 
