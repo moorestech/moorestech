@@ -93,13 +93,17 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem
             // Reasons are re-collected every frame
             _feedback.Clear();
             var updateContext = new PlaceSystemUpdateContext(CurrentTarget, isSelectionChanged, _feedback);
-            var nextPlaceSystem = _placeSystemSelector.GetCurrentPlaceSystem(updateContext);
+            IPlaceSystem nextPlaceSystem;
+            using (PlaceSystemStateControllerProfilerMarkers.SelectSystem.Auto()) nextPlaceSystem = _placeSystemSelector.GetCurrentPlaceSystem(updateContext);
 
             if (_currentPlaceSystem != nextPlaceSystem)
             {
-                _currentPlaceSystem.Disable();
-                _currentPlaceSystem = nextPlaceSystem;
-                _currentPlaceSystem.Enable();
+                using (PlaceSystemStateControllerProfilerMarkers.SwitchSystem.Auto())
+                {
+                    _currentPlaceSystem.Disable();
+                    _currentPlaceSystem = nextPlaceSystem;
+                    _currentPlaceSystem.Enable();
+                }
 
                 // 高さを持たない系へ移ったらHUDの高さも地表へ畳む。表示だけ前の系の高さが残るのを防ぐ
                 // Moving to a system without height folds the HUD height to ground, so no stale height is shown
@@ -110,7 +114,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem
             // Resolve target height after the old system's Disable restores its drag height
             if (isSelectionChanged) _placementHeightOffset.SyncSelectedTarget(CurrentTarget);
 
-            _currentPlaceSystem.ManualUpdate(updateContext);
+            using (PlaceSystemStateControllerProfilerMarkers.ForSystem(_currentPlaceSystem).Auto()) _currentPlaceSystem.ManualUpdate(updateContext);
 
             // 消費の有無はドラッグ中など毎フレーム変わりうるため、更新後の実状態をここで取り込む
             // Whether the wheel is consumed can change per frame (e.g. mid-drag), so pull the post-update truth here
@@ -118,7 +122,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem
 
             // 更新後の理由・案内をツールチップへ反映
             // Pushes the collected reasons/notices to the tooltip
-            _feedbackPresenter.Present(_feedback);
+            using (PlaceSystemStateControllerProfilerMarkers.PresentFeedback.Auto()) _feedbackPresenter.Present(_feedback);
         }
     }
 }

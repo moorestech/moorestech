@@ -38,6 +38,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
         private readonly PlacementHeightOffset _placementHeightOffset;
         private readonly BeltRouteLiveWorld _world;
         private ulong _worldRevision;
+        private bool _previewShownThisFrame;
         // 理由行は毎フレーム消えるので、始点選びに戻ってから 2 秒出し続ける（UI の表示時間なので実時間）
         // Tooltip lines clear every frame, so keep showing it for 2 s after returning to start selection (UI display time, so real time)
         private const float WorldChangedNoticeSeconds = 2f;
@@ -102,17 +103,19 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
                 _session = null;
             }
             PlacementHeightKeyInput.Apply(_placementHeightOffset);
-            _previewBlockController.SetActive(false);
+            // 毎フレーム非表示→表示と切り替えると全プレビューの無効化・有効化が走るため、このフレームに出さなかった時だけ隠す
+            // Toggling off then on every frame re-disables and re-enables every preview, so hide only when nothing was shown this frame
+            _previewShownThisFrame = false;
             if (_session == null) UpdateStartSelection(feedback);
             else UpdateRouting(feedback);
+            if (!_previewShownThisFrame) _previewBlockController.SetActive(false);
         }
 
-        // 始点選び中の毎フレームと確定の直前だけ呼ぶ。始点確定後は作り直しも再探索もしない
-        // Called every start-selection frame and right before confirm only; no rebuild or re-search after the start is fixed
+        // 始点選び中の毎フレームと確定の直前だけ呼ぶ。世界は通知で常に最新なので、ここでは変化の有無だけを見て確定前の再探索に使う
+        // Called every start-selection frame and right before confirm only; the world is kept current by notices, so this only reports a change for the pre-confirm re-search
         private bool RefreshWorldIfChanged()
         {
             var changed = _worldRevision != _blocks.OccupancyRevision;
-            if (changed) _world.Rebuild();
             _worldRevision = _blocks.OccupancyRevision;
             return changed;
         }
@@ -133,12 +136,10 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
 
             if (BeltRouteKeyInput.IsRotatePressed) _currentDirection = _currentDirection.HorizonRotation();
             if (!PlaceSystemUtil.IsPlaceableFromPlayer(hit.Cell)) { feedback.AddTooFar(); return; }
-
             var reason = BeltRouteCellJudge.Judge(_world, hit.Cell);
             var placeable = reason == BeltRouteCellBlockReason.None;
             if (!placeable) feedback.Add(BeltRouteTooltipKey.CellLine(reason));
             ShowPreview(new List<PlaceInfo> { BeltRoutePlaceInfoBuilder.Single(hit.Cell, hit.Direction, _holding.BlockId, placeable) });
-
             if (placeable && BeltRouteKeyInput.IsConfirmPressed) _session = BeltRouteSession.CreateAtCell(hit.Cell, hit.Direction, _world);
         }
 
@@ -159,7 +160,6 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
 
             ShowPreview(BeltRoutePlaceInfoBuilder.BuildBranchCandidate(branch, _holding));
             if (!BeltRouteKeyInput.IsConfirmPressed) return;
-
             _session = BeltRouteSession.CreateBranch(branch, _world);
             _currentDirection = branch.ExitDirection;
         }
@@ -170,7 +170,6 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
             if (BeltRouteKeyInput.IsRotatePressed) _currentDirection = _currentDirection.HorizonRotation();
             if (!BeltRouteCursorHit.TryResolve(_mainCamera, _placementHeightOffset.Value, _currentDirection, _holding.BlockMaster, _blocks, _world, BeltRouteEndpointRole.End, feedback, out var hit)) return;
             if (!PlaceSystemUtil.IsPlaceableFromPlayer(hit.Cell)) { feedback.AddTooFar(); return; }
-
             var infos = BeltRouteRoutingFrame.Resolve(_session, hit, _holding, feedback, out var placeable);
             if (placeable) placeable = BeltRouteCostGate.Apply(infos, _constructionWalletQuery, _localPlayerInventory, feedback);
             ShowPreview(infos);
@@ -193,6 +192,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor
 
         private void ShowPreview(List<PlaceInfo> infos)
         {
+            _previewShownThisFrame = true;
             _previewBlockController.SetActive(true);
             _previewBlockController.SetPreview(infos, _holding.BlockMaster);
         }

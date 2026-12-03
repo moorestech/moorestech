@@ -22,6 +22,19 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor.World
         // Raise face bits on both edge cells at edge height and one below
         public static void Mark(BeltRouteEdge edge, Dictionary<Vector3Int, int> faceBits)
         {
+            var raised = new List<(Vector3Int Cell, int Bit)>();
+            CollectRaised(edge, raised);
+            foreach (var (cell, bit) in raised)
+            {
+                faceBits.TryGetValue(cell, out var bits);
+                faceBits[cell] = bits | bit;
+            }
+        }
+
+        // 辺が立てるセルと面ビットの組を集める。本番の世界は数を数えて撤去で下ろすためにこれを使う
+        // Collects the (cell, face bit) pairs an edge raises; the live world counts them so removals can lower them
+        public static void CollectRaised(BeltRouteEdge edge, List<(Vector3Int Cell, int Bit)> result)
+        {
             var positive = edge.PositiveCell;
             var forward = edge.NormalIsX ? new Vector3Int(1, 0, 0) : new Vector3Int(0, 0, 1);
             var positiveFace = edge.NormalIsX ? BlockDirection.East : BlockDirection.North;
@@ -29,15 +42,9 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.BeltConveyor.World
             for (var heightOffset = 0; heightOffset <= 1; heightOffset++)
             {
                 var level = positive.y - heightOffset;
-                Raise(faceBits, new Vector3Int(positive.x - forward.x, level, positive.z - forward.z), positiveFace, heightOffset);
-                Raise(faceBits, new Vector3Int(positive.x, level, positive.z), negativeFace, heightOffset);
+                result.Add((new Vector3Int(positive.x - forward.x, level, positive.z - forward.z), FaceBit(positiveFace, heightOffset)));
+                result.Add((new Vector3Int(positive.x, level, positive.z), FaceBit(negativeFace, heightOffset)));
             }
-        }
-
-        private static void Raise(Dictionary<Vector3Int, int> faceBits, Vector3Int cell, BlockDirection face, int heightOffset)
-        {
-            faceBits.TryGetValue(cell, out var bits);
-            faceBits[cell] = bits | FaceBit(face, heightOffset);
         }
     }
 }
