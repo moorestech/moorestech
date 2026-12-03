@@ -87,7 +87,7 @@ namespace Tests.UnitTest.Game.CleanRoomYield
                 (new[] { .10f, .70f, .10f, 0f, 0f }, .10f),
                 (new[] { .04f, .08f, .70f, .10f, 0f }, .08f),
                 (new[] { .02f, .04f, .06f, .70f, .10f }, .08f),
-                (new[] { .02f, .03f, .05f, .10f, .70f }, .10f),
+                (new[] { .02f, .03f, .07f, .10f, .70f }, .08f),
             };
             Assert.AreEqual("", CleanRoomYieldTableRules.ValidateDieTables("Dicings", tables, 5));
         }
