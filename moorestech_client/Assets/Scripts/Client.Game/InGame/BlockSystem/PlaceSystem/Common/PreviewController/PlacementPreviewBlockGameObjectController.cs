@@ -31,7 +31,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
                 _blockPlacePreviewObjectPool.AllDestroy();
             }
             
-            _blockPlacePreviewObjectPool.AllUnUse();
+            _blockPlacePreviewObjectPool.BeginReuse();
             _activePreviewBlocks.Clear();
 
             // プレビューブロックの位置を設定
@@ -49,6 +49,8 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
 
                 previewBlock.SetPreviewStateDetail(placeInfo);
             }
+
+            _blockPlacePreviewObjectPool.EndReuse();
 
             // 可否色は一箇所で塗る
             // Placeable colors are painted in one place

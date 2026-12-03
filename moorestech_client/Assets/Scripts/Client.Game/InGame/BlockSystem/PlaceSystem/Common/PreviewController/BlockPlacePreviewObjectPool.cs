@@ -72,6 +72,22 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
             }
         }
         
+        // 毎フレームの組み直し用。使用中の印だけ外し、無効化は組み直し後のEndReuseで余った分にだけ行う（全部を無効化→有効化すると毎フレーム階層が変わりEditorの再描画も走る）
+        // For per-frame rebuilds: clear only the in-use marks; EndReuse deactivates just the leftovers (deactivating then reactivating all every frame churns the hierarchy and editor repaints)
+        public void BeginReuse()
+        {
+            foreach (var previewObjects in _blockPreviewObjects.Values)
+            foreach (var previewObject in previewObjects)
+                previewObject.IsUsed = false;
+        }
+
+        public void EndReuse()
+        {
+            foreach (var previewObjects in _blockPreviewObjects.Values)
+            foreach (var previewObject in previewObjects)
+                if (!previewObject.IsUsed) previewObject.BlockPreviewObject.SetActive(false);
+        }
+
         public void AllDestroy()
         {
             foreach (var previewObjects in _blockPreviewObjects.Values)
