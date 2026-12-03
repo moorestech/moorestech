@@ -7,6 +7,8 @@ namespace Client.Game.InGame.FluidNetwork.View
     public class FluidPipeWaterLevelView : MonoBehaviour
     {
         private static readonly int WaterLevelProperty = Shader.PropertyToID("_WaterLevel");
+        private const float MinVisibleWaterLevelChange = 1f / 64f;
+        private bool _hasAppliedWaterLevel;
         [SerializeField] private Transform waterLevelTransform;
         [SerializeField] private MeshRenderer meshRenderer;
         // meshRenderer のうち水の材質の枠。窓と同じ Renderer にまとめたパイプでは窓の後ろの枠になる
@@ -34,6 +36,9 @@ namespace Client.Game.InGame.FluidNetwork.View
         // Takes the fill rate (0 to 1); leaves the update to Start until the material is cloned so the shared material is never written
         public void SetWaterLevel(float waterLevel)
         {
+            // 毎tick全パイプ(数千本)へ届き水位は毎回わずかに揺れるため、最後に反映した水位から見た目で分かる差が出るまで書き直さない
+            // Every tick reaches thousands of pipes and levels jitter slightly each time, so skip until the change from the last applied level is visible
+            if (_hasAppliedWaterLevel && Mathf.Abs(_waterLevel - waterLevel) < MinVisibleWaterLevelChange) return;
             _waterLevel = waterLevel;
             // silent-ok: 複製前の水位はStartのApplyWaterLevelが必ず反映する / 録画テストの水位表示で気づく
             if (_waterLevelMaterial == null) return;
@@ -43,6 +48,7 @@ namespace Client.Game.InGame.FluidNetwork.View
         private void ApplyWaterLevel()
         {
             if (waterLevelTransform == null) return;
+            _hasAppliedWaterLevel = true;
 
             waterLevelTransform.localPosition = new Vector3(0.5f, (_waterLevel + 0.5f) * 0.5f, 0.5f);
             waterLevelTransform.localScale = new Vector3(Mathf.Sqrt(1 - Mathf.Pow(_waterLevel * 2 - 1, 2)) * 0.5f, 1, 1);
