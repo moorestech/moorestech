@@ -2,21 +2,22 @@
 
 > **For the controller session (実装を担うsubagentはこのブロックを無視してよい):** このplanの実行は moores-subagent-driven-development スキルが担う。実行モード（規模ゲート未満の単一subagent実装モード／閾値超のタスクごと派遣）は同スキルの規模ゲートに従って決める。ステップはチェックボックス（`- [ ]`）記法で書く。
 
-**Goal:** 生産計画を目標を足さずに開く入口を作り、計画内で出る使用済み品を自動で再生レシピに回して不足分だけ通常の作り方で補い、台数の括弧の小数を短くし、生産計画の文言を直す。
+**Goal:** 生産計画を目標を足さずに開く入口を作り、計画内で出る使用済み品を（作り方が「自動」の素材に限り）自動で再生レシピに回して不足分だけ通常の作り方で補い、再生の箱にもモジュールの設定と位置の保存を持たせ、台数の括弧の小数を短くし、生産計画の文言を直す。
 
-**Architecture:** 計算はクライアントだけ（`Client.Ui.State/ProductionPlanner/Calculation`）。再生は既存ソルバーの外側の割当ループ（`RegenerationBalance`）で決め、ソルバーには「再生が要る入力（需要）と戻す量（供給）」を符号付きの追加流量として渡すだけにする。結果の工程は `ProcessKey`（素材＋役割＋再生レシピ）で識別し、1 素材に「通常」と「再生」の 2 工程が並べるようにする。セーブ形式・サーバーは変えない（再生工程は毎回計算で出し、保存しない）。
+**Architecture:** 計算はクライアントだけ（`Client.Ui.State/ProductionPlanner/Calculation`）。再生は既存ソルバーの外側の割当ループ（`RegenerationBalance`）で決め、ソルバーには「再生が要る入力（需要）と戻す量（供給）」を符号付きの追加流量として渡すだけにする。工程は `ProcessKey`（判別子つきの型: 通常 `StandardProcessKey`＝素材／再生 `RegenerationProcessKey`＝素材＋再生レシピ）で識別し、計画モデル（`Client.Game/InGame/ProductionPlan/Model`）に置く。再生工程のモジュールと箱の位置は保存するので、セーブ形式を版 13→14 に上げ、計画に別の欄（`regenerationProcesses`・`regenerationNodePositions`）を足して旧セーブはロード時の移行で空の欄を足す。
 
-**Tech Stack:** Unity 6000.3 / C# / UI Toolkit（`Client.Ui`）/ UniRx / NUnit（`Client.Tests`、L1 は `ScreenTestHost`）/ プレイテスト DSL（`unity-playmode-recorded-playtest`）
+**Tech Stack:** Unity 6000.3 / C# / UI Toolkit（`Client.Ui`）/ UniRx / NUnit（`Client.Tests`、L1 は `ScreenTestHost`。サーバーは `Tests`）/ Newtonsoft.Json・MessagePack / プレイテスト DSL（`unity-playmode-recorded-playtest`）
 
 ## Requirements
 
-設計の正本: `docs/adr/0108-production-planner-screen.md` の「## 追補 2026-12-03」と `.decisions/2026-12-03-*.md` の 3 件。
+設計の正本: `docs/adr/0108-production-planner-screen.md` の「## 追補 2026-12-03」（2026-12-04 の追記を含む）と `.decisions/2026-12-03-*.md` の 3 件・`.decisions/2026-12-04-生産計画の再生は自動の素材だけに入れ再生の箱もモジュール設定と位置を保存する.md`。
 
 ユーザー原文（逐語）:
 1. 「生産計画の表示するだけのUIがないからどうにかして」
 2. 「あとリサイクルアイテムは自動でリサイクルの方を選択するようにしてほしい」
 3. 「割り切れない表示も変」
 4. （スクショ: 機械の候補ボタン「自動（解放済みで最新）」と工程の札「自動で選ばれる」を見せて）「この文言も　自動　だけでいい。　「自動で選ばられる」も変。全体的に生産計画の変な文言をなおして」
+5. （2026-12-04 の選択）「手動なら再生しない」「設定と位置を持たせる」
 
 要件（1 行 1 要件・受け入れ基準つき）:
 - R1 見るだけの入口: レシピビューアのパネル上部に、品目を選んでいなくても押せる「生産計画を開く」（testid `recipe-viewer-open-plan`）がある。受け入れ: 未選択・選択中のどちらでも見え、押すと目標を足さず（送信 0 件）、計画の一覧が未取得なら取り寄せてから `UIStateEnum.ProductionPlanner` へ遷移する。一覧の取得や遷移に失敗したら `ProductionPlanRequestFailed` のトーストが出る。
@@ -24,28 +25,35 @@
 - R3 自動再生: 計画内で副産物として出る使用済み品は、素材の再生レシピに自動で回り、その素材の需要のうち副産物で足りない分を上限に再生する。受け入れ: 酸素タンク毎分 6（v8 のゼオライトの形）でゼオライトの再生工程が毎分 12 を作り、通常のゼオライト工程は毎分 0、使用済みゼオライトの余剰は 0。
 - R4 不足分だけ新規: 再生で足りない分だけ通常の自動選定の作り方で作る。受け入れ: 酸素タンク毎分 6＋ゼオライト毎分 3 で、再生 12・新規 3。
 - R5 再生の上限: 再生は計画内で出た使用済み品の量と素材の需要の小さい方を超えない。使い切れない使用済み品は余剰と出る。受け入れ: 金属シリコンの形（失敗ウェハ 1・失敗ダイ 300）で、失敗ダイの再生は 2 回だけ回り、失敗ダイの余剰が毎分 180。
-- R6 再生レシピの選び方: 1 素材に再生レシピが複数あるときは既存の自動選定の候補順（sortPriority 大→同機械なら毎分出力が多い方→GUID）で先頭から使用済み品を割り当てる。受け入れ: シリコンの形で失敗ウェハの再生が先、失敗ダイの再生が後。
-- R7 新規の自動選定は従来どおり: 「新規」の作り方の自動選定は循環する再生レシピを飛ばす（`AutoProcessSelection` を変えない）。受け入れ: 既存の `ProcessResolverTest`・`DemandSolverTest` が無修正で通る。
-- R8 二重計上しない: 素材を「このアイテムを計算しない」（供給）にした・全候補が循環して循環レシピで代用している・手動で再生レシピを選んだ、のいずれも再生工程を足さない（手動で再生レシピを選んだ場合の未収束は従来どおり）。受け入れ: 各ケースのテストで `IsRegeneration` の工程が 0 件。
-- R9 表示: 再生工程はグラフの箱・合算一覧の行・ツリーの行に「再生」の札（`ui.productionPlanner.recycled`）つきで出る。通常工程の箱の毎分は「作った量＋受け取った副産物＋再生で戻った量」。受け入れ: L1 で札と毎分の値を確かめる。
-- R10 台数の小数: 括弧の中は通常小数 1 桁、1 桁に丸めると切り上げ台数と食い違うときは 2 桁、2 桁でも整数に丸まるときは「整数＋0.01」。受け入れ: 2.0100000000000002→「3 machines (2.01)」、2.0000001→「3 machines (2.01)」、1.0033333333333334→「2 machines (1.01)」、0.602→「1 machines (0.6)」。
-- R11 文言: ADR 追補の表どおりに日本語を直し、英語・ドイツ語・韓国語も同じ意味に揃える。新規キー `openPlan`（生産計画を開く）と `recycled`（再生）を足す。受け入れ: CSV の該当行が表の値になり、`LocalizationKeys.Ui.ProductionPlanner.OpenPlan` と `.Recycled` がコンパイルで生成される。
+- R6 1 素材に使用済み品が複数: 1 つの素材に戻せる使用済み品が複数あるときは、既存の自動選定の候補順（sortPriority 大→同機械なら毎分出力が多い方→GUID）で先頭から割り当て、どれも需要の残りがある限り再生に回す。受け入れ: シリコンの形で失敗ウェハの再生が先、失敗ダイの再生が後に並び、両方が動く。
+- R7 1 つの使用済み品に再生レシピが複数: 既存の機械・レシピの自動選定規則（同じ候補順）で 1 つだけ選ぶ。受け入れ: ゼオライトの形に木炭版の再生レシピを足しても再生工程は石炭版の 1 つだけ（`RegenerationCalculatorTest.使用済み品1つに再生レシピが2つあっても再生工程は1つ`）、v8 実マスタでも石炭版 1 つ。
+- R8 新規の自動選定は従来どおり: 「新規」の作り方の自動選定は循環する再生レシピを飛ばす（`AutoProcessSelection` を変えない）。受け入れ: 既存の `ProcessResolverTest`・`DemandSolverTest` が無修正で通る。
+- R9 再生は自動の素材だけ・二重計上しない: 素材の作り方を手で選んだ（`PlanMachineChoice` が `AutoMachineChoice` でない）・「このアイテムを計算しない」（供給）にした・全候補が循環して循環レシピで代用している、のいずれも再生工程を足さない。手で選んだ素材は選んだ作り方で全量を作り、使用済み品は余剰に出る。受け入れ: ゼオライトを手で新規レシピにすると再生 0・新規 12・使用済みゼオライトの余剰 12。供給・循環の代用もテストで再生工程 0 件。
+- R10 表示と操作: 再生工程はグラフの箱・合算一覧の行・ツリーの行に「再生」の札（`ui.productionPlanner.recycled`）つきで出る。通常工程の箱と合算一覧の毎分は「作った量＋受け取った副産物＋再生で戻った量」。再生の箱・行を押すと右の列に工程の設定が開き、素材名・「再生」の札・モジュールの枠だけが出る（機械の候補・「計算しない」は出ない）。受け入れ: L1 で札・毎分・押すと設定が開きモジュールの枠が出ることを確かめる。
+- R11 再生のモジュール: 再生工程のモジュールは計算に効く（速度は台数、生産性は 1 回の戻し量と割当の回数）。受け入れ: 速度モジュールで台数が `2.4×201/1200`、生産性（追加出力の確率 1）で再生の回数が半分になり使用済み品の余剰が 6。
+- R12 再生の箱の位置: 再生の箱を動かすと位置が保存され、開き直しても同じ位置に出る。受け入れ: VM のテストで保存位置が再生の箱に当たり、録画で開き直しても位置が同じ。
+- R13 セーブ形式: `WorldSaveAllInfo.CurrentVersion` を 14 に上げ、`SaveMigrationStepV13ToV14` が各計画に空の `regenerationProcesses`・`regenerationNodePositions` を足す。受け入れ: 版 13 の計画入りセーブが実ロード（DI → `LoadOrInitialize`）で版 14 になり、計画が復元され、原本が `backup/13/` に残る。
+- R14 台数の小数: 括弧の中は通常小数 1 桁、1 桁に丸めると切り上げ台数と食い違うときは 2 桁、2 桁でも整数に丸まるときは「整数＋0.01」。受け入れ: 2.0100000000000002→「3 machines (2.01)」、2.0000001→「3 machines (2.01)」、1.0033333333333334→「2 machines (1.01)」、0.602→「1 machines (0.6)」。
+- R15 文言: ADR 追補の表どおりに日本語を直し、英語・ドイツ語・韓国語も同じ意味に揃える。新規キー `openPlan`（生産計画を開く）と `recycled`（再生）を足す。受け入れ: CSV の該当行が表の値になり、`LocalizationKeys.Ui.ProductionPlanner.OpenPlan` と `.Recycled` がコンパイルで生成される。
 
 やらないこと（スコープ境界と帰結）:
-- セーブ形式・サーバー（`Game.ProductionPlan` の validator・wire）は変えない。サーバーの validator が工程設定と箱の位置を素材ごとに一意で要求するため、**再生工程の箱は位置を保存できず、押しても工程の設定は開かない**（押す・動かすはログに出して無視。動かした箱は次の再計算で自動配置へ戻る）。再生にモジュールは付かない（`ProcessModifiers.None` で数える）。保存したくなったらセーブ版上げ一式の別 PR。
+- 再生の箱では機械・作り方・「計算しない」を選べない（設定はモジュールだけ）。再生レシピは自動選定の規則で決まるため。
+- 使われなくなった再生の設定・箱の位置（素材を手動に替えた・目標を外した等）は消さない。通常工程の設定が素材が計画から外れても残るのと同じ扱いで、自動に戻すと同じ設定で戻る。箱の位置は件数の上限に当たったときだけ既存の `RemoveUnusedPosition` が使われていない位置から消す。帰結: 使われない設定が上限（通常＋再生で 512）の枠を使う。
 - 再生レシピにマスタの印は足さない。再生かどうかは既存の `RecyclingRecipeFilter`（入力がその素材を食う工程でしか賄えない）で判定する。
 - 「新しい計画」が無い 0 件の画面に「＋目標を追加」は出さない（既存の案内文のまま）。ADR の「空の画面と＋目標を追加」とずれるが、0 件では足す先の計画が無いため。判断記録に残す。
 - プレイテスト用リリースブランチには入れない（master への PR だけ）。
 
 ## Global Constraints
 
-- 1 ファイル 200 行未満。1 ディレクトリの .cs は 10 個まで（`Calculation/` 直下は既に 10 個なので、新規は `Calculation/Keys/`・`Calculation/Regeneration/` へ置く）。
+- 1 ファイル 200 行未満。1 ディレクトリの .cs は 10 個まで（`Calculation/` 直下は既に 10 個なので、新規は `Calculation/Regeneration/` へ置く）。
 - `#region Internal` はメソッド内のローカル関数だけを囲う。主要な処理の前に日本語 1 行＋英語 1 行のコメント。
 - try-catch・`Func<>`・partial・デフォルト引数・単純な getter/setter（`{ get; }` は可）を使わない。イベントは UniRx。
 - `.meta` は手で作らない（Unity が作ったものはコミットしてよい）。Prefab・USS 以外の Unity YAML は手で触らない（USS はテキストなので編集してよい）。
 - fail-closed の早期 return・無視には `Debug.Log*` を出すか、同じ行か直前の行に `silent-ok: <続行してよい理由> / <誰がどこで気づくか>` を書く。
-- 時間は扱わない（計算はティック換算済みの `CycleTicks` を使う。`CycleTicks = 1 + 秒×20`）。
-- コンパイル: `uloop compile --project-path ./moorestech_client`。テスト: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "<正規表現>"`。ドメインリロード中のエラーは 45 秒待って再試行。
+- 時間は扱わない（計算はティック換算済みの `CycleTicks` を使う。`CycleTicks = 1 + round(秒×20×時間倍率)`）。
+- セーブ形式を変えるので AGENTS.md「セーブ形式」節と `.agents/skills/moorestech-save-migration/SKILL.md` に従う（版上げ・ステップ・連鎖への登録・変換テストを同じ PR に入れる）。サーバーに新しい `.cs` を足した直後は `uloop launch ./moorestech_client --restart` が要る。
+- 型を `MaterialKey` から `ProcessKey` に替えた引数・プロパティは、名前も替えて全使用箇所をコンパイルエラーにする（`MaterialKey`〈struct〉と `ProcessKey`〈class〉の `Equals` は object 版に落ちて黙って常に偽になるため）。
+- コンパイル: `uloop compile --project-path ./moorestech_client`。テスト: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "<正規表現>"`（サーバーのテストも同じプロジェクトから流れる）。ドメインリロード中のエラーは 45 秒待って再試行。
 - コミットメッセージの末尾は `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。マージは通常のマージコミット。
 - 言語の CSV（`Localization/localization.csv`）を変えたら、`uloop compile` で Editor の SchemaWatcher が書き換える `moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs` を同じコミットに入れる（手で書き換えない）。
 
@@ -60,8 +68,14 @@
 
 | 新設・変更 | 置き場 | 理由 |
 |---|---|---|
-| `ProcessKey`・`ProcessRole` | `Client.Ui.State/ProductionPlanner/Calculation/Keys/ProcessKey.cs` | 計算結果の工程の識別子。`Calculation/` 直下が 10 個のため 1 段下げる |
-| `RegenerationFlows`・`RegenerationRun`・`RegenerationRuns`・`RegenerationAssignment`・`RegenerationBalance` | `Client.Ui.State/ProductionPlanner/Calculation/Regeneration/` | 既存ソルバーの外側の割当ループ。名前空間は既存どおり `Client.Ui.State.ProductionPlanner.Calculation` |
+| `ProcessKey`・`StandardProcessKey`・`RegenerationProcessKey` | `Client.Game/InGame/ProductionPlan/Model/ProcessKey.cs` | 保存される計画モデル（箱の位置・再生の設定）の識別子になったので、計算（`Client.Ui.State`）でなくモデル側に置く。`Client.Ui.State` は `Client.Game` を参照するので向きが合う。前例: `PlanMachineChoice`（抽象基底＋sealed の派生で判別） |
+| `PlanRegenerationSetting` | `Client.Game/InGame/ProductionPlan/Model/PlanRegenerationSetting.cs` | 再生工程の設定（モジュールだけ）。通常の `PlanProcessSetting` と別の型にして、機械・供給の欄を持たせない |
+| `ProductionPlanRegenerationProcessJsonObject`・`ProductionPlanRegenerationNodePositionJsonObject` | `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanRegenerationJsonObject.cs` | セーブ形。通常工程と別の欄にし、通常の欄に「再生なら使う」欄を同居させない |
+| `ProductionPlanRegenerationProcessMessagePack`・`ProductionPlanRegenerationNodePositionMessagePack` | `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanRegenerationMessagePack.cs` | 転送形。セーブ形と 1 対 1（既存の `ProductionPlanPartsMessagePack` と同じ並び） |
+| `SaveMigrationStepV13ToV14`・`ProductionPlanRegenerationFiller` | `moorestech_server/Assets/Scripts/Game.SaveLoad/Migration/Steps/V13ToV14/` | スキル規定の版フォルダ。前例: `V12ToV13/ProductionPlansFiller` |
+| `RegenerationRun`・`RegenerationRuns`・`RegenerationFlows`・`RegenerationAssignment`・`RegenerationBalance` | `Client.Ui.State/ProductionPlanner/Calculation/Regeneration/` | 既存ソルバーの外側の割当ループ。名前空間は既存どおり `Client.Ui.State.ProductionPlanner.Calculation` |
+| `RegenerationSettingsViewModel`・`RegenerationSettingsBuilder` | `Client.Ui.State/ProductionPlanner/ViewModel/Side/` | 右の列の再生工程の設定。通常の `ProcessSettingsViewModel` と別の型（候補・供給を持たない） |
+| `ProcessModuleSlots` | `Client.Ui/Screens/ProductionPlanner/Side/ProcessModuleSlots.cs` | モジュールの枠のボタン列。通常・再生の設定の両方が使う（`ProcessSettingsSection` のローカル関数から出す） |
 | `IProductionPlannerEntryCommands.OpenPlanner` | 既存インターフェイス | レシピビューアからの入口は既にこのインターフェイスが持つ（前例: `AddTargetAndOpen`） |
 | 「再生」の札の USS | `Client.Ui/Screens/ProductionPlanner/Graph/PlanGraph.uss` の `.plan-node-card__recycled` | 既存の `.plan-node-card__cycle` と同じ並び |
 
@@ -69,16 +83,35 @@
 
 | 箇所 | 今の前提 | 再生工程の扱い |
 |---|---|---|
-| `ProductionPlanResult.TryGetProcess(MaterialKey)` | 素材で 1 件 | 通常工程（`ProcessKey.Standard`）だけを返す。設定・モジュール・位置の掃除はすべて通常工程だけを見る |
-| `PlanEdge.From/To` | 素材 | `FromProcess/ToProcess`（`ProcessKey`）へ改名。旧名を残すと `edge.From.Equals(MaterialKey)` が object.Equals で黙って常に偽になるため、改名で全使用箇所をコンパイルエラーにして直させる |
-| `PlanGraphAutoLayout`・`positions[...]` | 素材キーの辞書 | `ProcessKey` の辞書。保存位置は `ProcessKey.Standard(node.Material)` に当てる。再生の矢印（`PlanEdgeKind.Regeneration`）は入力と同じ向き（再生工程が左、素材が右） |
-| 箱の `Key`（`plan-node-{key}`） | `MaterialKey.ToNodeKey()` | `ProcessKey.ToNodeKey()`。通常工程は素材のキーと同じ文字列（保存位置・既存 testid が変わらない）、再生は `<素材キー>/regeneration:<レシピGUID N形式>` |
-| `PlanGraphTabView._materialsByNodeKey` | 全箱を素材へ | 通常工程だけ登録。再生の箱は別の集合に入れ、押す・動かすは `Debug.Log` で無視 |
+| `ProductionPlanResult.TryGetProcess` | 素材で 1 件 | `TryGetProcess(MaterialKey)` は通常工程だけを返す（作り方の候補・供給の設定は通常工程のもの）。工程キーで引く `TryGetProcess(ProcessKey)` を足し、モジュール・位置・選択はこちらを使う |
+| `ProcessResult.EquipmentOwner`（`MaterialKey`） | モジュールの持ち主の素材 | `ModuleOwner`（`ProcessKey`）へ改名。通常工程は `StandardProcessKey(持ち主の素材)`、再生工程は自分のキー。モジュールの読み書きは `ProductionPlanSnapshot.ModulesOf(ProcessKey)`・`ProductionPlanEditing.SetModules(plan, ProcessKey, …)` の 1 か所で型により振り分ける |
+| `PlanEdge.From/To` | 素材 | `FromProcess/ToProcess`（`ProcessKey`）へ改名 |
+| `PlanNodePosition.Material` | 素材 | `Process`（`ProcessKey`）へ改名。セーブは通常の欄（`nodePositions`）と再生の欄（`regenerationNodePositions`）に分け、`ProductionPlanSnapshotConverter`・`ProductionPlanWireWriter` で 1 つの一覧と相互に写す |
+| `PlanGraphAutoLayout`・`positions[...]` | 素材キーの辞書 | `ProcessKey` の辞書。保存位置はどの工程にもそのまま当てる。再生の矢印（`PlanEdgeKind.Regeneration`）は入力と同じ向き（再生工程が左、素材が右） |
+| 箱の `Key`（`plan-node-{key}`） | `MaterialKey.ToNodeKey()` | `ProcessKey.ToNodeKey()`。通常工程は素材のキーと同じ文字列（既存 testid・録画が変わらない）、再生は `<素材キー>/regeneration:<再生レシピの BaseRecipeGuid N形式>` |
+| `PlanGraphTabView._materialsByNodeKey` | 全箱を素材へ | `_processesByNodeKey`（全箱を `ProcessKey` へ）。押す→`SelectProcess(ProcessKey)`、動かす→`MoveNode(ProcessKey, …)`。再生の判定は文字列でなく `ProcessKey is RegenerationProcessKey` |
+| 選択（`ProductionPlannerSession`・`PlanContext`） | 素材 | `ProcessKey`。強調は選んだキーと一致する箱だけ |
 | `PlanTreeBuilder` の `ToDictionary`・`path` | 素材 | `ProcessKey`。素材の供給元は副産物の矢印と再生の矢印の両方 |
-| 選択のハイライト | 素材が一致 | `ProcessKey.Standard(選択素材)` と一致する箱だけ |
-| `ProductionPlanEditing.RemoveUnusedPosition` | `TryGetProcess(node.Material)` | 変えない（通常工程は素材ごとに必ずある） |
-| `ProductionPlanMachineEdit.TransferRecipeModules` の `owners`（`ToDictionary` でレシピ→素材） | 通常工程のみ | 再生工程を `Where(!row.IsRegeneration)` で外す（同じレシピが通常にも再生にも出ると重複キーで落ちるため） |
+| `ProductionPlanEditing.RemoveUnusedPosition` | `TryGetProcess(node.Material)` | `TryGetProcess(node.Process)`（再生の位置も、その再生工程が今の計算に無ければ使われていない位置） |
+| `ProductionPlanMachineEdit.TransferRecipeModules` の `owners`（`ToDictionary` でレシピ→素材） | 通常工程のみ | 再生工程を `Where(!row.IsRegeneration)` で外す（再生は自分のキーでモジュールを持ち、作り方の付け替えで引き継がない） |
 | `MergedListRowsBuilder`・`RawMaterialRowsBuilder` | 工程ごとに 1 行 | 合算一覧は再生工程も 1 行（台数合計に入る）。原料表は `RecipeProcess` を出さないので変えない |
+
+## 操作の死活表（Phase 2.5）
+
+計画の再計算（目標・作り方・供給・モジュールの変更）の後も、その操作の結果が生きているか。
+
+| 操作 | 再計算の後も生きるか | 根拠 |
+|---|---|---|
+| 通常の箱・行を押す（設定を開く） | 生きる | 選択は `StandardProcessKey`。素材が計画にある限り通常工程は必ずある |
+| 再生の箱・行を押す（設定を開く） | 再生工程が残る間は生きる。消えたら区画が隠れる | 選択は `RegenerationProcessKey`。`TryGetProcess(ProcessKey)` が偽なら `RegenerationSettingsBuilder` が出さない（既存の「工程が消えたら隠す」と同じ） |
+| 再生のモジュールを替える | 生きる（再生工程が消えても設定は残り、戻れば効く） | `regenerationProcesses` に素材＋再生レシピで保存する |
+| 再生の箱を動かす | 生きる | `regenerationNodePositions` に保存し、自動配置より優先する |
+| 素材の作り方を手で選ぶ | 生きる（再生工程が消え、使用済み品は余剰へ） | R9。再生の設定・位置は残る |
+| 素材を自動に戻す | 生きる（再生工程が同じ設定・位置で戻る） | 再生のキーは素材＋再生レシピの `BaseRecipeGuid` なので、計算し直しても・レシピのレベル違いが替わっても同じキー |
+| 素材を「計算しない」にする | 生きる（再生工程が消える） | R9 |
+| 通常の箱のモジュールを替える | 生きる | 既存どおり `ModuleOwner`（通常工程）へ保存 |
+
+（旧版の「再生の箱を押しても開かない」「動かしても次の再計算で自動配置へ戻る」の 2 件の退化は、裁定 2026-12-04 で解消した。）
 
 ---
 
@@ -179,7 +212,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: なし
-- Produces: `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`（生産計画を開く）・`LocalizationKeys.Ui.ProductionPlanner.Recycled`（再生）。Task 3・Task 5 が使う
+- Produces: `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`（生産計画を開く）・`LocalizationKeys.Ui.ProductionPlanner.Recycled`（再生）。Task 3・Task 6 が使う
 
 - [ ] **Step 1: CSV の行を置き換える**
 
@@ -253,7 +286,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 2 の `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`
-- Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）（既存の私有 `EnsureList` と、`Open` から切り出した `RequestPlannerTransition` を使う。トーストのコマンド名は既存の `CommandName`）、testid `recipe-viewer-open-plan`（Task 6 の録画が押す）
+- Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）（既存の私有 `EnsureList` と、`Open` から切り出した `RequestPlannerTransition` を使う。トーストのコマンド名は既存の `CommandName`）、testid `recipe-viewer-open-plan`（Task 7 の録画が押す）
 
 - [ ] **Step 1: テストの差し替え部品を足す**
 
@@ -536,7 +569,1033 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 （`.meta` は Unity がコンパイル時に作ったものだけを足す。無ければ 2 行目の `git add` は飛ばす。）
 
-### Task 4: 計算に再生工程を足す（ProcessKey・割当ループ）
+### Task 4: 計画のセーブ形式に再生工程の欄を足す（版 14・移行・転送・クライアントの計画モデル）
+
+再生工程のモジュールと箱の位置を保存するため、工程の識別を「素材＋役割（＋再生レシピ）」にする。サーバーの検証は工程設定・箱の位置を素材ごとに一意で要求しているので、通常の欄はそのまま残し、再生だけの欄を別に足す（通常の欄に「再生なら使う」レシピの欄を同居させない）。クライアントはサーバーのコードもコンパイルするので、サーバーとクライアントのモデルを 1 タスクで緑にする。計算はまだ再生工程を出さないので、このタスクの終わりでは再生の欄は空のまま往復するだけ。
+
+**Files:**
+- Create: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanRegenerationJsonObject.cs`
+- Modify: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanJsonObject.cs`（全体）
+- Modify: `moorestech_server/Assets/Scripts/Game.ProductionPlan/ProductionPlanValidator.cs:27-37,45-51,99-109`
+- Create: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanRegenerationMessagePack.cs`
+- Modify: `moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan/ProductionPlanMessagePack.cs:16-52`
+- Modify: `moorestech_server/Assets/Scripts/Game.SaveLoad/Json/WorldVersions/WorldSaveAllInfo.cs:27`
+- Create: `moorestech_server/Assets/Scripts/Game.SaveLoad/Migration/Steps/V13ToV14/ProductionPlanRegenerationFiller.cs`
+- Create: `moorestech_server/Assets/Scripts/Game.SaveLoad/Migration/Steps/V13ToV14/SaveMigrationStepV13ToV14.cs`
+- Modify: `moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs:129`（＋`using`）
+- Modify（連鎖の配列と `using` だけ）: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/SaveMigrationChainTest.cs:148`、`moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/SaveLoadPreparerTestFixture.cs:48`、`moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV7ToV8Test.cs:134`、`moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV8ToV9Test.cs:164`
+- Modify: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/ProductionPlan/ProductionPlanDatastoreTest.cs:140-150`（`Plan` の作り方）
+- Modify: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/ProductionPlanSaveLoadTest.cs`（往復の件に再生の欄を足す）
+- Create: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/V13ToV14/SaveMigrationStepV13ToV14Test.cs`
+- Create: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/SaveLoad/ProductionPlanRegenerationMigrationLoadTest.cs`
+- Create: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/ProductionPlan/ProductionPlanRegenerationValidatorTest.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/ProcessKey.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanRegenerationSetting.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/PlanNodePosition.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/Model/ProductionPlanSnapshot.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ProductionPlanSnapshotConverter.cs:40-52`
+- Modify: `moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan/ProductionPlanWireWriter.cs:16-22`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlanEditing.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlanEdits.cs:166-187`（`MoveNodeEdit` を工程キーにする）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanResult.cs:49-53`（工程キーで引く版を足す）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphAutoLayout.cs:61`（保存位置の型の追従のみ）
+- Modify（`new ProductionPlanSnapshot(`・`new PlanNodePosition(` の追従のみ）: `Client.Tests/EditModeInPlayingTest/Ui/ProductionPlanner/ProductionPlannerScreenOpenCloseTest.cs:78`、`Client.Tests/ProductionPlan/ClientProductionPlanStoreTest.cs`、`Client.Tests/ProductionPlan/ProductionPlanSnapshotConverterTest.cs`、`Client.Tests/Ui/Screens/ProductionPlanner/PlanGraphTabViewTest.cs`、`Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerScreenTestKit.cs`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionCatalogFixture.cs`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionPlanCalculatorTest.cs:137`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/V8/ProductionPlanV8ConvergenceTest.cs`、`Client.Tests/Ui/State/ProductionPlanner/Catalog/ProductionCatalogFromMasterTest.cs`、`Client.Tests/Ui/State/ProductionPlanner/ViewModel/PlanGraphBuilderTest.cs:32,40`（いずれも `moorestech_client/Assets/Scripts/` の下）
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan/ProductionPlanRegenerationWireTest.cs`
+
+**Interfaces:**
+- Consumes: 既存 `ISaveMigrationStep`・`ISaveMigrationPart`・`MigrationSaveJson.RunParts/IsAbsentOrNull`・`SaveMigrationChain.ForCurrentVersion`、`ProductionPlanValidator.MaxProcesses/MaxModulesPerProcess`、`MaterialKey`
+- Produces（Task 5〜7 が使う）:
+  - `public abstract class ProcessKey : IEquatable<ProcessKey>`（`MaterialKey Material`、`string ToNodeKey()`、`static StandardProcessKey Standard(MaterialKey)`、`static RegenerationProcessKey Regeneration(MaterialKey, Guid recipeGuid)`）、`public sealed class StandardProcessKey : ProcessKey`、`public sealed class RegenerationProcessKey : ProcessKey`（`Guid RecipeGuid`＝再生レシピの `BaseRecipeGuid`）
+  - `public sealed class PlanRegenerationSetting`（`RegenerationProcessKey Key`、`IReadOnlyList<Guid> ModuleItemGuids`、`bool IsDefault`、`static Default(RegenerationProcessKey)`）
+  - `PlanNodePosition.Process`（`ProcessKey`。旧 `Material` は消す）
+  - `ProductionPlanSnapshot` の ctor `(Guid, string, IReadOnlyList<PlanTarget>, PlanBeltChoice, IReadOnlyList<PlanProcessSetting>, IReadOnlyList<PlanRegenerationSetting>, IReadOnlyList<PlanNodePosition>)`、`.RegenerationSettings`、`GetRegenerationSetting(RegenerationProcessKey)`、`ModulesOf(ProcessKey)`、`TryGetNodePosition(ProcessKey, out Vector2)`
+  - `ProductionPlanEditing.SetRegenerationSetting(plan, PlanRegenerationSetting)`・`SetModules(plan, ProcessKey, IReadOnlyList<Guid>)`・`SetNodePosition(plan, ProcessKey, Vector2)`
+  - `ProductionPlanResult.TryGetProcess(ProcessKey, out ProcessResult)`（このタスクでは通常工程だけを引く。Task 5 で `Key` 一致に置き換える）
+  - セーブ・転送の欄 `regenerationProcesses`（`materialKind`・`materialGuid`・`recipeGuid`・`moduleItemGuids`）と `regenerationNodePositions`（`materialKind`・`materialGuid`・`recipeGuid`・`x`・`y`）、MessagePack の `Key(6)`・`Key(7)`
+  - `WorldSaveAllInfo.CurrentVersion = 14`、`SaveMigrationStepV13ToV14`
+
+- [ ] **Step 1: サーバーのテストを書く**
+
+`Tests/UnitTest/Game/SaveLoad/Migration/V13ToV14/SaveMigrationStepV13ToV14Test.cs`（雛形は同じ階層の `V12ToV13/SaveMigrationStepV12ToV13Test.cs`）:
+
+```csharp
+using System.Text.RegularExpressions;
+using Game.ProductionPlan;
+using Game.SaveLoad.Migration;
+using Game.SaveLoad.Migration.Steps.V13ToV14;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Tests.UnitTest.Game.SaveLoad.Migration.V13ToV14
+{
+    public class SaveMigrationStepV13ToV14Test
+    {
+        private const string Plan = "{\"planGuid\":\"10000000-0000-4000-8000-000000000001\",\"name\":\"鉄\",\"targets\":[],\"belt\":{\"mode\":0},\"processes\":[],\"nodePositions\":[]}";
+
+        [Test]
+        public void 計画に再生の欄が無ければ空の配列で足すTest()
+        {
+            var result = new SaveMigrationStepV13ToV14().Migrate(JObject.Parse($"{{\"worldVersion\":13,\"productionPlans\":[{Plan}]}}"));
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            var plan = (JObject)result.Save["productionPlans"][0];
+            Assert.AreEqual(0, ((JArray)plan["regenerationProcesses"]).Count);
+            Assert.AreEqual(0, ((JArray)plan["regenerationNodePositions"]).Count);
+            // 変換後の計画はロードと同じ型変換と検証を通る
+            // The converted plan passes the same deserialization and validation as load
+            Assert.IsTrue(ProductionPlanValidator.TryValidate(plan.ToObject<ProductionPlanJsonObject>(), out var reason), reason);
+        }
+
+        [Test]
+        public void 明示nullも空の配列で足すTest()
+        {
+            var plan = JObject.Parse(Plan);
+            plan["regenerationProcesses"] = JValue.CreateNull();
+            var result = new SaveMigrationStepV13ToV14().Migrate(new JObject { ["worldVersion"] = 13, ["productionPlans"] = new JArray(plan) });
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.AreEqual(0, ((JArray)result.Save["productionPlans"][0]["regenerationProcesses"]).Count);
+        }
+
+        [Test]
+        public void 二度流しても既にある欄は変えないTest()
+        {
+            var save = JObject.Parse($"{{\"worldVersion\":13,\"productionPlans\":[{Plan}]}}");
+            var once = new SaveMigrationStepV13ToV14().Migrate(save).Save;
+            ((JArray)once["productionPlans"][0]["regenerationProcesses"]).Add(new JObject { ["materialKind"] = 0 });
+            var twice = new SaveMigrationStepV13ToV14().Migrate((JObject)once.DeepClone());
+            Assert.IsTrue(twice.IsConverted, twice.FailureReason);
+            Assert.AreEqual(1, ((JArray)twice.Save["productionPlans"][0]["regenerationProcesses"]).Count);
+        }
+
+        [Test]
+        public void 配列でない欄は変換を拒むTest()
+        {
+            var plan = JObject.Parse(Plan);
+            plan["regenerationNodePositions"] = 5;
+            var save = new JObject { ["worldVersion"] = 13, ["productionPlans"] = new JArray(plan) };
+            var original = save.DeepClone();
+            LogAssert.Expect(LogType.Warning, new Regex("版13から版14へ変換できません"));
+            var result = new SaveMigrationStepV13ToV14().Migrate(save);
+            Assert.IsFalse(result.IsConverted);
+            StringAssert.Contains("regenerationNodePositions", result.FailureReason);
+            Assert.IsTrue(JToken.DeepEquals(original, save));
+        }
+
+        [Test]
+        public void 計画でない要素と計画0件は素通しするTest()
+        {
+            var result = new SaveMigrationStepV13ToV14().Migrate(JObject.Parse("{\"worldVersion\":13,\"productionPlans\":[5]}"));
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.AreEqual(5, result.Save["productionPlans"][0].Value<int>());
+            Assert.IsTrue(new SaveMigrationStepV13ToV14().Migrate(JObject.Parse("{\"worldVersion\":13,\"productionPlans\":[]}")).IsConverted);
+        }
+
+        [Test]
+        public void FromVersionは13Test()
+        {
+            Assert.AreEqual(13, new SaveMigrationStepV13ToV14().FromVersion);
+        }
+    }
+}
+```
+
+
+`Tests/CombinedTest/Game/SaveLoad/ProductionPlanRegenerationMigrationLoadTest.cs`（実ロード。前例: 同じフォルダの `VerticalBlockDirectionMigrationLoadTest`）:
+
+```csharp
+using System;
+using System.IO;
+using System.Linq;
+using Game.Paths;
+using Game.ProductionPlan;
+using Game.SaveLoad.Interface;
+using Game.SaveLoad.Json;
+using Game.SaveLoad.Json.WorldVersions;
+using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+using Tests.UnitTest.Game.ProductionPlan;
+
+namespace Tests.CombinedTest.Game.SaveLoad
+{
+    // 版13の計画入りセーブが実ロードで版14へ上がり、計画が再生の空欄つきで戻ることを検証
+    // Verify a version-13 save with a plan loads as version 14 and the plan returns with empty regeneration sections
+    public class ProductionPlanRegenerationMigrationLoadTest
+    {
+        private static readonly Guid PlanGuid = Guid.Parse("10000000-0000-4000-8000-000000000013");
+        private string _archiveRoot;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _archiveRoot = SaveLoadPreparerTestFixture.ArchiveRootForThisRun();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(_archiveRoot)) Directory.Delete(_archiveRoot, true);
+        }
+
+        [Test]
+        public void 版13の計画は再生の空欄を足してロードされる()
+        {
+            var original = BuildVersion13Save().ToString();
+
+            // 一時ファイルをセーブパスにしてゲーム起動と同じ経路でロード
+            // Load through the same path as game start with a temporary file as the save
+            Directory.CreateDirectory(_archiveRoot);
+            var sourcePath = WorldDataDirectory.FromWorldRoot(_archiveRoot).SaveJsonFilePath;
+            File.WriteAllText(sourcePath, original);
+            var options = new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory)
+            {
+                worldDataDirectory = WorldDataDirectory.FromServerDataMap(TestModDirectory.ForUnitTestModDirectory, sourcePath),
+            };
+            var (_, loadProvider) = new MoorestechServerDIContainerGenerator().Create(options);
+            loadProvider.GetRequiredService<IWorldSaveDataLoader>().LoadOrInitialize();
+
+            // 計画は目標と工程の設定を保ったまま、再生の欄は空で戻る
+            // The plan keeps its targets and process settings; regeneration sections come back empty
+            var plan = loadProvider.GetRequiredService<IProductionPlanLookup>().Plans.Single();
+            Assert.AreEqual(PlanGuid, plan.PlanGuid);
+            Assert.AreEqual(1, plan.Targets.Count);
+            Assert.AreEqual(1, plan.NodePositions.Count);
+            Assert.AreEqual(0, plan.RegenerationProcesses.Count);
+            Assert.AreEqual(0, plan.RegenerationNodePositions.Count);
+
+            // 原本は版13として退避され、再保存は現在版
+            // The original is archived as version 13 and the re-save is at the current version
+            var configuredDirectory = loadProvider.GetRequiredService<WorldDataDirectory>();
+            Assert.AreEqual(original, File.ReadAllText(configuredDirectory.BackupSaveJsonPath(13)));
+            var resaved = JObject.Parse(loadProvider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            Assert.AreEqual(WorldSaveAllInfo.CurrentVersion, resaved["worldVersion"].Value<int>());
+            Assert.AreEqual(0, ((JArray)resaved["productionPlans"][0]["regenerationProcesses"]).Count);
+        }
+
+        // 現行のセーブに計画を1件作り、再生の欄を消して版13へ戻す
+        // Create one plan in a current save, then drop the regeneration sections and stamp version 13
+        private static JObject BuildVersion13Save()
+        {
+            var (_, provider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            var plan = ProductionPlanDatastoreTest.Plan(PlanGuid, "鉄", 30);
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, PlanGuid, 12.5f, -3f));
+            Assert.AreEqual(ProductionPlanEditResult.Success, provider.GetRequiredService<IProductionPlanMutation>().Create(plan));
+            var save = JObject.Parse(provider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+            foreach (var entry in (JArray)save["productionPlans"])
+            {
+                ((JObject)entry).Remove("regenerationProcesses");
+                ((JObject)entry).Remove("regenerationNodePositions");
+            }
+            save["worldVersion"] = 13;
+            return save;
+        }
+    }
+}
+```
+
+（この件はスキルの「実ロード検証」と同じ `MoorestechServerDIContainerGenerator.Create` → `IWorldSaveDataLoader.LoadOrInitialize` の経路をファイル越しに通す。）
+
+`Tests/UnitTest/Game/ProductionPlan/ProductionPlanRegenerationValidatorTest.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Game.ProductionPlan;
+using NUnit.Framework;
+
+namespace Tests.UnitTest.Game.ProductionPlan
+{
+    /// <summary>
+    /// 再生工程の欄の形の検証（素材＋再生レシピで一意・通常と合わせた件数の上限）
+    /// Shape checks for the regeneration sections (unique per material and recycling recipe, size cap shared with standard)
+    /// </summary>
+    public class ProductionPlanRegenerationValidatorTest
+    {
+        private static readonly Guid Material = Guid.Parse("20000000-0000-4000-8000-000000000001");
+        private static readonly Guid RecipeA = Guid.Parse("20000000-0000-4000-8000-0000000000a1");
+        private static readonly Guid RecipeB = Guid.Parse("20000000-0000-4000-8000-0000000000b1");
+
+        [Test]
+        public void 同じ素材でも再生レシピが違えば並べられ同じ組は重複で拒む()
+        {
+            var plan = ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "再生", 10);
+            plan.RegenerationProcesses.Add(Process(RecipeA));
+            plan.RegenerationProcesses.Add(Process(RecipeB));
+            plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, Material, RecipeA, 1f, 2f));
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 3f, 4f));
+            Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
+
+            plan.RegenerationProcesses.Add(Process(RecipeA));
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out reason));
+            StringAssert.Contains("duplicated", reason);
+        }
+
+        [Test]
+        public void 再生レシピの無い欄と壊れたモジュールは拒む()
+        {
+            var plan = ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "再生", 10);
+            plan.RegenerationProcesses.Add(new ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson.Item, Material, Guid.Empty, new List<string>()));
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out _));
+
+            plan.RegenerationProcesses.Clear();
+            plan.RegenerationProcesses.Add(new ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson.Item, Material, RecipeA, new List<string> { "x" }));
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out _));
+        }
+
+        [Test]
+        public void 件数の上限は通常と再生の合計で数える()
+        {
+            var plan = ProductionPlanDatastoreTest.Plan(Guid.NewGuid(), "再生", 10);
+            for (var i = 0; i < ProductionPlanValidator.MaxProcesses; i++)
+                plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, Material, Guid.NewGuid(), i, 0f));
+            Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
+
+            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 0f, 0f));
+            Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out reason));
+            StringAssert.Contains("nodePositions", reason);
+        }
+
+        private static ProductionPlanRegenerationProcessJsonObject Process(Guid recipe) =>
+            new(PlanMaterialKindJson.Item, Material, recipe, new List<string> { Guid.Empty.ToString() });
+    }
+}
+```
+
+`ProductionPlanSaveLoadTest.セーブとロードで計画が戻る` の `plan.NodePositions.Add(...)` の直後に足す（往復の比較 `JToken.DeepEquals` がそのまま再生の欄も見る）:
+
+```csharp
+            var recipeGuid = Guid.Parse("10000000-0000-4000-8000-0000000000a1");
+            plan.RegenerationProcesses.Add(new ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson.Item, planGuid, recipeGuid, new System.Collections.Generic.List<string> { Guid.NewGuid().ToString() }));
+            plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, recipeGuid, -40f, 8f));
+```
+
+- [ ] **Step 2: テストが落ちることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `SaveMigrationStepV13ToV14`・`RegenerationProcesses`・`ProductionPlanRegenerationProcessJsonObject` が無いのでコンパイルエラー
+
+- [ ] **Step 3: セーブ形と検証を書く**
+
+`Game.ProductionPlan/ProductionPlanRegenerationJsonObject.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+
+namespace Game.ProductionPlan
+{
+    /// <summary>
+    /// 再生工程の設定。機械と作り方は再生レシピで決まるので、素材・再生レシピ・モジュールだけを持つ
+    /// Settings of a regeneration process; the recycling recipe fixes machine and route, so it holds only material, recipe and modules
+    /// </summary>
+    public class ProductionPlanRegenerationProcessJsonObject
+    {
+        [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
+        [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
+        [JsonProperty("recipeGuid", Required = Required.Always)] public string RecipeGuidStr;
+        [JsonProperty("moduleItemGuids", Required = Required.Always)] public List<string> ModuleItemGuidStrs;
+
+        internal ProductionPlanRegenerationProcessJsonObject Copy()
+        {
+            var copy = (ProductionPlanRegenerationProcessJsonObject)MemberwiseClone();
+            copy.ModuleItemGuidStrs = new List<string>(ModuleItemGuidStrs);
+            return copy;
+        }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanRegenerationProcessJsonObject()
+        {
+        }
+
+        public ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, Guid recipeGuid, List<string> moduleItemGuidStrs)
+        {
+            MaterialKind = materialKind;
+            MaterialGuidStr = materialGuid.ToString();
+            RecipeGuidStr = recipeGuid.ToString();
+            ModuleItemGuidStrs = moduleItemGuidStrs;
+        }
+    }
+
+    /// <summary>
+    /// 再生工程の箱の位置（素材と再生レシピの組ごとに1つ）
+    /// Box position of a regeneration process (one per material and recycling recipe)
+    /// </summary>
+    public class ProductionPlanRegenerationNodePositionJsonObject
+    {
+        [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
+        [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
+        [JsonProperty("recipeGuid", Required = Required.Always)] public string RecipeGuidStr;
+        [JsonProperty("x", Required = Required.Always)] public float X;
+        [JsonProperty("y", Required = Required.Always)] public float Y;
+
+        internal ProductionPlanRegenerationNodePositionJsonObject Copy() => (ProductionPlanRegenerationNodePositionJsonObject)MemberwiseClone();
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanRegenerationNodePositionJsonObject()
+        {
+        }
+
+        public ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, Guid recipeGuid, float x, float y)
+        {
+            MaterialKind = materialKind;
+            MaterialGuidStr = materialGuid.ToString();
+            RecipeGuidStr = recipeGuid.ToString();
+            X = x;
+            Y = y;
+        }
+    }
+}
+```
+
+`ProductionPlanJsonObject.cs`:
+- `nodePositions` の行の下に足す:
+
+```csharp
+        [JsonProperty("regenerationProcesses", Required = Required.Always)] public List<ProductionPlanRegenerationProcessJsonObject> RegenerationProcesses;
+        [JsonProperty("regenerationNodePositions", Required = Required.Always)] public List<ProductionPlanRegenerationNodePositionJsonObject> RegenerationNodePositions;
+```
+
+- `Copy()` の `copy.NodePositions = ...` の下に `copy.RegenerationProcesses = RegenerationProcesses.ConvertAll(process => process.Copy());` と `copy.RegenerationNodePositions = RegenerationNodePositions.ConvertAll(node => node.Copy());` を足す。
+- 公開コンストラクタを次にする（呼び出しは `ProductionPlanMessagePack.ToJson`・`ProductionPlanWireWriter`・`ProductionPlanDatastoreTest.Plan` の 3 か所。デフォルト引数は使わない）:
+
+```csharp
+        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt,
+            List<ProductionPlanProcessJsonObject> processes, List<ProductionPlanNodePositionJsonObject> nodePositions,
+            List<ProductionPlanRegenerationProcessJsonObject> regenerationProcesses, List<ProductionPlanRegenerationNodePositionJsonObject> regenerationNodePositions)
+        {
+            PlanGuidStr = planGuid.ToString();
+            Name = name;
+            Targets = targets;
+            Belt = belt;
+            Processes = processes;
+            NodePositions = nodePositions;
+            RegenerationProcesses = regenerationProcesses;
+            RegenerationNodePositions = regenerationNodePositions;
+        }
+```
+
+`ProductionPlanValidator.cs`:
+- `Validate` の先頭の 2 つの件数検査を次にする（クライアントは通常と再生の箱を 1 つの一覧で扱うので、上限は合計で数える）:
+
+```csharp
+            // 上限は通常と再生の合計で数える（クライアントは両方を1つの箱の一覧で扱う）
+            // Count the cap over standard and regeneration together (the client treats both as one list of boxes)
+            if (MaxProcesses < Count(plan?.Processes) + Count(plan?.RegenerationProcesses))
+            {
+                reason = $"processes must be 0..{MaxProcesses} including regeneration";
+                return ProductionPlanEditResult.ProcessesFull;
+            }
+            if (MaxProcesses < Count(plan?.NodePositions) + Count(plan?.RegenerationNodePositions))
+            {
+                reason = $"nodePositions must be 0..{MaxProcesses} including regeneration";
+                return ProductionPlanEditResult.NodePositionsFull;
+            }
+```
+
+- `Check()` の `if (plan.NodePositions == null) ...` の下に `if (plan.RegenerationProcesses == null) return $"regenerationProcesses must be 0..{MaxProcesses}";` と `if (plan.RegenerationNodePositions == null) return $"regenerationNodePositions must be 0..{MaxProcesses}";` を足し、最後の行を `return CheckTargets() ?? CheckBelt() ?? CheckProcesses() ?? CheckNodes() ?? CheckRegenerationProcesses() ?? CheckRegenerationNodes();` にする。
+- `CheckProcesses` のモジュール 2 行（件数の行と `foreach`）を `var modules = CheckModules(process.ModuleItemGuidStrs); if (modules != null) return modules;` に置き換え、`CheckNodes` の後に足す:
+
+```csharp
+            string CheckRegenerationProcesses()
+            {
+                var seen = new HashSet<(PlanMaterialKindJson, Guid, Guid)>();
+                foreach (var process in plan.RegenerationProcesses)
+                {
+                    if (process == null || !Enum.IsDefined(typeof(PlanMaterialKindJson), process.MaterialKind) || !IsGuid(process.MaterialGuidStr) || !IsGuid(process.RecipeGuidStr)) return "regeneration process is malformed";
+                    if (!seen.Add((process.MaterialKind, Guid.Parse(process.MaterialGuidStr), Guid.Parse(process.RecipeGuidStr)))) return $"regeneration process {process.MaterialGuidStr}/{process.RecipeGuidStr} is duplicated";
+                    var modules = CheckModules(process.ModuleItemGuidStrs);
+                    if (modules != null) return modules;
+                }
+                return null;
+            }
+
+            string CheckRegenerationNodes()
+            {
+                var seen = new HashSet<(PlanMaterialKindJson, Guid, Guid)>();
+                foreach (var node in plan.RegenerationNodePositions)
+                {
+                    if (node == null || !Enum.IsDefined(typeof(PlanMaterialKindJson), node.MaterialKind) || !IsGuid(node.MaterialGuidStr) || !IsGuid(node.RecipeGuidStr)) return "regeneration node position is malformed";
+                    if (!seen.Add((node.MaterialKind, Guid.Parse(node.MaterialGuidStr), Guid.Parse(node.RecipeGuidStr)))) return $"regeneration node position {node.MaterialGuidStr}/{node.RecipeGuidStr} is duplicated";
+                    if (!float.IsFinite(node.X) || !float.IsFinite(node.Y)) return "regeneration node position is not finite";
+                }
+                return null;
+            }
+
+            string CheckModules(List<string> modules)
+            {
+                if (modules == null || MaxModulesPerProcess < modules.Count) return $"modules must be 0..{MaxModulesPerProcess}";
+                // 空の枠は Guid.Empty で保存する（判断記録 D17）ので、モジュールだけは Empty も通す
+                // Empty slots are saved as Guid.Empty (decision D17), so modules alone accept Empty
+                foreach (var module in modules) if (!IsGuidOrEmptySlot(module)) return "module item Guid is malformed";
+                return null;
+            }
+```
+
+- クラスの末尾（`Validate` の後）に足す: `private static int Count<T>(List<T> list) => list?.Count ?? 0;`
+
+（ファイルは 160 行前後。`ProductionPlanDatastore` は再生の欄を触らないので変えない。）
+
+- [ ] **Step 4: 転送形を書く**
+
+`Server.Event/EventReceive/ProductionPlan/ProductionPlanRegenerationMessagePack.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Game.ProductionPlan;
+using MessagePack;
+
+namespace Server.Event.EventReceive.ProductionPlan
+{
+#pragma warning disable CS0618
+    /// <summary>
+    /// 再生工程の設定と箱の位置の転送形。セーブ形と1対1
+    /// Wire forms of regeneration settings and box positions; 1:1 with the saved forms
+    /// </summary>
+    [MessagePackObject]
+    public class ProductionPlanRegenerationProcessMessagePack
+    {
+        [Key(0)] public int MaterialKind { get; set; }
+        [Key(1)] public string MaterialGuidStr { get; set; }
+        [Key(2)] public string RecipeGuidStr { get; set; }
+        [Key(3)] public List<string> ModuleItemGuidStrs { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanRegenerationProcessMessagePack() { }
+
+        public static ProductionPlanRegenerationProcessMessagePack FromJson(ProductionPlanRegenerationProcessJsonObject p) => new()
+        {
+            MaterialKind = (int)p.MaterialKind, MaterialGuidStr = p.MaterialGuidStr, RecipeGuidStr = p.RecipeGuidStr, ModuleItemGuidStrs = new List<string>(p.ModuleItemGuidStrs),
+        };
+
+        public ProductionPlanRegenerationProcessJsonObject ToJson() => new()
+        {
+            MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, RecipeGuidStr = RecipeGuidStr, ModuleItemGuidStrs = ModuleItemGuidStrs,
+        };
+    }
+
+    [MessagePackObject]
+    public class ProductionPlanRegenerationNodePositionMessagePack
+    {
+        [Key(0)] public int MaterialKind { get; set; }
+        [Key(1)] public string MaterialGuidStr { get; set; }
+        [Key(2)] public string RecipeGuidStr { get; set; }
+        [Key(3)] public float X { get; set; }
+        [Key(4)] public float Y { get; set; }
+
+        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
+        public ProductionPlanRegenerationNodePositionMessagePack() { }
+
+        public static ProductionPlanRegenerationNodePositionMessagePack FromJson(ProductionPlanRegenerationNodePositionJsonObject n) => new()
+        {
+            MaterialKind = (int)n.MaterialKind, MaterialGuidStr = n.MaterialGuidStr, RecipeGuidStr = n.RecipeGuidStr, X = n.X, Y = n.Y,
+        };
+
+        public ProductionPlanRegenerationNodePositionJsonObject ToJson() => new()
+        {
+            MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, RecipeGuidStr = RecipeGuidStr, X = X, Y = Y,
+        };
+    }
+#pragma warning restore CS0618
+}
+```
+
+`ProductionPlanMessagePack.cs`:
+- `[Key(5)]` の行の下に足す:
+
+```csharp
+        [Key(6)] public List<ProductionPlanRegenerationProcessMessagePack> RegenerationProcesses { get; set; }
+        [Key(7)] public List<ProductionPlanRegenerationNodePositionMessagePack> RegenerationNodePositions { get; set; }
+```
+
+- `FromJson` の `NodePositions = ...` の下に `RegenerationProcesses = plan.RegenerationProcesses.Select(ProductionPlanRegenerationProcessMessagePack.FromJson).ToList(),` と `RegenerationNodePositions = plan.RegenerationNodePositions.Select(ProductionPlanRegenerationNodePositionMessagePack.FromJson).ToList(),` を足す。
+- `ToJson` の最後の引数 `NodePositions?.Select(n => n?.ToJson()).ToList());` を `NodePositions?.Select(n => n?.ToJson()).ToList(),` にし、続けて `RegenerationProcesses?.Select(p => p?.ToJson()).ToList(),` と `RegenerationNodePositions?.Select(n => n?.ToJson()).ToList());` を足す（欠けた欄は null のまま渡し、`ProductionPlanDatastore` の検証が「must be 0..」で拒む）。
+
+- [ ] **Step 5: 版を上げて移行ステップを書き、連鎖に登録する**
+
+`WorldSaveAllInfo.cs:27` を `public const int CurrentVersion = 14;` にする。
+
+`Game.SaveLoad/Migration/Steps/V13ToV14/ProductionPlanRegenerationFiller.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Game.SaveLoad.Migration.Steps.Shared;
+using Newtonsoft.Json.Linq;
+
+namespace Game.SaveLoad.Migration.Steps.V13ToV14
+{
+    /// <summary>
+    /// 各計画に再生工程の設定と箱の位置の欄を空の配列で足す（冪等）。版13まで再生工程は保存されず、空が実値である
+    /// Add the regeneration settings and box positions to each plan as empty arrays (idempotent); version 13 never saved regeneration, so empty is the real value
+    /// </summary>
+    public sealed class ProductionPlanRegenerationFiller : ISaveMigrationPart
+    {
+        private const string PlansKey = "productionPlans";
+        private static readonly string[] RegenerationKeys = { "regenerationProcesses", "regenerationNodePositions" };
+
+        private readonly List<(JObject Plan, string Key)> _fillTargets = new();
+
+        public bool TryPrepare(JObject save, out string failureReason)
+        {
+            failureReason = null;
+            var plans = save[PlansKey];
+            if (MigrationSaveJson.IsAbsentOrNull(plans)) return true; // silent-ok: 版12→13 が必ず足す節で、欠けていればロード前の必須項目検査が止める / WorldSaveRequiredFieldGuard のエラー
+            if (plans is not JArray entries) return MigrationSaveJson.Reject($"{PlansKey} が配列ではありません。 value={plans}", out failureReason);
+
+            foreach (var entry in entries)
+            {
+                if (entry is not JObject plan) continue; // silent-ok: 計画でない要素はロード時に計画単位で隔離される / ProductionPlanDatastore の警告ログ
+                foreach (var key in RegenerationKeys)
+                {
+                    // 欠損と明示nullは空で補い、配列は素通しする（冪等）
+                    // Fill absence and explicit null with empty; pass arrays through (idempotent)
+                    var existing = plan[key];
+                    if (MigrationSaveJson.IsAbsentOrNull(existing)) _fillTargets.Add((plan, key));
+                    else if (existing is not JArray) return MigrationSaveJson.Reject($"{PlansKey}[].{key} が配列ではありません。 value={existing}", out failureReason);
+                }
+            }
+            return true;
+        }
+
+        public string ApplyAndSummarize()
+        {
+            foreach (var (plan, key) in _fillTargets) plan[key] = new JArray();
+            return $"生産計画の再生の欄={_fillTargets.Count}件を空の配列で追加";
+        }
+    }
+}
+```
+
+
+`Game.SaveLoad/Migration/Steps/V13ToV14/SaveMigrationStepV13ToV14.cs`:
+
+```csharp
+using Game.SaveLoad.Migration.Steps.Shared;
+using Newtonsoft.Json.Linq;
+
+namespace Game.SaveLoad.Migration.Steps.V13ToV14
+{
+    // V13→V14: 生産計画に再生工程の設定と箱の位置の欄を空で足す
+    // V13->V14: add empty regeneration settings and box positions to production plans
+    public sealed class SaveMigrationStepV13ToV14 : ISaveMigrationStep
+    {
+        public int FromVersion => 13;
+
+        public SaveMigrationStepResult Migrate(JObject save)
+        {
+            var parts = new ISaveMigrationPart[]
+            {
+                new ProductionPlanRegenerationFiller(),
+            };
+            return MigrationSaveJson.RunParts(FromVersion, parts, save);
+        }
+    }
+}
+```
+
+連鎖の 5 か所（`SaveAndEventServiceRegistration.cs:129`・`SaveMigrationChainTest.cs:148`・`SaveLoadPreparerTestFixture.cs:48`・`SaveMigrationStepV7ToV8Test.cs:134`・`SaveMigrationStepV8ToV9Test.cs:164`）の配列の末尾 `new SaveMigrationStepV12ToV13()` の後に `, new SaveMigrationStepV13ToV14()` を足し、各ファイルの `using Game.SaveLoad.Migration.Steps.V12ToV13;` の下に `using Game.SaveLoad.Migration.Steps.V13ToV14;` を足す。
+
+Run: `git grep -n "ForCurrentVersion(new" -- '*.cs'`
+Expected: 5 行すべてに `new SaveMigrationStepV13ToV14()` が入っている。
+
+`ProductionPlanDatastoreTest.Plan`（140 行目〜）の `new ProductionPlanJsonObject(` の最後の 2 引数（`processes`・`nodePositions` の空リスト）の後に `new List<ProductionPlanRegenerationProcessJsonObject>(), new List<ProductionPlanRegenerationNodePositionJsonObject>()` を足す（`using System.Collections.Generic;` が無ければ足す）。
+
+- [ ] **Step 6: クライアントの計画モデルを書く**
+
+`Client.Game/InGame/ProductionPlan/Model/ProcessKey.cs`:
+
+```csharp
+using System;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// 計画の工程の識別子。通常工程は素材ごとに1つ、再生工程は素材と再生レシピの組で1つ。役割は派生型で分け、再生レシピは再生側だけが持つ
+    /// Identity of a plan process: one standard process per material, one regeneration process per material and recycling recipe; the role is the subtype and only regeneration carries a recipe
+    /// </summary>
+    public abstract class ProcessKey : IEquatable<ProcessKey>
+    {
+        public MaterialKey Material { get; }
+
+        protected ProcessKey(MaterialKey material)
+        {
+            Material = material;
+        }
+
+        public static StandardProcessKey Standard(MaterialKey material) => new(material);
+        public static RegenerationProcessKey Regeneration(MaterialKey material, Guid recipeGuid) => new(material, recipeGuid);
+
+        public abstract string ToNodeKey();
+        public abstract bool Equals(ProcessKey other);
+        public override bool Equals(object obj) => obj is ProcessKey other && Equals(other);
+        public abstract override int GetHashCode();
+        public override string ToString() => ToNodeKey();
+    }
+
+    public sealed class StandardProcessKey : ProcessKey
+    {
+        public StandardProcessKey(MaterialKey material) : base(material)
+        {
+        }
+
+        // 通常工程は素材のキーのまま（既存の testid と録画に一致させる）
+        // Standard processes keep the material key (matching existing testids and recordings)
+        public override string ToNodeKey() => Material.ToNodeKey();
+        public override bool Equals(ProcessKey other) => other is StandardProcessKey && Material.Equals(other.Material);
+        public override int GetHashCode() => HashCode.Combine(0, Material);
+    }
+
+    public sealed class RegenerationProcessKey : ProcessKey
+    {
+        // 再生レシピの BaseRecipeGuid（レシピのレベル違いが替わっても同じ設定・位置に当たる）
+        // The recycling recipe's BaseRecipeGuid (the same settings and position apply across level variants)
+        public Guid RecipeGuid { get; }
+
+        public RegenerationProcessKey(MaterialKey material, Guid recipeGuid) : base(material)
+        {
+            RecipeGuid = recipeGuid;
+        }
+
+        public override string ToNodeKey() => $"{Material.ToNodeKey()}/regeneration:{RecipeGuid:N}";
+        public override bool Equals(ProcessKey other) => other is RegenerationProcessKey regeneration && Material.Equals(regeneration.Material) && RecipeGuid == regeneration.RecipeGuid;
+        public override int GetHashCode() => HashCode.Combine(1, Material, RecipeGuid);
+    }
+}
+```
+
+`Client.Game/InGame/ProductionPlan/Model/PlanRegenerationSetting.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    /// <summary>
+    /// 再生工程の設定（モジュールだけ。機械と作り方は再生レシピで決まる）
+    /// Settings of a regeneration process (modules only; the recycling recipe fixes machine and route)
+    /// </summary>
+    public sealed class PlanRegenerationSetting
+    {
+        public RegenerationProcessKey Key { get; }
+        public IReadOnlyList<Guid> ModuleItemGuids { get; }
+
+        public PlanRegenerationSetting(RegenerationProcessKey key, IReadOnlyList<Guid> moduleItemGuids)
+        {
+            Key = key;
+            ModuleItemGuids = Array.AsReadOnly(moduleItemGuids.ToArray());
+        }
+
+        public static PlanRegenerationSetting Default(RegenerationProcessKey key) => new(key, Array.Empty<Guid>());
+
+        // 空の枠だけなら既定（保存しない）
+        // Only empty slots means default (not saved)
+        public bool IsDefault => ModuleItemGuids.All(guid => guid == Guid.Empty);
+    }
+}
+```
+
+`PlanNodePosition.cs` を次にする（`Material` を `Process` に改名して、全使用箇所をコンパイルエラーにする）:
+
+```csharp
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    public sealed class PlanNodePosition
+    {
+        public ProcessKey Process { get; }
+        public Vector2 Position { get; }
+
+        public PlanNodePosition(ProcessKey process, Vector2 position)
+        {
+            Process = process;
+            Position = position;
+        }
+    }
+}
+```
+
+`ProductionPlanSnapshot.cs` を次にする:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Client.Game.InGame.ProductionPlan.Model
+{
+    public sealed class ProductionPlanSnapshot
+    {
+        public Guid PlanGuid { get; }
+        public string Name { get; }
+        public IReadOnlyList<PlanTarget> Targets { get; }
+        public PlanBeltChoice Belt { get; }
+        public IReadOnlyList<PlanProcessSetting> Processes { get; }
+        public IReadOnlyList<PlanRegenerationSetting> RegenerationSettings { get; }
+        public IReadOnlyList<PlanNodePosition> NodePositions { get; }
+
+        public ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanProcessSetting> processes, IReadOnlyList<PlanRegenerationSetting> regenerationSettings, IReadOnlyList<PlanNodePosition> nodePositions)
+        {
+            PlanGuid = planGuid;
+            Name = name;
+            Targets = Array.AsReadOnly(targets.ToArray());
+            Belt = belt;
+            Processes = Array.AsReadOnly(processes.ToArray());
+            RegenerationSettings = Array.AsReadOnly(regenerationSettings.ToArray());
+            NodePositions = Array.AsReadOnly(nodePositions.ToArray());
+        }
+
+        public PlanProcessSetting GetProcessSetting(MaterialKey material)
+        {
+            foreach (var process in Processes)
+            {
+                if (process.Material.Equals(material)) return process;
+            }
+            return PlanProcessSetting.Default(material);
+        }
+
+        public PlanRegenerationSetting GetRegenerationSetting(RegenerationProcessKey key)
+        {
+            foreach (var setting in RegenerationSettings)
+            {
+                if (setting.Key.Equals(key)) return setting;
+            }
+            return PlanRegenerationSetting.Default(key);
+        }
+
+        // モジュールの持ち主の工程から、保存されたモジュールの列を引く（通常は素材の設定、再生は再生の設定）
+        // Look up saved modules by the owning process (standard: the material's settings; regeneration: its own settings)
+        public IReadOnlyList<Guid> ModulesOf(ProcessKey owner) => owner switch
+        {
+            StandardProcessKey standard => GetProcessSetting(standard.Material).ModuleItemGuids,
+            RegenerationProcessKey regeneration => GetRegenerationSetting(regeneration).ModuleItemGuids,
+            _ => throw new ArgumentException($"Unknown process key {owner}", nameof(owner)),
+        };
+
+        public bool TryGetNodePosition(ProcessKey process, out Vector2 position)
+        {
+            foreach (var node in NodePositions)
+            {
+                if (!node.Process.Equals(process)) continue;
+                position = node.Position;
+                return true;
+            }
+            position = default;
+            return false;
+        }
+    }
+}
+```
+
+（`TryGetNodePosition(MaterialKey, …)` の呼び出しが残っていればコンパイルエラーになるので、`ProcessKey.Standard(素材)` を渡す形に直す。）
+
+- [ ] **Step 7: 受信・送信の変換を書く**
+
+`ProductionPlanSnapshotConverter.cs` の `TryConvert` の `var nodes = ...` 以下を次にする（`snapshot = new ...` の行まで）:
+
+```csharp
+                var regenerations = new List<PlanRegenerationSetting>();
+                foreach (var process in json.RegenerationProcesses) regenerations.Add(new PlanRegenerationSetting(ToRegeneration(process.MaterialKind, process.MaterialGuidStr, process.RecipeGuidStr), ToModules(process.ModuleItemGuidStrs)));
+                // 通常と再生の箱の位置は1つの一覧にまとめる（画面は工程キーで引く）
+                // Merge standard and regeneration box positions into one list (the screen looks them up by process key)
+                var nodes = new List<PlanNodePosition>();
+                foreach (var node in json.NodePositions) nodes.Add(new PlanNodePosition(ProcessKey.Standard(ToMaterial(node.MaterialKind, node.MaterialGuidStr)), new Vector2(node.X, node.Y)));
+                foreach (var node in json.RegenerationNodePositions) nodes.Add(new PlanNodePosition(ToRegeneration(node.MaterialKind, node.MaterialGuidStr, node.RecipeGuidStr), new Vector2(node.X, node.Y)));
+                PlanBeltChoice belt = json.Belt.Mode == PlanBeltModeJson.Fixed ? new FixedBeltChoice(Guid.Parse(json.Belt.BlockGuidStr)) : AutoBeltChoice.Instance;
+
+                snapshot = new ProductionPlanSnapshot(json.PlanGuid, json.Name, targets, belt, processes, regenerations, nodes);
+                return true;
+```
+
+`ToProcess` の `var modules = new List<Guid>(); foreach (...) modules.Add(...);` の 2 行を `var modules = ToModules(process.ModuleItemGuidStrs);` にし、`ToMaterial` の下に足す:
+
+```csharp
+        private static RegenerationProcessKey ToRegeneration(PlanMaterialKindJson kind, string materialGuid, string recipeGuid)
+        {
+            return ProcessKey.Regeneration(ToMaterial(kind, materialGuid), Guid.Parse(recipeGuid));
+        }
+
+        private static List<Guid> ToModules(List<string> moduleItemGuids)
+        {
+            var modules = new List<Guid>();
+            foreach (var module in moduleItemGuids) modules.Add(Guid.Parse(module));
+            return modules;
+        }
+```
+
+`ProductionPlanWireWriter.ToWire` の `var nodes = ...` と `return ...` の 2 行を次にする（位置は工程キーの型で欄を分け、既定のままの再生の設定は送らない）:
+
+```csharp
+            var nodes = plan.NodePositions.Where(n => n.Process is StandardProcessKey)
+                .Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Process.Material), n.Process.Material.Guid, n.Position.x, n.Position.y)).ToList();
+            var regenerationNodes = new List<ProductionPlanRegenerationNodePositionJsonObject>();
+            foreach (var node in plan.NodePositions)
+            {
+                if (node.Process is RegenerationProcessKey key) regenerationNodes.Add(new ProductionPlanRegenerationNodePositionJsonObject(Kind(key.Material), key.Material.Guid, key.RecipeGuid, node.Position.x, node.Position.y));
+            }
+            var regenerations = plan.RegenerationSettings.Where(r => !r.IsDefault)
+                .Select(r => new ProductionPlanRegenerationProcessJsonObject(Kind(r.Key.Material), r.Key.Material.Guid, r.Key.RecipeGuid, r.ModuleItemGuids.Select(g => g.ToString()).ToList())).ToList();
+            return ProductionPlanMessagePack.FromJson(new ProductionPlanJsonObject(plan.PlanGuid, plan.Name, targets, belt, processes, nodes, regenerations, regenerationNodes));
+```
+
+（`StandardProcessKey`／`RegenerationProcessKey` 以外の工程キーは無い。）
+
+`ProductionPlanEditing.cs` を次の方針で書き換える（全体）:
+- `new ProductionPlanSnapshot(` の 7 か所すべてで、`processes`（または `plan.Processes`）の次の引数に `plan.RegenerationSettings` を足す。`CreateEmpty` は `Array.Empty<PlanRegenerationSetting>()`。
+- `SetNodePosition` と `RemoveUnusedPosition` を次にし、`SetProcessSetting` の下に `SetRegenerationSetting`・`SetModules` を足す:
+
+```csharp
+        public static ProductionPlanSnapshot SetRegenerationSetting(ProductionPlanSnapshot plan, PlanRegenerationSetting setting)
+        {
+            var settings = plan.RegenerationSettings.Where(s => !s.Key.Equals(setting.Key)).ToList();
+            if (!setting.IsDefault) settings.Add(setting);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, settings, plan.NodePositions);
+        }
+
+        // モジュールは持ち主の工程の型で保存先を分ける（通常は素材の設定、再生は再生の設定）
+        // Modules are stored by the owning process type (standard: material settings; regeneration: its own settings)
+        public static ProductionPlanSnapshot SetModules(ProductionPlanSnapshot plan, ProcessKey owner, IReadOnlyList<Guid> modules)
+        {
+            switch (owner)
+            {
+                case StandardProcessKey standard:
+                    var current = plan.GetProcessSetting(standard.Material);
+                    return SetProcessSetting(plan, new PlanProcessSetting(standard.Material, current.Machine, modules, current.Endpoint));
+                case RegenerationProcessKey regeneration:
+                    return SetRegenerationSetting(plan, new PlanRegenerationSetting(regeneration, modules));
+                default:
+                    throw new ArgumentException($"Unknown process key {owner}", nameof(owner));
+            }
+        }
+
+        public static ProductionPlanSnapshot SetNodePosition(ProductionPlanSnapshot plan, ProcessKey process, Vector2 position)
+        {
+            var nodes = plan.NodePositions.Where(n => !n.Process.Equals(process)).Append(new PlanNodePosition(process, position)).ToList();
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings, nodes);
+        }
+
+        internal static ProductionPlanSnapshot RemoveUnusedPosition(ProductionPlanSnapshot plan, Calculation.ProductionPlanResult graph)
+        {
+            var nodes = plan.NodePositions.ToList();
+            var stale = nodes.FindIndex(node => !graph.TryGetProcess(node.Process, out _));
+            if (stale < 0) return null; // silent-ok: 全位置が使用中 / 呼出元が件数超過を通知
+            nodes.RemoveAt(stale);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings, nodes);
+        }
+```
+
+（ファイルは 120 行前後。既存のコメントは残す。）
+
+`ProductionPlanResult.cs` の `TryGetProcess(MaterialKey, …)` の下に足す（Task 5 で `Key` 一致に置き換える）:
+
+```csharp
+        // 工程キーで引く。このタスクではまだ再生工程が無いので通常工程だけを引く
+        // Look up by process key; regeneration processes do not exist yet, so only standard ones resolve
+        public bool TryGetProcess(ProcessKey key, out ProcessResult process)
+        {
+            process = null;
+            return key is StandardProcessKey standard && TryGetProcess(standard.Material, out process);
+        }
+```
+
+`ProductionPlanEdits.cs` の `MoveNodeEdit` は素材のまま受け、保存は通常工程のキーにする（工程キーで受けるのは Task 6）: `ProductionPlanEditing.SetNodePosition(plan, _material, _position)` を `ProductionPlanEditing.SetNodePosition(plan, ProcessKey.Standard(_material), _position)` にする。
+
+`PlanGraphAutoLayout.cs:61` を、このタスクの間は通常工程の位置だけを素材に当てる形にする（Task 5 で工程キーの辞書に置き換える）:
+
+```csharp
+            var positions = saved.Where(node => node.Process is StandardProcessKey && component.ContainsKey(node.Process.Material)).ToDictionary(node => node.Process.Material, node => node.Position);
+```
+
+テストの追従（`new ProductionPlanSnapshot(` は `processes` の次に `Array.Empty<PlanRegenerationSetting>()`、既存の snapshot から作るものは `first.RegenerationSettings`／`plan.RegenerationSettings`。`new PlanNodePosition(素材, …)` は `new PlanNodePosition(ProcessKey.Standard(素材), …)`。`node.Material` は `node.Process.Material`）を Files の「追従のみ」の各ファイルに当てる。
+
+Run: `git grep -n -e "new ProductionPlanSnapshot(" -e "new PlanNodePosition(" -- 'moorestech_client/Assets/Scripts/*.cs'`
+Expected: 全行が 7 引数・`ProcessKey` 付きになっている（`Client.Ui.State/ProductionPlanner/Calculation` 以下の新規ファイルはまだ無い）。
+
+- [ ] **Step 8: クライアントの往復テストを書く**
+
+`Client.Tests/ProductionPlan/ProductionPlanRegenerationWireTest.cs`:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace Client.Tests.ProductionPlan
+{
+    /// <summary>
+    /// 再生の設定と箱の位置が、送る形と受ける形を往復しても工程キーごとに戻ることを確かめる
+    /// Verifies regeneration settings and box positions survive the wire round trip per process key
+    /// </summary>
+    public class ProductionPlanRegenerationWireTest
+    {
+        private static readonly MaterialKey Zeolite = MaterialKey.Item(Guid.Parse("30000000-0000-4000-8000-000000000001"));
+        private static readonly Guid Recipe = Guid.Parse("30000000-0000-4000-8000-0000000000a1");
+        private static readonly Guid Module = Guid.Parse("30000000-0000-4000-8000-0000000000c1");
+
+        [Test]
+        public void 再生の設定と位置が往復し通常の位置と取り違えない()
+        {
+            var regeneration = ProcessKey.Regeneration(Zeolite, Recipe);
+            var plan = new ProductionPlanSnapshot(Guid.Parse("30000000-0000-4000-8000-0000000000d1"), "再生", new[] { new PlanTarget(Zeolite.Guid, 10) }, AutoBeltChoice.Instance,
+                Array.Empty<PlanProcessSetting>(),
+                new[] { new PlanRegenerationSetting(regeneration, new[] { Module, Guid.Empty }), PlanRegenerationSetting.Default(ProcessKey.Regeneration(Zeolite, Guid.NewGuid())) },
+                new[] { new PlanNodePosition(ProcessKey.Standard(Zeolite), new Vector2(1f, 2f)), new PlanNodePosition(regeneration, new Vector2(-3f, 4f)) });
+
+            var wire = ProductionPlanWireWriter.ToWire(plan);
+            Assert.AreEqual(1, wire.RegenerationProcesses.Count, "既定のままの再生の設定は送らない");
+            var back = ProductionPlanSnapshotConverter.FromWire(new[] { wire }).Single();
+
+            CollectionAssert.AreEqual(new[] { Module, Guid.Empty }, back.ModulesOf(regeneration).ToArray());
+            CollectionAssert.IsEmpty(back.ModulesOf(ProcessKey.Standard(Zeolite)));
+            Assert.IsTrue(back.TryGetNodePosition(regeneration, out var regenerationPosition));
+            Assert.AreEqual(new Vector2(-3f, 4f), regenerationPosition);
+            Assert.IsTrue(back.TryGetNodePosition(ProcessKey.Standard(Zeolite), out var standardPosition));
+            Assert.AreEqual(new Vector2(1f, 2f), standardPosition);
+        }
+
+        [Test]
+        public void 工程キーは役割と再生レシピで区別する()
+        {
+            Assert.AreEqual(ProcessKey.Standard(Zeolite), ProcessKey.Standard(Zeolite));
+            Assert.AreNotEqual(ProcessKey.Standard(Zeolite), ProcessKey.Regeneration(Zeolite, Recipe));
+            Assert.AreNotEqual(ProcessKey.Regeneration(Zeolite, Recipe), ProcessKey.Regeneration(Zeolite, Guid.NewGuid()));
+            Assert.AreEqual(Zeolite.ToNodeKey(), ProcessKey.Standard(Zeolite).ToNodeKey(), "通常工程の箱のキーは素材のキーのまま");
+            StringAssert.EndsWith($"/regeneration:{Recipe:N}", ProcessKey.Regeneration(Zeolite, Recipe).ToNodeKey());
+        }
+    }
+}
+```
+
+- [ ] **Step 9: コンパイルし、テストを通す**
+
+Run: `uloop launch ./moorestech_client --restart`（サーバーに新しい `.cs` を足したため。スキルの注意）→ `uloop compile --project-path ./moorestech_client`
+Expected: ErrorCount 0
+
+Run: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "SaveMigration|SaveLoadPreparer|ProductionPlan|PlanGraph|ProductionPlanner|MigrationLoad"`
+Expected: PASS（`SaveMigrationChainTest`・`SaveLoadPreparerTestFixture` を使う全件・`ProductionPlanSaveLoadTest`・`ProductionPlanProtocolTest`・`ProductionPlanDatastoreTest`・新規 4 件・クライアントの生産計画の既存テスト）。`WorldSaveAllInfo.CurrentVersion` を比べる既存の移行ロード（`BlueprintMigrationLoadTest`・`Tier9GoldenSaveMigrationTest` など）も `SaveMigration|MigrationLoad` に入るので同時に確かめる。
+
+- [ ] **Step 10: コミットする**
+
+```bash
+git add moorestech_server/Assets/Scripts/Game.ProductionPlan moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan moorestech_server/Assets/Scripts/Game.SaveLoad moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs moorestech_server/Assets/Scripts/Tests moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests
+git commit -m "生産計画のセーブ形式を版14にし、再生工程のモジュールと箱の位置の欄を足す
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+（Unity が作った新規ファイル・フォルダ〈`V13ToV14`〉の `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
+
+### Task 5: 計算に再生工程を足す（ProcessKey・割当ループ）
 
 **Files:**
 - Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Keys/ProcessKey.cs`
@@ -573,7 +1632,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: 既存 `ProcessResolver.ListCandidates(ProductionCatalog, MaterialKey)`（候補順＝自動選定の順）、`RecipeProcess.IsAutoCycleFallback`、`ProductionRecipe.BaseRecipeGuid/RecipeGuid/OutputPerCraft/InputPerCraft/CycleTicks`、`MaterialRunRatio`
-- Produces（Task 5 が使う）:
+- Produces（Task 6 が使う）:
   - `public readonly struct ProcessKey : IEquatable<ProcessKey>` — `MaterialKey Material`、`ProcessRole Role`、`static ProcessKey Standard(MaterialKey)`、`static ProcessKey Regeneration(MaterialKey, Guid recipeGuid)`、`string ToNodeKey()`
   - `public enum ProcessRole { Standard, Regeneration }`
   - `ProcessResult.Key`（`ProcessKey`）、`ProcessResult.IsRegeneration`（`bool`）
@@ -2200,7 +3259,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 
 - [ ] **Step 17: グラフの画面の型を追従させる**
 
-`PlanGraphTabView.cs` の `UpdateRetainedNodes` の選択と位置を工程キーにする（再生の箱の押下の扱いは Task 5）:
+`PlanGraphTabView.cs` の `UpdateRetainedNodes` の選択と位置を工程キーにする（再生の箱の押下の扱いは Task 6）:
 
 ```csharp
                 node.Card.EnableInClassList("plan-node-card--selected", selected.HasValue && model.ProcessKey.Equals(ProcessKey.Standard(selected.Value)));
@@ -2232,9 +3291,9 @@ git commit -m "生産計画の計算で、計画内で出る使用済み品を�
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-（Unity が作った新規ファイル・フォルダの `.meta` も同じコミットに入れる。`git status --short` で Task 4 の分の未追跡が残っていないことを確かめる。）
+（Unity が作った新規ファイル・フォルダの `.meta` も同じコミットに入れる。`git status --short` で Task 5 の分の未追跡が残っていないことを確かめる。）
 
-### Task 5: 再生工程に「再生」の札を付け、毎分に再生分を入れ、押下を無視する
+### Task 6: 再生工程に「再生」の札を付け、毎分に再生分を入れ、押下を無視する
 
 **Files:**
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs:35,58-66,88-96`
@@ -2246,8 +3305,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/RegenerationGraphTabViewTest.cs`
 
 **Interfaces:**
-- Consumes: Task 4 の `ProcessKey`・`ProcessResult.IsRegeneration`・`PlanGraphNodeViewModel.IsRegeneration/RegeneratedPerMinute`・`PlanTreeRow.IsRegeneration`・`MergedListRow.RegeneratedPerMinute`、Task 2 の `LocalizationKeys.Ui.ProductionPlanner.Recycled`
-- Produces: グラフの再生の箱の名前 `plan-node-<素材キー>/regeneration:<レシピGUID N形式>`、札のクラス `plan-node-card__recycled`（Task 6 の録画が探す）
+- Consumes: Task 5 の `ProcessKey`・`ProcessResult.IsRegeneration`・`PlanGraphNodeViewModel.IsRegeneration/RegeneratedPerMinute`・`PlanTreeRow.IsRegeneration`・`MergedListRow.RegeneratedPerMinute`、Task 2 の `LocalizationKeys.Ui.ProductionPlanner.Recycled`
+- Produces: グラフの再生の箱の名前 `plan-node-<素材キー>/regeneration:<レシピGUID N形式>`、札のクラス `plan-node-card__recycled`（Task 7 の録画が探す）
 
 - [ ] **Step 1: グラフの L1 テストを書く**
 
@@ -2490,7 +3549,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 （Unity が作った `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
 
-### Task 6: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・台数の小数・文言）
+### Task 7: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・台数の小数・文言）
 
 L1 では、実入力でレシピビューアから開く通し・実マスタ（v8）の再生の数値・画面上の札と文言が確かめられない。プレイテスト DSL で通す。
 
@@ -2498,7 +3557,7 @@ L1 では、実入力でレシピビューアから開く通し・実マスタ�
 - Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`
 
 **Interfaces:**
-- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 4 の `ProcessKey.Regeneration`、Task 5 の札のクラス `plan-node-card__recycled`
+- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 5 の `ProcessKey.Regeneration`、Task 6 の札のクラス `plan-node-card__recycled`
 - Produces: 録画・スクショ 6 枚・`result.json`
 
 - [ ] **Step 1: シナリオを書く**
@@ -2669,15 +3728,15 @@ git commit -m "生産計画の見るだけの入口とゼオライトの再生�
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-### Task 7: 全ブランチレビュー
+### Task 8: 全ブランチレビュー
 
 - [ ] 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）
-- [ ] レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 6 の unityプレイ録画テストを反映後のバイナリで再実施してから完了とする（ユニットテスト通過・ログ無音は代替にならない）
+- [ ] レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 7 の unityプレイ録画テストを反映後のバイナリで再実施してから完了とする（ユニットテスト通過・ログ無音は代替にならない）
 
-### Task 8: PR 作成
+### Task 9: PR 作成
 
 - [ ] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。全実装タスク完了＝完了ではない。PR未作成のまま終わるのはplan未完了である。
-- [ ] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 6 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
+- [ ] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 7 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
 - [ ] PR の向き先は master だけ（プレイテスト用リリースブランチには出さない。ADR 0108 追補「届け先」）
 
 ---
@@ -2699,8 +3758,8 @@ planning 中に決めたこと（agent前提）:
 - **台数の括弧は「1 桁 → 2 桁 → 整数＋0.01」。** 2 桁にするのは 1 桁で切り上げ台数と食い違うときだけ。1e15 以上の巨大値は従来どおり全桁。
 - **文言の英語・ドイツ語・韓国語も ADR の日本語と同じ意味に揃える。** `stopHere` は ADR では英語のみの直しだが、ドイツ語・韓国語も旧英語の意味（「別ラインから供給」）だったので同じ意味に直す。CSV は引用符なしなので値にカンマを入れない（`beltLockedFixed` の英語は「locked; calculated with auto」）。
 - **「生産計画を開く」は、計画の一覧が未取得なら取り寄せてから遷移する。** 画面のモデルは一覧が揃わず 0 件のとき「取得失敗」の画面を出すため（前例: `AddTargetAndOpen` の `EnsureList`）。取得失敗はトースト＋ストアのエラーログ。
-- **Task の切り方: 計算と、それに型で依存する VM・モジュール引き継ぎ・グラフの型追従は Task 4 にまとめ、Task 4 の終わりでコンパイル・テスト・コミットする。** Task 5 は画面の札・毎分・押下の無視・用語集だけ。各タスクの終わりで緑にするため（`PlanEdge` の改名はビュー側まで直さないとコンパイルが通らない）。
-- **v8 の実マスタの 2 件（`Calculation.V8`）は Task 4 で必ず流す。** 負の需要を通した全品目の未収束 0 件の確認はそこにしか無いため、未実行での完了は不可。
+- **Task の切り方: 計算と、それに型で依存する VM・モジュール引き継ぎ・グラフの型追従は Task 5 にまとめ、Task 5 の終わりでコンパイル・テスト・コミットする。** Task 6 は画面の札・毎分・押下の無視・用語集だけ。各タスクの終わりで緑にするため（`PlanEdge` の改名はビュー側まで直さないとコンパイルが通らない）。
+- **v8 の実マスタの 2 件（`Calculation.V8`）は Task 5 で必ず流す。** 負の需要を通した全品目の未収束 0 件の確認はそこにしか無いため、未実行での完了は不可。
 - **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移す（Task 3 Step 7）。
 - **0 件の画面は既存の案内文のままにし、「＋目標を追加」は出さない。** ADR の「計画が 1 件も無ければ空の画面と「＋目標を追加」」とずれるが、0 件では足す先の計画が無く、案内文が「新しい計画」へ誘導するため。
 - **録画テストは必要（ランタイムの UI と実マスタの計算に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
