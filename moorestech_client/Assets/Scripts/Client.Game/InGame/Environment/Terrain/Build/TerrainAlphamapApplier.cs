@@ -32,8 +32,7 @@ namespace Client.Game.InGame.Environment.Terrain.Build
 
             // Unityは解像度とレイヤー表から平面テクスチャを確保するため、アップロード前にこの順で設定する
             // Unity allocates plane textures from resolution and layers, so set them in this order before uploading
-            var appliedResolution = TerrainAlphamapDownsampler.ResolveAppliedResolution(alphamap.Resolution);
-            terrainData.alphamapResolution = appliedResolution;
+            terrainData.alphamapResolution = alphamap.Resolution;
             terrainData.terrainLayers = terrainLayers;
             var alphamapTextures = terrainData.alphamapTextures;
 
@@ -42,19 +41,7 @@ namespace Client.Game.InGame.Environment.Terrain.Build
                 cancellationToken.ThrowIfCancellationRequested();
                 // テクスチャの生バッファへ直接写す。中間配列を挟むとタイル毎に平面ぶんのフルサイズ確保が増える
                 // Copy straight into the texture's raw buffer; an intermediate array would add one full-size allocation per plane per tile
-                if (appliedResolution == alphamap.Resolution)
-                {
-                    alphamap.Planes[planeIndex].Span.CopyTo(alphamapTextures[planeIndex].GetRawTextureData<byte>().AsSpan());
-                }
-                else
-                {
-                    // 縮小は画素数が多くロード画面を止めるため、スレッドプールで行ってから載せる
-                    // Shrinking touches many texels and would stall the loading screen, so run it on the thread pool before uploading
-                    var plane = alphamap.Planes[planeIndex];
-                    var downsampled = await UniTask.RunOnThreadPool(() => TerrainAlphamapDownsampler.Downsample(plane.Span, alphamap.Resolution, appliedResolution), true, cancellationToken);
-                    cancellationToken.ThrowIfCancellationRequested();
-                    downsampled.AsSpan().CopyTo(alphamapTextures[planeIndex].GetRawTextureData<byte>().AsSpan());
-                }
+                alphamap.Planes[planeIndex].Span.CopyTo(alphamapTextures[planeIndex].GetRawTextureData<byte>().AsSpan());
                 alphamapTextures[planeIndex].Apply(false);
 
                 // 平面ごとに制御を返し、Editor終了時は次の更新を待たずキャンセルを伝える
@@ -67,7 +54,7 @@ namespace Client.Game.InGame.Environment.Terrain.Build
             // Writing the textures directly must be announced to the terrain, or its basemap and collision keep the old weights
             cancellationToken.ThrowIfCancellationRequested();
             terrainData.DirtyTextureRegion(
-                TerrainData.AlphamapTextureName, new RectInt(0, 0, appliedResolution, appliedResolution), false);
+                TerrainData.AlphamapTextureName, new RectInt(0, 0, alphamap.Resolution, alphamap.Resolution), false);
         }
     }
 }
