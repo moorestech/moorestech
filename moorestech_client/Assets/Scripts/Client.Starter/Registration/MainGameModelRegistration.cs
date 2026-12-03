@@ -1,3 +1,4 @@
+using Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConnect;
 using Client.Game.InGame.ColliderStreaming;
 using Client.Game.InGame.ColliderStreaming.Block;
 using Client.Game.InGame.BlockSystem.StateProcessor;
@@ -118,6 +119,7 @@ namespace Client.Starter.Registration
             // Holds no polling; it applies the handshake full state and subscribes to place/remove events on construction, so it is resolved once at startup
             builder.Register<WorldDataHandler>(Lifetime.Singleton);
             builder.RegisterEntryPoint<BlockStateEventHandler>();
+            builder.RegisterEntryPoint<ElectricWireBlockGridTracker>();
             builder.Register<ColliderDistanceCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
             builder.RegisterEntryPoint<BlockColliderCullingRegisterService>();
             builder.Register<BlockPreviewRadiusCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
