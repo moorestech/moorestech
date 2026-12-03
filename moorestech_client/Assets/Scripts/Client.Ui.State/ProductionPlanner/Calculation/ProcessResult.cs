@@ -32,7 +32,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     public sealed class ProcessResult
     {
         public ResolvedProcess Process { get; }
-        public MaterialKey EquipmentOwner { get; }
+        public ProcessKey Key { get; }
+        public bool IsRegeneration => Key is RegenerationProcessKey;
+        public ProcessKey ModuleOwner { get; }
         public double ProducedPerMinute { get; }
         public double DemandPerMinute { get; }
         internal MaterialRunRatio ExactProducedPerMinute { get; }
@@ -44,10 +46,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public bool IsTarget { get; }
         public bool IsAutoCycleFallback => Process is RecipeProcess { IsAutoCycleFallback: true };
 
-        public ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
+        public ProcessResult(ResolvedProcess process, ProcessKey moduleOwner, double producedPerMinute, double demandPerMinute, double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
         {
             Process = process;
-            EquipmentOwner = equipmentOwner;
+            Key = ProcessKey.Standard(process.Material);
+            ModuleOwner = moduleOwner;
             ProducedPerMinute = producedPerMinute;
             DemandPerMinute = demandPerMinute;
             ExactProducedPerMinute = double.IsFinite(producedPerMinute) ? MaterialRunRatio.FromDouble(producedPerMinute) : default;
@@ -59,12 +62,20 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             IsTarget = isTarget;
         }
 
-        internal ProcessResult(ResolvedProcess process, MaterialKey equipmentOwner, MaterialRunRatio producedPerMinute, MaterialRunRatio demandPerMinute,
+        internal ProcessResult(ResolvedProcess process, ProcessKey moduleOwner, MaterialRunRatio producedPerMinute, MaterialRunRatio demandPerMinute,
             double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
-            : this(process, equipmentOwner, producedPerMinute.Runs, demandPerMinute.Runs, surplusPerMinute, machineCount, modifiers, power, isTarget)
+            : this(process, moduleOwner, producedPerMinute.Runs, demandPerMinute.Runs, surplusPerMinute, machineCount, modifiers, power, isTarget)
         {
             ExactProducedPerMinute = producedPerMinute;
             ExactDemandPerMinute = demandPerMinute;
+        }
+
+        // 再生工程用。値は割当の結果から出す。不足分を上限に割り当てるので余剰は無く、目標は通常工程が持つ
+        // For regeneration processes, derived from the assignment; it is capped by the shortfall so has no surplus, and targets belong to the standard process
+        internal ProcessResult(RegenerationRun run, double machineCount, ProcessPower power)
+            : this(run.Process, run.Key, run.Returned, run.Returned, 0d, machineCount, run.Modifiers, power, false)
+        {
+            Key = run.Key;
         }
 
         // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）

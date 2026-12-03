@@ -99,10 +99,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
             var baseContext = (PlanContext)vm.Plan;
             var baseResult = baseContext.Result;
-            var edge = baseResult.Edges.Single(input => input.To.Equals(baseResult.Processes.Single(process => process.IsTarget).Process.Material));
+            var edge = baseResult.Edges.Single(input => input.ToProcess.Equals(baseResult.Processes.Single(process => process.IsTarget).Key));
             // 閉路と行数超過を同時に作る
             // Build a cycle and exceed the row limit together.
-            var loop = new PlanEdge(edge.To, edge.From, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
+            var loop = new PlanEdge(edge.ToProcess, edge.FromProcess, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
             var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power);
             var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
@@ -125,8 +125,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var baseResult = baseContext.Result;
             var target = baseResult.Processes.Single(process => process.IsTarget);
             var producer = baseResult.Processes.First(process => !process.IsTarget);
-            var coproduct = new ProcessResult(target.Process, target.Process.Material, 0d, 30d, 10d, 0d, target.Modifiers, ProcessPower.None, true);
-            var byproductEdge = new PlanEdge(producer.Process.Material, target.Process.Material, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
+            var coproduct = new ProcessResult(target.Process, target.Key, 0d, 30d, 10d, 0d, target.Modifiers, ProcessPower.None, true);
+            var byproductEdge = new PlanEdge(producer.Key, target.Key, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
             var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power);
             var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);

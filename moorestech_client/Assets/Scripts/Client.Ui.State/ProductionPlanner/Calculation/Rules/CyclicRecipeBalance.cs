@@ -12,12 +12,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal static class CyclicRecipeBalance
     {
-        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)
+        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, RegenerationFlows regeneration, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)
         {
             rates = new Dictionary<MaterialKey, MaterialRunRatio>();
             var componentCounts = new Dictionary<MaterialKey, double>();
             recipeCounts = componentCounts;
-            var demands = targets.GroupBy(target => MaterialKey.Item(target.ItemGuid)).ToDictionary(group => group.Key, group => group.Aggregate(default(MaterialRunRatio), (sum, target) => sum + MaterialRunRatio.FromDouble(target.PerMinute)));
+            // 群ごとの解は正味の需要で解くので、起点の充当（再生の戻す量）を需要から引く（負の需要は他の群の消費で打ち消される）
+            // Groups solve net demand, so subtract the seeded credit (regeneration returns) from demand (negative demand cancels against other groups' consumption)
+            var (demands, seedCredit) = regeneration.SeedTotals(targets);
+            foreach (var (material, amount) in seedCredit) demands[material] = (demands.TryGetValue(material, out var current) ? current : default) - amount;
             var materials = CollectDemands();
             var groups = materials.Where(material => table.Get(material) is RecipeProcess)
                 .GroupBy(material => ((RecipeProcess)table.Get(material)).Recipe)

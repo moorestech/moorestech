@@ -19,7 +19,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 BuildRecipe(SmeltRecipe, Furnace, 1d, Array.Empty<MaterialAmount>(), new[] { Amount(Dust, 10), Amount(Slag, 12), Amount(Ingot, 5) }),
             }, Array.Empty<ProductionSource>());
             var plan = MakePlan(new[] { Target(Dust, 1.5), Target(Slag, 2.5), Target(Ingot, 1.8) });
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
             var first = solution.RunRate.TryGetValue(Dust, out var dust) ? dust : 0d;
@@ -48,7 +48,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.IsTrue(result.TryGetProcess(Slag, out var slag));
             Assert.AreEqual(quantity, slag.DemandPerMinute);
-            Assert.AreEqual(quantity, result.Edges.Single(edge => edge.From.Equals(Slag) && edge.To.Equals(Ingot)).PerMinute);
+            Assert.AreEqual(quantity, result.Edges.Single(edge => edge.FromProcess.Material.Equals(Slag) && edge.ToProcess.Material.Equals(Ingot)).PerMinute);
             Assert.AreEqual(watts, result.Power.ElectricWatts);
         }
 
@@ -89,7 +89,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(fromSource ? 100d : 80d, slag.Power.ElectricWatts);
 
             var exactDemand = MaterialRunRatio.FromDouble(target) * MaterialRunRatio.FromDouble(7d) / MaterialRunRatio.FromDouble(3d);
-            var edge = result.Edges.Single(link => link.From.Equals(Slag) && link.To.Equals(Ingot));
+            var edge = result.Edges.Single(link => link.FromProcess.Material.Equals(Slag) && link.ToProcess.Material.Equals(Ingot));
             Assert.Greater(exactDemand.CompareTo(MaterialRunRatio.FromDouble(60d)), 0);
             Assert.AreEqual(0, exactDemand.CompareTo(slag.ExactDemandPerMinute));
             Assert.AreEqual(0, exactDemand.CompareTo(slag.ExactProducedPerMinute));
@@ -107,7 +107,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.AreEqual(120d, ore.DemandPerMinute);
             Assert.AreEqual(machines, ore.MachineCountCeiling);
             Assert.AreEqual(machines * 50d, ore.Power.ElectricWatts);
-            var edge = result.Edges.Single(link => link.From.Equals(Ore) && link.To.Equals(Dust));
+            var edge = result.Edges.Single(link => link.FromProcess.Material.Equals(Ore) && link.ToProcess.Material.Equals(Dust));
             Assert.AreEqual(120d, edge.PerMinute);
             Assert.AreEqual(belts, ((ItemBeltLoad)edge.Belt).Belts);
         }

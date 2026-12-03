@@ -15,6 +15,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         private readonly ProductionPlanSnapshot _plan;
         private readonly Dictionary<MaterialKey, ResolvedProcess> _processes = new();
         private readonly Dictionary<MaterialKey, ProcessModifiers> _modifiers = new();
+        private readonly Dictionary<RegenerationProcessKey, ProcessModifiers> _regenerationModifiers = new();
 
         public ProcessTable(ProductionCatalog catalog, ProductionPlanSnapshot plan)
         {
@@ -35,6 +36,20 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             if (_modifiers.TryGetValue(material, out var cached)) return cached;
             var modifiers = Get(material) is RecipeProcess recipe ? ProcessModifiers.From(_catalog, recipe.Recipe.Machine, _plan.GetProcessSetting(material).ModuleItemGuids) : ProcessModifiers.None;
             _modifiers[material] = modifiers;
+            return modifiers;
+        }
+
+        // 作り方が「自動」か（再生は自動の素材だけに入れる。裁定 2026-12-04）
+        // Whether the route is automatic (regeneration only goes to automatic materials; ruling 2026-12-04)
+        internal bool IsAutoChoice(MaterialKey material) => _plan.GetProcessSetting(material).Machine is AutoMachineChoice;
+
+        // 再生工程のモジュール倍率。機械は再生レシピの機械、モジュールは再生の設定から（割当の回ごとに引くのでログが重ならないよう覚える）
+        // Module multipliers of a regeneration process: the recycling recipe's machine and the regeneration settings (cached so per-round lookups do not repeat logs)
+        internal ProcessModifiers RegenerationModifiersOf(RegenerationProcessKey key, RecipeProcess process)
+        {
+            if (_regenerationModifiers.TryGetValue(key, out var cached)) return cached;
+            var modifiers = ProcessModifiers.From(_catalog, process.Recipe.Machine, _plan.GetRegenerationSetting(key).ModuleItemGuids);
+            _regenerationModifiers[key] = modifiers;
             return modifiers;
         }
 

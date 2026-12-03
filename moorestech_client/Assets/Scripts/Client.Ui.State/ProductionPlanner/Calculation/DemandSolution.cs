@@ -20,26 +20,32 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         internal IReadOnlyDictionary<MaterialKey, double> MachineCounts { get; }
         internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactRates { get; }
         internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactDemand { get; }
+        internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactCredit { get; }
         public IReadOnlyDictionary<MaterialKey, double> GrossDemand { get; }
         public IReadOnlyDictionary<MaterialKey, double> ByproductCredit { get; }
         public IReadOnlyList<MaterialKey> Materials { get; }
 
         internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials)
-            : this(status, runRate, machineCounts, grossDemand, byproductCredit, materials, new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>())
+            : this(status, runRate, machineCounts, grossDemand, byproductCredit, materials, new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>())
         {
         }
 
         internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials,
-            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactDemand)
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactDemand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactCredit)
         {
             Status = status;
             RunRate = runRate;
             MachineCounts = machineCounts;
             ExactRates = exactRates;
             ExactDemand = exactDemand;
+            ExactCredit = exactCredit;
             GrossDemand = grossDemand;
             ByproductCredit = byproductCredit;
             Materials = materials;
         }
+
+        // 再生の割当が収まらなかったとき、最後の解を未収束として出す
+        // Show the last solution as not converged when the regeneration assignment did not settle
+        internal DemandSolution AsNotConverged() => new(DemandSolveStatus.NotConverged, RunRate, MachineCounts, GrossDemand, ByproductCredit, Materials, ExactRates, ExactDemand, ExactCredit);
     }
 }

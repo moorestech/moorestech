@@ -30,7 +30,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         {
             // 分離する場合に備え、元の設備の有効な装着を保つ
             // Preserve valid modules on the previous equipment in case the choice splits the equipment.
-            var originalOwner = current.EquipmentOwner;
+            var originalOwner = current.ModuleOwner.Material;
             var originalModules = plan.GetProcessSetting(originalOwner).ModuleItemGuids;
             var edited = FitOwner(plan, originalOwner, current.Process, originalModules, catalog);
             var fittedForChoice = Fit(originalModules, candidate, catalog);
@@ -39,9 +39,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // 共有設備の受け持ち素材は変更後の計算で決まる。装着列は設備の持ち主へ置く
             // The recalculation identifies the equipment owner after the change. Store the module slots on that owner.
             var resolution = ProductionPlanCalculator.Calculate(catalog, edited);
-            if (!resolution.TryGetProcess(material, out var chosen) || chosen.EquipmentOwner.Equals(material))
+            if (!resolution.TryGetProcess(material, out var chosen) || chosen.ModuleOwner.Equals(ProcessKey.Standard(material)))
                 return TransferRecipeModules(catalog, plan, edited, resolution);
-            var newOwner = chosen.EquipmentOwner;
+            var newOwner = chosen.ModuleOwner.Material;
             var ownerModules = newOwner.Equals(originalOwner) ? originalModules : edited.GetProcessSetting(newOwner).ModuleItemGuids;
             edited = FitOwner(edited, newOwner, chosen.Process, ownerModules, catalog);
             edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(material, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce));
@@ -60,21 +60,28 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // Carry modules with active recipe equipment when its representative material changes.
             if (!before.Processes.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
             var previous = ProductionPlanCalculator.Calculate(catalog, before);
-            var owners = previous.Processes.Where(row => row.Process is RecipeProcess && 0d < row.MachineCount)
-                .ToDictionary(row => ((RecipeProcess)row.Process).Recipe, row => row.EquipmentOwner);
+            var owners = previous.Processes.Where(IsCarrier).ToDictionary(row => ((RecipeProcess)row.Process).Recipe, row => row.ModuleOwner.Material);
             foreach (var row in resolution.Processes)
             {
-                if (row.Process is not RecipeProcess recipe || row.MachineCount <= 0d ||
-                    !owners.TryGetValue(recipe.Recipe, out var owner) || owner.Equals(row.EquipmentOwner)) continue;
-                edited = FitOwner(edited, row.EquipmentOwner, recipe, before.GetProcessSetting(owner).ModuleItemGuids, catalog);
+                if (!IsCarrier(row) || !owners.TryGetValue(((RecipeProcess)row.Process).Recipe, out var owner) || owner.Equals(row.ModuleOwner.Material)) continue;
+                var recipe = (RecipeProcess)row.Process;
+                edited = FitOwner(edited, row.ModuleOwner.Material, recipe, before.GetProcessSetting(owner).ModuleItemGuids, catalog);
                 // 選び直した素材が別の機械を動かす場合は、その機械向けの装着を残す
                 // Retain modules fitted to a different machine chosen for the previous material.
-                if (resolution.TryGetProcess(owner, out var other) && other.EquipmentOwner.Equals(owner) &&
+                if (resolution.TryGetProcess(owner, out var other) && other.ModuleOwner.Equals(ProcessKey.Standard(owner)) &&
                     ProcessMachineMath.TryGetMachine(other.Process, out _)) continue;
                 var setting = edited.GetProcessSetting(owner);
                 edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(owner, setting.Machine, Array.Empty<Guid>(), setting.Endpoint));
             }
             return edited;
+
+            #region Internal
+
+            // 動いている通常のレシピ工程だけが引き継ぎの対象。再生工程は自分のキーでモジュールを持ち、作り方の付け替えでは引き継がない（同じレシピが通常工程にも出ると重複キーになるため外す）
+            // Only running standard recipe processes carry modules; regeneration keeps its own key and is not carried over (a shared recipe would duplicate a key)
+            static bool IsCarrier(ProcessResult row) => !row.IsRegeneration && row.Process is RecipeProcess && 0d < row.MachineCount;
+
+            #endregion
         }
 
         private static ProductionPlanSnapshot FitOwner(ProductionPlanSnapshot plan, MaterialKey material, ResolvedProcess process, IReadOnlyList<Guid> modules, ProductionCatalog catalog)

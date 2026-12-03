@@ -24,7 +24,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
                 new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
             });
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
@@ -89,7 +89,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var targets = shared ? new[] { Target(Ingot, 1), Target(Slag, demand) } : new[] { Target(Ingot, demand) };
             var plan = Plan(targets, Array.Empty<PlanProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.AreEqual(400d / 3d, solution.RunRate[Ingot]);
@@ -99,7 +99,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             if (shared)
             {
                 Assert.IsTrue(result.TryGetProcess(Slag, out var byproduct));
-                Assert.AreEqual(Ingot, byproduct.EquipmentOwner);
+                Assert.AreEqual(ProcessKey.Standard(Ingot), byproduct.ModuleOwner);
                 Assert.AreEqual(0d, byproduct.MachineCountCeiling);
                 Assert.AreEqual(demand, solution.ByproductCredit[Slag]);
             }

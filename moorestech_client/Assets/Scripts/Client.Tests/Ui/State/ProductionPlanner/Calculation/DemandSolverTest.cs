@@ -191,7 +191,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
         private static DemandSolution Solve(Client.Ui.State.ProductionPlanner.Catalog.ProductionCatalog catalog, ProductionPlanSnapshot plan)
         {
-            return DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            return DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
         }
     }
 }

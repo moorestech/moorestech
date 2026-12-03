@@ -23,7 +23,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             var plan = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, new[] { setting });
             var before = ProductionPlanCalculator.Calculate(catalog, plan);
             Assert.IsTrue(before.TryGetProcess(Slag, out var byproduct));
-            Assert.AreEqual(Ingot, byproduct.EquipmentOwner);
+            Assert.AreEqual(ProcessKey.Standard(Ingot), byproduct.ModuleOwner);
 
             var candidate = chooseAuto ? null : ProcessResolver.ListCandidates(catalog, Slag).Single();
             var edit = new ChooseMachineEdit(Slag, candidate, chooseAuto);

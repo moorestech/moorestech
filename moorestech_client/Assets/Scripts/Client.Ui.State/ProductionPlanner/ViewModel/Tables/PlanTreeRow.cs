@@ -20,6 +20,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         public bool IsCycle { get; }
         public bool IsRecycled { get; }
         public bool IsByproductSource { get; }
+        public bool IsRegeneration => Process.IsRegeneration;
 
         internal PlanTreeRow(IReadOnlyList<bool> ancestorHasNext, bool hasNextSibling, ProcessResult process, double perMinute, double machineCount, bool isCycle, bool isByproductSource, bool isRecycled)
         {

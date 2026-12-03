@@ -59,7 +59,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
             Assert.AreEqual(3000d, ingot.ProducedPerMinute, 1e-9);
             Assert.AreEqual(3000d, ingot.DemandPerMinute, 1e-9);
-            Assert.AreEqual(2970d, result.Edges.Single(e => e.From.Equals(Ingot) && e.To.Equals(Ingot)).PerMinute, 1e-9);
+            Assert.AreEqual(2970d, result.Edges.Single(e => e.FromProcess.Material.Equals(Ingot) && e.ToProcess.Material.Equals(Ingot)).PerMinute, 1e-9);
 
             #region Internal
 
@@ -74,7 +74,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var split = BuildRecipe(SplitRecipe, Furnace, 6, new[] { Amount(Slag, 9) }, new[] { Amount(Dust, 2), Amount(Slag, 10) });
             var catalog = BuildCatalog(new[] { split }, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
             var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, Array.Empty<PlanProcessSetting>());
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
@@ -114,11 +114,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public void 矢印ごとにベルト本数を出し液体には出さない()
         {
             var result = ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>()));
-            var dustEdge = result.Edges.Single(e => e.From.Equals(Dust) && e.To.Equals(Ingot));
+            var dustEdge = result.Edges.Single(e => e.FromProcess.Material.Equals(Dust) && e.ToProcess.Material.Equals(Ingot));
             Assert.AreEqual(150d, dustEdge.PerMinute, 1e-9);
             Assert.AreEqual(2, ((ItemBeltLoad)dustEdge.Belt).Belts, "150/分 ÷ 120/分 を切り上げ");
-            Assert.IsInstanceOf<FluidLoad>(result.Edges.Single(e => e.From.Equals(Water)).Belt);
-            var slagEdge = result.Edges.Single(e => e.From.Equals(Ingot) && e.To.Equals(Slag));
+            Assert.IsInstanceOf<FluidLoad>(result.Edges.Single(e => e.FromProcess.Material.Equals(Water)).Belt);
+            var slagEdge = result.Edges.Single(e => e.FromProcess.Material.Equals(Ingot) && e.ToProcess.Material.Equals(Slag));
             Assert.AreEqual(PlanEdgeKind.Byproduct, slagEdge.Kind);
             Assert.IsTrue(result.TryGetProcess(Slag, out var slag));
             Assert.AreEqual(150d, slag.SurplusPerMinute, 1e-9, "誰も使わない鉱滓は余剰");
@@ -132,18 +132,18 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var fast = Belt(3, 1, 600);
             var catalog = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { fast, slow });
             var plan = Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>());
-            Assert.AreEqual(3, ((ItemBeltLoad)ProductionPlanCalculator.Calculate(catalog, plan).Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
+            Assert.AreEqual(3, ((ItemBeltLoad)ProductionPlanCalculator.Calculate(catalog, plan).Edges.Single(e => e.ToProcess.Material.Equals(Ingot)).Belt).Belts);
 
             var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.Processes, plan.RegenerationSettings, plan.NodePositions);
             var result = ProductionPlanCalculator.Calculate(catalog, fixedPlan);
-            Assert.AreEqual(1, ((ItemBeltLoad)result.Edges.Single(e => e.To.Equals(Ingot)).Belt).Belts);
+            Assert.AreEqual(1, ((ItemBeltLoad)result.Edges.Single(e => e.ToProcess.Material.Equals(Ingot)).Belt).Belts);
 
             var locked = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { slow });
             var fallback = ProductionPlanCalculator.Calculate(locked, fixedPlan);
             var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(fixedPlan, fallback, locked, false, default, false);
             var rows = Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceRowsBuilder.Build(context);
             Assert.AreEqual(fast.BlockGuid, rows.Single(row => row.IsSelected && row.Kind == Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceKind.LockedFixed).BlockGuid);
-            Assert.AreEqual(3, ((ItemBeltLoad)fallback.Edges.Single(edge => edge.To.Equals(Ingot)).Belt).Belts);
+            Assert.AreEqual(3, ((ItemBeltLoad)fallback.Edges.Single(edge => edge.ToProcess.Material.Equals(Ingot)).Belt).Belts);
 
             #region Internal
 

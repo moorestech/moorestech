@@ -18,21 +18,21 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         public static IReadOnlyList<PlanTreeRow> Build(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets, out bool truncated)
         {
             var rows = new List<PlanTreeRow>();
-            var path = new HashSet<MaterialKey>();
-            var processes = result.Processes.ToDictionary(p => p.Process.Material);
-            var inputsByConsumer = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input).ToLookup(edge => edge.To);
+            var path = new HashSet<ProcessKey>();
+            var processes = result.Processes.ToDictionary(p => p.Key);
+            var inputsByConsumer = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input).ToLookup(edge => edge.ToProcess);
             var byproducts = new ProductionByproductFlow(result);
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
             {
-                AddRow(MaterialKey.Item(targets[i].ItemGuid), Ratio.FromDouble(targets[i].PerMinute), null, false, Array.Empty<bool>(), i < targets.Count - 1);
+                AddRow(ProcessKey.Standard(MaterialKey.Item(targets[i].ItemGuid)), Ratio.FromDouble(targets[i].PerMinute), null, false, Array.Empty<bool>(), i < targets.Count - 1);
             }
             truncated = atLimit;
             return rows;
 
             #region Internal
 
-            void AddRow(MaterialKey material, Ratio perMinute, MaterialKey? suppliedMaterial, bool isRecycled, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
+            void AddRow(ProcessKey key, Ratio perMinute, MaterialKey? suppliedMaterial, bool isRecycled, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
             {
                 // 上限に達した後で次の行があれば、末尾の案内を表示する
                 // Report truncation to the view only if there is a row past the limit.
@@ -42,7 +42,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     return;
                 }
 
-                var process = processes[material];
+                var process = processes[key];
+                var material = key.Material;
                 // 自工程の出力から再投入する分は、別の供給設備を使わない
                 // Internally recycled output doesn't require additional supply equipment.
                 if (isRecycled)
@@ -51,15 +52,15 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     return;
                 }
 
-                // 計算結果の丸め前の流量で副産物と直接生産の取り分を求める
-                // Allocate by-products and direct production using the solver's unrounded flows.
-                var primaryRecycled = RecycledFlow(material, material, process.ExactProducedPerMinute);
+                // 計算結果の丸め前の流量で、副産物・再生と直接生産の取り分を求める
+                // Allocate by-products, regeneration and direct production using the solver's unrounded flows.
+                var primaryRecycled = RecycledFlow(key, material, process.ExactProducedPerMinute);
                 var netOutput = Positive(process.ExactProducedPerMinute - primaryRecycled);
-                var supplies = byproducts.EdgesTo(material).Select(edge =>
+                var supplies = byproducts.SuppliesTo(key).Select(edge =>
                 {
                     var produced = edge.ExactPerMinute;
-                    var recycled = RecycledFlow(edge.From, material, produced);
-                    return (edge.From, recycled, available: Positive(produced - recycled));
+                    var recycled = RecycledFlow(edge.FromProcess, material, produced);
+                    return (from: edge.FromProcess, recycled, available: Positive(produced - recycled));
                 }).ToArray();
                 var externalDemand = Positive(process.ExactDemandPerMinute - primaryRecycled
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
@@ -76,32 +77,34 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 var recipe = process.Process as RecipeProcess;
                 var units = recipe == null ? Ratio.FromDouble(1d) : OutputUnits(process, recipe, output) - Ratio.FromDouble(recipe.Recipe.InputPerCraft(output));
                 var hasDirectShare = branchDirect.Sign > 0 && units.Sign > 0;
-                var isCycle = path.Contains(material) || (!hasDirectShare && suppliers.Length > 0 && suppliers.All(supply => path.Contains(supply.From)));
+                var isCycle = path.Contains(key) || (!hasDirectShare && suppliers.Length > 0 && suppliers.All(supply => path.Contains(supply.from)));
                 var count = hasDirectShare ? MachineCount(process, branchDirect, units) : 0d;
                 var displayed = suppliedMaterial.HasValue ? Portion(branchDirect, OutputUnits(process, recipe, material), units) : perMinute;
-                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, displayed.Runs, count, isCycle, suppliedMaterial.HasValue, false));
+                // 再生工程は供給元でも「副産物の供給元」とは書かない（札は「再生」）
+                // A regeneration supplier is not labelled as a by-product source (its badge says "Recycled")
+                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, displayed.Runs, count, isCycle, suppliedMaterial.HasValue && !process.IsRegeneration, false));
                 // silent-ok: 循環を見つけた枝はここで終える / プレイヤーに該当行の循環表示が出る
                 if (isCycle) return;
 
-                path.Add(material);
+                path.Add(key);
                 var inputs = hasDirectShare && recipe != null ? InputBranches(process, recipe) : new List<(MaterialKey material, Ratio units, bool recycled)>();
                 var childAncestors = ancestorHasNext.Append(hasNext).ToArray();
                 for (var i = 0; i < suppliers.Length && !atLimit; i++)
                 {
                     var amount = Portion(byproductAmount, suppliers[i].available, available);
-                    AddRow(suppliers[i].From, amount, material, false, childAncestors, i < suppliers.Length - 1 || inputs.Count > 0);
+                    AddRow(suppliers[i].from, amount, material, false, childAncestors, i < suppliers.Length - 1 || inputs.Count > 0);
                 }
                 for (var i = 0; i < inputs.Count && !atLimit; i++)
                 {
                     var input = inputs[i];
-                    AddRow(input.material, Portion(branchDirect, input.units, units), null, input.recycled, childAncestors, i < inputs.Count - 1);
+                    AddRow(ProcessKey.Standard(input.material), Portion(branchDirect, input.units, units), null, input.recycled, childAncestors, i < inputs.Count - 1);
                 }
-                path.Remove(material);
+                path.Remove(key);
             }
 
-            Ratio RecycledFlow(MaterialKey producer, MaterialKey material, Ratio output)
+            Ratio RecycledFlow(ProcessKey producer, MaterialKey material, Ratio output)
             {
-                var input = inputsByConsumer[producer].Where(edge => edge.From.Equals(material))
+                var input = inputsByConsumer[producer].Where(edge => edge.FromProcess.Material.Equals(material))
                     .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
                 return Minimum(input, output);
             }
@@ -109,14 +112,15 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             List<(MaterialKey material, Ratio units, bool recycled)> InputBranches(ProcessResult process, RecipeProcess recipe)
             {
                 var branches = new List<(MaterialKey, Ratio, bool)>();
-                foreach (var edge in inputsByConsumer[process.Process.Material])
+                foreach (var edge in inputsByConsumer[process.Key])
                 {
                     // 部分的に再投入できる場合は、外部に要求する不足分の枝を残す
                     // Preserve a separate external branch for any shortfall after internal recycling.
-                    var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(edge.From));
-                    var reused = Minimum(input, OutputUnits(process, recipe, edge.From));
-                    if (reused.Sign > 0) branches.Add((edge.From, reused, true));
-                    if (reused.Sign == 0 || input.CompareTo(reused) > 0) branches.Add((edge.From, input - reused, false));
+                    var inputMaterial = edge.FromProcess.Material;
+                    var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(inputMaterial));
+                    var reused = Minimum(input, OutputUnits(process, recipe, inputMaterial));
+                    if (reused.Sign > 0) branches.Add((inputMaterial, reused, true));
+                    if (reused.Sign == 0 || input.CompareTo(reused) > 0) branches.Add((inputMaterial, input - reused, false));
                 }
                 return branches;
             }

@@ -140,10 +140,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             if (!TryGetProcess(plan, catalog, _material, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
             var slots = ProductionPlanMachineEdit.CappedSlots(machine);
             if (_index < 0 || slots <= _index) return null;
-            var owner = process.EquipmentOwner;
-            var current = plan.GetProcessSetting(owner);
-            var modules = ModuleSlotCycle.Next(current.ModuleItemGuids, _index, slots, machine.AllowQualityModule, catalog.Modules);
-            return ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(owner, current.Machine, modules, current.Endpoint));
+            var owner = process.ModuleOwner;
+            var modules = ModuleSlotCycle.Next(plan.ModulesOf(owner), _index, slots, machine.AllowQualityModule, catalog.Modules);
+            return ProductionPlanEditing.SetModules(plan, owner, modules);
         }
     }
 

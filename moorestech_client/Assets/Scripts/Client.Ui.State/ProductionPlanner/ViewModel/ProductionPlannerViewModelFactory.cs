@@ -39,7 +39,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
         private static bool HasSameInputs(ProductionPlanSnapshot plan, ProductionPlanSnapshot previous)
         {
             if (ReferenceEquals(plan, previous)) return true;
-            if (previous == null || plan.Targets.Count != previous.Targets.Count || plan.Processes.Count != previous.Processes.Count) return false;
+            if (previous == null || plan.Targets.Count != previous.Targets.Count || plan.Processes.Count != previous.Processes.Count || plan.RegenerationSettings.Count != previous.RegenerationSettings.Count) return false;
             if (plan.Belt.GetType() != previous.Belt.GetType() ||
                 plan.Belt is FixedBeltChoice belt && belt.BlockGuid != ((FixedBeltChoice)previous.Belt).BlockGuid) return false;
 
@@ -62,6 +62,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
                 if (current.Machine.GetType() != old.Machine.GetType()) return false;
                 if (current.Machine is ManualRecipeChoice recipe && recipe.RecipeGuid != ((ManualRecipeChoice)old.Machine).RecipeGuid) return false;
                 if (current.Machine is ManualSourceChoice source && source.BlockGuid != ((ManualSourceChoice)old.Machine).BlockGuid) return false;
+            }
+            // 再生の設定（モジュール）も計算の入力。替えたら計算し直す
+            // Regeneration settings (modules) are calculation inputs too; recalculate when they change
+            for (var i = 0; i < plan.RegenerationSettings.Count; i++)
+            {
+                var current = plan.RegenerationSettings[i];
+                var old = previous.RegenerationSettings[i];
+                if (!current.Key.Equals(old.Key) || !current.ModuleItemGuids.SequenceEqual(old.ModuleItemGuids)) return false;
             }
             return true;
         }

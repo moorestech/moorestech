@@ -41,7 +41,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             // 自動の印は ResolveAuto と同じ選択に付ける（循環する候補は先頭でも付かない）
             // The auto mark goes to the same choice as ResolveAuto (a looping candidate never gets it, even when first)
             var setting = context.Plan.GetProcessSetting(material);
-            var modules = context.Plan.GetProcessSetting(current.EquipmentOwner).ModuleItemGuids;
+            var modules = context.Plan.ModulesOf(current.ModuleOwner);
             var isAuto = setting.Machine is AutoMachineChoice;
             var autoPick = ProcessResolver.ResolveAuto(context.Catalog, material);
             var candidates = ProcessResolver.ListCandidates(context.Catalog, material);
@@ -61,7 +61,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             var slots = hasMachine ? ProductionPlanMachineEdit.CappedSlots(machine) : 0;
             var allowQuality = hasMachine && machine.AllowQualityModule;
             var (autoCount, autoFitted) = Preview(autoPick, AutoMachineChoice.Instance);
-            settings = new ProcessSettingsViewModel(material, current.EquipmentOwner, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
+            settings = new ProcessSettingsViewModel(material, current.ModuleOwner.Material, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
             return true;
 
             #region Internal
@@ -72,7 +72,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 var result = ProductionPlanCalculator.Calculate(context.Catalog, preview);
                 // silent-ok: 候補への切り替えで工程が消えた / 候補の台数は 0 と表示
                 if (!result.TryGetProcess(material, out var output)) return (0d, Array.Empty<Guid>());
-                return (output.MachineCount, preview.GetProcessSetting(output.EquipmentOwner).ModuleItemGuids);
+                return (output.MachineCount, preview.ModulesOf(output.ModuleOwner));
             }
 
             #endregion

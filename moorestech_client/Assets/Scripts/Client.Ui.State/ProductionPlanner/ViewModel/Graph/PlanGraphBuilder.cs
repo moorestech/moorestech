@@ -14,7 +14,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
         public static MaterialKey? SelectedMaterial(PlanContext context) =>
             context.TryGetSelectedProcess(out var material) ? material : null;
 
-        public static IReadOnlyDictionary<MaterialKey, UnityEngine.Vector2> Positions(PlanContext context) =>
+        public static IReadOnlyDictionary<ProcessKey, UnityEngine.Vector2> Positions(PlanContext context) =>
             PlanGraphAutoLayout.Layout(context.Result, context.Plan.Targets, context.Plan.NodePositions);
 
         public static PlanGraphViewModel Build(PlanContext context)
@@ -26,16 +26,18 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
             // 前段キーは流入辺の始点
             // Use incoming edge sources as predecessor keys.
             var byproducts = new ProductionByproductFlow(result);
-            var incoming = result.Edges.ToLookup(edge => edge.To, edge => edge.From.ToNodeKey());
+            var incoming = result.Edges.ToLookup(edge => edge.ToProcess, edge => edge.FromProcess.ToNodeKey());
             var nodes = new List<PlanGraphNodeViewModel>();
             foreach (var process in result.Processes)
             {
-                var material = process.Process.Material;
-                var position = positions[material];
-                var previous = incoming[material].Distinct().ToList();
-                nodes.Add(new PlanGraphNodeViewModel(process, position, previous, selected.HasValue && selected.Value.Equals(material), byproducts.ReceivedPerMinute(process)));
+                // 選択は Task 6 で工程キーにする。ここでは素材の選択を通常工程に当てる
+                // Selection becomes a process key in Task 6; here the material selection highlights the standard process
+                var key = process.Key;
+                var previous = incoming[key].Distinct().ToList();
+                var isSelected = selected.HasValue && key.Equals(ProcessKey.Standard(selected.Value));
+                nodes.Add(new PlanGraphNodeViewModel(process, positions[key], previous, isSelected, byproducts.ReceivedPerMinute(process), byproducts.RegeneratedPerMinute(process), byproducts.AvailablePerMinute(process)));
             }
-            var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.From.ToNodeKey(), e.To.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
+            var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.FromProcess.ToNodeKey(), e.ToProcess.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
             return new PlanGraphViewModel(nodes, edges, result.Status);
         }
     }

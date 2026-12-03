@@ -46,18 +46,16 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             Power = power;
         }
 
-        public bool TryGetProcess(MaterialKey material, out ProcessResult process)
+        // 工程キーが一致する工程（通常・再生とも）
+        // The process whose key matches (standard or regeneration)
+        public bool TryGetProcess(ProcessKey key, out ProcessResult process)
         {
-            process = Processes.FirstOrDefault(p => p.Process.Material.Equals(material));
+            process = Processes.FirstOrDefault(p => p.Key.Equals(key));
             return process != null;
         }
 
-        // 工程キーで引く。このタスクではまだ再生工程が無いので通常工程だけを引く
-        // Look up by process key; regeneration processes do not exist yet, so only standard ones resolve
-        public bool TryGetProcess(ProcessKey key, out ProcessResult process)
-        {
-            process = null;
-            return key is StandardProcessKey standard && TryGetProcess(standard.Material, out process);
-        }
+        // 素材の通常工程だけを返す（作り方の候補と「計算しない」は通常工程のもの）
+        // Returns only the material's standard process (route candidates and supply belong to it)
+        public bool TryGetProcess(MaterialKey material, out ProcessResult process) => TryGetProcess(ProcessKey.Standard(material), out process);
     }
 }

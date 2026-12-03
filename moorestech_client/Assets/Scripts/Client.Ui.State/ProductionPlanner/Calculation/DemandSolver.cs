@@ -12,12 +12,17 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         private const int MaxIterations = 200;
         private const double Epsilon = 1e-9;
 
-        public static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table)
+        internal static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table, RegenerationFlows regeneration)
+            => Solve(targets, table, regeneration, Array.Empty<MaterialKey>());
+
+        internal static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table, RegenerationFlows regeneration, IReadOnlyList<MaterialKey> previousOrder)
         {
             var rate = new Dictionary<MaterialKey, double>();
             var counts = new Dictionary<MaterialKey, double>();
-            var order = new List<MaterialKey>();
-            var discovered = new HashSet<MaterialKey>();
+            // 再生で副産物を入力に足しても、共有レシピを担当する通常工程の順序を保つ
+            // Keep the standard process responsible for a shared recipe when regeneration adds demand for its by-product.
+            var order = new List<MaterialKey>(previousOrder);
+            var discovered = new HashSet<MaterialKey>(order);
             var (gross, credit, ownRecipeCredit, ownRecipeDemand) = Accumulate(rate);
             for (var iteration = 0; iteration < MaxIterations; iteration++)
             {
@@ -55,11 +60,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // ownRecipeCredit は「その素材自身と同じレシピ」から来た副産物（自分の稼働で賄う分なので需要から引かない）
                 // ownRecipeCredit is by-product from the material's own recipe (covered by its own run, so not subtracted from demand)
-                var gross = new Dictionary<MaterialKey, double>();
-                var credit = new Dictionary<MaterialKey, double>();
+                // 目標と再生工程の入力は需要、再生の戻す量は副産物と同じく充当として数える（起点は RegenerationFlows の 1 か所）
+                // Targets and regeneration inputs count as demand, regeneration returns as credit like by-products (seeded in one place in RegenerationFlows)
+                var (seedDemand, seedCredit) = regeneration.SeedTotals(targets);
+                var gross = seedDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+                var credit = seedCredit.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 var ownRecipeCredit = new Dictionary<MaterialKey, double>();
                 var ownRecipeDemand = new Dictionary<MaterialKey, double>();
-                foreach (var target in targets) Add(gross, MaterialKey.Item(target.ItemGuid), target.PerMinute);
                 foreach (var (material, runRate) in current)
                 {
                     // レシピだけが入力を要求し副産物を出す（取り方・供給・未解放はそこで止まる）
@@ -86,15 +93,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             bool TryBalance(out DemandSolution solution)
             {
                 solution = null;
-                if (!CyclicRecipeBalance.TrySolve(targets, order, table, out var exactRates, out var recipeCounts)) return false;
-                var (flowRates, flowDemand, byproducts) = DemandEquipment.BalanceFlows(targets, table, exactRates);
+                if (!CyclicRecipeBalance.TrySolve(targets, regeneration, order, table, out var exactRates, out var recipeCounts)) return false;
+                var (flowRates, flowDemand, byproducts, exactCredit) = DemandEquipment.BalanceFlows(targets, regeneration, table, exactRates);
                 var balanced = flowRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 var demand = flowDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 if (!Finite(demand) || !Finite(byproducts) || !Finite(balanced)) return false;
                 var balancedCounts = DemandEquipment.CountsForBalance(table, flowRates, recipeCounts);
                 if (!DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
                 rate = balanced;
-                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), flowRates, flowDemand);
+                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), flowRates, flowDemand, exactCredit);
                 return true;
             }
 
