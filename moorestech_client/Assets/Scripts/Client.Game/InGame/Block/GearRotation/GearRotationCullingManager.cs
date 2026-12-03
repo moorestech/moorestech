@@ -22,7 +22,7 @@ namespace Client.Game.InGame.Block.GearRotation
 
         public GearRotationCullingManager(PlayerSystemContainer playerSystemContainer)
         {
-            Culling = new PlayerCenteredDistanceCulling(playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
+            Culling = new PlayerCenteredDistanceCulling("GearRotation", playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
         }
 
         public void Tick()

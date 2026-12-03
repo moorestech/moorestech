@@ -22,7 +22,7 @@ namespace Client.Game.InGame.Block.RendererCulling
 
         public BlockRendererCullingManager(PlayerSystemContainer playerSystemContainer)
         {
-            Culling = new PlayerCenteredDistanceCulling(playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
+            Culling = new PlayerCenteredDistanceCulling("BlockRenderer", playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
         }
 
         public void Tick()

@@ -9,8 +9,8 @@ namespace Client.Game.InGame.BeltTransport.View
 {
     // 種類にモデルがあればそのprefab、無ければテクスチャを貼る既定のアイテムprefabを置く。prefabは種類ごとに初回だけ同期で読む(列車のTrainCarObjectFactoryと同形)
     // Places the kind's model prefab when it has one, otherwise the default item prefab with the kind's texture; each prefab is loaded synchronously once per kind (same shape as TrainCarObjectFactory)
-    // 置いた表示物は1つの親の下に集め、スキットのエンティティ窓口はその親ごと表示を切り替える
-    // Placed objects are gathered under one parent, and the skit's entity window toggles that parent as a whole
+    // 置いた表示物は区画ごとの親の下に集め、スキットのエンティティ窓口は全区画の親ごと表示を切り替える
+    // Placed objects are gathered under per-chunk parents, and the skit's entity window toggles all of those parents
     public sealed class AddressableBeltItemObjectFactory : IBeltItemObjectFactory, ISkitEntityObjectControl
     {
         private const string DefaultItemPrefabPath = "Vanilla/Game/ItemEntity";
@@ -26,7 +26,11 @@ namespace Client.Game.InGame.BeltTransport.View
         private bool _isDefaultItemPrefabLoaded;
         private GameObject _defaultItemPrefab;
         private readonly Dictionary<ItemId, GameObject> _modelPrefabByItem = new();
-        private Transform _parent;
+        // 数千個を1つの親に入れると階層の作り直しで生成1個が数msかかるため、32m区画ごとの別ルートに分ける
+        // Thousands under one parent make each instantiate cost ms in hierarchy rebuilds, so split into separate roots per 32m chunk
+        private const int ParentChunkSize = 32;
+        private readonly Dictionary<Vector2Int, Transform> _parents = new();
+        private bool _isActive = true;
 
         public IBeltItemObject Create(ItemId itemId, Vector3 position)
         {
@@ -56,7 +60,7 @@ namespace Client.Game.InGame.BeltTransport.View
                 if (defaultItemPrefab == null)
                 {
                     var placeholder = new GameObject(MissingItemObjectName);
-                    placeholder.transform.SetParent(Parent(), false);
+                    placeholder.transform.SetParent(Parent(position), false);
                     placeholder.transform.position = position;
                     return new GameObjectBeltItemObject(placeholder);
                 }
@@ -69,7 +73,7 @@ namespace Client.Game.InGame.BeltTransport.View
 
             GameObject Place(GameObject prefab)
             {
-                var placed = Object.Instantiate(prefab, position, Quaternion.identity, Parent());
+                var placed = Object.Instantiate(prefab, position, Quaternion.identity, Parent(position));
                 placed.transform.localScale = prefab.transform.localScale * DisplayScale;
                 return placed;
             }
@@ -90,13 +94,20 @@ namespace Client.Game.InGame.BeltTransport.View
 
         public void SetActive(bool enable)
         {
-            Parent().gameObject.SetActive(enable);
+            _isActive = enable;
+            foreach (var parent in _parents.Values) parent.gameObject.SetActive(enable);
         }
 
-        private Transform Parent()
+        private Transform Parent(Vector3 position)
         {
-            if (_parent == null) _parent = new GameObject(ParentName).transform;
-            return _parent;
+            // 置いた位置の区画の親を使う。動いて区画を跨いでも親は整理用なので付け替えない
+            // Use the chunk parent of the placed position; parents are only for grouping, so items crossing chunks keep theirs
+            var key = new Vector2Int(Mathf.FloorToInt(position.x / ParentChunkSize), Mathf.FloorToInt(position.z / ParentChunkSize));
+            if (_parents.TryGetValue(key, out var parent)) return parent;
+            var parentObject = new GameObject($"{ParentName}_{key.x}_{key.y}");
+            parentObject.SetActive(_isActive);
+            _parents.Add(key, parentObject.transform);
+            return parentObject.transform;
         }
     }
 }

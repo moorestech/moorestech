@@ -49,6 +49,10 @@ namespace Client.Editor.RepositorySync
         private static void OnUpdate()
         {
             if (!_initialSyncFinished) return;
+            // gitを同期で呼ぶ検出は1回0.4秒ほどメインスレッドを止めるため、プレイ中は行わない
+            // The detection calls git synchronously and blocks the main thread ~0.4s, so skip it during play
+            // silent-ok: プレイ中のHEAD変更は保留するだけ / プレイ終了後の最初の更新で検出して記録される
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
 
             // フォーカス中は従来間隔、非フォーカス時は30秒間隔に下げてrebase中の差分再生成を抑える
             // Use the original interval while the editor is focused; drop to 30s when unfocused to avoid regenerating diffs during rebase cleanup

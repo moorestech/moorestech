@@ -64,7 +64,8 @@ namespace Client.Game.InGame.UI.UIState
         {
             // Client.Ui.State からの要求を最優先で消費し、無ければ現stateの入力判定を使う
             // Consume the Client.Ui.State request first; otherwise poll the current state's input
-            var nextContext = ConsumeRequestedTransition() ?? _uiStateDictionary.GetState(CurrentState).GetNextUpdate();
+            UITransitContext nextContext;
+            using (UIStateProfilerMarkers.Get(CurrentState, "Update").Auto()) nextContext = ConsumeRequestedTransition() ?? _uiStateDictionary.GetState(CurrentState).GetNextUpdate();
             if (nextContext == null) return;
 
             var lastState = CurrentState;
@@ -75,7 +76,7 @@ namespace Client.Game.InGame.UI.UIState
             // 終了処理中のサブステート遷移で前画面の宣言を再適用しないよう、先に購読を切る
             // Unsubscribe first so a sub-state transition during teardown cannot re-apply the leaving screen's declaration
             DisposeSubStateMovementLockSubscription();
-            _uiStateDictionary.GetState(lastState).OnExit();
+            using (UIStateProfilerMarkers.Get(lastState, "Exit").Auto()) _uiStateDictionary.GetState(lastState).OnExit();
             CurrentState = nextContext.NextStateEnum;
             EnterState(CurrentState, nextContext);
 
@@ -114,7 +115,7 @@ namespace Client.Game.InGame.UI.UIState
             if (uiState is INestedPauseScreenState nestedPauseScreen)
                 _subStateMovementLockSubscription = nestedPauseScreen.OnSubStateChanged.Subscribe(_ => ApplyPlayerInputPolicy());
 
-            uiState.OnEnter(context);
+            using (UIStateProfilerMarkers.Get(state, "Enter").Auto()) uiState.OnEnter(context);
 
             #region Internal
 

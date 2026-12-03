@@ -16,6 +16,10 @@ namespace Client.Game.InGame.BeltTransport.View
     // Only items on segments within range of the viewpoint (camera) are materialized; the replica stays whole and only the object count is bounded (ADR 0085)
     public sealed class BeltItemObjectPresenter
     {
+        // 混んだ区画へ入った瞬間に数千個を一度に作ると1フレームが数百ms止まるため、1回の更新で新しく作る数を絞り残りは次の更新へ回す
+        // Creating thousands at once when entering a dense area stalls a frame for hundreds of ms, so cap new objects per refresh and defer the rest
+        private const int MaxCreatePerRefresh = 100;
+
         private readonly BeltTransportClientCache _cache;
         private readonly IBeltItemObjectFactory _factory;
         private readonly IBeltItemViewpoint _viewpoint;
@@ -52,6 +56,7 @@ namespace Client.Game.InGame.BeltTransport.View
         private void Refresh()
         {
             _refresh++;
+            var createdThisRefresh = 0;
             var replica = _cache.Replica;
             if (!ReferenceEquals(_rangeReplica, replica))
             {
@@ -86,6 +91,9 @@ namespace Client.Game.InGame.BeltTransport.View
                     view.MoveTo(_refresh, position);
                     return;
                 }
+                // silent-ok: 上限を超えた分は今回作らないだけ / 範囲内に残っていれば次の更新で作られる
+                if (createdThisRefresh >= MaxCreatePerRefresh) return;
+                createdThisRefresh++;
                 _views.Add(instanceId, new BeltItemView(_refresh, _factory.Create(itemId, position)));
             }
 

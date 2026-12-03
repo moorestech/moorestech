@@ -22,7 +22,7 @@ namespace Client.Game.InGame.Block.Preview
 
         public BlockPreviewRadiusCullingManager(PlayerSystemContainer playerSystemContainer)
         {
-            Culling = new PlayerCenteredDistanceCulling(playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
+            Culling = new PlayerCenteredDistanceCulling("BlockPreviewRadius", playerSystemContainer, ChunkSize, ActiveRadius, ReevalMoveDistance);
         }
 
         public void Tick()
