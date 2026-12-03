@@ -42,10 +42,10 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             var supply = new Dictionary<MaterialKey, MaterialRunRatio>();
             foreach (var run in Runs)
-            foreach (var (material, amount) in run.CreditedOutputs(table))
+            foreach (var material in run.CreditedOutputMaterials(table))
             {
                 supply.TryGetValue(material, out var total);
-                supply[material] = total + amount - run.ReusedInputOf(material);
+                supply[material] = total + run.ExternalOutputOf(material);
             }
             foreach (var run in Runs) run.AllocateInputs(supply);
         }

@@ -56,8 +56,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         private void AddSharedSupply(RegenerationRun run, int direction)
         {
             var sign = MaterialRunRatio.FromDouble(direction);
-            foreach (var (material, amount) in run.CreditedOutputs(_table))
-                StockOf(material).RegenerationSupply += (amount - run.ReusedInputOf(material)) * sign;
+            foreach (var material in run.CreditedOutputMaterials(_table))
+                StockOf(material).RegenerationSupply += run.ExternalOutputOf(material) * sign;
         }
 
         internal bool TryAssign(RegenerationProcessKey key, RecipeProcess recipe, ProcessModifiers modifiers, MaterialRunRatio shortage,
@@ -103,11 +103,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             // 再投入量を入出力の記帳から同じだけ引く。計算と表示へは実際の入出力を渡す
             // Deduct the same reused amount from both stock entries; keep physical flows for calculation and display.
             run = new RegenerationRun(key, recipe, modifiers, amount, auxiliaryReturns, spent);
-            foreach (var (material, perMinute) in run.Inputs())
+            foreach (var material in run.InputMaterials)
             {
                 var stock = StockOf(material);
-                if (spent.Contains(material)) stock.SpentUse += perMinute;
-                else stock.AuxiliaryUse += perMinute - run.ReusedInputOf(material);
+                var external = run.ExternalInputOf(material);
+                if (spent.Contains(material)) stock.SpentUse += external;
+                else stock.AuxiliaryUse += external;
             }
             AddSharedSupply(run, 1);
             return true;

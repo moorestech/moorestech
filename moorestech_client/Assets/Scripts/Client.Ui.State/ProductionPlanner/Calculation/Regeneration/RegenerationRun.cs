@@ -40,27 +40,34 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public static MaterialRunRatio OutputPerRun(RecipeProcess process, ProcessModifiers modifiers, MaterialKey output)
             => MaterialRunRatio.FromDouble(process.Recipe.OutputPerCraft(output)) * MaterialRunRatio.FromDouble(modifiers.YieldOf(output));
 
-        public IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> Inputs()
-            => Process.Recipe.Inputs.Select(input => input.Material).Distinct().Select(material => (material, Runs * InputPerRun(Process, material)));
+        internal IEnumerable<MaterialKey> InputMaterials => Process.Recipe.Inputs.Select(input => input.Material).Distinct();
+        private IEnumerable<MaterialKey> OutputMaterials => Process.Recipe.Outputs.Select(output => output.Material).Distinct();
+        internal IEnumerable<MaterialKey> CreditedOutputMaterials(ProcessTable table) => OutputMaterials.Where(table.IsAutoChoice);
 
-        public IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> Outputs()
-            => Process.Recipe.Outputs.Select(output => output.Material).Distinct().Select(material => (material, Runs * OutputPerRun(Process, Modifiers, material)));
-
+        // 計画全体の収支と矢印は再投入を含めた実際の全量を使う
+        // Physical plan balances and edges include quantities reused inside the process.
+        public IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> Inputs() => InputMaterials.Select(material => (material, Runs * InputPerRun(Process, material)));
+        public IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> Outputs() => OutputMaterials.Select(material => (material, Runs * OutputPerRun(Process, Modifiers, material)));
         internal IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> CreditedOutputs(ProcessTable table)
-            => Outputs().Where(output => table.IsAutoChoice(output.Material));
+            => CreditedOutputMaterials(table).Select(material => (material, Runs * OutputPerRun(Process, Modifiers, material)));
 
+        // 在庫と供給元の按分には、工程内の再投入分を除いた毎分の入出力を使う
+        // Inventory and supplier shares use only per-minute flows exchanged outside this process.
         internal MaterialRunRatio ReusedInputOf(MaterialKey material)
             => _reusedInputsPerRun.TryGetValue(material, out var perRun) ? perRun * Runs : default;
+
+        internal MaterialRunRatio ExternalInputOf(MaterialKey material) => Runs * InputPerRun(Process, material) - ReusedInputOf(material);
+        internal MaterialRunRatio ExternalOutputOf(MaterialKey material) => Runs * OutputPerRun(Process, Modifiers, material) - ReusedInputOf(material);
 
         // 全工程が確定した時点の共有在庫を、回収原料以外の外部入力へ順に充てる
         // Draw external auxiliary inputs from the final shared regeneration supply in assignment order.
         internal void AllocateInputs(Dictionary<MaterialKey, MaterialRunRatio> available)
         {
             _regeneratedInputs.Clear();
-            foreach (var (material, demand) in Inputs())
+            foreach (var material in InputMaterials)
             {
                 if (_spent.Contains(material) || !available.TryGetValue(material, out var supply)) continue;
-                var external = demand - ReusedInputOf(material);
+                var external = ExternalInputOf(material);
                 var assigned = supply.CompareTo(external) < 0 ? supply : external;
                 _regeneratedInputs[material] = assigned;
                 available[material] -= assigned;

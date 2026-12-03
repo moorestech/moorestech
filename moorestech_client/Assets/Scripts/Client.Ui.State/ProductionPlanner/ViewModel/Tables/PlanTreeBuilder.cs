@@ -56,13 +56,11 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 
                 // 計算結果の丸め前の流量で、副産物・再生と直接生産の取り分を求める
                 // Allocate by-products, regeneration and direct production using the solver's unrounded flows.
-                var primaryRecycled = RecycledFlow(key, material, process.ExactProducedPerMinute);
-                var netOutput = Positive(process.ExactProducedPerMinute - primaryRecycled);
+                var (primaryRecycled, netOutput) = OutputFlow(key, material, process.ExactProducedPerMinute);
                 var supplies = byproducts.SuppliesTo(key).Select(edge =>
                 {
-                    var produced = edge.ExactPerMinute;
-                    var recycled = RecycledFlow(edge.FromProcess, material, produced);
-                    return (from: edge.FromProcess, edge.Kind, recycled, available: Positive(produced - recycled));
+                    var (recycled, available) = OutputFlow(edge.FromProcess, material, edge.ExactPerMinute);
+                    return (from: edge.FromProcess, edge.Kind, recycled, available);
                 }).ToArray();
                 var externalDemand = Positive(process.ExactDemandPerMinute - primaryRecycled
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
@@ -77,7 +75,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 // Round for display at the row boundary only; keep the exact conversion in each child branch.
                 var output = suppliedMaterial ?? material;
                 var recipe = process.Process as RecipeProcess;
-                var units = recipe == null ? Ratio.FromDouble(1d) : OutputUnits(process, recipe, output) - (process.IsRegeneration ? process.Regeneration.ReusedInputOf(output) / process.Regeneration.Runs : Ratio.FromDouble(recipe.Recipe.InputPerCraft(output)));
+                var units = recipe == null ? Ratio.FromDouble(1d) : process.IsRegeneration ? process.Regeneration.ExternalOutputOf(output) / process.Regeneration.Runs
+                    : OutputUnits(process, recipe, output) - Ratio.FromDouble(recipe.Recipe.InputPerCraft(output));
                 var hasDirectShare = 0 < branchDirect.Sign && 0 < units.Sign;
                 var isAncestorReference = path.Contains(key);
                 var isCycle = isAncestorReference || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(supply => path.Contains(supply.from)));
@@ -105,12 +104,13 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 path.Remove(key);
             }
 
-            Ratio RecycledFlow(ProcessKey producer, MaterialKey material, Ratio output)
+            (Ratio Recycled, Ratio External) OutputFlow(ProcessKey producer, MaterialKey material, Ratio output)
             {
-                if (processes[producer].IsRegeneration) return processes[producer].Regeneration.ReusedInputOf(material);
+                if (processes[producer].Regeneration is {} run) return (run.ReusedInputOf(material), run.ExternalOutputOf(material));
                 var input = inputsByConsumer[producer].Where(edge => edge.FromProcess.Material.Equals(material))
                     .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
-                return Minimum(input, output);
+                var recycled = Minimum(input, output);
+                return (recycled, Positive(output - recycled));
             }
 
             List<(MaterialKey material, Ratio units, bool recycled)> InputBranches(ProcessResult process, RecipeProcess recipe)
@@ -122,11 +122,11 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     // Preserve a separate external branch for any shortfall after internal recycling.
                     var inputMaterial = edge.FromProcess.Material;
                     var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(inputMaterial));
-                    var reused = process.IsRegeneration
-                        ? Portion(input, process.Regeneration.ReusedInputOf(inputMaterial), edge.ExactPerMinute)
-                        : Minimum(input, OutputUnits(process, recipe, inputMaterial));
+                    var run = process.Regeneration;
+                    var reused = run == null ? Minimum(input, OutputUnits(process, recipe, inputMaterial)) : run.ReusedInputOf(inputMaterial) / run.Runs;
+                    var external = run == null ? input - reused : run.ExternalInputOf(inputMaterial) / run.Runs;
                     if (0 < reused.Sign) branches.Add((inputMaterial, reused, true));
-                    if (reused.Sign == 0 || 0 < input.CompareTo(reused)) branches.Add((inputMaterial, input - reused, false));
+                    if (reused.Sign == 0 || 0 < external.Sign) branches.Add((inputMaterial, external, false));
                 }
                 return branches;
             }

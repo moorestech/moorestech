@@ -13,9 +13,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 
         internal PlanTreeInputSupply(ProductionPlanResult result)
         {
-            _reserved = result.Processes.Where(process => process.IsRegeneration).SelectMany(process => process.Regeneration.Inputs()
-                .Select(input => (input.Material, External: input.PerMinute - process.Regeneration.ReusedInputOf(input.Material),
-                    Regenerated: process.Regeneration.RegeneratedInputOf(input.Material)))).ToLookup(input => input.Material);
+            _reserved = result.Processes.Where(process => process.IsRegeneration).SelectMany(process => process.Regeneration.InputMaterials
+                .Select(material => (Material: material, External: process.Regeneration.ExternalInputOf(material),
+                    Regenerated: process.Regeneration.RegeneratedInputOf(material)))).ToLookup(input => input.Material);
         }
 
         internal (Ratio Direct, Ratio Ordinary, Ratio Regenerated) Split(MaterialKey material, Ratio amount, Ratio demand, Ratio ordinary, Ratio regenerated,
@@ -36,7 +36,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var outside = Positive(demand - _reserved[material].Aggregate(default(Ratio), (sum, input) => sum + input.External));
             var remaining = Minimum(outside, Positive(regenerated - reserved));
             var regenShare = consumer == null ? Portion(branch, remaining, outside)
-                : Portion(branch, consumer.RegeneratedInputOf(material), consumer.Runs * RegenerationRun.InputPerRun(consumer.Process, material) - consumer.ReusedInputOf(material));
+                : Portion(branch, consumer.RegeneratedInputOf(material), consumer.ExternalInputOf(material));
 
             // 通常の供給元同士では既存の副産物を先に使い、同じ由来の中の設備へは各枝の比で渡す
             // Within ordinary supply, use co-products first and apportion the equipment of each origin among branches.
