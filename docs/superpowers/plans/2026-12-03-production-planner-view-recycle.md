@@ -4111,22 +4111,22 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 （Unity が作った `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
 
-### Task 7: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・台数の小数・文言）
+### Task 7: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・再生の箱のモジュールと位置・台数の小数・文言）
 
-L1 では、実入力でレシピビューアから開く通し・実マスタ（v8）の再生の数値・画面上の札と文言が確かめられない。プレイテスト DSL で通す。
+L1 では、実入力でレシピビューアから開く通し・実マスタ（v8）の再生の数値・画面上の札と文言・再生の箱のモジュールと位置がサーバーを往復して残ることが確かめられない。プレイテスト DSL で通す。
 
 **Files:**
 - Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`
 
 **Interfaces:**
-- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 5 の `ProcessKey.Regeneration`、Task 6 の札のクラス `plan-node-card__recycled`
-- Produces: 録画・スクショ 6 枚・`result.json`
+- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 4 の `ProcessKey.Regeneration`・`ProductionPlanSnapshot.ModulesOf/TryGetNodePosition(ProcessKey, …)`、Task 6 の札のクラス `plan-node-card__recycled`・右の列の `production-planner-process-recycled`・枠 `production-planner-module-0`
+- Produces: 録画・スクショ 7 枚・`result.json`
 
 - [ ] **Step 1: シナリオを書く**
 
 ```csharp
-// 生産計画: 0件で「生産計画を開く」→酸素タンクを目標に足す→ゼオライトの再生の箱と台数の小数→合算一覧・ツリー→開き直しても目標は増えない
-// Production planner: "Open production plan" with no plans -> add oxygen tanks -> zeolite regeneration box and short decimals -> merged list and tree -> reopening adds no target
+// 生産計画: 0件で「生産計画を開く」→酸素タンクを目標に足す→ゼオライトの再生の箱と台数の小数→再生の箱にモジュールを付けて動かす→合算一覧・ツリー→開き直しても目標は増えず再生の位置とモジュールが残る
+// Production planner: "Open production plan" with no plans -> add oxygen tanks -> zeolite regeneration box and short decimals -> set a module on and move the regeneration box -> merged list and tree -> reopening adds no target and keeps its position and module
 // run-scenario.sh ./moorestech_client <このファイル> で流す
 // Run with run-scenario.sh ./moorestech_client <this file>
 using System;
@@ -4139,8 +4139,8 @@ using Client.Playtest;
 using Client.Playtest.Input;
 using Client.Playtest.Operations;
 using Client.Playtest.Operations.Ui;
-using Client.Ui.State.ProductionPlanner.Calculation;
 using Core.Master;
+using Cysharp.Threading.Tasks;
 using Game.Context;
 using Game.UnlockState;
 using UnityEngine;
@@ -4157,6 +4157,9 @@ var coal = Guid.Parse("f882df45-5651-4aec-b871-a9f885a5f75f");
 var oxygenRecipe = Guid.Parse("019e06ff-d6cf-73d7-b749-3e037468b165");
 var newZeoliteRecipe = Guid.Parse("019e0717-40fb-73fc-abbf-570b8e5e5995");
 var regenRecipe = Guid.Parse("019e071b-b53c-747b-af55-da721506c90f");
+// 速度モジュール Lv1（再生の機械ふいご付き精錬炉は枠 4）
+// Speed module Lv1 (the regeneration machine, the bellows smelter, has 4 slots)
+var speedModule = Guid.Parse("01a167f3-bd9a-72ec-8b7a-cd188d0d5272");
 
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async p =>
@@ -4185,7 +4188,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
             unlock.UnlockMachineRecipe(recipe);
             unlock.UnlockBlock(MasterHolder.MachineRecipesMaster.MachineRecipes.Data.First(r => r.MachineRecipeGuid == recipe).BlockGuid);
         }
-        foreach (var item in new[] { oxygenTank, airTank, zeolite, spentZeolite, coal }) unlock.UnlockItem(MasterHolder.ItemMaster.GetItemId(item));
+        foreach (var item in new[] { oxygenTank, airTank, zeolite, spentZeolite, coal, speedModule }) unlock.UnlockItem(MasterHolder.ItemMaster.GetItemId(item));
         unlock.UnlockItem(PlaytestItemOps.ResolveItemId("砕いた石材"));
     });
     var clientUnlock = ClientDIContext.DIContainer.DIContainerResolver.Resolve<IGameUnlockStateData>();
@@ -4212,7 +4215,8 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     await p.ClickUi("recipe-viewer-add-to-plan");
     await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
     await p.Until(() => store.Plans.Value.Count == 1 && store.Plans.Value[0].Targets.Count == 1, 10f, "サーバーから計画が 1 件戻る");
-    var regenKey = ProcessKey.Regeneration(MaterialKey.Item(zeolite), regenRecipe).ToNodeKey();
+    var regenProcess = ProcessKey.Regeneration(MaterialKey.Item(zeolite), regenRecipe);
+    var regenKey = regenProcess.ToNodeKey();
     await p.UntilUiElement($"plan-node-{regenKey}", 10f);
     var regenCard = Root().Q($"plan-node-{regenKey}");
     p.Assert(regenCard.Q<Label>(className: "plan-node-card__recycled") != null, "再生の箱に「再生」の札が出る");
@@ -4227,6 +4231,26 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     await p.ClickUi($"plan-node-{MaterialKey.Item(zeolite).ToNodeKey()}");
     await p.UntilUiElement("production-planner-candidate-auto", 10f);
     await p.Screenshot("03-process-settings");
+
+    // 3b. 再生の箱を押す → モジュールの枠だけの設定。枠 0 を押してモジュールを付け、箱を左ドラッグで動かす
+    // 3b. Tap the regeneration box -> module-only settings; press slot 0 to set a module, then left-drag the box
+    p.Note("再生の箱にモジュールを付けて動かす");
+    await p.ClickUi($"plan-node-{regenKey}");
+    await p.UntilUiElement("production-planner-process-recycled", 10f);
+    p.Assert(Root().Q("production-planner-candidate-auto") == null, "再生の設定に作り方の候補は出ない");
+    await p.ClickUi("production-planner-module-0");
+    await p.Until(() => 0 < store.Plans.Value[0].ModulesOf(regenProcess).Count, 10f, "再生のモジュールが計画に保存される");
+    await p.HoverUi($"plan-node-{regenKey}");
+    var regenStart = Root().Q($"plan-node-{regenKey}").worldBound.center;
+    SemanticInput.MouseButtonDown(0);
+    await UniTask.DelayFrame(3);
+    await SemanticInput.MouseGlideTo(SemanticInput.CurrentMousePosition() + new Vector2(0f, 160f), 0.5f);
+    await UniTask.DelayFrame(3);
+    SemanticInput.MouseButtonUp(0);
+    await p.Until(() => store.Plans.Value[0].TryGetNodePosition(regenProcess, out _), 10f, "再生の箱の位置が計画に保存される");
+    p.Assert(!store.Plans.Value[0].TryGetNodePosition(ProcessKey.Standard(MaterialKey.Item(zeolite)), out _), "ゼオライトの通常の箱の位置には書かない");
+    p.Note($"再生の箱: {regenStart} → {Root().Q($"plan-node-{regenKey}").worldBound.center}");
+    await p.Screenshot("03b-regeneration-settings");
 
     // 4. 合算一覧とツリーにも再生の行
     // 4. The merged list and tree also show the regeneration row
@@ -4247,6 +4271,9 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
     await p.WaitSeconds(0.5f);
     p.Assert(store.Plans.Value.Count == 1 && store.Plans.Value[0].Targets.Count == 1, "見るだけの入口は目標を足さない");
+    await p.ClickUi("production-planner-tab-graph");
+    await p.UntilUiElement($"plan-node-{regenKey}", 10f);
+    p.Assert(store.Plans.Value[0].TryGetNodePosition(regenProcess, out _) && 0 < store.Plans.Value[0].ModulesOf(regenProcess).Count, "開き直しても再生の位置とモジュールが残る");
     await p.Screenshot("06-reopen");
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
@@ -4259,7 +4286,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
 });
 ```
 
-使う機械・レシピ・品目は Step 1 の冒頭の GUID（ピン 9d349f90 の `moorestechAlphaMod_8` で確かめた）。開始時の解放状態に依らないよう、3 レシピとその機械（`MachineRecipes` の `BlockGuid`）と 6 品目をサーバーで解放する。空気タンク・砕いた石材・石炭を作る系列は解放しないので、それらは未解放か採掘の箱で止まる（再生の確認には足りる）。`MaterialKey`・`ProcessKey` の `using` がシナリオのコンパイル範囲で見えないときは、完全修飾名（`Client.Game.InGame.ProductionPlan.Model.MaterialKey`・`Client.Ui.State.ProductionPlanner.Calculation.ProcessKey`）に置き換える。
+使う機械・レシピ・品目は Step 1 の冒頭の GUID（ピン 9d349f90 の `moorestechAlphaMod_8` で確かめた）。開始時の解放状態に依らないよう、3 レシピとその機械（`MachineRecipes` の `BlockGuid`）と 6 品目をサーバーで解放する。空気タンク・砕いた石材・石炭を作る系列は解放しないので、それらは未解放か採掘の箱で止まる（再生の確認には足りる）。`MaterialKey`・`ProcessKey` はどちらも `Client.Game.InGame.ProductionPlan.Model`。ドラッグは既存の `uitk-production-planner.cs` の手順 2 と同じ。「台数 1.01」はモジュールを付ける前に確かめる（速度モジュールで台数が変わるため）。
 
 - [ ] **Step 2: マスタのピン worktree を用意して流す**
 
@@ -4274,7 +4301,7 @@ uloop control-play-mode --project-path ./moorestech_client --action stop
 "$SKILL/scripts/run-scenario.sh" ./moorestech_client "$SCRATCH/uitk-production-planner-view-recycle.cs"
 ```
 
-Expected: `result.json` が成功、スクショ 6 枚と録画ができる。録画とスクショを見て、① 01 でパネル上部に「生産計画を開く」があり 0 件の案内が「計画がありません。…」、② 02 でゼオライトの左に「再生」の札つきの箱があり台数が「2台（1.01）」、ゼオライトの箱の毎分が 20、使用済みゼオライトに余剰が出ていない、③ 03 で候補ボタンが「自動」だけ・見出しが「工程の設定」、④ 04・05 に再生の行と札、⑤ 06 で計画が 1 件のまま、を目で確かめる。言語が英語で出たら同じ箇所を英語の文言（Open production plan・Recycled・Auto・Process settings）で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/planner-view-recycle .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
+Expected: `result.json` が成功、スクショ 7 枚と録画ができる。録画とスクショを見て、① 01 でパネル上部に「生産計画を開く」があり 0 件の案内が「計画がありません。…」、② 02 でゼオライトの左に「再生」の札つきの箱があり台数が「2台（1.01）」、ゼオライトの箱の毎分が 20、使用済みゼオライトに余剰が出ていない、③ 03 で候補ボタンが「自動」だけ・見出しが「工程の設定」、③b 03b で右の列が「ゼオライト・再生・モジュールの枠 4 つ（1 つ目にモジュールのアイコン）」だけで、再生の箱が下へ動き、台数が 1.01 から減っている、④ 04・05 に再生の行と札、⑤ 06 で計画が 1 件のまま・再生の箱が動かした位置にある、を目で確かめる。言語が英語で出たら同じ箇所を英語の文言（Open production plan・Recycled・Auto・Process settings）で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/planner-view-recycle .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
 
 - [ ] **Step 3: 既存の生産計画の録画も流し直す**
 
@@ -4305,23 +4332,34 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ## 判断記録（ADR）
 
-設計 ADR: `docs/adr/0108-production-planner-screen.md`「## 追補 2026-12-03」／ユーザー裁定: `.decisions/2026-12-03-生産計画は目標を足さずに開く入口を持ち台数の括弧の小数は長い桁を出さない.md`・`.decisions/2026-12-03-生産計画は計画内で出る使用済み品を自動で再生レシピに回し足りない分だけ通常の作り方で補う.md`・`.decisions/2026-12-03-生産計画の文言を見直し機械の自動選択の表示は自動だけにする.md`
+設計 ADR: `docs/adr/0108-production-planner-screen.md`「## 追補 2026-12-03」／ユーザー裁定: `.decisions/2026-12-03-生産計画は目標を足さずに開く入口を持ち台数の括弧の小数は長い桁を出さない.md`・`.decisions/2026-12-03-生産計画は計画内で出る使用済み品を自動で再生レシピに回し足りない分だけ通常の作り方で補う.md`・`.decisions/2026-12-03-生産計画の文言を見直し機械の自動選択の表示は自動だけにする.md`・`.decisions/2026-12-04-生産計画の再生は自動の素材だけに入れ再生の箱もモジュール設定と位置を保存する.md`（ADR 0108「追補 2026-12-04」）
 
 planning 中に決めたこと（agent前提）:
 - **再生は既存ソルバーの外側の割当ループで決める。** ソルバー（`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment`）には「再生の入力＝追加需要、戻す量＝充当」を符号付きで渡すだけにする。棄却: 再生レシピを連立方程式の列に足す案（`NonnegativeMaterialBalance` は目的関数のない実行可能解探索で、「再生を優先し不足だけ新規」を表せず、列順次第で結果が変わるため）。割当は最大 8 回で打ち切り、超えたら警告ログと未収束の帯。
 - **再生レシピの判定は既存の `RecyclingRecipeFilter` の「その素材を食わずには得られない入力」のうち、作り方を遡ると素材へ戻るもの（`SpentInputs`）を使用済み品とみなす。** マスタに印は足さない。作り方も採掘元も無い燃料（未解放の石炭など）は「得られない」が素材へ戻らないので使用済み品に数えず、普通の需要として未解放の箱に出す（数えると燃料が未解放なだけで再生が黙って外れるため）。自動選定の `FeedsWithoutConsuming` の判定は変えない。v8 では使用済みゼオライト・使用済み銅板・失敗ウェハ・失敗ダイの再生が当たる（`ProductionPlanV8RegenerationTest` と録画で確かめる）。
 - **使用済み品の余りは「副産物の充当（再生分を除く）−需要（再生分を除く）」、素材の不足は「需要−副産物の充当」。** 主産物として作った分は余りに数えない（ADR の「計画内で副産物として出る使用済み品」に合わせる）。
-- **1 素材に使用済み源が複数あるとき（金属シリコン ← 失敗ウェハ／失敗ダイ）は、自動選定の候補順に先頭から割り当てる。** ADR の「既存の自動選定規則で 1 つ選ぶ」を、余りが尽きたら次の候補へ進む形に広げた（1 つだけにすると失敗ダイが常に余剰になるため）。テスト: `RegenerationCalculatorTest.再生レシピが複数あれば候補順に割り当て需要を超えない`。
-- **二重計上を避ける条件:** 素材が供給（計算しない）・循環レシピで代用（`IsAutoCycleFallback`）なら再生しない。通常工程と同じ再生レシピ（`BaseRecipeGuid` が同じ）は再生に重ねない。手動で再生レシピを選んだときの未収束は従来どおり。
-- **工程の識別は `ProcessKey`（素材＋役割＋再生レシピ）にし、`PlanEdge.From/To` は `FromProcess/ToProcess` に改名する。** 旧名を `ProcessKey` 型で残すと `edge.From.Equals(MaterialKey)` が object.Equals で黙って常に偽になるため、改名で全使用箇所をコンパイルエラーにする。通常工程の `ToNodeKey()` は素材のキーのまま（保存位置・既存 testid・既存録画が変わらない）。
-- **セーブ形式を変えないので、再生工程の箱は押しても設定が開かず、位置も保存しない（ログに出して無視）。** サーバーの validator が工程設定・箱の位置を素材ごとに一意で要求するため。帰結: 再生の箱を動かしても次の再計算で自動配置へ戻る。再生にモジュールは付かない。保存したくなったらセーブ版上げ一式の別 PR。
+- **規則 1（R6・裁定 2026-12-04）: 1 つの素材に戻せる使用済み品が複数あるとき（金属シリコン ← 失敗ウェハ／失敗ダイ）は、自動選定の候補順に先頭から割り当て、需要の残りがある限り全部を回す。** 1 つだけにすると失敗ダイが常に余剰になるため。テスト: `RegenerationCalculatorTest.再生レシピが複数あれば候補順に割り当て需要を超えない`。
+- **規則 2（R7・裁定 2026-12-04）: 1 つの使用済み品に再生レシピが複数あるとき（使用済みゼオライト ← 石炭版／木炭版）は、同じ候補順の 1 つだけを使う。** 割当で `assignedSpent` に使った使用済み品を記録し、2 本目の再生レシピを飛ばす（今は余りと不足を先のレシピが使い切るので結果は同じだが、規則をコードで明示する）。
+- **再生は作り方が「自動」の素材だけ（R9・裁定 2026-12-04）。** 手で選んだ素材は選んだ作り方で全量を作り、使用済み品は余剰に出る（`ProcessTable.IsAutoChoice`）。供給（計算しない）・循環レシピで代用（`IsAutoCycleFallback`）も再生しない。通常工程と同じ再生レシピ（`BaseRecipeGuid` が同じ）は再生に重ねない。棄却: 手で選んだ素材にも再生を入れる旧案（手で選んだ量と再生の量が食い違い、利用者の選択が黙って減るため）。
+- **再生工程もモジュールの設定と箱の位置を持ち、セーブする（R11〜R13・裁定 2026-12-04）。** 棄却: セーブ形式を変えず、再生の箱を押しても開かず位置も保存しない旧案（動かした箱が再計算のたびに戻り、再生の機械台数をモジュールで減らせないため）。
+  - セーブは通常の欄とは別の一覧 `regenerationProcesses`・`regenerationNodePositions` に置く。棄却: 通常の欄に「再生レシピ」の nullable 欄を足す案（通常の設定に意味の無い欄が同居し、validator の一意性が素材＋レシピの組になって通常工程の検査が弱まるため）。
+  - 工程数の上限（`MaxProcesses` 512）は通常と再生の合計で数える（1 計画の重さの上限なので、欄を分けても総量で縛る）。
+  - 再生のキーは素材＋再生レシピの `BaseRecipeGuid`。レシピのレベル違いが替わっても同じ設定・位置に当たるようにするため。
+  - 使われなくなった再生の設定・位置は通常工程の設定と同じく残す（自動に戻せばそのまま効く）。位置が上限に達したときだけ `RemoveUnusedPosition` が使われていない位置を消す。帰結: 使われない再生の設定が上限の枠を食う（上限 512 に対し実際の計画は数十工程なので今は問題にならない）。
+  - 版 13→14 の変換は実ロード（DI → `LoadOrInitialize`）を通す CombinedTest `ProductionPlanRegenerationMigrationLoadTest` で確かめる。棄却: 共有の利用者セーブに `load_test.cs` を当てる案（利用者のワールドを変換してしまうため）。
+- **工程の識別は判別子つきの型 `ProcessKey`（抽象）＋ `StandardProcessKey`・`RegenerationProcessKey`（sealed）にする（型レビュー 5-B）。** 役割の列挙と nullable のレシピを 1 つの型に同居させると「通常なのにレシピがある」形が作れるため、派生型で表せない形を消す。前例: `PlanMachineChoice`。置き場は保存されるモデル側（`Client.Game/InGame/ProductionPlan/Model`）。`PlanEdge.From/To` は `FromProcess/ToProcess`、`ProcessResult.EquipmentOwner`（素材）は `ModuleOwner`（工程キー）、選択の取り出しは `TryGetSelectedProcessKey` に改名し、`MaterialKey`（struct）と `ProcessKey`（class）の `Equals` が object 版に落ちて黙って偽になる箇所を全部コンパイルエラーにする。通常工程の `ToNodeKey()` は素材のキーのまま（保存位置・既存 testid・既存録画が変わらない）。
+- **再生工程の `ProcessResult` は専用のコンストラクタで `RegenerationRun` から作る（5-B）。** 呼び出し側に「需要＝作った量・余剰 0・目標でない」の固定値を並べない。
+- **画面の再生の判定は工程キーの型（`is RegenerationProcessKey`）だけで行う（5-I）。** ノードキーの文字列を見ない。
+- **流量の導出と毎分の足し算はそれぞれ 1 か所にする（検査 6）。** 再生 1 回あたりの入出力（モジュールの生産性込み）は `RegenerationRun`（`InputPerRun`・`OutputPerRun`・`Inputs()`・`Outputs()`・`Returned`）だけが出し、割当・グラフの矢印・`ProcessResult` はそれを使う。箱と合算一覧の毎分（作った量＋受け取った副産物＋再生で戻った量）は `ProductionByproductFlow.AvailablePerMinute` だけが足す。
+- **型レビュー 5-C は現状維持。** ツリーの行の `IsByproductSource`（複数条件を畳んだ bool）と、`PlanGraphTabView.TryGetProcess` の 2 つの失敗理由（描いた計画に無い／押した後に描き直された）を 1 つの警告に畳む形は変えない。どちらも分けても呼び出し側の分岐が増えるだけで、ログには節点のキーが残るため。
+- **「生産計画を開く」は既存の `EnsureList` と `Open` を使い回す（C）。** `Open(Guid)` から遷移と失敗トーストを `RequestPlannerTransition()` に切り出し、`Open` と `OpenPlanner` の両方がそれを呼ぶ（遷移の処理を 2 か所に書かない）。
 - **新規が 0 の通常工程の箱も消さずに出す。** 副産物で賄われる素材の箱と同じ扱い（「0台」の箱が残る）。ツリーでは「素材の行 → 子に再生の行 → 孫に使用済み品と燃料」と並べる。
 - **再生工程の札は文言キー `recycled`（再生）、コードの語は `Regeneration`。** ツリーの既存の `IsRecycled`（自工程への再投入）と紛れないよう、コード側は別の語にする。
 - **台数の括弧は「1 桁 → 2 桁 → 整数＋0.01」。** 2 桁にするのは 1 桁で切り上げ台数と食い違うときだけ。1e15 以上の巨大値は従来どおり全桁。
 - **文言の英語・ドイツ語・韓国語も ADR の日本語と同じ意味に揃える。** `stopHere` は ADR では英語のみの直しだが、ドイツ語・韓国語も旧英語の意味（「別ラインから供給」）だったので同じ意味に直す。CSV は引用符なしなので値にカンマを入れない（`beltLockedFixed` の英語は「locked; calculated with auto」）。
 - **「生産計画を開く」は、計画の一覧が未取得なら取り寄せてから遷移する。** 画面のモデルは一覧が揃わず 0 件のとき「取得失敗」の画面を出すため（前例: `AddTargetAndOpen` の `EnsureList`）。取得失敗はトースト＋ストアのエラーログ。
-- **Task の切り方: 計算と、それに型で依存する VM・モジュール引き継ぎ・グラフの型追従は Task 5 にまとめ、Task 5 の終わりでコンパイル・テスト・コミットする。** Task 6 は画面の札・毎分・押下の無視・用語集だけ。各タスクの終わりで緑にするため（`PlanEdge` の改名はビュー側まで直さないとコンパイルが通らない）。
+- **Task の切り方: 保存されるモデルとセーブ（Task 4）→ 計算と型で依存する VM・モジュール引き継ぎ・グラフの型追従（Task 5）→ 選択とコマンドの工程キー化・右の列の再生の設定・札と毎分・用語集（Task 6）。** 計算が再生の設定（モジュール）を読むので、モデルを先に入れる。各タスクの終わりでコンパイル・テスト・コミットして緑にする（`PlanEdge`・`EquipmentOwner` の改名はビュー側まで直さないとコンパイルが通らないので Task 5 に含める。Task 4 の間は箱の位置は通常工程にだけ当て、`TryGetProcess(ProcessKey)` は通常工程にだけ当たる）。
 - **v8 の実マスタの 2 件（`Calculation.V8`）は Task 5 で必ず流す。** 負の需要を通した全品目の未収束 0 件の確認はそこにしか無いため、未実行での完了は不可。
 - **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移す（Task 3 Step 7）。
 - **0 件の画面は既存の案内文のままにし、「＋目標を追加」は出さない。** ADR の「計画が 1 件も無ければ空の画面と「＋目標を追加」」とずれるが、0 件では足す先の計画が無く、案内文が「新しい計画」へ誘導するため。
-- **録画テストは必要（ランタイムの UI と実マスタの計算に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
+- **録画テストは必要（ランタイムの UI と実マスタの計算・セーブを往復する再生の設定と位置に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
