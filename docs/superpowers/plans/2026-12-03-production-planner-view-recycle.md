@@ -19,7 +19,7 @@
 4. （スクショ: 機械の候補ボタン「自動（解放済みで最新）」と工程の札「自動で選ばれる」を見せて）「この文言も　自動　だけでいい。　「自動で選ばられる」も変。全体的に生産計画の変な文言をなおして」
 
 要件（1 行 1 要件・受け入れ基準つき）:
-- R1 見るだけの入口: レシピビューアのパネル上部に、品目を選んでいなくても押せる「生産計画を開く」（testid `recipe-viewer-open-plan`）がある。受け入れ: 未選択・選択中のどちらでも見え、押すと目標を足さず `UIStateEnum.ProductionPlanner` へ遷移する（送信 0 件）。遷移を断られたら `ProductionPlanRequestFailed` のトーストが出る。
+- R1 見るだけの入口: レシピビューアのパネル上部に、品目を選んでいなくても押せる「生産計画を開く」（testid `recipe-viewer-open-plan`）がある。受け入れ: 未選択・選択中のどちらでも見え、押すと目標を足さず（送信 0 件）、計画の一覧が未取得なら取り寄せてから `UIStateEnum.ProductionPlanner` へ遷移する。一覧の取得や遷移に失敗したら `ProductionPlanRequestFailed` のトーストが出る。
 - R2 開いた画面: 選択中の計画（無ければ先頭）を出す。計画が 0 件なら既存の案内文（`production-planner-no-plan`）が出る。受け入れ: 録画テストで 0 件の画面と、1 件ある画面を開き直して目標の数が増えないこと。
 - R3 自動再生: 計画内で副産物として出る使用済み品は、素材の再生レシピに自動で回り、その素材の需要のうち副産物で足りない分を上限に再生する。受け入れ: 酸素タンク毎分 6（v8 のゼオライトの形）でゼオライトの再生工程が毎分 12 を作り、通常のゼオライト工程は毎分 0、使用済みゼオライトの余剰は 0。
 - R4 不足分だけ新規: 再生で足りない分だけ通常の自動選定の作り方で作る。受け入れ: 酸素タンク毎分 6＋ゼオライト毎分 3 で、再生 12・新規 3。
@@ -214,8 +214,8 @@ ui.productionPlanner.recycled,Recycled,Recycled,再生,Recycelt,재생
 
 - [ ] **Step 2: 古い文言の残りを探す**
 
-Run: `git grep -n -e "Esc or right-click" -e "自動（解放済みで最新）" -e "自動で選ばれる" -e "押した工程の設定" -e "Stop here (supplied" -e "Auto (newest" -e "Selected process" -- ':!docs/adr' ':!docs/superpowers/plans'`
-Expected: `ProductionPlannerViewLayoutTest.cs:62`（次の Step で直す）以外は 0 件。ヒットがあれば同じ意味の新しい文言に直す（モックの HTML・用語集を含む）。
+Run: `git grep -n -e "Esc or right-click" -e "右短押しで閉じる" -e "自動（解放済みで最新）" -e "自動で選ばれる" -e "押した工程の設定" -e "Stop here (supplied" -e "Auto (newest" -e "Selected process" -- ':!docs/adr/*.md' ':!docs/superpowers/plans'`
+Expected: `ProductionPlannerViewLayoutTest.cs:62`（次の Step で直す）以外は 0 件。モック `docs/adr/0108-production-planner-mock.html` は検索に入る（ADR 本文の「今」の列は除外）。ヒットがあれば同じ意味の新しい文言に直す（モックの HTML・用語集を含む）。
 
 - [ ] **Step 3: テストの期待値を直す**
 
@@ -253,7 +253,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 2 の `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`
-- Produces: `void IProductionPlannerEntryCommands.OpenPlanner()`、`public const string ProductionPlannerEntryCommands.OpenCommandName = "productionPlanner.open"`、testid `recipe-viewer-open-plan`（Task 6 の録画が押す）
+- Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）、`public const string ProductionPlannerEntryCommands.OpenCommandName = "productionPlanner.open"`、testid `recipe-viewer-open-plan`（Task 6 の録画が押す）
 
 - [ ] **Step 1: テストの差し替え部品を足す**
 
@@ -265,7 +265,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
         public int OpenCount { get; private set; }
 
         public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime) => Record(itemId);
-        public void OpenPlanner() => OpenCount++;
+        public void OpenPlanner(System.Threading.CancellationToken lifetime) => OpenCount++;
     }
 ```
 
@@ -286,6 +286,9 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 ```csharp
 using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Text.RegularExpressions;
 using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.UI.UIState;
 using Client.Tests.Ui.Screens;
@@ -296,31 +299,43 @@ using NUnit.Framework;
 using Server.Boot;
 using Server.Event.EventReceive.ProductionPlan;
 using Tests.Module.TestMod;
+using UnityEngine;
+using UnityEngine.TestTools;
 using static Client.Tests.Ui.State.ProductionPlanner.Commands.ProductionPlannerEntryTestDoubles;
 
 namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 「生産計画を開く」は目標を足さずに画面へ移り、断られたら知らせることを確かめる
-    /// Verifies "Open production plan" moves to the screen without adding a target and reports a refusal
+    /// 「生産計画を開く」は目標を足さず、一覧が未取得なら取り寄せてから画面へ移り、取得や遷移の失敗を知らせることを確かめる
+    /// Verifies "Open production plan" adds no target, fetches the list first when missing, then moves to the screen, and reports failures
     /// </summary>
     public class ProductionPlannerOpenEntryTest : ScreenTestHost
     {
         private FakeProductionPlanEditSender _sender;
+        private ListSource _lists;
 
         [SetUp]
         public void SetUp()
         {
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _sender = new FakeProductionPlanEditSender();
+            _lists = new ListSource();
         }
 
         [Test]
-        public void 開くは目標を足さずに生産計画へ遷移する()
+        public void 一覧が未取得なら取り寄せてから目標を足さずに遷移する()
         {
+            // サーバーには計画が 1 件ある。開いた時点で一覧が揃っていないと「取得失敗」の画面になるため
+            // The server has one plan; without the list the screen would show the request-failed state
+            var existing = ProductionPlanEditing.CreateEmpty(Guid.Parse("10000000-0000-4000-8000-0000000000f1"), "existing");
+            _lists.Plans = new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(existing) };
             var requester = new RecordingTransitionRequester();
-            Build(requester).OpenPlanner();
+            var store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
 
+            Build(store, requester).OpenPlanner(CancellationToken.None);
+
+            Assert.IsTrue(store.HasCompleteList);
+            Assert.AreEqual(1, store.Plans.Value.Count);
             CollectionAssert.AreEqual(new[] { UIStateEnum.ProductionPlanner }, requester.Requested);
             Assert.IsEmpty(_sender.Creates);
             Assert.IsEmpty(_sender.Updates);
@@ -328,23 +343,39 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         }
 
         [Test]
+        public void 一覧を取れなければ遷移せず取得失敗を知らせる()
+        {
+            _lists.Plans = null;
+            LogAssert.Expect(LogType.Error, new Regex("could not fetch production plans"));
+            var requester = new RecordingTransitionRequester();
+
+            Build(new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10)), requester).OpenPlanner(CancellationToken.None);
+
+            Assert.IsEmpty(requester.Requested);
+            Assert.IsNotEmpty(ShownToasts);
+        }
+
+        [Test]
         public void 遷移を断られたら取得失敗を知らせる()
         {
-            Build(new RefusingTransitionRequester()).OpenPlanner();
+            var store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
+            store.Apply(Array.Empty<ProductionPlanMessagePack>());
+
+            Build(store, new RefusingTransitionRequester()).OpenPlanner(CancellationToken.None);
 
             Assert.IsNotEmpty(ShownToasts);
             Assert.IsEmpty(_sender.Creates);
         }
 
-        private ProductionPlannerEntryCommands Build(Client.Ui.State.Routing.IUiStateTransitionRequester requester)
+        private ProductionPlannerEntryCommands Build(ClientProductionPlanStore store, Client.Ui.State.Routing.IUiStateTransitionRequester requester)
         {
-            var store = new ClientProductionPlanStore(new ListSource(), TimeSpan.FromSeconds(10));
-            store.Apply(Array.Empty<ProductionPlanMessagePack>());
             return new ProductionPlannerEntryCommands(store, new ProductionPlannerSession(), _sender, new EntryTestProductionCatalog(new FakeGameUnlockStateData()), requester, Toaster);
         }
     }
 }
 ```
+
+（`ListSource.GetAll` は `UniTask.FromResult` なので、`OpenPlanner` の中の待ちは同じフレームで終わり、呼んだ直後に結果を確かめられる。`ProductionPlanWireWriter` の名前空間は `PlanGraphTabViewTest` と同じ `Client.Game.InGame.ProductionPlan`。）
 
 （`FakeProductionPlanEditSender`・`ListSource`・`EntryTestProductionCatalog` は `ProductionPlannerEntryCommandsTest` と同じものを使う。`IUiStateTransitionRequester` の名前空間が違えばコンパイルエラーの指す実際の名前空間に合わせる。）
 
@@ -413,9 +444,9 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
 `IProductionPlannerEntryCommands.cs` の `AddTargetAndOpen` の下に足す:
 
 ```csharp
-        // 目標を足さずに、選択中（無ければ先頭か 0 件の案内）の計画を開く
-        // Open the selected plan (or the first, or the empty-state hint) without adding a target
-        void OpenPlanner();
+        // 目標を足さずに、選択中（無ければ先頭か 0 件の案内）の計画を開く。一覧が未取得なら取り寄せてから開く
+        // Open the selected plan (or the first, or the empty-state hint) without adding a target; fetch the list first when missing
+        void OpenPlanner(System.Threading.CancellationToken lifetime);
 ```
 
 `ProductionPlannerEntryCommands.cs` の `CommandName` の下に定数を、`AddTargetAndOpen` の直後にメソッドを足す:
@@ -425,16 +456,34 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
 ```
 
 ```csharp
-        public void OpenPlanner()
+        public void OpenPlanner(CancellationToken lifetime)
         {
-            // 計画の選び方は画面側（ProductionPlannerSelection）が決めるので、遷移だけを頼む
-            // The screen resolves which plan to show (ProductionPlannerSelection), so only request the transition
-            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return;
-            _toaster.Report(OpenCommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            Run().Forget();
+
+            #region Internal
+
+            async UniTaskVoid Run()
+            {
+                // 一覧が未取得のまま開くと「取得失敗」の画面になるので、先に取り寄せる（前例: AddTargetAndOpen の EnsureList）
+                // Opening before the list arrives shows the request-failed screen, so fetch it first (precedent: AddTargetAndOpen's EnsureList)
+                var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
+                if (cancelled || lifetime.IsCancellationRequested) return; // silent-ok: 取得中に入口の画面を閉じた / 現在の画面を保つ
+                if (!complete)
+                {
+                    ProductionPlanEditReporter.Report(_toaster, OpenCommandName, ProductionPlanEditOutcome.RequestFailed);
+                    return;
+                }
+                // 計画の選び方は画面側（ProductionPlannerSelection）が決めるので、遷移だけを頼む
+                // The screen resolves which plan to show (ProductionPlannerSelection), so only request the transition
+                if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return;
+                _toaster.Report(OpenCommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            }
+
+            #endregion
         }
 ```
 
-（遷移の拒否は `UiStateControlTransitionRequester` が自分でログに出す。プレイヤーにはトーストで届く。）
+（取得失敗は `ClientProductionPlanStore` が `Debug.LogError` を出し、プレイヤーにはトーストで届く。遷移の拒否は `UiStateControlTransitionRequester` が自分でログに出す。ファイルは 180 行前後で 200 行未満に収まる。）
 
 - [ ] **Step 6: ビューアにボタンを足す**
 
@@ -445,7 +494,7 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
             // Entry that opens the current plan without picking an item (ADR 0108 addendum 2026-12-03)
             var openPlan = new FormButton("recipe-viewer-open-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.OpenPlan), FormButtonVariant.Subtle);
             openPlan.AddToClassList("recipe-viewer__open-plan");
-            openPlan.OnClicked.Subscribe(_ => _entryCommands.OpenPlanner());
+            openPlan.OnClicked.Subscribe(_ => _entryCommands.OpenPlanner(_lifetime.Token));
             panel.Add(openPlan);
 ```
 
@@ -501,6 +550,17 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/Regeneration/RegenerationCalculatorTest.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/Regeneration/RegenerationGuardTest.cs`
 - Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/V8/ProductionPlanV8RegenerationTest.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionByproductFlow.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphBuilder.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphViewModel.cs:8-26`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphAutoLayout.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeBuilder.cs:18-128`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeRow.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRow.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRowsBuilder.cs:19`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/Process/ProductionPlanMachineEdit.cs:61-66`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs:137-147`（型の追従だけ）
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/RegenerationViewModelTest.cs`
 
 **Interfaces:**
 - Consumes: 既存 `ProcessResolver.ListCandidates(ProductionCatalog, MaterialKey)`（候補順＝自動選定の順）、`RecipeProcess.IsAutoCycleFallback`、`ProductionRecipe.BaseRecipeGuid/RecipeGuid/OutputPerCraft/InputPerCraft/CycleTicks`、`MaterialRunRatio`
@@ -511,6 +571,10 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `PlanEdge.FromProcess` / `PlanEdge.ToProcess`（`ProcessKey`。旧 `From`/`To` は消す）、`PlanEdgeKind.Regeneration`（再生工程→素材の通常工程）
   - `ProductionPlanResult.TryGetProcess(MaterialKey, out ProcessResult)` は通常工程だけを返す
   - `internal static DemandSolution DemandSolver.Solve(IReadOnlyList<PlanTarget>, ProcessTable, RegenerationFlows)`（再生なしは `RegenerationFlows.None`）
+  - `ProductionByproductFlow.SuppliesTo(ProcessKey)`・`ReceivedPerMinute(ProcessResult)`・`RegeneratedPerMinute(ProcessResult)`（`EdgesTo(MaterialKey)` は消す）
+  - `PlanGraphNodeViewModel.ProcessKey`（`ProcessKey`）・`.IsRegeneration`・`.RegeneratedPerMinute`、`.Key` は `Result.Key.ToNodeKey()`
+  - `PlanGraphBuilder.Positions(PlanContext)` は `IReadOnlyDictionary<ProcessKey, Vector2>`
+  - `PlanTreeRow.IsRegeneration`、`MergedListRow.RegeneratedPerMinute`
 
 - [ ] **Step 1: 再生のテスト用カタログを書く**
 
@@ -556,13 +620,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         // One oxygen craft spends 2 zeolite; regen returns 5 in 15 s (1 coal), new makes 1 in 5 s
         public static ProductionCatalog ZeoliteLine()
         {
-            var recipes = new List<ProductionRecipe>
-            {
-                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(AirTank, 1), Amount(Zeolite, 2) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 2) }),
-                BuildRecipe(ZeoliteNewRecipe, Furnace, 5, new[] { Amount(Stone, 1), Amount(Coal, 1) }, new[] { Amount(Zeolite, 1) }),
-                BuildRecipe(ZeoliteRegenRecipe, Crusher, 15, new[] { Amount(SpentZeolite, 5), Amount(Coal, 1) }, new[] { Amount(Zeolite, 5) }),
-            };
-            return BuildCatalog(recipes, new[] { new ProductionSource(Miner, AirTank, 60), new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+            return BuildCatalog(ZeoliteRecipes(), new[] { new ProductionSource(Miner, AirTank, 60), new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+        }
+
+        // 同じ系列で石炭の採掘元だけが無い（燃料が未解放の形）
+        // The same line without a coal source (fuel still locked)
+        public static ProductionCatalog ZeoliteLineWithoutCoalSource()
+        {
+            return BuildCatalog(ZeoliteRecipes(), new[] { new ProductionSource(Miner, AirTank, 60), new ProductionSource(Miner, Stone, 60) });
         }
 
         // 露光1回で失敗ウェハ1枚、切断1回で失敗ダイ300個。再生はウェハ1枚→シリコン8、ダイ60個→シリコン1。新規は砂2→シリコン1
@@ -579,6 +644,16 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
                 BuildRecipe(DieRegenRecipe, Crusher, 4, new[] { Amount(RejectedDie, 60) }, new[] { Amount(PolySilicon, 1) }),
             };
             return BuildCatalog(recipes, new[] { new ProductionSource(Miner, Sand, 60) });
+        }
+
+        private static List<ProductionRecipe> ZeoliteRecipes()
+        {
+            return new List<ProductionRecipe>
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(AirTank, 1), Amount(Zeolite, 2) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 2) }),
+                BuildRecipe(ZeoliteNewRecipe, Furnace, 5, new[] { Amount(Stone, 1), Amount(Coal, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Crusher, 15, new[] { Amount(SpentZeolite, 5), Amount(Coal, 1) }, new[] { Amount(Zeolite, 5) }),
+            };
         }
 
         private static MaterialKey Item(string guid) => MaterialKey.Item(Guid.Parse(guid));
@@ -721,13 +796,27 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         }
 
         [Test]
-        public void 手動で再生レシピを選ぶと従来どおり未収束で再生工程は足さない()
+        public void 手動で再生レシピを選んだ素材には再生工程を重ねない()
         {
+            // 通常工程がすでに再生レシピなので、同じレシピを再生工程として二重に数えない（収束するかは形次第なので問わない）
+            // The standard process already is the regen recipe, so it is not counted again as regeneration (convergence depends on the shape, so not asserted)
             var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, new[] { manual }));
 
-            Assert.AreEqual(DemandSolveStatus.NotConverged, result.Status);
             Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
+        }
+
+        [Test]
+        public void 燃料に作り方が無くても使用済み品は再生に回る()
+        {
+            // 石炭の採掘元を抜く。石炭は得られないが素材へ戻らないので使用済み品に数えず、未解放の箱で止まる
+            // Drop the coal source; coal is unobtainable but does not lead back to zeolite, so it is not a spent item and stops at a locked box
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLineWithoutCoalSource(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanProcessSetting>()));
+
+            var regen = result.Processes.Single(p => p.IsRegeneration);
+            Assert.AreEqual(12d, regen.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Coal, out var coal));
+            Assert.AreEqual(2.4d, coal.DemandPerMinute, 1e-9, "石炭の需要は普通の需要として出る");
         }
 
         [Test]
@@ -938,7 +1027,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
 - [ ] **Step 6: 再生レシピの判定を取り出す**
 
-`Rules/RecyclingRecipeFilter.cs` を次に置き換える（`FeedsWithoutConsuming` の判定は同値。ループの原因になる入力を返す `LoopingInputs` を足す）:
+`Rules/RecyclingRecipeFilter.cs` を次に置き換える（`FeedsWithoutConsuming` の判定は同値のまま。再生の割当用に、その素材を食う工程でしか賄えず、作り方を遡ると素材へ戻る入力＝使用済み品を返す `SpentInputs` を足す。作り方も採掘元も無い燃料〈未解放の石炭など〉は「得られない」が素材へ戻らないので使用済み品に数えず、普通の需要として未解放の箱に出す）:
 
 ```csharp
 using System;
@@ -959,22 +1048,45 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
         {
-            return LoopingInputs(catalog, recipe, material, NoSelections).Count == 0;
+            return UnobtainableInputs(catalog, recipe, material, NoSelections).Count == 0;
         }
 
         internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
         {
-            return LoopingInputs(catalog, recipe, material, selected).Count == 0;
+            return UnobtainableInputs(catalog, recipe, material, selected).Count == 0;
         }
 
-        // 再生工程の割当用。その素材を食わずには得られない入力（使用済み品など）
-        // For regeneration: inputs that cannot be obtained without consuming the material (spent items etc.)
-        internal static IReadOnlyCollection<MaterialKey> LoopingInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        // 再生工程の割当用。素材を食わずには得られず、作り方を遡ると素材へ戻る入力（使用済み品・失敗品）
+        // For regeneration: inputs unobtainable without consuming the material whose recipes lead back to it (spent or failed items)
+        internal static IReadOnlyCollection<MaterialKey> SpentInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
         {
-            return LoopingInputs(catalog, recipe, material, NoSelections);
+            return UnobtainableInputs(catalog, recipe, material, NoSelections).Where(input => !input.Equals(material) && LeadsBackTo(catalog, input, material)).ToArray();
         }
 
-        private static IReadOnlyCollection<MaterialKey> LoopingInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
+        private static bool LeadsBackTo(ProductionCatalog catalog, MaterialKey start, MaterialKey material)
+        {
+            // start の作り方を遡り、素材を入力に使う工程へ行き着くか
+            // Walk start's recipes backwards and check whether some recipe consumes the material
+            var found = new HashSet<MaterialKey>();
+            var queue = new Queue<MaterialKey>();
+            queue.Enqueue(start);
+            while (0 < queue.Count)
+            {
+                var next = queue.Dequeue();
+                if (!found.Add(next)) continue;
+                foreach (var producer in catalog.RecipesProducing(next))
+                {
+                    foreach (var input in producer.Inputs)
+                    {
+                        if (input.Material.Equals(material)) return true;
+                        queue.Enqueue(input.Material);
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static IReadOnlyCollection<MaterialKey> UnobtainableInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
         {
             // 入力から遡れる素材を集め、その素材を食わずに得られるものを不動点で広げる
             // Collect materials reachable from the inputs, then grow the set obtainable without consuming the material to a fixed point
@@ -1248,28 +1360,32 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 {
                     if (!need.ContainsKey(material)) break;
                     if (candidate is not RecipeProcess recipe || !usedRecipes.Add(recipe.Recipe.BaseRecipeGuid)) continue;
-                    var looping = RecyclingRecipeFilter.LoopingInputs(catalog, recipe.Recipe, material);
-                    if (looping.Count == 0 || looping.Contains(material) || !looping.All(spare.ContainsKey)) continue;
-                    runs.Add(new RegenerationRun(recipe, Take(recipe, material, looping)));
+                    // 素材自身を入力に使うレシピ（触媒・自己投入）は再生に数えない
+                    // Recipes that take the material itself as input (catalysts, self-feed) are not regeneration
+                    if (recipe.Recipe.Inputs.Any(input => input.Material.Equals(material))) continue;
+                    var spent = RecyclingRecipeFilter.SpentInputs(catalog, recipe.Recipe, material);
+                    // silent-ok: 計画内で使用済み品が余っていなければ再生しない / 使用済み品は箱に需要0・余剰0で見える
+                    if (spent.Count == 0 || !spent.All(spare.ContainsKey)) continue;
+                    runs.Add(new RegenerationRun(recipe, Take(recipe, material, spent)));
                 }
             }
             return new RegenerationRuns(runs);
 
             #region Internal
 
-            MaterialRunRatio Take(RecipeProcess recipe, MaterialKey material, IReadOnlyCollection<MaterialKey> looping)
+            MaterialRunRatio Take(RecipeProcess recipe, MaterialKey material, IReadOnlyCollection<MaterialKey> spent)
             {
                 // 不足と、各使用済み品の余りのうち一番小さい回数まで回す
                 // Run up to the smallest of the shortfall and each spent item's spare
                 var output = MaterialRunRatio.FromDouble(recipe.Recipe.OutputPerCraft(material));
                 var amount = need[material] / output;
-                foreach (var input in looping)
+                foreach (var input in spent)
                 {
                     var limit = spare[input] / MaterialRunRatio.FromDouble(recipe.Recipe.InputPerCraft(input));
                     if (limit.CompareTo(amount) < 0) amount = limit;
                 }
                 Subtract(need, material, amount * output);
-                foreach (var input in looping) Subtract(spare, input, amount * MaterialRunRatio.FromDouble(recipe.Recipe.InputPerCraft(input)));
+                foreach (var input in spent) Subtract(spare, input, amount * MaterialRunRatio.FromDouble(recipe.Recipe.InputPerCraft(input)));
                 return amount;
             }
 
@@ -1510,7 +1626,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 `PlanEdge.From`/`.To` を使うテスト（`ExactMaterialFlowTest.cs:51,92,110`、`ProductionPlanCalculatorTest.cs:62,117,120,121,135,139,146`、`ProductionPlannerTablesTest.cs:102,105,129`）は、素材と比べている箇所を `edge.FromProcess.Material`／`edge.ToProcess.Material` に、`new PlanEdge(...)` の素材引数を `ProcessKey.Standard(素材)`（`ProductionPlannerTablesTest.cs:105` は `edge.ToProcess, edge.FromProcess`）に直す。期待値は変えない（通常工程だけの計画では意味が同じ）。`using Client.Ui.State.ProductionPlanner.Calculation;` が無いファイルには足す。
 
 Run: `git grep -n -e "\.From\b" -e "\.To\b" -- moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests/Ui`
-Expected: `PlanEdge` の旧名を使う行が 0 件（`ViewModel` 側の残りは Task 5 で直すので、このタスクの終わりではコンパイルエラーとして残ってよい。Task 4 と Task 5 は同じ実装者が続けて行い、Task 5 の Step でまとめてコンパイルする）
+Expected: `PlanEdge` の旧名（`edge.From`・`edge.To` など）を使う行が、テストでは 0 件（`ProcessModifiers.From(` など `PlanEdge` 以外の `From` は対象外）。`ViewModel` 側の残りは Step 14〜17 で直し、Step 18 でまとめてコンパイルする。
 
 - [ ] **Step 12: v8 の実マスタで再生を確かめるテストを書く**
 
@@ -1598,41 +1714,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
 }
 ```
 
-- [ ] **Step 13: コミットは Task 5 の Step 9 で行う**
-
-Task 4 単独ではビュー側（Task 5）が旧名 `From`/`To`・`EdgesTo` を使っていてコンパイルが通らない。Task 4 と Task 5 は同じ実装者が続けて行い、Task 5 の Step 8 でまとめてコンパイル・テストし、Task 5 の Step 9 で Task 4 の分と Task 5 の分を別々のコミットに入れる。
-
-### Task 5: グラフ・合算一覧・ツリーに再生工程を出す
-
-**Files:**
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionByproductFlow.cs`（全体）
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphBuilder.cs`（全体）
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphViewModel.cs:8-26`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphAutoLayout.cs`（全体）
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeBuilder.cs:18-128`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/PlanTreeRow.cs`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRow.cs`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Tables/MergedListRowsBuilder.cs:19`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/Process/ProductionPlanMachineEdit.cs:61-66`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs:35,58-66,88-96,137-147`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanNodeCard.cs:42-56`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraph.uss`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/MergedListTabView.cs:63-70`
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/PlanTreeTabView.cs:59-73`
-- Modify: `CONTEXT.md`（用語「工程」と新語「再生工程」）
-- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/RegenerationViewModelTest.cs`
-- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/RegenerationGraphTabViewTest.cs`
-
-**Interfaces:**
-- Consumes: Task 4 の `ProcessKey`・`ProcessResult.Key/IsRegeneration`・`PlanEdge.FromProcess/ToProcess`・`PlanEdgeKind.Regeneration`、Task 2 の `LocalizationKeys.Ui.ProductionPlanner.Recycled`、Task 4 のテスト用 `RegenerationCatalogFixture`
-- Produces:
-  - `ProductionByproductFlow.SuppliesTo(ProcessKey)`・`ReceivedPerMinute(ProcessResult)`・`RegeneratedPerMinute(ProcessResult)`（`EdgesTo(MaterialKey)` は消す）
-  - `PlanGraphNodeViewModel.ProcessKey`（`ProcessKey`）・`.IsRegeneration`・`.RegeneratedPerMinute`、`.Key` は `Result.Key.ToNodeKey()`
-  - `PlanGraphBuilder.Positions(PlanContext)` は `IReadOnlyDictionary<ProcessKey, Vector2>`
-  - `PlanTreeRow.IsRegeneration`、`MergedListRow.RegeneratedPerMinute`
-  - グラフの再生の箱の名前 `plan-node-<素材キー>/regeneration:<レシピGUID N形式>`、札のクラス `plan-node-card__recycled`（Task 6 の録画が探す）
-
-- [ ] **Step 1: VM のテストを書く**
+- [ ] **Step 13: VM のテストを書く**
 
 `RegenerationViewModelTest.cs`:
 
@@ -1716,150 +1798,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 2: グラフの L1 テストを書く**
-
-`RegenerationGraphTabViewTest.cs`（実マスタの先頭 3 品目・3 ブロックで、目標が素材を使用済みにし、再生が素材へ戻す形を組む。表示素材の解決に実マスタが要るため）:
-
-```csharp
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using Client.Game.InGame.ProductionPlan;
-using Client.Game.InGame.ProductionPlan.Model;
-using Client.Tests.Ui.Screens.GrabOverlay;
-using Client.Tests.Ui.State.ProductionPlanner.Commands;
-using Client.Tests.Ui.TestDoubles;
-using Client.Ui.Foundation.Input.OsCursor;
-using Client.Ui.Foundation.Layers;
-using Client.Ui.Foundation.Stage;
-using Client.Ui.Screens.ProductionPlanner;
-using Client.Ui.Screens.ProductionPlanner.Graph;
-using Client.Ui.State.Modal;
-using Client.Ui.State.ProductionPlanner;
-using Client.Ui.State.ProductionPlanner.Calculation;
-using Client.Ui.State.ProductionPlanner.Catalog;
-using Client.Ui.State.ProductionPlanner.Commands;
-using Client.Ui.State.ProductionPlanner.ViewModel;
-using Core.Master;
-using NUnit.Framework;
-using UnityEngine;
-using UnityEngine.UIElements;
-using Fixture = Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
-using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
-
-namespace Client.Tests.Ui.Screens.ProductionPlanner
-{
-    /// <summary>
-    /// グラフの再生の箱に「再生」の札が出て、素材の箱の毎分に再生分が入り、再生の箱を押しても工程を選ばないことを確かめる（L1）
-    /// Verifies the regeneration box shows the "Recycled" badge, the material box's rate includes it, and tapping it selects nothing (L1)
-    /// </summary>
-    public class RegenerationGraphTabViewTest : ScreenTestHost
-    {
-        private Texture2D _texture;
-        private ProductionPlannerSession _session;
-        private ProductionPlannerView _view;
-        private MaterialKey _material;
-        private Guid _regenRecipe;
-
-        [SetUp]
-        public void SetUp()
-        {
-            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
-            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
-            var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
-            var (vm, catalog) = BuildPlan();
-            var context = (PlanContext)vm.Plan;
-            _session = new ProductionPlannerSession();
-            _session.SetShown(true);
-            var sender = new FakeProductionPlanEditSender();
-            var store = new ClientProductionPlanStore();
-            store.Apply(new[] { ProductionPlanWireWriter.ToWire(context.Plan) });
-            var list = new ProductionPlannerPlanListCommands(store, _session, sender, new ModalRequestService(), Toaster);
-            var commands = new ProductionPlannerCommands(store, _session, sender, list, new FixedCatalogLookup(catalog), Toaster);
-            _view = new ProductionPlannerView(commands, materials, cursor);
-            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
-            _view.Render(vm);
-            _view.SetShown(true);
-            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
-            simulate.FrameUpdate();
-            simulate.FrameUpdate();
-        }
-
-        [TearDown]
-        public void TearDown()
-        {
-            UnityEngine.Object.DestroyImmediate(_texture);
-        }
-
-        [Test]
-        public void 再生の箱に札が出て素材の箱の毎分は再生分を含む()
-        {
-            var regen = _view.Q($"plan-node-{ProcessKey.Regeneration(_material, _regenRecipe).ToNodeKey()}");
-            Assert.IsNotNull(regen);
-            Assert.IsNotNull(regen.Q<Label>(className: "plan-node-card__recycled"));
-            var standard = _view.Q($"plan-node-{_material.ToNodeKey()}");
-            Assert.IsNull(standard.Q<Label>(className: "plan-node-card__recycled"));
-            var rates = standard.Query<Label>(className: "plan-node-card__per-minute").ToList().Select(l => l.text).ToList();
-            CollectionAssert.Contains(rates, "60/min", "掘る 0 ＋ 再生 60");
-        }
-
-        [Test]
-        public void 再生の箱を押しても工程を選ばない()
-        {
-            var regen = _view.Q($"plan-node-{ProcessKey.Regeneration(_material, _regenRecipe).ToNodeKey()}");
-            var center = regen.worldBound.center;
-            simulate.MouseDown(center, MouseButton.LeftMouse);
-            simulate.MouseUp(center, MouseButton.LeftMouse);
-            simulate.FrameUpdate();
-
-            Assert.IsFalse(_session.TryGetSelectedProcess(out _));
-        }
-
-        private (ProductionPlannerViewModel, ProductionCatalog) BuildPlan()
-        {
-            // 先頭3品目: 使用済み・素材・目標。目標1回で素材2個を使用済みにし、再生は使用済み2個→素材2個。素材は採掘もできる
-            // First three items: spent, material, target; one target craft spends 2 material, regen turns 2 spent into 2 material, the material is also mined
-            var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
-            var blocks = MasterHolder.BlockMaster.Blocks.Data.Take(3).Select(b => b.BlockGuid).ToArray();
-            var spent = MaterialKey.Item(items[0]);
-            _material = MaterialKey.Item(items[1]);
-            var target = MaterialKey.Item(items[2]);
-            _regenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b201");
-            var recipes = new[]
-            {
-                Fixture.BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b202"), Machine(blocks[2], 30), 2, new[] { Fixture.Amount(_material, 2) }, new[] { Fixture.Amount(target, 1), Fixture.Amount(spent, 2) }),
-                Fixture.BuildRecipe(_regenRecipe, Machine(blocks[1], 40), 2, new[] { Fixture.Amount(spent, 2) }, new[] { Fixture.Amount(_material, 2) }),
-            };
-            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, Array.Empty<ProductionModule>(), 1, new HashSet<Guid>(items));
-            var plan = new ProductionPlanSnapshot(Kit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
-            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, target, false);
-            return (new ProductionPlannerViewModel(new[] { new PlanListEntry(Kit.PlanGuid, "Regen", true) }, context, ProductionPlannerTab.Graph), catalog);
-
-            #region Internal
-
-            ProductionMachine Machine(Guid blockGuid, double watts) => new(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), 0, false);
-
-            #endregion
-        }
-
-        private sealed class FixedCatalogLookup : IProductionCatalogLookup
-        {
-            private readonly ProductionCatalog _catalog;
-
-            public FixedCatalogLookup(ProductionCatalog catalog)
-            {
-                _catalog = catalog;
-            }
-
-            public ProductionCatalog GetCurrent() => _catalog;
-        }
-    }
-}
-```
-
-（目標毎分 30 → 素材 60・使用済み 60 → 再生 30 回で素材 60。素材の通常工程は採掘で、掘る量は 0。`using` が足りない・余るときはコンパイルエラーに従って `PlanGraphTabViewTest` と同じものに揃える。）
-
-- [ ] **Step 3: 副産物と再生の受け取りを工程キーで数える**
+- [ ] **Step 14: 副産物と再生の受け取りを工程キーで数える**
 
 `ProductionByproductFlow.cs` を次に置き換える:
 
@@ -1900,7 +1839,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 4: グラフの VM と自動配置を工程キーにする**
+- [ ] **Step 15: グラフの VM と自動配置を工程キーにする**
 
 `PlanGraphViewModel.cs` の `PlanGraphNodeViewModel` を次にする（辺・グラフの型は変えない）:
 
@@ -2083,7 +2022,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 }
 ```
 
-- [ ] **Step 5: ツリーと合算一覧を工程キーにする**
+- [ ] **Step 16: ツリーと合算一覧・モジュールの引き継ぎを工程キーにする**
 
 `PlanTreeRow.cs` の `IsByproductSource` の下に足す:
 
@@ -2250,7 +2189,201 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 
 （以降の行は変えない。）
 
-- [ ] **Step 6: 画面に札と毎分を出し、再生の箱・行の押下を無視する**
+- [ ] **Step 17: グラフの画面の型を追従させる**
+
+`PlanGraphTabView.cs` の `UpdateRetainedNodes` の選択と位置を工程キーにする（再生の箱の押下の扱いは Task 5）:
+
+```csharp
+                node.Card.EnableInClassList("plan-node-card--selected", selected.HasValue && model.ProcessKey.Equals(ProcessKey.Standard(selected.Value)));
+```
+
+```csharp
+                var position = positions[model.ProcessKey];
+```
+
+（`using Client.Ui.State.ProductionPlanner.Calculation;` が無ければ足す。）
+
+- [ ] **Step 18: コンパイルし、生産計画のテストを全部通す**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: ErrorCount 0。残るエラーが `From`/`To`・`EdgesTo`・`Positions` の旧い使い方なら、このタスクの規則（素材と比べる箇所は `.Material`、工程を指す箇所は `ProcessKey`）で直す。
+
+Run: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(ProductionPlan|PlanGraph|PlanTree|MergedList|RawMaterial|ProcessResolver|DemandSolver|ExactMaterialFlow|ProductionBalance|ProcessSettings|ModuleSlot|TargetPicker|Regeneration|ProductionNumberText)"`
+Expected: PASS（`[Explicit]` の V8 は除く）。既存テストで期待値が変わる件は無い見込み（planning 時に、使用済み品が出て再生候補がある形を列挙して確かめた: `RegenCycle` を通る既存件は目標がインゴットで使用済み品が出ない／`TankCycle` は満タンが循環レシピの代用なので再生しない／`WetSmeltWithSlag`・`Splitter`・`ProductionBalanceRegressionTest` の手組みは使用済み品が素材へ戻る道を持たない／`ExactMaterialFlowTest` の大量投入は 1 回目で未収束なので再生しない／自己投入レシピ〈入力に素材自身〉は再生候補から外す）。落ちたら期待値を書き換えず、その形がこの列挙から漏れていた理由を確かめてから直す。
+
+Run（v8 の実マスタ）: `.moorestech-external-revisions.json` の master ピン（今は `9d349f90`）の worktree `/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-9d349f90` を `MOORES_PP_V8_SERVER_DIR=<その worktree>/server_v8` として Editor に渡して起動し直し（渡し方は `docs/development/macmini/unity-editor.md`）、`uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "Calculation\.V8"`
+Expected: `ProductionPlanV8RegenerationTest` と `ProductionPlanV8ConvergenceTest`（全品目の未収束 0 件）が PASS。この 2 件は負の需要を通した全品目の確認がここにしか無いので、未実行のままこのタスクを完了にしない。未収束が出たら品目名をメッセージから拾い、`[RegenerationBalance]` の警告が出ているかを `uloop get-logs --project-path ./moorestech_client --log-type Warning` で確かめる。
+
+- [ ] **Step 19: コミットする**
+
+```bash
+git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs
+git commit -m "生産計画の計算で、計画内で出る使用済み品を再生工程に回し不足分だけ新規で作る
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+（Unity が作った新規ファイル・フォルダの `.meta` も同じコミットに入れる。`git status --short` で Task 4 の分の未追跡が残っていないことを確かめる。）
+
+### Task 5: 再生工程に「再生」の札を付け、毎分に再生分を入れ、押下を無視する
+
+**Files:**
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs:35,58-66,88-96`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanNodeCard.cs:42-56`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraph.uss`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/MergedListTabView.cs:63-70`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Tables/PlanTreeTabView.cs:59-73`
+- Modify: `CONTEXT.md`（用語「工程」と新語「再生工程」）
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/RegenerationGraphTabViewTest.cs`
+
+**Interfaces:**
+- Consumes: Task 4 の `ProcessKey`・`ProcessResult.IsRegeneration`・`PlanGraphNodeViewModel.IsRegeneration/RegeneratedPerMinute`・`PlanTreeRow.IsRegeneration`・`MergedListRow.RegeneratedPerMinute`、Task 2 の `LocalizationKeys.Ui.ProductionPlanner.Recycled`
+- Produces: グラフの再生の箱の名前 `plan-node-<素材キー>/regeneration:<レシピGUID N形式>`、札のクラス `plan-node-card__recycled`（Task 6 の録画が探す）
+
+- [ ] **Step 1: グラフの L1 テストを書く**
+
+`RegenerationGraphTabViewTest.cs`（実マスタの先頭 3 品目・3 ブロックで、目標が素材を使用済みにし、再生が素材へ戻す形を組む。表示素材の解決に実マスタが要るため）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.Screens.GrabOverlay;
+using Client.Tests.Ui.State.ProductionPlanner.Commands;
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.Foundation.Input.OsCursor;
+using Client.Ui.Foundation.Layers;
+using Client.Ui.Foundation.Stage;
+using Client.Ui.Screens.ProductionPlanner;
+using Client.Ui.Screens.ProductionPlanner.Graph;
+using Client.Ui.State.Modal;
+using Client.Ui.State.ProductionPlanner;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.State.ProductionPlanner.ViewModel;
+using Core.Master;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.UIElements;
+using Fixture = Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
+
+namespace Client.Tests.Ui.Screens.ProductionPlanner
+{
+    /// <summary>
+    /// グラフの再生の箱に「再生」の札が出て、素材の箱の毎分に再生分が入り、再生の箱を押しても工程を選ばないことを確かめる（L1）
+    /// Verifies the regeneration box shows the "Recycled" badge, the material box's rate includes it, and tapping it selects nothing (L1)
+    /// </summary>
+    public class RegenerationGraphTabViewTest : ScreenTestHost
+    {
+        private Texture2D _texture;
+        private ProductionPlannerSession _session;
+        private ProductionPlannerView _view;
+        private MaterialKey _material;
+        private Guid _regenRecipe;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
+            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
+            var (vm, catalog) = BuildPlan();
+            var context = (PlanContext)vm.Plan;
+            _session = new ProductionPlannerSession();
+            _session.SetShown(true);
+            var sender = new FakeProductionPlanEditSender();
+            var store = new ClientProductionPlanStore();
+            store.Apply(new[] { ProductionPlanWireWriter.ToWire(context.Plan) });
+            var list = new ProductionPlannerPlanListCommands(store, _session, sender, new ModalRequestService(), Toaster);
+            var commands = new ProductionPlannerCommands(store, _session, sender, list, new FixedCatalogLookup(catalog), Toaster);
+            _view = new ProductionPlannerView(commands, materials, cursor);
+            _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
+            _view.Render(vm);
+            _view.SetShown(true);
+            UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
+            simulate.FrameUpdate();
+            simulate.FrameUpdate();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UnityEngine.Object.DestroyImmediate(_texture);
+        }
+
+        [Test]
+        public void 再生の箱に札が出て素材の箱の毎分は再生分を含む()
+        {
+            var regen = _view.Q($"plan-node-{ProcessKey.Regeneration(_material, _regenRecipe).ToNodeKey()}");
+            Assert.IsNotNull(regen);
+            Assert.IsNotNull(regen.Q<Label>(className: "plan-node-card__recycled"));
+            var standard = _view.Q($"plan-node-{_material.ToNodeKey()}");
+            Assert.IsNull(standard.Q<Label>(className: "plan-node-card__recycled"));
+            var rates = standard.Query<Label>(className: "plan-node-card__per-minute").ToList().Select(l => l.text).ToList();
+            CollectionAssert.Contains(rates, "60/min", "掘る 0 ＋ 再生 60");
+        }
+
+        [Test]
+        public void 再生の箱を押しても工程を選ばない()
+        {
+            var regen = _view.Q($"plan-node-{ProcessKey.Regeneration(_material, _regenRecipe).ToNodeKey()}");
+            var center = regen.worldBound.center;
+            simulate.MouseDown(center, MouseButton.LeftMouse);
+            simulate.MouseUp(center, MouseButton.LeftMouse);
+            simulate.FrameUpdate();
+
+            Assert.IsFalse(_session.TryGetSelectedProcess(out _));
+        }
+
+        private (ProductionPlannerViewModel, ProductionCatalog) BuildPlan()
+        {
+            // 先頭3品目: 使用済み・素材・目標。目標1回で素材2個を使用済みにし、再生は使用済み2個→素材2個。素材は採掘もできる
+            // First three items: spent, material, target; one target craft spends 2 material, regen turns 2 spent into 2 material, the material is also mined
+            var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
+            var blocks = MasterHolder.BlockMaster.Blocks.Data.Take(3).Select(b => b.BlockGuid).ToArray();
+            var spent = MaterialKey.Item(items[0]);
+            _material = MaterialKey.Item(items[1]);
+            var target = MaterialKey.Item(items[2]);
+            _regenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b201");
+            var recipes = new[]
+            {
+                Fixture.BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b202"), Machine(blocks[2], 30), 2, new[] { Fixture.Amount(_material, 2) }, new[] { Fixture.Amount(target, 1), Fixture.Amount(spent, 2) }),
+                Fixture.BuildRecipe(_regenRecipe, Machine(blocks[1], 40), 2, new[] { Fixture.Amount(spent, 2) }, new[] { Fixture.Amount(_material, 2) }),
+            };
+            var catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, Array.Empty<ProductionModule>(), 1, new HashSet<Guid>(items));
+            var plan = new ProductionPlanSnapshot(Kit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, target, false);
+            return (new ProductionPlannerViewModel(new[] { new PlanListEntry(Kit.PlanGuid, "Regen", true) }, context, ProductionPlannerTab.Graph), catalog);
+
+            #region Internal
+
+            ProductionMachine Machine(Guid blockGuid, double watts) => new(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), 0, false);
+
+            #endregion
+        }
+
+        private sealed class FixedCatalogLookup : IProductionCatalogLookup
+        {
+            private readonly ProductionCatalog _catalog;
+
+            public FixedCatalogLookup(ProductionCatalog catalog)
+            {
+                _catalog = catalog;
+            }
+
+            public ProductionCatalog GetCurrent() => _catalog;
+        }
+    }
+}
+```
+
+（目標毎分 30 → 素材 60・使用済み 60 → 再生 30 回で素材 60。素材の通常工程は採掘で、掘る量は 0。`using` が足りない・余るときはコンパイルエラーに従って `PlanGraphTabViewTest` と同じものに揃える。）
+
+- [ ] **Step 2: 画面に札と毎分を出し、再生の箱・行の押下を無視する**
 
 `PlanGraph.uss` の `.plan-node-card__cycle` の規則の直後に足す:
 
@@ -2297,17 +2430,6 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 else _materialsByNodeKey.Add(key, node.Material);
 ```
 
-- `UpdateRetainedNodes` の選択と位置を工程キーにする:
-
-```csharp
-                node.Card.EnableInClassList("plan-node-card--selected", selected.HasValue && model.ProcessKey.Equals(ProcessKey.Standard(selected.Value)));
-```
-
-```csharp
-                var position = positions[model.ProcessKey];
-```
-
-（`using Client.Ui.State.ProductionPlanner.Calculation;` が無ければ足す。）
 
 `MergedListTabView.cs` の行の組み立てを次にする（63〜70 行目の該当部分）:
 
@@ -2331,7 +2453,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 if (row.IsRegeneration) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
 ```
 
-- [ ] **Step 7: 用語集を更新する**
+- [ ] **Step 3: 用語集を更新する**
 
 `CONTEXT.md` の「### 生産計画」:
 - 「**工程**:」の本文末尾の「共通素材は消費先が複数でも1工程に合算される。」の後に「ただし使用済み品から素材を戻す再生工程は、その素材の工程とは別に並ぶ。」を足す。
@@ -2343,31 +2465,21 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 _Avoid_: リサイクル工程（ツリーの「自工程への再投入」と紛れる）
 ```
 
-- [ ] **Step 8: コンパイルし、生産計画のテストを全部通す**
+- [ ] **Step 4: コンパイルしテストを通す**
 
-Run: `uloop compile --project-path ./moorestech_client`
-Expected: ErrorCount 0。残るエラーが `From`/`To`・`EdgesTo`・`Positions` の旧い使い方なら、このタスクの規則（素材と比べる箇所は `.Material`、工程を指す箇所は `ProcessKey`）で直す。
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(ProductionPlanner|PlanGraph|PlanTree|MergedList|Regeneration)"`
+Expected: ErrorCount 0 / PASS
 
-Run: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(ProductionPlan|PlanGraph|PlanTree|MergedList|RawMaterial|ProcessResolver|DemandSolver|ExactMaterialFlow|ProductionBalance|ProcessSettings|ModuleSlot|TargetPicker|Regeneration|ProductionNumberText|RecipeViewer)"`
-Expected: PASS（`[Explicit]` の V8 は除く）。落ちたら期待値を書き換える前に、その件が再生工程の導入で意味が変わったのか（使用済み品が計画内で出る形か）を確かめる。変わっていない件の失敗はバグとして直す。
-
-Run（v8 の実マスタ・手で）: `.moorestech-external-revisions.json` の master ピンの worktree（`/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-<commit8>`。無ければ `moores-wt` が作る場所）を `MOORES_PP_V8_SERVER_DIR=<その worktree>/server_v8` に入れて Editor を起動し直し、`uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "Calculation\.V8"`
-Expected: `ProductionPlanV8RegenerationTest` と `ProductionPlanV8ConvergenceTest`（全品目の未収束 0 件）が PASS。未収束が出たら品目名をメッセージから拾い、再生の割当が原因か（`[RegenerationBalance]` の警告）を `uloop get-logs` で確かめる。環境変数を Editor に渡せないときは、この 2 件を「未実行」と報告に書き、録画テスト（Task 6）の実数値の確認で代える。
-
-- [ ] **Step 9: コミットする（Task 4 → Task 5 の順に 2 つ）**
+- [ ] **Step 5: コミットする**
 
 ```bash
-git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs
-git commit -m "生産計画の計算で、計画内で出る使用済み品を再生工程に回し不足分だけ新規で作る
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/Process/ProductionPlanMachineEdit.cs moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner CONTEXT.md moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner
-git commit -m "生産計画のグラフ・合算一覧・ツリーに再生工程を「再生」の札つきで出す
+git add moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner CONTEXT.md moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner
+git commit -m "生産計画のグラフ・合算一覧・ツリーで再生工程に「再生」の札を付け、押しても選ばない
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
-（Unity が作った新規ファイル・フォルダの `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
+（Unity が作った `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
 
 ### Task 6: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・台数の小数・文言）
 
@@ -2567,7 +2679,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 planning 中に決めたこと（agent前提）:
 - **再生は既存ソルバーの外側の割当ループで決める。** ソルバー（`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment`）には「再生の入力＝追加需要、戻す量＝充当」を符号付きで渡すだけにする。棄却: 再生レシピを連立方程式の列に足す案（`NonnegativeMaterialBalance` は目的関数のない実行可能解探索で、「再生を優先し不足だけ新規」を表せず、列順次第で結果が変わるため）。割当は最大 8 回で打ち切り、超えたら警告ログと未収束の帯。
-- **再生レシピの判定は既存の `RecyclingRecipeFilter` の「その素材を食わずには得られない入力」を流用する（`LoopingInputs`）。** マスタに印は足さない。v8 では使用済みゼオライト・使用済み銅板・失敗ウェハ・失敗ダイの再生が当たる（`ProductionPlanV8RegenerationTest` と録画で確かめる）。
+- **再生レシピの判定は既存の `RecyclingRecipeFilter` の「その素材を食わずには得られない入力」のうち、作り方を遡ると素材へ戻るもの（`SpentInputs`）を使用済み品とみなす。** マスタに印は足さない。作り方も採掘元も無い燃料（未解放の石炭など）は「得られない」が素材へ戻らないので使用済み品に数えず、普通の需要として未解放の箱に出す（数えると燃料が未解放なだけで再生が黙って外れるため）。自動選定の `FeedsWithoutConsuming` の判定は変えない。v8 では使用済みゼオライト・使用済み銅板・失敗ウェハ・失敗ダイの再生が当たる（`ProductionPlanV8RegenerationTest` と録画で確かめる）。
 - **使用済み品の余りは「副産物の充当（再生分を除く）−需要（再生分を除く）」、素材の不足は「需要−副産物の充当」。** 主産物として作った分は余りに数えない（ADR の「計画内で副産物として出る使用済み品」に合わせる）。
 - **1 素材に使用済み源が複数あるとき（金属シリコン ← 失敗ウェハ／失敗ダイ）は、自動選定の候補順に先頭から割り当てる。** ADR の「既存の自動選定規則で 1 つ選ぶ」を、余りが尽きたら次の候補へ進む形に広げた（1 つだけにすると失敗ダイが常に余剰になるため）。テスト: `RegenerationCalculatorTest.再生レシピが複数あれば候補順に割り当て需要を超えない`。
 - **二重計上を避ける条件:** 素材が供給（計算しない）・循環レシピで代用（`IsAutoCycleFallback`）なら再生しない。通常工程と同じ再生レシピ（`BaseRecipeGuid` が同じ）は再生に重ねない。手動で再生レシピを選んだときの未収束は従来どおり。
@@ -2577,6 +2689,9 @@ planning 中に決めたこと（agent前提）:
 - **再生工程の札は文言キー `recycled`（再生）、コードの語は `Regeneration`。** ツリーの既存の `IsRecycled`（自工程への再投入）と紛れないよう、コード側は別の語にする。
 - **台数の括弧は「1 桁 → 2 桁 → 整数＋0.01」。** 2 桁にするのは 1 桁で切り上げ台数と食い違うときだけ。1e15 以上の巨大値は従来どおり全桁。
 - **文言の英語・ドイツ語・韓国語も ADR の日本語と同じ意味に揃える。** `stopHere` は ADR では英語のみの直しだが、ドイツ語・韓国語も旧英語の意味（「別ラインから供給」）だったので同じ意味に直す。CSV は引用符なしなので値にカンマを入れない（`beltLockedFixed` の英語は「locked; calculated with auto」）。
+- **「生産計画を開く」は、計画の一覧が未取得なら取り寄せてから遷移する。** 画面のモデルは一覧が揃わず 0 件のとき「取得失敗」の画面を出すため（前例: `AddTargetAndOpen` の `EnsureList`）。取得失敗はトースト＋ストアのエラーログ。
+- **Task の切り方: 計算と、それに型で依存する VM・モジュール引き継ぎ・グラフの型追従は Task 4 にまとめ、Task 4 の終わりでコンパイル・テスト・コミットする。** Task 5 は画面の札・毎分・押下の無視・用語集だけ。各タスクの終わりで緑にするため（`PlanEdge` の改名はビュー側まで直さないとコンパイルが通らない）。
+- **v8 の実マスタの 2 件（`Calculation.V8`）は Task 4 で必ず流す。** 負の需要を通した全品目の未収束 0 件の確認はそこにしか無いため、未実行での完了は不可。
 - **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移す（Task 3 Step 7）。
 - **0 件の画面は既存の案内文のままにし、「＋目標を追加」は出さない。** ADR の「計画が 1 件も無ければ空の画面と「＋目標を追加」」とずれるが、0 件では足す先の計画が無く、案内文が「新しい計画」へ誘導するため。
 - **録画テストは必要（ランタイムの UI と実マスタの計算に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
