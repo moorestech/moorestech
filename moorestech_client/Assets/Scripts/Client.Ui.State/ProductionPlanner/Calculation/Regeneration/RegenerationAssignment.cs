@@ -57,6 +57,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var recipe = candidate.Recipe;
                 var material = recipe.Material;
                 var key = ProcessKey.Regeneration(material, recipe.Recipe.BaseRecipeGuid);
+                // silent-ok: 既に割り当てた工程・回収原料と検討中の候補は再試行不要 / 確定した再生量は箱に表示する
                 if (used.Contains(key) || candidate.Spent.Overlaps(assignedSpent) || !visiting.Add(candidate)) return;
                 RestorePrevious(material);
                 if (0 < need[material].Sign)

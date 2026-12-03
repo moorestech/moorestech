@@ -9,6 +9,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         Converged,
         NotConverged,
+        RegenerationRoundLimitReached,
     }
 
     /// <summary>
@@ -54,6 +55,6 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         // 再生の割当が収まらなかったとき、最後の解を未収束として出す
         // Show the last solution as not converged when the regeneration assignment did not settle
-        internal DemandSolution AsNotConverged() => new(DemandSolveStatus.NotConverged, RunRate, MachineCounts, GrossDemand, ByproductCredit, Materials, ExactRates, ExactDemand, ExactCredit);
+        internal DemandSolution AtRegenerationRoundLimit() => new(DemandSolveStatus.RegenerationRoundLimitReached, RunRate, MachineCounts, GrossDemand, ByproductCredit, Materials, ExactRates, ExactDemand, ExactCredit);
     }
 }

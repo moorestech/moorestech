@@ -584,6 +584,7 @@ ui.productionPlanner.locked,Not unlocked,Not unlocked,未解放,Nicht freigescha
 ui.productionPlanner.surplus,Surplus {value}/min,Surplus {value}/min,余剰 {value}/分,Überschuss {value}/min,잉여 {value}/분
 ui.productionPlanner.beltCount,{count} belts,{count} belts,ベルト {count}本,{count} Bänder,벨트 {count}개
 ui.productionPlanner.noBelt,No belt unlocked,No belt unlocked,ベルト未解放,Kein Band freigeschaltet,벨트 미해금
+ui.productionPlanner.regenerationRoundLimit,Recycling amounts did not settle (numbers are estimates),Recycling amounts did not settle (numbers are estimates),再生する量が定まりませんでした（数値は目安）,Die Recyclingmengen sind nicht stabil (Werte sind Schätzungen),재생량이 수렴하지 않았습니다(수치는 참고값)
 ui.productionPlanner.notConverged,Recipes loop and could not be fully calculated (numbers are estimates),Recipes loop and could not be fully calculated (numbers are estimates),レシピが循環していて計算しきれません（数値は目安）,Rezepte sind zyklisch und nicht vollständig berechenbar (Werte sind Schätzungen),레시피가 순환해 끝까지 계산할 수 없습니다(수치는 참고값)
 ui.productionPlanner.electricPower,Power {value} W,Power {value} W,必要電力 {value} W,Strom {value} W,필요 전력 {value} W
 ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})

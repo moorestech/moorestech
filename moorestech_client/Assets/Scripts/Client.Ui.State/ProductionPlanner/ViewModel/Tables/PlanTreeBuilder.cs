@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using static Client.Ui.State.ProductionPlanner.ViewModel.Tables.PlanTreeInputSupply;
 using Ratio = Client.Ui.State.ProductionPlanner.Calculation.MaterialRunRatio;
 
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
@@ -21,10 +22,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var path = new HashSet<ProcessKey>();
             var processes = result.Processes.ToDictionary(p => p.Key);
             var inputsByConsumer = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input).ToLookup(edge => edge.ToProcess);
-            var allocated = result.Processes.Where(process => process.IsRegeneration)
-                .SelectMany(process => process.Regeneration.Inputs().Select(input => (input.Material,
-                    external: input.PerMinute - process.Regeneration.ReusedInputOf(input.Material), regen: process.Regeneration.RegeneratedInputOf(input.Material))))
-                .ToLookup(input => input.Material);
+            var inputSupply = new PlanTreeInputSupply(result);
             var byproducts = new ProductionByproductFlow(result);
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
@@ -70,23 +68,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
                 var regenSupply = supplies.Where(edge => edge.from is RegenerationProcessKey).Aggregate(default(Ratio), (sum, edge) => sum + edge.available);
                 var ordinarySupply = supplies.Where(edge => edge.from is StandardProcessKey).Aggregate(default(Ratio), (sum, edge) => sum + edge.available);
-                var branchDemand = Minimum(perMinute, externalDemand);
-                var regenAmount = Portion(branchDemand, Minimum(externalDemand, regenSupply + ordinarySupply), externalDemand);
-                regenAmount = Portion(regenAmount, regenSupply, regenSupply + ordinarySupply);
-                var ordinaryAmount = Portion(branchDemand, Minimum(externalDemand, regenSupply + ordinarySupply), externalDemand) - regenAmount;
-                if (allocated.Contains(material) && !suppliedMaterial.HasValue)
-                {
-                    // 回収・補助原料は確定した由来を使い、残りの需要に未割当の供給を配る
-                    // Honor assigned input origins and distribute only the remaining supply across other consumers.
-                    var reserved = allocated[material].Aggregate(default(Ratio), (sum, input) => sum + input.regen);
-                    var totalInputs = allocated[material].Aggregate(default(Ratio), (sum, input) => sum + input.external);
-                    regenAmount = consumer == null
-                        ? Portion(branchDemand, Minimum(Positive(externalDemand - totalInputs), Positive(regenSupply - reserved)), externalDemand - totalInputs)
-                        : Portion(branchDemand, consumer.RegeneratedInputOf(material), consumer.Runs * RegenerationRun.InputPerRun(consumer.Process, material) - consumer.ReusedInputOf(material));
-                    var ordinaryDemand = Positive(externalDemand - reserved - Minimum(Positive(externalDemand - totalInputs), Positive(regenSupply - reserved)));
-                    ordinaryAmount = Portion(branchDemand - regenAmount, Minimum(ordinaryDemand, ordinarySupply), ordinaryDemand);
-                }
-                var branchDirect = suppliedMaterial.HasValue ? perMinute : Minimum(netOutput, Positive(branchDemand - regenAmount - ordinaryAmount));
+                var (direct, ordinaryAmount, regenAmount) = inputSupply.Split(material, perMinute, externalDemand, ordinarySupply, regenSupply, netOutput, consumer);
+                var branchDirect = suppliedMaterial.HasValue ? perMinute : direct;
                 var suppliers = supplies.Select(edge => (edge.from, edge.Kind, amount: suppliedMaterial.HasValue ? default : edge.from is RegenerationProcessKey
                     ? Portion(regenAmount, edge.available, regenSupply) : Portion(ordinaryAmount, edge.available, ordinarySupply))).Where(edge => 0 < edge.amount.Sign).ToArray();
 
@@ -165,10 +148,5 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         private static Ratio OutputUnits(ProcessResult process, RecipeProcess recipe, MaterialKey material)
             => process.IsRegeneration ? RegenerationRun.OutputPerRun(recipe, process.Modifiers, material) : Ratio.FromDouble(recipe.Recipe.OutputPerCraft(material) * process.Modifiers.YieldOf(material));
 
-        private static Ratio Minimum(Ratio first, Ratio second) => first.CompareTo(second) <= 0 ? first : second;
-
-        private static Ratio Positive(Ratio amount) => amount.Sign > 0 ? amount : default;
-
-        private static Ratio Portion(Ratio amount, Ratio part, Ratio total) => total.Sign <= 0 ? default : amount * part / total;
     }
 }

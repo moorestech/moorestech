@@ -23,7 +23,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // silent-ok: 未収束は DemandSolver がログ済み / 画面上部の未収束の帯
                 if (solution.Status == DemandSolveStatus.NotConverged) return (solution, runs);
                 var next = RegenerationAssignment.Assign(catalog, table, solution, runs);
-                if (next.SameAs(runs)) return (solution, runs);
+                if (next.SameAs(runs)) return (solution, next);
                 // 両端が同じになる2周期のみ中間を試し、割当を再計算して固定点を確かめる
                 // For an exact two-cycle, accept a midpoint only after solving and verifying its allocation.
                 if (previous != null && next.SameAs(previous) && runs.Midpoint(next) is {} midpoint && round + 1 < MaxRounds)
@@ -42,7 +42,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             }
 
             Debug.LogWarning($"[RegenerationBalance] regeneration assignment did not settle in {MaxRounds} rounds; showing the last one as not converged");
-            return (solution.AsNotConverged(), runs);
+            return (solution.Status == DemandSolveStatus.Converged ? solution.AtRegenerationRoundLimit() : solution, runs);
         }
     }
 }

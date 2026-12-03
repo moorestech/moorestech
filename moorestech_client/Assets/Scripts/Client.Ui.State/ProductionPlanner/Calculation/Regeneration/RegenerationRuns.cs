@@ -56,6 +56,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             foreach (var group in Runs.Concat(other.Runs).GroupBy(run => run.Key))
             {
                 var model = group.First();
+                // silent-ok: 異なるレベルの加工回数は平均できない / 割当を続け、上限で警告する
                 if (group.Any(run => run.Process.Recipe != model.Process.Recipe)) return null;
                 var total = group.Aggregate(default(MaterialRunRatio), (sum, run) => sum + run.Runs);
                 midpoint.Add(model.WithRuns(total / MaterialRunRatio.FromDouble(2d)));
@@ -68,7 +69,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             if (Runs.Count != other.Runs.Count) return false;
             for (var i = 0; i < Runs.Count; i++)
             {
-                if (!Runs[i].Key.Equals(other.Runs[i].Key) || Runs[i].Runs.CompareTo(other.Runs[i].Runs) != 0) return false;
+                if (!Runs[i].Key.Equals(other.Runs[i].Key) || Runs[i].Process.Recipe != other.Runs[i].Process.Recipe || Runs[i].Runs.CompareTo(other.Runs[i].Runs) != 0) return false;
             }
             return true;
         }

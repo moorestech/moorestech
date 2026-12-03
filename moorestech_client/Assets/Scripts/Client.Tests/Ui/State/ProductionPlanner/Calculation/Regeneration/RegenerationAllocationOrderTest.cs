@@ -21,6 +21,58 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(11d, result.Processes.Where(r => r.IsRegeneration).Sum(r => r.ProducedPerMinute));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void 他の目標のための併産で足りる素材は先頭でも再生しない(bool zeoliteFirst)
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1), Amount(AirTank, 1) }),
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 10) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var goals = new[] { Target(Zeolite, 6), Target(AirTank, 10), Target(OxygenTank, 1) };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(zeoliteFirst ? goals : goals.Reverse().ToArray(), Array.Empty<PlanStandardProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsFalse(result.Processes.Any(row => row.IsRegeneration));
+        }
+
+        [Test]
+        public void 同じ基底レシピの先頭の原料が余らなければ次のレベルを使う()
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(WaferRegenRecipe, Furnace, 5, new[] { Amount(Zeolite, 1) }, new[] { Amount(RejectedWafer, 1) }),
+                new ProductionRecipe(ZeoliteRegenRecipe, 1, Furnace, 1, new[] { Amount(RejectedWafer, 1) }, new[] { Amount(Zeolite, 1) }),
+                new ProductionRecipe(ZeoliteRegenRecipe, 2, Furnace, 5, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+            var run = result.Processes.Single(row => row.IsRegeneration);
+            Assert.AreSame(recipes[4], ((RecipeProcess)run.Process).Recipe);
+            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), run.Key);
+        }
+
+        [Test]
+        public void 再生量だけが8回で決まらない場合は専用の状態で最後の量を返す()
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1000) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(WaferRegenRecipe, NewFurnace, 5, new[] { Amount(Zeolite, 1) }, new[] { Amount(Coal, 2) }),
+                BuildRecipe(DieRegenRecipe, Furnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Coal, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 1), Amount(Coal, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+            Assert.AreEqual(DemandSolveStatus.RegenerationRoundLimitReached, result.Status);
+            Assert.AreEqual(255d / 128d, result.Processes.Single(row => row.IsRegeneration).ProducedPerMinute);
+        }
+
         [Test]
         public void 使用しない採取候補があってもタンクから出た使用済み品を回収する()
         {

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Catalog;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
@@ -101,6 +103,34 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             return new[] { new ProductionSource(Miner, AirTank, 60), new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) };
         }
+
+        internal static ProductionPlanResult WithRegeneratedWafers(int ordinary, int regenerated, int fuelPerCraft, MaterialAmount[] grapheneInputs, PlanTarget[] targets)
+        {
+            var recipes = SharedWaferRecipes(ordinary, fuelPerCraft).Concat(new[]
+            {
+                BuildRecipe(SplitRecipe, Crusher, 10, grapheneInputs, new[] { Amount(Graphene, 1), Amount(SpentIngot, 1) }),
+                BuildRecipe(NewSmeltRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Ingot, 1) }),
+                BuildRecipe(RegenRecipe, Furnace, 40, new[] { Amount(SpentIngot, 1) }, new[] { Amount(Ingot, 1), Amount(RejectedWafer, regenerated) }),
+            }).ToArray();
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            return ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
+        }
+
+        internal static ProductionRecipe[] SharedWaferRecipes(int wafersPerTank, int wafersPerCraft)
+        {
+            // 空気タンクの副産物のウェハはゼオライト再生の補助原料にも石炭再生の回収原料にもなる
+            // The air tank’s by-product wafer can fuel zeolite regeneration or supply coal regeneration.
+            return new[]
+            {
+                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(DieRegenRecipe, Crusher, 5, new[] { Amount(Coal, 1) }, new[] { Amount(AirTank, 1), Amount(RejectedWafer, wafersPerTank) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Coal, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(RejectedWafer, wafersPerCraft) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(WaferRegenRecipe, Furnace, 4, new[] { Amount(RejectedWafer, 1) }, new[] { Amount(Coal, 1) }),
+            };
+        }
+
 
         private static MaterialKey Item(string guid) => MaterialKey.Item(Guid.Parse(guid));
     }

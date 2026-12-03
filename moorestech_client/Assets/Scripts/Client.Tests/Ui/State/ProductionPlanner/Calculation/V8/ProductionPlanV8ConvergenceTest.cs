@@ -51,7 +51,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
             foreach (var itemGuid in outputs)
             {
                 var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "v8", new[] { new PlanTarget(itemGuid, 10) }, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
-                if (ProductionPlanCalculator.Calculate(catalog, plan).Status == DemandSolveStatus.NotConverged) notConverged.Add(MasterHolder.ItemMaster.GetItemMaster(itemGuid).Name);
+                if (ProductionPlanCalculator.Calculate(catalog, plan).Status != DemandSolveStatus.Converged) notConverged.Add(MasterHolder.ItemMaster.GetItemMaster(itemGuid).Name);
             }
             CollectionAssert.IsEmpty(notConverged, $"{outputs.Count} 品目中 {notConverged.Count} 品目が未収束: {string.Join(", ", notConverged)}");
         }

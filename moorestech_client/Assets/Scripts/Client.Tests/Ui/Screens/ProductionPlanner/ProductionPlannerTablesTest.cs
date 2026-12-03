@@ -47,6 +47,20 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Object.DestroyImmediate(_texture);
         }
 
+        [TestCase(DemandSolveStatus.NotConverged, "Recipes loop and could not be fully calculated (numbers are estimates)")]
+        [TestCase(DemandSolveStatus.RegenerationRoundLimitReached, "Recycling amounts did not settle (numbers are estimates)")]
+        public void 計算が止まった理由に応じた警告を表示する(DemandSolveStatus status, string message)
+        {
+            var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
+            var original = (PlanContext)vm.Plan;
+            var result = new ProductionPlanResult(status, original.Result.Processes, original.Result.Edges, original.Result.Power);
+            var context = new PlanContext(original.Plan, result, original.Catalog, null, false);
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
+            var warning = _view.Q<Label>("production-planner-not-converged");
+            Assert.AreEqual(message, warning.text);
+            Assert.AreNotEqual(DisplayStyle.None, warning.style.display.value);
+        }
+
         [Test]
         public void 合算一覧は台数と素材名を大きく毎分を小さく機械はアイコンだけ()
         {

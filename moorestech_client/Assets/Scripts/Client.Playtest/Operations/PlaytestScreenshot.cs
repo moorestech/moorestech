@@ -25,7 +25,9 @@ namespace Client.Playtest.Operations
             await driver.Screenshot(name);
         }
 
-        public static async UniTask<string> Capture(string runDirectory, string name, CancellationToken cancellationToken)
+        public static UniTask<string> Capture(string runDirectory, string name) => Capture(runDirectory, name, CancellationToken.None);
+
+        internal static async UniTask<string> Capture(string runDirectory, string name, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var path = Path.Combine(runDirectory, $"{name}.png");

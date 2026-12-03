@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
@@ -21,6 +20,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             var result = new List<RegenerationCandidate>();
             var standard = table.Get(material);
+            // silent-ok: 手動・供給・循環代用の素材は追加加工を使わない / 画面の通常工程に選んだ作り方が残る
             if (!table.IsAutoChoice(material) || standard is SuppliedProcess || standard is RecipeProcess { IsAutoCycleFallback: true }) return result;
             foreach (var candidate in ProcessResolver.ListCandidates(catalog, material).OfType<RecipeProcess>())
             {
@@ -42,14 +42,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return result;
         }
 
-        internal bool Precedes(RegenerationCandidate other)
-        {
-            var recipe = Recipe.Recipe;
-            var rival = other.Recipe.Recipe;
-            var priority = recipe.Machine.SortPriority.CompareTo(rival.Machine.SortPriority);
-            if (priority != 0) return 0 < priority;
-            var output = recipe.PerMinutePerMachine(Recipe.Material).CompareTo(rival.PerMinutePerMachine(other.Recipe.Material));
-            return output != 0 ? 0 < output : recipe.BaseRecipeGuid.CompareTo(rival.BaseRecipeGuid) < 0;
-        }
+        internal bool Precedes(RegenerationCandidate other) =>
+            ProcessResolver.CandidateRank(Recipe).CompareTo(ProcessResolver.CandidateRank(other.Recipe)) < 0;
     }
 }
