@@ -28,6 +28,9 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
         {
             var blockMaster = MasterHolder.BlockMaster.GetBlockMaster(blockId);
             var ownInfo = new BlockPositionInfo(position, direction, blockMaster.BlockSize);
+            // 相互判定は自分の範囲ボックスに相手が入ることを要するため、その外側の相手は候補にしても選ばれない。全ブロックへのTryGetComponentを避けるため先に位置で絞る
+            // The mutual rule needs the partner inside our own range box, so anything outside can never be selected; filter by position before TryGetComponent on every block
+            var hasOwnRange = ElectricWireBlockParamResolver.TryGetWireRangeParam(blockMaster.BlockParam, out _, out var ownProfile, out _);
             var (candidates, positions) = BuildReceivedCandidates();
 
             var selected = ElectricWireAutoConnectSelector.SelectPlacementTargets(blockMaster.BlockParam, ownInfo, candidates);
@@ -45,6 +48,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
 
                 foreach (var block in blockDataStore.BlockGameObjectByInstanceIdDictionary.Values)
                 {
+                    if (hasOwnRange && !IsInsideOwnRangeBox(ownInfo, ownProfile, block.BlockPosInfo)) continue;
                     if (!block.TryGetComponent<ElectricWireStateChangeProcessor>(out var processor)) continue;
 
                     built.Add(new ElectricWireConnectCandidate(block.BlockInstanceId, block.BlockMasterElement.BlockParam, block.BlockPosInfo, processor.CurrentPartnerIds.Count));
@@ -73,8 +77,10 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
 
             foreach (var block in blockDataStore.BlockGameObjectByInstanceIdDictionary.Values)
             {
-                if (!block.TryGetComponent<ElectricWireStateChangeProcessor>(out var processor)) continue;
+                // 安い距離判定を先に行い、全ブロックへのTryGetComponentを避ける
+                // Check the cheap distance first to avoid TryGetComponent on every block
                 if (searchRadius < Vector3Int.Distance(block.BlockPosInfo.OriginalPos, position)) continue;
+                if (!block.TryGetComponent<ElectricWireStateChangeProcessor>(out var processor)) continue;
                 if (!ElectricWireBlockParamResolver.TryGetWireRangeParam(block.BlockMasterElement.BlockParam, out var capacity, out var profile, out var isPole)) continue;
 
                 // 範囲以外の理由で落ちる相手を「範囲外」と案内しない。接続上限・既接続の機械・機械同士は選定規則が距離によらず除外する
@@ -109,6 +115,17 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
             }
 
             #endregion
+        }
+
+        // 自分の占有範囲を相手種別ごとの最大範囲で広げた箱に、相手の占有範囲が掛かるか。相互判定の必要条件なので、外れた相手は選定で必ず落ちる
+        // Whether the partner's footprint touches our footprint grown by the largest range of any partner kind; a necessary condition of the mutual rule, so a miss is always rejected
+        private static bool IsInsideOwnRangeBox(BlockPositionInfo ownInfo, ConnectionRangeProfile ownProfile, BlockPositionInfo targetInfo)
+        {
+            var horizontal = Mathf.Max(Mathf.Max(ownProfile.HorizontalAgainstPole, ownProfile.HorizontalAgainstMachine), 1);
+            var height = Mathf.Max(Mathf.Max(ownProfile.HeightAgainstPole, ownProfile.HeightAgainstMachine), 1);
+            return targetInfo.MinPos.x <= ownInfo.MaxPos.x + horizontal && ownInfo.MinPos.x - horizontal <= targetInfo.MaxPos.x &&
+                   targetInfo.MinPos.y <= ownInfo.MaxPos.y + height && ownInfo.MinPos.y - height <= targetInfo.MaxPos.y &&
+                   targetInfo.MinPos.z <= ownInfo.MaxPos.z + horizontal && ownInfo.MinPos.z - horizontal <= targetInfo.MaxPos.z;
         }
     }
 }
