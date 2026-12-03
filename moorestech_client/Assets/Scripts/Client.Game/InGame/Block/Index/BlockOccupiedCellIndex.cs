@@ -59,6 +59,19 @@ namespace Client.Game.InGame.Block.Index
             return _blockByCell.TryGetValue(cell, out posInfo);
         }
 
+        public bool IsAnyCellOccupied(BlockPositionInfo target)
+        {
+            // 対象の外接範囲のセルのうち1つでも埋まっていれば重なりとする
+            // Overlap when any cell inside the target's bounds is occupied
+            var min = target.MinPos;
+            var max = target.MaxPos;
+            for (var x = min.x; x <= max.x; x++)
+            for (var y = min.y; y <= max.y; y++)
+            for (var z = min.z; z <= max.z; z++)
+                if (_blockByCell.ContainsKey(new Vector3Int(x, y, z))) return true;
+            return false;
+        }
+
         public bool TryGetBounds(out Vector3Int minCell, out Vector3Int maxCell)
         {
             minCell = _minCell;

@@ -169,10 +169,9 @@ namespace Client.Game.InGame.Block
 
         public bool IsOverlapPositionInfo(BlockPositionInfo target)
         {
-            foreach (var block in _blockObjectsDictionary.Values)
-                if (block.BlockPosInfo.IsOverlap(target))
-                    return true;
-            return false;
+            // 設置プレビューから毎フレーム呼ばれるため、全ブロック走査でなく占有セル索引で対象範囲のセルだけ引く
+            // Called every frame by the placement preview, so look up only the target cells in the occupied-cell index instead of scanning all blocks
+            return OccupiedCells.IsAnyCellOccupied(target);
         }
 
         public BlockFootprintOccupancy GetOccupancy(Vector3Int origin, BlockDirection direction, BlockId blockId)
