@@ -25,28 +25,47 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(machines * 30d, regen.Power.ElectricWatts);
         }
 
-        [Test]
-        public void 工程から戻る回収原料を再投入に含めず通常の供給元から全量を取得する()
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void 工程から戻る回収原料を再投入に含めず通常の供給元から全量を取得する(bool mineUnlocked, bool twoInputs)
         {
+            // 酸素から使用済み品2個と、二原料の場合はウェハ1個が出る。どちらも再生は2個使い1個返す
+            // Oxygen supplies two spent items and, for the second input, one wafer. Regeneration consumes two and returns one of each.
+            var spentMaterials = twoInputs ? new[] { SpentZeolite, RejectedWafer } : new[] { SpentZeolite };
+            var outputs = spentMaterials.Select(material => Amount(material, material.Equals(SpentZeolite) ? 2 : 1)).Prepend(Amount(OxygenTank, 1)).ToArray();
             var recipes = new[]
             {
-                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 2) }),
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, outputs),
                 BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
-                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 2) }, new[] { Amount(Zeolite, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, spentMaterials.Select(material => Amount(material, 2)).ToArray(),
+                    spentMaterials.Select(material => Amount(material, 1)).Prepend(Amount(Zeolite, 1)).ToArray()),
             };
-            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var minedMaterials = mineUnlocked ? spentMaterials.Prepend(Stone).ToArray() : new[] { Stone };
+            var catalog = BuildCatalog(recipes, minedMaterials.Select(material => new ProductionSource(Miner, material, 60)).ToArray());
             var plan = Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            var expected = twoInputs ? 0.5d : 1d;
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
-            Assert.AreEqual(1d, spent.SurplusPerMinute);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            var returned = result.Processes.Where(row => row.IsRegeneration).Sum(row => row.ProducedPerMinute);
+            Assert.AreEqual((expected, 1d - expected, 2d - expected, 0d),
+                (returned, standard.ProducedPerMinute, spent.SurplusPerMinute, spent.ProducedPerMinute));
+            if (twoInputs)
+            {
+                Assert.IsTrue(result.TryGetProcess(RejectedWafer, out var wafer));
+                Assert.AreEqual((0.5d, 0d), (wafer.SurplusPerMinute, wafer.ProducedPerMinute));
+            }
 
+            // 再生枝の各原料が通常由来で全量流れ、再投入の札は出ない
+            // Each spent input enters the regeneration branch in full from ordinary supply, without an internal-reuse row.
             var rows = PlanTreeBuilder.Build(result, plan.Targets, out _).ToList();
             var run = rows.Single(row => row.Process.IsRegeneration);
-            var branch = rows[rows.IndexOf(run) + 1];
-            Assert.AreEqual(SpentZeolite, branch.Material);
-            Assert.AreEqual(2d, branch.PerMinute);
-            Assert.IsFalse(branch.IsRecycled);
+            var inputs = rows.Skip(rows.IndexOf(run) + 1).TakeWhile(row => run.Depth < row.Depth).Where(row => row.Depth == run.Depth + 1).ToArray();
+            CollectionAssert.AreEquivalent(spentMaterials, inputs.Select(row => row.Material));
+            Assert.IsTrue(inputs.All(row => row.PerMinute == 2d * expected));
             Assert.IsFalse(rows.Any(row => row.IsRecycled));
         }
 

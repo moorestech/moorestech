@@ -37,6 +37,16 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.IsCoproductFromConsuming(input.Material, material))
                         spent.Add(input.Material);
                 }
+                // 他に回収原料がない場合は、同じ加工から一部戻る品も通常の併産分から全量を回収する
+                // Without another spent input, collect even partially returned ingredients in full from ordinary co-production.
+                if (spent.Count == 0)
+                {
+                    foreach (var input in recipe.Inputs)
+                    {
+                        if (0 < recipe.OutputPerCraft(input.Material) && ordinary.IsCoproductFromConsuming(input.Material, material))
+                            spent.Add(input.Material);
+                    }
+                }
                 if (spent.Count != 0) result.Add(new RegenerationCandidate(candidate, spent));
             }
             return result;
