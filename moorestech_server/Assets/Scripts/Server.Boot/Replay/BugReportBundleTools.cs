@@ -56,8 +56,8 @@ namespace Server.Boot.Replay
             // Validate every comparison snapshot before replaying any pair.
             foreach (var snapshot in snapshotFiles)
             {
-                var versionMismatch = SnapshotReplayer.FindVersionMismatch(File.ReadAllText(snapshot));
-                if (versionMismatch != null) return Reject(versionMismatch);
+                var issue = SnapshotReplayer.FindSnapshotIssue(snapshot);
+                if (issue != null) return Reject(issue);
             }
 
             var segments = WorldDataDirectory.EnumeratePacketLogFiles(snapshotDirectory);

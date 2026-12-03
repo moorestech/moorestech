@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Text.RegularExpressions;
+using Game.Paths;
+using Game.SaveLoad.Json.WorldVersions;
 using NUnit.Framework;
 using Server.Boot.Replay;
 using UnityEngine;
@@ -25,6 +27,41 @@ namespace Tests.CombinedTest.Server.Replay
         public void DeleteBundle()
         {
             Directory.Delete(_bundle, true);
+        }
+
+        [Test]
+        public void 壊れたスナップショットの再生は対象ファイル名と読み取り失敗の理由を返す()
+        {
+            var snapshot = Path.Combine(_bundle, "snapshot_42.json");
+            File.WriteAllText(snapshot, "{\"worldVersion\":14,\"productionPlans\":[");
+            var request = new ReplayRequest(_bundle, WorldDataDirectory.FromWorldRoot(_bundle), snapshot, Array.Empty<string>(), 42);
+
+            LogAssert.Expect(LogType.Error, new Regex("snapshot_42.*UnreadableJson"));
+            var error = Assert.Throws<InvalidOperationException>(() => SnapshotReplayer.Replay(request));
+            StringAssert.Contains(snapshot, error.Message);
+            StringAssert.Contains("UnreadableJson", error.Message);
+        }
+
+        [Test]
+        public void スナップショット比較は壊れた側のファイル名を返す()
+        {
+            var given = CreateServerData("server_v8");
+            WriteManifest("server_v8", given);
+            var world = WorldDataDirectory.FromWorldRoot(Path.Combine(_bundle, BugReportBundleLayout.WorldDirectoryName));
+            Directory.CreateDirectory(world.Root);
+            File.WriteAllText(world.MapJsonFilePath, "{}");
+
+            // 正しい1枚の後で切れた2枚目を読ませ、比較を始める前の拒否理由を調べる
+            // Put a truncated second snapshot after a valid first file and inspect the preflight rejection.
+            var snapshots = Path.Combine(_bundle, BugReportBundleLayout.SnapshotDirectoryName);
+            Directory.CreateDirectory(snapshots);
+            var broken = Path.Combine(snapshots, WorldDataDirectory.SnapshotFileName(42));
+            File.WriteAllText(Path.Combine(snapshots, WorldDataDirectory.SnapshotFileName(1)), "{\"worldVersion\":" + WorldSaveAllInfo.CurrentVersion + "}");
+            File.WriteAllText(broken, "{");
+            LogAssert.Expect(LogType.Error, new Regex("tick_42.*UnreadableJson"));
+            var result = BugReportBundleTools.ReplayCheck(_bundle, given);
+            StringAssert.Contains(broken, result);
+            StringAssert.Contains("UnreadableJson", result);
         }
 
         [Test]
