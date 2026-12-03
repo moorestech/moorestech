@@ -14,20 +14,17 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         internal static RegenerationRuns Assign(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
         {
-            // 今の再生を除いた収支で、使用済み品の余りと素材の不足を出す
-            // Without the current regeneration, find spare spent items and each material's shortfall
+            // 使用済み品は通常工程の余りだけを配る。素材の不足は前回の再生を含む符号付きの収支から始める
+            // Allocate only ordinary surplus as spent feedstock. Start material deficits from the signed balance including the previous runs.
             var spare = new Dictionary<MaterialKey, MaterialRunRatio>();
             var need = new Dictionary<MaterialKey, MaterialRunRatio>();
             foreach (var material in solution.Materials)
             {
-                // 使用済み品は通常工程の余剰だけ、素材の不足には他の再生工程の副産物も充てる
-                // Reserve only standard-process surplus as spent feedstock, but credit other regeneration processes' co-products toward demand.
+                var demand = Value(solution.ExactDemand, material);
                 var credit = Value(solution.ExactCredit, material);
-                var demand = Value(solution.ExactDemand, material) - current.Flows.DemandOf(material);
-                var unused = credit - current.Flows.SupplyOf(material) - demand;
-                var shortfall = demand - credit + current.ReturnedTo(material);
+                need[material] = demand - credit;
+                var unused = credit - current.Flows.SupplyOf(material) - (demand - current.Flows.DemandOf(material));
                 if (unused.Sign > 0) spare[material] = unused;
-                if (shortfall.Sign > 0) need[material] = shortfall;
             }
 
             if (spare.Count == 0) return RegenerationRuns.None;
@@ -36,16 +33,20 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             // Materials in calculation order, recipes in auto-selection order; several spent items for one material all run from the top, one spent item feeds only the first recipe
             var runs = new List<RegenerationRun>();
             var assignedSpent = new HashSet<MaterialKey>();
+            var previousByMaterial = current.Runs.ToLookup(run => run.Key.Material);
             foreach (var material in solution.Materials)
             {
+                // この素材の前回分だけ戻す。他の素材の再生が使う原料と、そこから受け取る副産物は収支に残す
+                // Undo only this material's previous runs, retaining other processes' input demand and co-product supply.
+                foreach (var previous in previousByMaterial[material]) AdjustNeed(previous.Outputs(), previous.Inputs());
                 var standard = table.Get(material);
                 // silent-ok: 手動の作り方（裁定 2026-12-04）・供給・循環レシピの代用は再生しない / 箱の作り方・「計算しない」・「循環するレシピで計算」の表示と、使用済み品の余剰
-                if (!need.ContainsKey(material) || !table.IsAutoChoice(material) || standard is SuppliedProcess || standard is RecipeProcess { IsAutoCycleFallback: true }) continue;
+                if (need[material].Sign <= 0 || !table.IsAutoChoice(material) || standard is SuppliedProcess || standard is RecipeProcess { IsAutoCycleFallback: true }) continue;
                 var usedRecipes = new HashSet<Guid>();
                 if (standard is RecipeProcess chosen) usedRecipes.Add(chosen.Recipe.BaseRecipeGuid);
                 foreach (var candidate in ProcessResolver.ListCandidates(catalog, material))
                 {
-                    if (!need.ContainsKey(material)) break;
+                    if (need[material].Sign <= 0) break;
                     if (candidate is not RecipeProcess recipe || !usedRecipes.Add(recipe.Recipe.BaseRecipeGuid)) continue;
                     // 素材自身を入力に使うレシピ（触媒・自己投入）は再生に数えない
                     // Recipes that take the material itself as input (catalysts, self-feed) are not regeneration
@@ -57,7 +58,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (spent.Any(assignedSpent.Contains)) continue;
                     var key = ProcessKey.Regeneration(material, recipe.Recipe.BaseRecipeGuid);
                     var modifiers = table.RegenerationModifiersOf(key, recipe);
-                    runs.Add(new RegenerationRun(key, recipe, modifiers, Take(recipe, modifiers, material, spent)));
+                    var run = new RegenerationRun(key, recipe, modifiers, Take(recipe, modifiers, material, spent));
+                    runs.Add(run);
+                    AdjustNeed(run.Inputs(), run.Outputs());
                     assignedSpent.UnionWith(spent);
                 }
             }
@@ -76,9 +79,16 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var limit = spare[input] / RegenerationRun.InputPerRun(recipe, input);
                     if (limit.CompareTo(amount) < 0) amount = limit;
                 }
-                Subtract(need, material, amount * output);
                 foreach (var input in spent) Subtract(spare, input, amount * RegenerationRun.InputPerRun(recipe, input));
                 return amount;
+            }
+
+            // 確定した加工の全入出力をその場で反映し、次の候補と同じ需要を取り合わないようにする
+            // Apply the entire craft balance immediately so the next candidate only covers the remaining demand.
+            void AdjustNeed(IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> additions, IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> deductions)
+            {
+                foreach (var (material, amount) in additions) need[material] = Value(need, material) + amount;
+                foreach (var (material, amount) in deductions) need[material] = Value(need, material) - amount;
             }
 
             static void Subtract(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio used)
