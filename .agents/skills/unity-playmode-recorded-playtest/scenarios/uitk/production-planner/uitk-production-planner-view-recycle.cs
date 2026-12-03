@@ -29,9 +29,12 @@ var coal = Guid.Parse("f882df45-5651-4aec-b871-a9f885a5f75f");
 var oxygenRecipe = Guid.Parse("019e06ff-d6cf-73d7-b749-3e037468b165");
 var newZeoliteRecipe = Guid.Parse("019e0717-40fb-73fc-abbf-570b8e5e5995");
 var regenRecipe = Guid.Parse("019e071b-b53c-747b-af55-da721506c90f");
-// 速度モジュール Lv1（再生の機械ふいご付き精錬炉は枠 4）
-// Speed module Lv1 (the regeneration machine, the bellows smelter, has 4 slots)
 var speedModule = Guid.Parse("01a167f3-bd9a-72ec-8b7a-cd188d0d5272");
+// 開幕演出がプレイヤーを移すため、演出を終えて足場に立たせてから録画を始める
+// Finish the opening sequence before placing the player on the scaffold and starting the recording
+await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitUntilLeftStory(4, 5f);
+PlaytestSetup.SetMapObjectsVisible(false);
+await PlaytestSetup.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
 return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
@@ -42,11 +45,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     SemanticInput.KeyUp(Key.F12);
     await UniTask.DelayFrame(3);
     p.Assert(keyReached && !Keyboard.current.f12Key.isPressed, "注入したキーの押下と解放が届く");
-    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
-    p.HideMapObjects();
-    p.WarpPlayer(new Vector3(0f, PlaytestSetup.GroundTopY + 1.5f, 0f));
     await p.Until(() => Mathf.Abs(p.PlayerPosition.y - PlaytestSetup.GroundTopY) < 0.2f, 10f, "アバターが撮影用の足場に着地する");
     // 日本語の表示を実測し、共有の言語設定への保存を避ける
     // Apply Japanese for these observations without saving to shared preferences.
