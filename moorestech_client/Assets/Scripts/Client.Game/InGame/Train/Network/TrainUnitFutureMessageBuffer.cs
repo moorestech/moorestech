@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Client.Game.InGame.Train.Unit;
 using Client.Game.InGame.Train.Network.Diagnostics;
 using System.Linq;
+using Unity.Profiling;
 using UnityEngine;
 
 namespace Client.Game.InGame.Train.Network
@@ -18,6 +19,9 @@ namespace Client.Game.InGame.Train.Network
         private readonly TrainSynchronizationDiagnostics _diagnostics;
         private readonly SortedDictionary<ulong, ITrainTickBufferedEvent> _futureEvents = new();
         private readonly SortedDictionary<ulong, TrainTickHashState> _futureHashStates = new();
+        // イベント種類ごとの適用コストをProfilerで見分ける
+        // Tells each event kind's apply cost apart in the Profiler
+        private static readonly Dictionary<Type, ProfilerMarker> ApplyMarkers = new();
 
         public TrainUnitFutureMessageBuffer(TrainUnitTickState tickState, TrainSynchronizationDiagnostics diagnostics)
         {
@@ -140,7 +144,9 @@ namespace Client.Game.InGame.Train.Network
             if (!_futureEvents.ContainsKey(eventTickUnifiedId))
                 return false;
             var bufferedEvent = _futureEvents[eventTickUnifiedId];
-            bufferedEvent.Apply();
+            var eventType = bufferedEvent.GetType();
+            if (!ApplyMarkers.TryGetValue(eventType, out var applyMarker)) ApplyMarkers[eventType] = applyMarker = new ProfilerMarker($"TickEvent.{eventType.Name}");
+            using (applyMarker.Auto()) bufferedEvent.Apply();
             
             // 実行済みイベント以下は再適用不要なので一括破棄する。
             // Drop all events at or below executed unified id to prevent re-apply.
