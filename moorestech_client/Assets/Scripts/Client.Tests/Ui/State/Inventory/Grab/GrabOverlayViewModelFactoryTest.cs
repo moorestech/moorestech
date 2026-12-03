@@ -17,6 +17,7 @@ namespace Client.Tests.Ui.State.Inventory.Grab
         [TestCase(UiScreen.PlayerInventory, true)]
         [TestCase(UiScreen.SubInventory, true)]
         [TestCase(UiScreen.ResearchTree, true)]
+        [TestCase(UiScreen.ProductionPlanner, false)]
         [TestCase(UiScreen.None, false)]
         [TestCase(UiScreen.BuildMenu, false)]
         [TestCase(UiScreen.PauseMenu, false)]

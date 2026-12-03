@@ -27,6 +27,12 @@ namespace Client.Network.API.Requests
             var response = await _packetExchangeManager.GetPacketResponse<PlayerInventoryResponseProtocol.PlayerInventoryResponseProtocolMessagePack>(request, ct);
             // 装備と選択インデックスも落とさず変換する
             // Preserve equipment and the selected index during conversion
+            ct.ThrowIfCancellationRequested();
+            if (response == null)
+            {
+                UnityEngine.Debug.LogWarning("Player inventory request received no valid response.");
+                return null;
+            }
             return new PlayerInventoryResponse(response);
         }
 

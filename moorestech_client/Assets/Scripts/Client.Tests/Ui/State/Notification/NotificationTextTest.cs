@@ -92,6 +92,17 @@ namespace Client.Tests.Ui.State.Notification
                 NotificationText.Resolve(SaveMigration(id, Wire(id, wire)), _lookup));
         }
 
+        [Test]
+        public void 部分復元の明細は全行のタグを文字として表示する()
+        {
+            const string id = "saveMigration.partialRestore";
+            var wire = new Dictionary<string, string> { ["details"] = "<br>\n<b>" };
+            var text = NotificationText.Resolve(SaveMigration(id, Wire(id, wire)), _lookup);
+            UiTextAssert.AreEqual(LocalizationKeys.Ui.Notification.SaveMigrationPartialRestore,
+                new[] { "details", "<\u2060br>\n<\u2060b>", "messageId", id }, text);
+            Assert.AreEqual("<br>\n<b>", wire["details"]);
+        }
+
         /// <web-test file="src/features/notification/notificationMessages.test.ts">Guidパラメータ通知はcontentキーで表示名へ解決する</web-test>
         [Test]
         public void Guidパラメータ通知はcontentキーで表示名へ解決する()

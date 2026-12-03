@@ -1,3 +1,4 @@
+using Client.Starter.Registration.GameUi.Screens.ProductionPlanner;
 using Client.Input.Pointer;
 using Client.Starter.Registration.GameUi.Hud;
 using Client.Starter.Registration.GameUi.Shared;
@@ -90,6 +91,7 @@ namespace Client.Starter.Registration
             NotificationGameUiRegistration.Register(builder);
             SkitGameUiRegistration.Register(builder);
             ChallengeGameUiRegistration.Register(builder);
+            ProductionPlannerGameUiRegistration.Register(builder);
         }
     }
 }

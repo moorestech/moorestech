@@ -22,6 +22,7 @@ namespace Client.Tests.Ui.Routing
             { UIStateEnum.PlaceBlock, UiScreen.None },
             { UIStateEnum.ChallengeList, UiScreen.ChallengeList },
             { UIStateEnum.ResearchTree, UiScreen.ResearchTree },
+            { UIStateEnum.ProductionPlanner, UiScreen.ProductionPlanner },
             { UIStateEnum.Debug, UiScreen.None },
             { UIStateEnum.TrainHUDScreen, UiScreen.TrainHud },
             { UIStateEnum.BuildMenu, UiScreen.BuildMenu },
@@ -111,6 +112,7 @@ namespace Client.Tests.Ui.Routing
             { UiScreen.PlayerInventory, new[] { true, false, true, true, true, false } },
             { UiScreen.SubInventory, new[] { true, false, true, true, true, false } },
             { UiScreen.ResearchTree, new[] { true, false, true, true, false, false } },
+            { UiScreen.ProductionPlanner, new[] { false, false, true, true, false, false } },
             { UiScreen.BuildMenu, new[] { false, false, true, true, true, false } },
             { UiScreen.ChallengeList, new[] { false, false, true, true, true, false } },
             { UiScreen.PauseMenu, new[] { false, true, true, true, true, false } },
@@ -142,7 +144,7 @@ namespace Client.Tests.Ui.Routing
         {
             foreach (UiScreen screen in Enum.GetValues(typeof(UiScreen)))
             {
-                Assert.AreEqual(screen != UiScreen.ResearchTree, UiScreenTraitsTable.Get(screen).AlwaysOnHud, screen.ToString());
+                Assert.AreEqual(screen != UiScreen.ResearchTree && screen != UiScreen.ProductionPlanner, UiScreenTraitsTable.Get(screen).AlwaysOnHud, screen.ToString());
             }
         }
 

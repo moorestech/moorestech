@@ -15,6 +15,10 @@ namespace Game.Block.Blocks.Pump
     /// </summary>
     public static class PumpFluidGenerationUtility
     {
+        // 設定の毎秒量は単精度に丸めてから、実機と生産計画の倍精度の流量へ渡す
+        // Round the configured per-second rate to single precision before both consumers widen it.
+        public static float RatedPerSecond(float amount, float generateSeconds) => (float)(amount / generateSeconds);
+
         // 生成時に一度だけ対象流体を確定
         // Resolves the target fluids once, at block creation
         public static List<FluidGenerationEntry> ResolveGenerationEntries(GenerateFluids generateFluids, BlockPositionInfo footprint)
@@ -39,7 +43,7 @@ namespace Game.Block.Blocks.Pump
 
                 // 生成時間・生成量の正値はBlockMasterの検証で保証済み
                 // Positive generate time and amount are guaranteed by BlockMaster validation
-                var perSecond = gen.Amount / gen.GenerateTime;
+                var perSecond = RatedPerSecond(gen.Amount, gen.GenerateTime);
                 entries.Add(new FluidGenerationEntry(fluidId, perSecond));
                 break;
             }

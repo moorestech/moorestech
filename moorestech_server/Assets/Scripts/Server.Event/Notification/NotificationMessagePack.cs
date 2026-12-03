@@ -60,6 +60,19 @@ namespace Server.Event.Notification
             return new NotificationMessagePack(NotificationCategory.ItemEarned, ItemEarnedMessageId, new Dictionary<string, string>(), itemId, count);
         }
 
+        // 接続直後の単一通知に計画の除外理由とマスタ欠損の件数をまとめる
+        // Include plan rejection details and missing-master counts in the single join notice
+        public static NotificationMessagePack CreatePartialSaveRestore(int blocks, int stacks, int research, IReadOnlyList<string> plans)
+            => new(NotificationCategory.SaveMigration, "saveMigration.partialRestore",
+                new Dictionary<string, string>
+                {
+                    ["blockCount"] = blocks.ToString(),
+                    ["itemStackCount"] = stacks.ToString(),
+                    ["researchCount"] = research.ToString(),
+                    ["planCount"] = plans.Count.ToString(),
+                    ["details"] = string.Join("\n", plans),
+                }, ItemMaster.EmptyItemId, 0);
+
         // 除去件数はロード時に確定する3つの数。Web側が文言を持つのでIDと数だけを送る
         // The three counts settle at load time; only the id and the numbers travel since the web owns the wording
         public static NotificationMessagePack CreateSaveMigrationPruned(int removedBlockCount, int emptiedItemStackCount, int removedResearchCount)

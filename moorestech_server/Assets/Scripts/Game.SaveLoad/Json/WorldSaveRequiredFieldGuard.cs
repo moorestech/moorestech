@@ -20,6 +20,7 @@ namespace Game.SaveLoad.Json
             if (load.BackfilledFields == null) missing.Add("backfilledFields");
             if (load.Players == null) missing.Add("players");
             if (load.SpaceElevatorCablePool == null) missing.Add("spaceElevatorCablePool");
+            if (load.ProductionPlans == null) missing.Add("productionPlans");
             if (!load.RocketHasLaunchedOnce.HasValue) missing.Add("rocketHasLaunchedOnce");
             if (missing.Count == 0) return; // silent-ok: 必須項目が揃う正常経路 / ロード呼び出し元が完了を確認する
 

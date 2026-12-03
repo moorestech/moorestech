@@ -55,6 +55,9 @@ namespace Game.SaveLoad.Pruning
             // hotbarAssignments/remainingPlacementCounts/itemStackLevels: ロード側が未解決guidを空枠・破棄へ落とす
             // hotbarAssignments/remainingPlacementCounts/itemStackLevels: their loaders drop unresolved guids to empty or discard
             "hotbarAssignments", "remainingPlacementCounts", "itemStackLevels",
+            // productionPlans: ロードは一覧を保持するだけ。マスタに無い素材・機械はクライアントが「解決できない」行として出す
+            // productionPlans: load only keeps the list; the client shows materials and machines missing from the master as unresolved rows
+            "productionPlans",
         };
 
         public MissingMasterPruneOutcome Prune(JObject save)

@@ -1,3 +1,4 @@
+using Client.Ui.State.Routing;
 using Client.Game.InGame.Tutorial;
 using UniRx;
 using VContainer.Unity;
@@ -8,12 +9,14 @@ namespace Client.Ui.State.Tutorial.Overlay
     {
         private readonly TutorialPresentationStateStore _store;
         private readonly TutorialOverlayProjection _projection = new();
+        private readonly UiRoutingState _routing;
         private readonly ReactiveProperty<TutorialOverlayViewModel> _current = new(TutorialOverlayViewModel.Empty);
 
         public IReadOnlyReactiveProperty<TutorialOverlayViewModel> Current => _current;
 
-        public TutorialOverlayModel(TutorialPresentationStateStore store)
+        public TutorialOverlayModel(TutorialPresentationStateStore store, UiRoutingState routing)
         {
+            _routing = routing;
             _store = store;
         }
 
@@ -23,14 +26,23 @@ namespace Client.Ui.State.Tutorial.Overlay
             // Rebuild outlines and drag guides whenever the presentation data changes
             _store.ObserveChanged().Subscribe(_ => Rebuild());
 
-            // ctor から購読までの間の変化を取り込む
-            // Pick up any change made between construction and subscription
-            Rebuild();
+            // 生産計画を開くと非表示にし、閉じると現在の進行状態から復元する
+            // Hide during planning and restore the latest progress on return
+            // 画面状態の初回通知で、初期化より前にストアへ入ったガイドも表示する
+            // The initial routing emission also renders guides added to the store before initialization
+            _routing.Current.Select(snapshot => snapshot.Screen == UiScreen.ProductionPlanner).DistinctUntilChanged().Subscribe(_ => Rebuild());
+
+            #region Internal
+
+            void Rebuild()
+            {
+                _current.Value = _routing.Current.Value.Screen == UiScreen.ProductionPlanner
+                    ? TutorialOverlayViewModel.Empty
+                    : _projection.Project(_store.GetCurrent());
+            }
+
+            #endregion
         }
 
-        private void Rebuild()
-        {
-            _current.Value = _projection.Project(_store.GetCurrent());
-        }
     }
 }

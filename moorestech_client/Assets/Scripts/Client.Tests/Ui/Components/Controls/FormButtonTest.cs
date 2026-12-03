@@ -174,6 +174,10 @@ namespace Client.Tests.Ui.Components.Controls
             // Already-resolved text such as a modal request's button label shows as is (design A-40)
             button.SetLabel(UiText.FromVerbatim("Save"));
             Assert.AreEqual("Save", Label(button).text);
+            Assert.AreEqual(WhiteSpace.NoWrap, Label(button).resolvedStyle.whiteSpace);
+            button.SetLabelWrapping(true);
+            simulate.FrameUpdate();
+            Assert.AreEqual(WhiteSpace.Normal, Label(button).resolvedStyle.whiteSpace);
         }
 
         private FormButton AddButton(FormButtonVariant variant)

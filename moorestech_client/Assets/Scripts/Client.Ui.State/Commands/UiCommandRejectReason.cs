@@ -38,5 +38,16 @@ namespace Client.Ui.State.Commands
         HotbarSelectNotAccepted,
         ModalResponseStale,
         SkitIntentRejected,
+        ProductionPlanInvalid,
+        ProductionPlanNotFound,
+        ProductionPlanTooMany,
+        ProductionPlanRequestFailed,
+        ProductionPlanTargetLocked,
+        ProductionPlanTargetNotProducible,
+        ProductionPlanTargetsFull,
+        ProductionPlanProcessesFull,
+        ProductionPlanNodePositionsFull,
+        ProductionPlanAlreadyExists,
+        ProductionPlanNameTooLong,
     }
 }

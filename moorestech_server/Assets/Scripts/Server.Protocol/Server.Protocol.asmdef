@@ -2,6 +2,7 @@
   "name": "Server.Protocol",
   "rootNamespace": "",
   "references": [
+        "Game.ProductionPlan",
     "MessagePack.Annotations",
     "Common.Debug",
     "Core.Util",

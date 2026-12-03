@@ -127,6 +127,7 @@ namespace Client.Ui.Screens.Recipe.Parts
         public IRecipeCommands Commands { get; }
         public RecipeItemSelection Selection { get; }
 
+
         public RecipeEntryPartsContext(GameContentPresentation content, IRecipeCommands commands, RecipeItemSelection selection)
         {
             Content = content;
