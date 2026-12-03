@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using Client.Game.InGame.ProductionPlan.Model;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
@@ -43,6 +45,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             ByproductCredit = byproductCredit;
             Materials = materials;
         }
+
+        // 同じレシピのどの出力が実際に設備を動かすかは、計算で決まった稼働量を使う
+        // The solved run rates identify the output that operates each shared recipe.
+        internal IReadOnlyDictionary<ProductionRecipe, MaterialKey> RecipeOwners(ProcessTable table)
+            => RunRate.Keys.Where(key => table.Get(key) is RecipeProcess)
+                .ToDictionary(key => ((RecipeProcess)table.Get(key)).Recipe, key => key);
 
         // 再生の割当が収まらなかったとき、最後の解を未収束として出す
         // Show the last solution as not converged when the regeneration assignment did not settle

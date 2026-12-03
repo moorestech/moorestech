@@ -19,8 +19,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var hasBelt = table.TryGetBelt(out var belt);
             var targets = new HashSet<MaterialKey>(plan.Targets.Select(t => MaterialKey.Item(t.ItemGuid)));
 
-            var owners = solution.RunRate.Keys.Where(key => table.Get(key) is RecipeProcess)
-                .ToDictionary(key => ((RecipeProcess)table.Get(key)).Recipe, key => key);
+            var owners = solution.RecipeOwners(table);
             // 再生工程は、戻す先の素材の通常工程の直後に並べる
             // Regeneration processes follow the standard process of the material they restore
             var processes = new List<ProcessResult>();

@@ -33,6 +33,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             // Materials in calculation order, recipes in auto-selection order; several spent items for one material all run from the top, one spent item feeds only the first recipe
             var runs = new List<RegenerationRun>();
             var assignedSpent = new HashSet<MaterialKey>();
+            var owners = solution.RecipeOwners(table);
             var previousByMaterial = current.Runs.ToLookup(run => run.Key.Material);
             foreach (var material in solution.Materials)
             {
@@ -58,9 +59,16 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (spent.Any(assignedSpent.Contains)) continue;
                     var key = ProcessKey.Regeneration(material, recipe.Recipe.BaseRecipeGuid);
                     var modifiers = table.RegenerationModifiersOf(key, recipe);
-                    var run = new RegenerationRun(key, recipe, modifiers, Take(recipe, modifiers, material, spent));
+                    var amount = AvailableRuns(recipe, modifiers, material, spent);
+                    // silent-ok: 他工程と共有する入力の余りを使い切った / 先に割り当てた工程の流量と素材の通常工程で確認できる
+                    if (amount.Sign <= 0) continue;
+                    var run = new RegenerationRun(key, recipe, modifiers, amount);
                     runs.Add(run);
                     AdjustNeed(run.Inputs(), run.Outputs());
+                    foreach (var (input, consumed) in run.Inputs())
+                    {
+                        if (spare.ContainsKey(input)) Subtract(spare, input, consumed);
+                    }
                     assignedSpent.UnionWith(spent);
                 }
             }
@@ -68,18 +76,29 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             #region Internal
 
-            MaterialRunRatio Take(RecipeProcess recipe, ProcessModifiers modifiers, MaterialKey material, IReadOnlyCollection<MaterialKey> spent)
+            MaterialRunRatio AvailableRuns(RecipeProcess recipe, ProcessModifiers modifiers, MaterialKey material, IReadOnlyCollection<MaterialKey> spent)
             {
                 // 不足と、各使用済み品の余りのうち一番小さい回数まで回す（量は RegenerationRun の導出を使う）
                 // Run up to the smallest of the shortfall and each spent item's spare (amounts come from RegenerationRun)
                 var output = RegenerationRun.OutputPerRun(recipe, modifiers, material);
                 var amount = need[material] / output;
-                foreach (var input in spent)
+                foreach (var input in recipe.Recipe.Inputs.Select(entry => entry.Material).Distinct())
                 {
-                    var limit = spare[input] / RegenerationRun.InputPerRun(recipe, input);
+                    // 他の通常工程に付随する副産物はその工程を余計に動かして補えない。独立した採取・生産の補助原料は通常の需要にする
+                    // Limit co-products tied to other active equipment without scaling it up; independently supplied auxiliary inputs remain normal demand.
+                    var available = Value(spare, input);
+                    if (!spent.Contains(input))
+                    {
+                        var sharedOutput = table.Get(input) is RecipeProcess source && owners.TryGetValue(source.Recipe, out var owner) && !owner.Equals(input);
+                        if (!assignedSpent.Contains(input) && !sharedOutput) continue;
+                        // 補助原料には別の再生が出した未使用の副産物も使える。回収する使用済み品は通常工程の余りだけ
+                        // Auxiliary inputs can also use spare co-products of other regeneration runs; recovered spent feedstock comes only from ordinary processes.
+                        var otherSurplus = default(MaterialRunRatio) - Value(need, input);
+                        if (otherSurplus.CompareTo(available) > 0) available = otherSurplus;
+                    }
+                    var limit = available / RegenerationRun.InputPerRun(recipe, input);
                     if (limit.CompareTo(amount) < 0) amount = limit;
                 }
-                foreach (var input in spent) Subtract(spare, input, amount * RegenerationRun.InputPerRun(recipe, input));
                 return amount;
             }
 
