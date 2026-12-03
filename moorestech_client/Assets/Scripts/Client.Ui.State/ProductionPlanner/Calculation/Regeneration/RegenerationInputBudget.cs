@@ -15,7 +15,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         private readonly Dictionary<MaterialKey, Stock> _stocks = new();
         internal bool HasOrdinarySurplus { get; }
 
-        internal RegenerationInputBudget(DemandSolution solution, RegenerationFlows previous, ProcessTable table)
+        internal RegenerationInputBudget(DemandSolution solution, RegenerationRuns previous, ProcessTable table)
         {
             _table = table;
             // 通常工程の正味量はこの回の間は固定。前回の再生の供給は、各素材の順番が来たときに入れ替える
@@ -25,10 +25,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var stock = StockOf(material);
                 solution.ExactCredit.TryGetValue(material, out var credit);
                 solution.ExactDemand.TryGetValue(material, out var demand);
-                stock.RegenerationSupply = previous.CreditedSupplyOf(material, table);
-                stock.OrdinaryBalance = credit - stock.RegenerationSupply - (demand - previous.DemandOf(material));
+                var creditedSupply = previous.Flows.CreditedSupplyOf(material, table);
+                stock.OrdinaryBalance = credit - creditedSupply - (demand - previous.Flows.DemandOf(material));
                 if (0 < stock.OrdinaryBalance.Sign) HasOrdinarySurplus = true;
             }
+
+            // 前回の再生からは、工程内の再投入を引いた量だけ共有する
+            // Share only the previous output remaining after reuse within each run.
+            foreach (var run in previous.Runs) AddSharedSupply(run, 1);
         }
 
         private MaterialRunRatio Available(MaterialKey material, bool spent)
@@ -46,7 +50,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             // この回の消費量はゼロから積むため、前回の工程からは供給だけを取り消す
             // Consumption is rebuilt from zero in this round, so only undo the old run's supply.
-            foreach (var (material, amount) in previous.CreditedOutputs(_table)) StockOf(material).RegenerationSupply -= amount;
+            AddSharedSupply(previous, -1);
+        }
+
+        private void AddSharedSupply(RegenerationRun run, int direction)
+        {
+            var sign = MaterialRunRatio.FromDouble(direction);
+            foreach (var (material, amount) in run.CreditedOutputs(_table))
+                StockOf(material).RegenerationSupply += (amount - run.ReusedInputOf(material)) * sign;
         }
 
         internal bool TryAssign(RegenerationProcessKey key, RecipeProcess recipe, ProcessModifiers modifiers, MaterialRunRatio shortage,
@@ -91,22 +102,15 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             // 再投入量を入出力の記帳から同じだけ引く。計算と表示へは実際の入出力を渡す
             // Deduct the same reused amount from both stock entries; keep physical flows for calculation and display.
-            run = new RegenerationRun(key, recipe, modifiers, amount);
+            run = new RegenerationRun(key, recipe, modifiers, amount, auxiliaryReturns);
             foreach (var (material, perMinute) in run.Inputs())
             {
                 var stock = StockOf(material);
                 if (spent.Contains(material)) stock.SpentUse += perMinute;
-                else stock.AuxiliaryUse += perMinute - Reused(material);
+                else stock.AuxiliaryUse += perMinute - run.ReusedInputOf(material);
             }
-            foreach (var (material, perMinute) in run.CreditedOutputs(_table)) StockOf(material).RegenerationSupply += perMinute - Reused(material);
+            AddSharedSupply(run, 1);
             return true;
-
-            #region Internal
-
-            MaterialRunRatio Reused(MaterialKey material)
-                => auxiliaryReturns.TryGetValue(material, out var perRun) ? perRun * amount : default;
-
-            #endregion
         }
 
         private Stock StockOf(MaterialKey material)

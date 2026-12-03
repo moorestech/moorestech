@@ -14,7 +14,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         internal static RegenerationRuns Assign(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
         {
-            var inputs = new RegenerationInputBudget(solution, current.Flows, table);
+            var inputs = new RegenerationInputBudget(solution, current, table);
             if (!inputs.HasOrdinarySurplus) return RegenerationRuns.None;
 
             // 素材の不足は前回の再生を含む符号付きの収支から始める

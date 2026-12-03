@@ -3,6 +3,7 @@ using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.ViewModel.Tables;
 using NUnit.Framework;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
@@ -63,30 +64,41 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(0d, silicon.ProducedPerMinute);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void 他素材の再生で出た副産物は手動の製法や採取を減らさない(bool useSource)
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void 他素材の再生で出た副産物は手動の製法や採取を減らさない(bool useSource, bool isAuxiliary)
         {
+            // 補助原料として使う場合も、手動指定の素材は戻りを差し引かず全量を調達する
+            // A manually sourced auxiliary still requires full procurement even when regeneration returns part of it.
+            var targetInputs = isAuxiliary ? new[] { Amount(Zeolite, 1) } : new[] { Amount(Zeolite, 1), Amount(PolySilicon, 2) };
+            var regenerationInputs = isAuxiliary ? new[] { Amount(SpentZeolite, 1), Amount(PolySilicon, 2) } : new[] { Amount(SpentZeolite, 1) };
             var recipes = new[]
             {
-                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 2) },
+                BuildRecipe(OxygenRecipe, Crusher, 10, targetInputs,
                     new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
                 BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
                 BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(PolySilicon, 1) }),
-                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 2) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, regenerationInputs, new[] { Amount(Zeolite, 1), Amount(PolySilicon, isAuxiliary ? 1 : 2) }),
             };
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, PolySilicon, 60) });
             PlanMachineChoice choice = useSource ? new ManualSourceChoice(Miner.BlockGuid) : new ManualRecipeChoice(SiliconNewRecipe);
             var manual = new PlanStandardProcessSetting(PolySilicon, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce);
-            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, new[] { manual }));
+            var targets = new[] { Target(OxygenTank, 1) };
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(targets, new[] { manual }));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             var regeneration = result.Processes.Single(process => process.IsRegeneration);
             Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), regeneration.Key);
             Assert.IsTrue(result.TryGetProcess(PolySilicon, out var silicon));
             Assert.AreEqual(2d, silicon.ProducedPerMinute);
-            Assert.AreEqual(2d, silicon.SurplusPerMinute);
+            Assert.AreEqual(2d, silicon.DemandPerMinute);
+            Assert.AreEqual(isAuxiliary ? 1d : 2d, silicon.SurplusPerMinute);
             Assert.IsFalse(result.Edges.Any(edge => edge.FromProcess.Equals(regeneration.Key) && edge.ToProcess.Material.Equals(PolySilicon)));
+            var siliconRow = PlanTreeBuilder.Build(result, targets, out _).Single(row => row.Material.Equals(PolySilicon));
+            Assert.IsFalse(siliconRow.IsRecycled);
+            Assert.AreEqual(2d, siliconRow.PerMinute);
         }
 
         [Test]

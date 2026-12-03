@@ -21,6 +21,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var path = new HashSet<ProcessKey>();
             var processes = result.Processes.ToDictionary(p => p.Key);
             var inputsByConsumer = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input).ToLookup(edge => edge.ToProcess);
+            var regenerationOutputs = result.Edges.Where(edge => edge.FromProcess is RegenerationProcessKey && edge.Kind != PlanEdgeKind.Input)
+                .ToLookup(edge => edge.FromProcess);
             var byproducts = new ProductionByproductFlow(result);
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
@@ -119,12 +121,18 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     // Preserve a separate external branch for any shortfall after internal recycling.
                     var inputMaterial = edge.FromProcess.Material;
                     var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(inputMaterial));
-                    var reused = Minimum(input, OutputUnits(process, recipe, inputMaterial));
+                    var reused = process.IsRegeneration
+                        ? Portion(input, Minimum(edge.ExactPerMinute, RegenerationOutput(process.Key, inputMaterial)), edge.ExactPerMinute)
+                        : Minimum(input, OutputUnits(process, recipe, inputMaterial));
                     if (0 < reused.Sign) branches.Add((inputMaterial, reused, true));
                     if (reused.Sign == 0 || 0 < input.CompareTo(reused)) branches.Add((inputMaterial, input - reused, false));
                 }
                 return branches;
             }
+
+            Ratio RegenerationOutput(ProcessKey producer, MaterialKey material)
+                => regenerationOutputs[producer].Where(edge => edge.ToProcess.Material.Equals(material))
+                    .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
 
             double MachineCount(ProcessResult process, Ratio amount, Ratio units)
             {

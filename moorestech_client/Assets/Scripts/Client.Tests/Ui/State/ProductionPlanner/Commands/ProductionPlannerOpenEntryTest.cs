@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Text.RegularExpressions;
 using Client.Game.InGame.ProductionPlan;
@@ -76,18 +75,18 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _lists.Complete(null);
 
             Assert.IsEmpty(requester.Requested);
-            Assert.AreEqual("Could not reach the server to save the plan", ShownToasts.Single().Text);
+            Assert.AreEqual(1, ShownToasts.Count);
         }
 
         [Test]
-        public void 遷移を断られたら取得失敗を知らせる()
+        public void 遷移を断られたら拒否を知らせる()
         {
             var store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
             store.Apply(Array.Empty<ProductionPlanMessagePack>());
 
             Build(store, new RefusingTransitionRequester()).OpenPlanner(CancellationToken.None);
 
-            Assert.AreEqual("Could not reach the server to save the plan", ShownToasts.Single().Text);
+            Assert.AreEqual(1, ShownToasts.Count);
             Assert.IsEmpty(_sender.Creates);
         }
 

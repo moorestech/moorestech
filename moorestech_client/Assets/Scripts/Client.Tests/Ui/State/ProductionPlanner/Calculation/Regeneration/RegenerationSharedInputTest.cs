@@ -131,6 +131,32 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(1d, returns.PerMinute);
         }
 
+        [Test]
+        public void 後の工程が全量を再投入する補助原料は前の工程に渡さない()
+        {
+            // タンクから得る石炭1個でゼオライトを0.5回再生し、シリコンは自身の戻りだけで再生する
+            // One coal from the tank supports half a zeolite craft; silicon regeneration reuses all its own coal.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(RejectedWafer, 1), Amount(Coal, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(PolySilicon, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(Coal, 2) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(WaferRegenRecipe, Furnace, 4, new[] { Amount(RejectedWafer, 1), Amount(Coal, 1) }, new[] { Amount(PolySilicon, 1), Amount(Coal, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(OxygenTank, out var tank));
+            Assert.AreEqual(1d, tank.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), out var zeolite));
+            Assert.AreEqual(0.5d, zeolite.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(ProcessKey.Regeneration(PolySilicon, WaferRegenRecipe), out var silicon));
+            Assert.AreEqual(1d, silicon.ProducedPerMinute);
+        }
+
         private static ProductionPlanResult WithRegeneratedWafers(int ordinary, int regenerated, int fuelPerCraft, MaterialAmount[] grapheneInputs, PlanTarget[] targets)
         {
             var recipes = SharedWaferRecipes(ordinary, fuelPerCraft).Concat(new[]
