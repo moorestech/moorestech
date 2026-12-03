@@ -22,7 +22,7 @@
 - R8 定格前提: 歯車機械は `baseRpm`・`baseTorque`、電気機械は `requiredPower` の定格稼働。工程ごとに解放済みモジュールをスロットへ指定でき、処理時間・電力（歯車はトルク）にモジュールの倍率を掛ける。受け入れ: `ProductionPlanCalculatorTest` のモジュールケース。
 - R9 副産物: 計画内の同素材の需要へ先に充当し、余りを「余剰 N/分」と出す。受け入れ: `DemandSolverTest` の副産物ケース。
 - R10 台数: 「3台（2.4）」と切り上げと小数を併記。受け入れ: `ProductionNumberTextTest`。
-- R11 終点: 既定は採掘機・液体源（ポンプ）まで遡る。工程ごとに「ここで止める（別ラインから供給）」に切り替えるとその先を展開せず「供給 N/分」と出す。文言は未決なので仮の文言で実装し、`Localization/localization.csv` の 1 行で差し替えられるようにする。受け入れ: `ProductionPlanCalculatorTest` の供給ケース・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`・CSV のキー `ui.productionPlanner.stopHere`。
+- R11 終点: 既定は採掘機・液体源（ポンプ）まで遡る。工程ごとに「このアイテムを計算しない」に切り替えるとその先を展開せず「供給 N/分」と出す。日本語は `Localization/localization.csv` の `ui.productionPlanner.stopHere` に置く。受け入れ: `ProductionPlanCalculatorTest` の供給ケース・`ProductionPlannerCommandsTest`・L1 `ProductionPlannerSideColumnTest`・CSV のキー `ui.productionPlanner.stopHere`。
 - R12 未解放: 解放済みの作り方も取り方も無い素材はそこで止めて「未解放」と出す。受け入れ: `ProcessResolverTest`。
 - R13 動力: 電力と歯車動力（回転数ごとのトルクと、トルク×回転数の合計）を工程ごと・計画全体で出す。モジュールの増減を反映する。受け入れ: `ProductionPlanCalculatorTest`・下の帯の L1。
 - R14 ベルト: グラフの矢印ごとに必要ベルト本数だけを出す（警告色・上限なし）。計算に使うベルトは解放済み最新（直進の 1 出口ベルトのうち `sortPriority` 最大）を既定に、計画ごとに 1 種へ変えられる。歯車ベルトは定格回転を仮定（`beltSpeedPerSecond` をそのまま使う）。液体の矢印には本数を出さない。受け入れ: `ProductionCatalogFromMasterTest`・`ProductionPlanCalculatorTest`。
@@ -32,7 +32,7 @@
 - R18 原料表タブ: 採掘・液体源・供給・未解放の素材を「原料・毎分・取り方（機械アイコンと台数、または供給／未解放）」で並べる。受け入れ: `RawMaterialRowsTest`・L1。
 - R19 保存: 計画は名前付きで複数、ワールドのセーブ（新しい節 `productionPlans`）に保存し、ワールド全員が同じ一覧を見て編集する。他者の編集は放送イベントで届く。新規・名前変更・削除ができる。受け入れ: `ProductionPlanProtocolTest`（2 人に届く）・`ProductionPlanDatastoreTest`・`SaveMigrationStepV12ToV13Test`・セーブ→ロードの往復テスト。
 - R20 セーブ移行: `WorldSaveAllInfo.CurrentVersion` を 13 にし、`V12ToV13` で `productionPlans: []` を補う。受け入れ: `SaveMigrationStepV12ToV13Test`・`SaveMigrationChainTest`。
-- やらないこと: 発電機・動力源・燃料ライン・パイプ本数の計算／設置済み工場の読み取りや差分／図の上での工程の追加・削除・接続変更／矢印ごとのベルト変更／警告色・上限／毎秒表示や単位切替／「ここで止める」の最終文言の決定（未決。仮の文言で実装）／目標の毎分量をベルト速度で上限にすること／クリーンルーム機械の実際の出来高（ダイ表など実行時に書き換わる出力。マスタの数のまま計算する）／未来の実際の歯車網の回転数での計算。
+- やらないこと: 発電機・動力源・燃料ライン・パイプ本数の計算／設置済み工場の読み取りや差分／図の上での工程の追加・削除・接続変更／矢印ごとのベルト変更／警告色・上限／毎秒表示や単位切替／目標の毎分量をベルト速度で上限にすること／クリーンルーム機械の実際の出来高（ダイ表など実行時に書き換わる出力。マスタの数のまま計算する）／未来の実際の歯車網の回転数での計算。
 
 ## Global Constraints
 
@@ -309,7 +309,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
     }
 
     /// <summary>
-    /// 工程ごとの手動設定（機械・モジュール・ここで止める）。既定のままの工程は保存しない
+    /// 工程ごとの手動設定（機械・モジュール・このアイテムを計算しない）。既定のままの工程は保存しない
     /// Per-process manual settings (machine, modules, stop here); processes left at default are not stored
     /// </summary>
     public sealed class PlanProcessSetting
@@ -1954,7 +1954,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)
         {
-            // 「ここで止める」は機械の選択より優先する
+            // 「このアイテムを計算しない」は機械の選択より優先する
             // "Stop here" takes precedence over the machine choice
             var material = setting.Material;
             if (setting.Endpoint == ProcessEndpoint.Supply) return new SuppliedProcess(material);
@@ -9703,7 +9703,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
 この経路は `ProductionPlannerPlanListCommands` を通らないので、ctor の該当引数は null を渡す（テストが触らない依存だけ）。`ClientProductionPlanStore` は引数なしの ctor（Task 4）。
 
-`ProductionPlannerSideColumnTest.cs`（L1。目標の行・入力・×・＋目標を追加・ベルトの選択・工程を押すと候補が出て選べる・ここで止める）:
+`ProductionPlannerSideColumnTest.cs`（L1。目標の行・入力・×・＋目標を追加・ベルトの選択・工程を押すと候補が出て選べる・このアイテムを計算しない）:
 
 ```csharp
 using System.Linq;
@@ -10562,7 +10562,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 }
 ```
 
-`ProcessSettingsSection.cs`（押した工程の題・「自動に戻す」・候補・モジュールの枠・「ここで止める」）:
+`ProcessSettingsSection.cs`（押した工程の題・「自動に戻す」・候補・モジュールの枠・「このアイテムを計算しない」）:
 
 ```csharp
 using System.Linq;
@@ -10618,7 +10618,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // silent-ok: 工程を押していない / 区画を隠したのが見えている
             if (!shown) return;
 
-            // 素材の名前と、ここで止める（別ラインから供給）の切り替え
+            // 素材の名前と、このアイテムを計算しないの切り替え
             // Material name and the "stop here (supplied by another line)" toggle
             var material = settings.Material;
             _body.Add(Label(_materials.Name(MaterialRefResolver.Resolve(material)), "plan-side__process-title"));
@@ -10802,7 +10802,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             view.AddSection(new Side.ProcessSettingsSection(view.SideColumn, _commands, materials, _osCursor));
 ```
 
-文言（CSV の末尾。`stopHere` は仮の文言。最終の文言は未決で、この 1 行の差し替えで済む。判断記録 D1）:
+文言（CSV。`stopHere` の日本語は判断記録 D1）:
 
 ```csv
 ui.productionPlanner.targets,Targets (per minute),Targets (per minute),目標（毎分）,Ziele (pro Minute),목표(분당)
@@ -10810,7 +10810,7 @@ ui.productionPlanner.addTarget,+ Add target,+ Add target,＋目標を追加,+ Zi
 ui.productionPlanner.beltType,Belt type,Belt type,ベルトの種類,Bandtyp,벨트 종류
 ui.productionPlanner.beltAuto,Auto ({name}),Auto ({name}),自動（{name}）,Automatisch ({name}),자동({name})
 ui.productionPlanner.processSettings,Selected process,Selected process,押した工程の設定,Ausgewählter Prozess,선택한 공정
-ui.productionPlanner.stopHere,Stop here (supplied by another line),Stop here (supplied by another line),ここで止める（別ラインから供給）,Hier stoppen (von anderer Linie geliefert),여기서 멈춤(다른 라인에서 공급)
+ui.productionPlanner.stopHere,Stop here (supplied by another line),Stop here (supplied by another line),このアイテムを計算しない,Hier stoppen (von anderer Linie geliefert),여기서 멈춤(다른 라인에서 공급)
 ui.productionPlanner.autoBadge,Auto pick,Auto pick,自動で選ばれる,Automatische Wahl,자동 선택
 ui.productionPlanner.autoChoice,Auto (newest unlocked),Auto (newest unlocked),自動（解放済みで最新）,Automatisch (neueste freigeschaltete),자동(해금된 최신)
 ui.productionPlanner.targetSearchPlaceholder,Search items,Search items,品目を検索,Gegenstände suchen,아이템 검색
@@ -10846,7 +10846,7 @@ L1・L3 では実入力（Tab・クリック・左ドラッグ・右短押し・
 - [x] **Step 1: シナリオを書く**
 
 ```csharp
-// 生産計画: レシピビューアから開く→箱を動かす→ここで止める→4つのタブ→右ドラッグは閉じない→右短押しとEscでインベントリへ
+// 生産計画: レシピビューアから開く→箱を動かす→このアイテムを計算しない→4つのタブ→右ドラッグは閉じない→右短押しとEscでインベントリへ
 // Production planner: open from the recipe viewer -> move a box -> stop here -> four tabs -> right drag keeps it open -> right short press and Esc return to the inventory
 // run-scenario.sh ./moorestech_client <このファイル> で流す
 // Run with run-scenario.sh ./moorestech_client <this file>
@@ -10922,9 +10922,9 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await p.Until(() => store.Plans.Value[0].TryGetNodePosition(target, out _), 10f, "箱の位置が計画に保存される");
     await p.Screenshot("02-moved");
 
-    // 3. 材料の箱を押して設定を開き「ここで止める」
+    // 3. 材料の箱を押して設定を開き「このアイテムを計算しない」
     // 3. Tap an input box to open its settings and press "stop here"
-    p.Note("材料の工程をここで止める");
+    p.Note("「このアイテムを計算しない」を押す");
     var input = FirstInputKey();
     p.Assert(input != null, "目標の材料の箱がある");
     await p.ClickUi($"plan-node-{input}");
@@ -11040,7 +11040,7 @@ git commit -m "生産計画画面のunityプレイ録画テストのシナリオ
 - 画面案への赤入れ: 「タブでいろんなビューで見れるようにして」「これいらない」「機械にもアイコンを出して、機械の方はアイコンのみ」「電力は表示するときだけ表示」「毎分は小さく」「台数とアイテム名が大事だからそこを大きくして」「L + インデントビューも欲しい」「ここで止める　以外の文言を考えたい / 意味分からん」
 - 画面案 第3版に: 「いったんそれでok」
 
-- **D1 「ここで止める」の文言は未決のまま仮の文言で出す（未決事項。ユーザーが文言を決める。実装の分岐ではないので分岐の数には数えない）。** 原文「ここで止める　以外の文言を考えたい / 意味分からん」に対し最終の文言は決まっていない。仮に「ここで止める（別ラインから供給）」で実装し、`Localization/localization.csv` の `ui.productionPlanner.stopHere` の 1 行（日英独韓）だけで差し替えられるようにした。工程の箱に出る「供給 N/分」（`ui.productionPlanner.supplied`）と合算一覧の「供給」（`suppliedShort`）も同じ言い方に揃える必要があるため、差し替えのときはこの 3 行を一緒に見る。PR 本文の「決めてほしいこと」に載せる。
+- **D1 供給扱いに切り替えるボタンの日本語は「このアイテムを計算しない」。** ユーザー裁定「文言はこのアイテムを計算しない　にして」。文言は `Localization/localization.csv` の `ui.productionPlanner.stopHere` に置く。
 - **D2 目標は画面の中の検索つき品目一覧から選んで足す（ユーザー裁定）。** 出所: ユーザー 2026-12-02 選択「画面の中で品目を選ぶ」（推奨の「レシピビューアからだけ」は却下された。`.decisions/2026-12-02-生産計画の目標は画面の中の品目一覧から選んで足す.md`）。「＋目標を追加」は右の列に `TargetPickerPanel`（検索欄・品目の行・該当なしの文）を開け閉めし、行を押すと `IProductionPlannerCommands.AddTarget(itemGuid)` で足して閉じる。並べるのは解放済みで、解放済みの機械のレシピか採掘機・ポンプで作れる品目（`ProductionCatalog.CanBeTarget`）のうち、まだ目標でないもの。足せるかの判定は一覧（`TargetPickerRowsBuilder`）とコマンド（`ProductionPlanEditGuard.TryAcceptTarget`）が同じ `CanBeTarget` を使い、一覧に出た品目が押して拒否されることはない（拒否されるのは上限だけ）。検索語は View の中だけで持ち、計画にもセッションにも入れない。却下: 「＋目標を追加」でインベントリへ戻る形（ユーザーが却下）。
 - **D3 持ち物を出さず舞台いっぱいにする（ユーザー裁定。visual-vocabulary §1 の例外）。** 出所: ユーザー 2026-12-02 選択「出さない・画面いっぱい」（`.decisions/2026-12-02-生産計画の目標は画面の中の品目一覧から選んで足す.md`）。画面案 第3版（「いったんそれでok」）は舞台いっぱいの 1 枚で、グラフと右の列を同時に見るために持ち物の列を置かない。全画面の UI は研究だけという §1 の規則に対する例外として `visual-vocabulary.md` に 1 行記帳する。却下: 研究と同じく持ち物を出す（グラフの幅が半分になる）。
 - **D4 グラフは共有部品 `NodeGraphView` に opt-in で足す。** 箱のドラッグ（`EnableNodeDrag()`・`OnNodeMoved`）と矢印の中点のラベル（`NodeGraphEdgeLabel`）は、呼んだ View だけが使う。研究・チャレンジは呼ばないので振る舞いは変わらず、既存の L1 が通ることで確かめる。却下: 生産計画専用のグラフ部品（パン・ズーム・慣性を複製することになる）。矢じりは描かない（既存の線の描き方を変えず、向きは「左が材料・右が使う側」の配置で読む）。
