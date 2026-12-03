@@ -7934,6 +7934,36 @@
             "count": 1
           }
         ],
+        "launchPayloads": [
+          {
+            "payloadItemGuid": "5c8e0000-0000-4000-8000-000000000004",
+            "countPerLaunch": 1
+          },
+          {
+            "payloadItemGuid": "5c8e0000-0000-4000-8000-000000000005",
+            "countPerLaunch": 5
+          },
+          {
+            "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000001",
+            "countPerLaunch": 50
+          },
+          {
+            "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000002",
+            "countPerLaunch": 1
+          },
+          {
+            "payloadItemGuid": "00000000-0000-0000-c0de-000000000061",
+            "countPerLaunch": 1
+          },
+          {
+            "payloadItemGuid": "00000000-0000-0000-c0de-000000000062",
+            "countPerLaunch": 1
+          },
+          {
+            "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000004",
+            "countPerLaunch": 3
+          }
+        ],
         "outputSlotCount": 2,
         "inventoryConnectors": {
           "inputConnects": [
@@ -8038,14 +8068,27 @@
       "subCategory": "SpaceElevatorBase",
       "placementsPerCost": 1,
       "blockParam": {
-        "carriedPayloadItemGuids": [
-          "5e1ea7a0-0002-4000-8000-000000000002",
-          "00000000-0000-0000-c0de-000000000061",
-          "00000000-0000-0000-c0de-000000000062",
-          "5e1ea7a0-0002-4000-8000-000000000004"
+        "carriedPayloads": [
+          {
+            "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000002",
+            "countPerClimb": 1
+          },
+          {
+            "payloadItemGuid": "00000000-0000-0000-c0de-000000000061",
+            "countPerClimb": 1
+          },
+          {
+            "payloadItemGuid": "00000000-0000-0000-c0de-000000000062",
+            "countPerClimb": 2
+          },
+          {
+            "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000004",
+            "countPerClimb": 3
+          }
         ],
         "cableItemGuid": "5e1ea7a0-0002-4000-8000-000000000001",
-        "cablesPerElevator": 100,
+        "firstElevatorCableCount": 100,
+        "cableCountMultiplierPerConnectedElevator": 2,
         "climbSeconds": 2,
         "requiredPower": 100,
         "outputSlotCount": 1,

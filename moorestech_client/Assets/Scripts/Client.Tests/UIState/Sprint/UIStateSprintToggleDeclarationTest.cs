@@ -26,6 +26,7 @@ namespace Client.Tests.UIState
                 { typeof(PauseMenuState), false },
                 { typeof(ChallengeListState), false },
                 { typeof(ResearchTreeState), false },
+                { typeof(ProductionPlannerState), false },
                 { typeof(BuildMenuState), false },
                 { typeof(TrainHUDScreenState), false },
                 { typeof(SkitState), false },

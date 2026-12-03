@@ -16,6 +16,7 @@ using Client.Game.InGame.BugReport.Submit;
 using Client.Game.InGame.Construction;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.Hotbar;
+using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.MachineUpgrade;
 using Client.Game.InGame.Player;
 using Client.Game.InGame.Playtest.Progress;
@@ -87,6 +88,9 @@ namespace Client.Starter.Registration
             // Register state subscriptions for hotbar and remaining placements
             builder.Register<ClientHotbarDatastore>(Lifetime.Singleton);
             builder.RegisterEntryPoint<HotbarNetworkEventHandler>();
+            builder.Register<ClientProductionPlanStore>(Lifetime.Singleton);
+            builder.RegisterEntryPoint<ProductionPlanNetworkEventHandler>();
+            builder.Register<VanillaProductionPlanEditSender>(Lifetime.Singleton).As<IProductionPlanEditSender>();
             builder.Register<ClientRemainingPlacementCountDatastore>(Lifetime.Singleton)
                 .AsSelf().As<IRemainingPlacementCountReader>();
             builder.RegisterEntryPoint<RemainingPlacementCountEventHandler>();

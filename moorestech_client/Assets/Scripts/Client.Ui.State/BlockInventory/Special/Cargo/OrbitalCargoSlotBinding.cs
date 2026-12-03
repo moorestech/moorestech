@@ -45,7 +45,7 @@ namespace Client.Ui.State.BlockInventory.Special.Cargo
         public static IReadOnlyList<BoundItemSlot> Inlet(int inletSlot, OrbitalCargoDetail cargo)
         {
             if (!cargo.TryGetSelected(out var selected)) return new[] { BoundItemSlot.WithoutGhost(inletSlot) };
-            return new[] { BoundItemSlot.WithGhost(inletSlot, new MachineItemGhost(selected.PayloadItemId, selected.CountPerLaunch, new[] { selected.PayloadItemId })) };
+            return new[] { BoundItemSlot.WithGhost(inletSlot, new MachineItemGhost(selected.PayloadItemId, selected.CountPerTrip, new[] { selected.PayloadItemId })) };
         }
 
         // 発射台の Shift: 未選択は空（拒否が確定）、選べば資材の枠と選んだ積荷の枠だけ

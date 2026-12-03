@@ -11,6 +11,9 @@ namespace Game.Block.Interface.Component
     {
         public readonly IReadOnlyList<RocketLaunchSlotRequirement> Materials;
         public readonly IReadOnlyList<RocketLaunchSlotRequirement> Payloads;
+        // 積荷と1便の個数。表示の選択肢は拠点の SpaceElevatorCarriedPayloads と同じ型でこれを読む
+        // Payloads with per-launch counts; display choices read this in the same type as the base's SpaceElevatorCarriedPayloads
+        public readonly IReadOnlyList<OrbitalPayloadTripCount> CarriedPayloads;
         public readonly IReadOnlyList<int> MaterialSlots;
         public readonly IReadOnlyList<int> PayloadSlots;
         public readonly IReadOnlyList<int> OutputSlots;
@@ -20,10 +23,11 @@ namespace Game.Block.Interface.Component
 
         public RocketLaunchPadSlotLayout(RocketLaunchPadBlockParam param)
         {
-            // 資材はブロックパラメータ、積荷は積荷表の並びのまま並べる
-            // Materials follow the block parameter and payloads follow the payload table order
+            // 資材も積荷も発射台のブロックパラメータの並びのまま並べる。セーブはアイテムIDで枠を引き直すので並びに依存しない
+            // Materials and payloads follow the pad's block parameter order; saves re-resolve slots by item id, so they do not depend on the order
             Materials = param.LaunchMaterials.Select(material => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(material.ItemGuid), material.Count)).ToList();
-            Payloads = MasterHolder.ItemMaster.Items.OrbitalPayloads.Select(payload => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload.CountPerLaunch)).ToList();
+            Payloads = param.LaunchPayloads.Select(payload => new RocketLaunchSlotRequirement(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload.CountPerLaunch)).ToList();
+            CarriedPayloads = Payloads.Select(payload => new OrbitalPayloadTripCount(payload.ItemId, payload.Count)).ToList();
             OutputSlotStart = Materials.Count + Payloads.Count;
             OutputSlotCount = param.OutputSlotCount;
 
@@ -63,8 +67,8 @@ namespace Game.Block.Interface.Component
             return false;
         }
 
-        // 積荷表に載る積荷の1便ぶんの要求を引く。資材は対象にしない
-        // Looks up one launch worth of a listed payload; materials are not considered
+        // この発射台が運ぶ積荷の1便ぶんの要求を引く
+        // Looks up one launch worth of a payload this pad carries
         public bool TryGetPayloadRequirement(ItemId itemId, out RocketLaunchSlotRequirement requirement)
         {
             foreach (var payload in Payloads)

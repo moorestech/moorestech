@@ -150,7 +150,7 @@ namespace Client.Tests.Ui.Crosscut
                 // The presenter only reads the model's initial values; the model is never initialized, so the unlock, machine-recipe and event sources stay unread
                 var selection = new RecipeItemSelection();
                 var model = new RecipeScreenModel(null, null, null, null, inventory, selection, _routing);
-                new RecipeScreenPresenter(_columns, _routing, model, content, new RecordingRecipeCommands(), selection).Initialize();
+                new RecipeScreenPresenter(_columns, _routing, model, content, new RecordingRecipeCommands(), selection, new RecordingEntryCommands()).Initialize();
             }
 
             void MountBlockInventory()

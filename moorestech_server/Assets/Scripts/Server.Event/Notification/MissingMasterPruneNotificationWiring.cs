@@ -37,7 +37,8 @@ namespace Server.Event.Notification
             void NotifyIfPruned(int playerId)
             {
                 var report = _reportLookup.Report;
-                if (!report.HasRemoval)
+                var plans = _reportLookup.SkippedProductionPlans;
+                if (!report.HasRemoval && plans.Count == 0)
                 {
                     // 除去0件は本番の常態。理由を残しておかないと「通知が来ない」の切り分けができない
                     // Zero removals is the normal case; without this line a missing notice cannot be diagnosed
@@ -47,8 +48,10 @@ namespace Server.Event.Notification
 
                 // 再接続のたびに出し直す。クールダウンで握り潰すと接続直後の1回が消える
                 // Re-sent on every reconnect; the cooldown would swallow the single post-connect notice
-                _notificationService.NotifyWithoutCooldown(playerId,
-                    NotificationMessagePack.CreateSaveMigrationPruned(report.RemovedBlockCount, report.EmptiedItemStackCount, report.RemovedResearchCount));
+                var message = plans.Count == 0
+                    ? NotificationMessagePack.CreateSaveMigrationPruned(report.RemovedBlockCount, report.EmptiedItemStackCount, report.RemovedResearchCount)
+                    : NotificationMessagePack.CreatePartialSaveRestore(report.RemovedBlockCount, report.EmptiedItemStackCount, report.RemovedResearchCount, plans);
+                _notificationService.NotifyWithoutCooldown(playerId, message);
             }
 
             #endregion

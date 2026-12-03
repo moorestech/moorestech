@@ -102,7 +102,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 commands.ConnectSpaceElevator();
                 var notSelected = await ReadCommandResult(toaster, connectReportCount, SpecialBlockCommands.ConnectSpaceElevatorCommandName);
                 AssertRejected(notSelected, UiCommandRejectReason.SpecialBlockRequestFailed, "connect_cargo_not_selected");
-                var payload = MasterHolder.ItemMaster.GetItemId(param.CarriedPayloadItemGuids[0]);
+                var payload = MasterHolder.ItemMaster.GetItemId(param.CarriedPayloads[0].PayloadItemGuid);
                 await SpaceElevatorServerTestState.UnlockPayloadAsync(payload);
                 var selectReportCount = toaster.Reports.Count;
                 commands.SelectOrbitalCargo(payload);
@@ -125,7 +125,7 @@ namespace Client.Tests.EditModeInPlayingTest.BlockInventory
                 var connectedState = await SpaceElevatorServerTestState.ReadAsync(target, decoy);
                 Assert.IsTrue(connectedState.TargetConnected);
                 Assert.IsFalse(connectedState.DecoyConnected, "request used the decoy coordinates");
-                Assert.AreEqual(supplied - param.CablesPerElevator, connectedState.PoolAmount);
+                Assert.AreEqual(supplied - param.FirstElevatorCableCount, connectedState.PoolAmount);
                 var alreadyReportCount = toaster.Reports.Count;
                 commands.ConnectSpaceElevator();
                 var already = await ReadCommandResult(toaster, alreadyReportCount, SpecialBlockCommands.ConnectSpaceElevatorCommandName);

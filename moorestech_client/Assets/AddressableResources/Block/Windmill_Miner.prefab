@@ -3011,9 +3011,25 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 6425953012065082760}
     m_Modifications:
+    - target: {fileID: 4448399208527898, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 431582654760714547, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
+    - target: {fileID: 2221592924360391078, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 5090564502311261737, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
       propertyPath: m_Name
       value: Stone3b
+      objectReference: {fileID: 0}
+    - target: {fileID: 5090564502311261737, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
+      propertyPath: m_Layer
+      value: 7
       objectReference: {fileID: 0}
     - target: {fileID: 5615568572518075539, guid: 5d2925befe2744a38ccf05441c766f0e, type: 3}
       propertyPath: m_LocalScale.x

@@ -79,8 +79,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             else
             {
                 var guid = MasterHolder.ItemMaster.GetItemMaster(ForUnitTestItemId.SatellitePayloadId).ItemGuid.ToString();
-                items["orbitalPayloads"].Single(payload => (string)payload["payloadItemGuid"] == guid)["countPerLaunch"] = 2;
-                File.WriteAllText(itemsPath, items.ToString());
+                param["launchPayloads"].Single(payload => (string)payload["payloadItemGuid"] == guid)["countPerLaunch"] = 2;
             }
             File.WriteAllText(blocksPath, blocks.ToString());
             var options = new MoorestechServerDIContainerOptions(mod) { worldDataDirectory = WorldDataDirectory.FromServerDataMap(mod, directory.SaveJsonFilePath) };

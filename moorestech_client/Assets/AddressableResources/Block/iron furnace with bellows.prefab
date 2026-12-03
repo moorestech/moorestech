@@ -1427,8 +1427,10 @@ MonoBehaviour:
       type: {class: AnimatorRotationInfo, ns: Client.Game.InGame.BlockSystem.StateProcessor, asm: Client.Game}
       data:
         isReverse: 0
+        directionMode: 0
         animator: {fileID: 8605636641784529956}
         rpm60Speed: 5
+        defaultPlayDirection: 0
 --- !u!1 &3287602830114821112
 GameObject:
   m_ObjectHideFlags: 0
@@ -3303,6 +3305,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 5909471806100412200}
     m_Modifications:
+    - target: {fileID: 250999785146387419, guid: 278ea2ee295354217ab12bd5e9c2aad4, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 4726294253320948051, guid: 278ea2ee295354217ab12bd5e9c2aad4, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.81438
@@ -3715,6 +3721,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 5909471806100412200}
     m_Modifications:
+    - target: {fileID: 250999785146387419, guid: 278ea2ee295354217ab12bd5e9c2aad4, type: 3}
+      propertyPath: m_Layer
+      value: 7
+      objectReference: {fileID: 0}
     - target: {fileID: 4726294253320948051, guid: 278ea2ee295354217ab12bd5e9c2aad4, type: 3}
       propertyPath: m_LocalScale.x
       value: 0.81438

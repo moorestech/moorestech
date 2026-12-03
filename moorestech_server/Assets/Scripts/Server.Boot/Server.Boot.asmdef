@@ -2,6 +2,7 @@
     "name": "Server.Boot",
     "rootNamespace": "",
     "references": [
+        "Game.ProductionPlan",
         "Game.PlayerIdentity",
         "Common.Debug",
         "Game.SaveLoad.Interface",

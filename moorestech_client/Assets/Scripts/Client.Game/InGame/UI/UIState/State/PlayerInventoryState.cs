@@ -75,9 +75,11 @@ namespace Client.Game.InGame.UI.UIState.State
         {
             var invResponse = await ClientContext.VanillaApi.Response.Inventory.GetMyPlayerInventory(ct);
 
+            // 通信失敗時は同期済みの在庫を保ち、画面へ理由を通知する
+            // Keep the synchronized inventory and notify the player when refresh fails
             if (invResponse == null)
             {
-                Debug.LogWarning("GetMyPlayerInventory failed; keeping the previous inventory.");
+                ClientDIContext.ClientLocalNotificationSource.Notify(Server.Event.Notification.NotificationMessagePack.CreateOperationDenied("denied.inventoryOpenFailed", new Dictionary<string, string>()));
                 return;
             }
             ApplyInventoryResponse(invResponse);

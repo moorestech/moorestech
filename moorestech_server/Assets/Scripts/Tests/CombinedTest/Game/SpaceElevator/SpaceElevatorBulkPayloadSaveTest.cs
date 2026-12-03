@@ -85,7 +85,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
 
             // 1便3個に2個では頂上で例外になるため、昇らせず入口へ全量を戻す
             // Two of three per launch would throw at the top, so return everything to the inlet without climbing
-            LogAssert.Expect(LogType.Error, new Regex("1便の .* 個に足りない"));
+            LogAssert.Expect(LogType.Error, new Regex("1回の昇降の .* 個に足りない"));
             var climber = LoadClimber(elevatorBase, save);
             Assert.AreEqual(ForUnitTestItemId.TestElevatorBulkPayload, Inventory(elevatorBase).GetItem(0).Id);
             Assert.AreEqual(2, Inventory(elevatorBase).GetItem(0).Count);
@@ -102,7 +102,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
 
             // 1便3個だけ昇り、余り2個が入口に戻る
             // Only the three of one launch climb and the remaining two return to the inlet
-            LogAssert.Expect(LogType.Error, new Regex("1便の .* 個だけ昇らせ"));
+            LogAssert.Expect(LogType.Error, new Regex("1回の昇降の .* 個だけ昇らせ"));
             var climber = LoadClimber(elevatorBase, save);
             Assert.AreEqual(2, Inventory(elevatorBase).GetItem(0).Count);
             Assert.AreEqual(3, climber.GetRefundItems()[0].Count);

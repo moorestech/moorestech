@@ -133,7 +133,7 @@ namespace Client.Tests.Ui.Screens.Recipe.Viewer
             // 閉じるとエントリが木から外れて長押しが止まる（Web は画面を出るとアンマウント。Task 6 レビューの申し送り b）
             // Hiding detaches the entry and stops the hold (the Web unmounts on leaving the screen; Task 6 review follow-up b)
             var guid = RecipeFixtures.RecipeGuid(1);
-            var view = Mount(new RecipeViewerView(Context(_commands, _selection)));
+            var view = Mount(new RecipeViewerView(Context(_commands, _selection), new RecordingEntryCommands()));
             view.Render(Selected(7, CraftVm(guid, 0.4, true, false, Material(1, 1, 9))));
             simulate.FrameUpdate();
             var button = view.Q<RecipeActionButton>($"craft-button-{guid}");

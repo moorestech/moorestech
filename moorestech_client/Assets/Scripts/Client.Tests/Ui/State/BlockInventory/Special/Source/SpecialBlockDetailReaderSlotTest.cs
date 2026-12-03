@@ -81,14 +81,14 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
             var pending = _harness.CreateBlock(Vector3Int.zero, master);
             Assert.IsFalse(Read(pending).TryGetSpaceElevator(out _));
 
-            var carried = param.CarriedPayloadItemGuids.Select(guid => MasterHolder.ItemMaster.GetItemId(guid)).ToList();
+            var carried = param.CarriedPayloads.Select(payload => MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid)).ToList();
             Assert.GreaterOrEqual(carried.Count, 2, "テスト前提: 運べる積荷がマスタに2種類以上あること");
-            var block = _harness.CreateBlock(Vector3Int.zero, master, (SpaceElevatorBaseStateDetail.BlockStateDetailKey, new SpaceElevatorBaseStateDetail(true, 250, 0.5f, SpaceElevatorBaseStatus.Climbing, carried[0], carried[1])));
+            var block = _harness.CreateBlock(Vector3Int.zero, master, (SpaceElevatorBaseStateDetail.BlockStateDetailKey, new SpaceElevatorBaseStateDetail(true, 250, 0.5f, SpaceElevatorBaseStatus.Climbing, carried[0], carried[1], 20, 800)));
             Assert.IsTrue(Read(block).TryGetSpaceElevator(out var elevator));
 
             CollectionAssert.AreEqual(new[] { SpaceElevatorBaseInventoryComponent.SatelliteSlot }, elevator.SatelliteInputSlots);
             CollectionAssert.AreEqual(Enumerable.Range(SpaceElevatorBaseInventoryComponent.FirstOutputSlot, param.OutputSlotCount), elevator.OutputSlots);
-            Assert.AreEqual(param.CablesPerElevator, elevator.CablesPerElevator);
+            Assert.AreEqual(800, elevator.RequiredCableCountForNextBase);
             Assert.AreEqual(250, elevator.CablePoolAmount);
             Assert.AreEqual(1, elevator.InletBindings.Count);
             Assert.AreEqual(SpaceElevatorBaseInventoryComponent.SatelliteSlot, elevator.InletBindings[0].Slot);

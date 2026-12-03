@@ -19,7 +19,8 @@ namespace Client.Game.InGame.UI.UIState
             ResearchTreeState researchTreeState,
             DebugBlockInfoState debugBlockInfoState,
             TrainHUDScreenState trainHUDScreenState,
-            BuildMenuState buildMenuState)
+            BuildMenuState buildMenuState,
+            ProductionPlannerState productionPlannerState)
         {
             _stateDictionary.Add(UIStateEnum.GameScreen, gameScreenState);
             _stateDictionary.Add(UIStateEnum.PlayerInventory, playerInventoryState);
@@ -33,6 +34,7 @@ namespace Client.Game.InGame.UI.UIState
             _stateDictionary.Add(UIStateEnum.Debug, debugBlockInfoState);
             _stateDictionary.Add(UIStateEnum.TrainHUDScreen, trainHUDScreenState);
             _stateDictionary.Add(UIStateEnum.BuildMenu, buildMenuState);
+            _stateDictionary.Add(UIStateEnum.ProductionPlanner, productionPlannerState);
         }
         
         public IUIState GetState(UIStateEnum state)

@@ -50,7 +50,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
         public void 宇宙エレベーターの詳細は在庫を開けたパネルでだけ出る(BlockInventoryPanelError error, bool expected)
         {
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.TestSpaceElevatorBase);
-            var block = _harness.CreateBlock(Vector3Int.zero, master, (SpaceElevatorBaseStateDetail.BlockStateDetailKey, new SpaceElevatorBaseStateDetail(true, 250, 0.5f, SpaceElevatorBaseStatus.Climbing, null, null)));
+            var block = _harness.CreateBlock(Vector3Int.zero, master, (SpaceElevatorBaseStateDetail.BlockStateDetailKey, new SpaceElevatorBaseStateDetail(true, 250, 0.5f, SpaceElevatorBaseStatus.Climbing, null, null, 0, 1000)));
             // 追跡ブロックの個体 ID（既定値）とパネルの個体 ID をそろえ、違いを Error だけにする
             // Match the panel's instance ID to the tracked block's (default) so only Error differs
             var panel = BlockInventoryTestPanels.OpenBlock(master.BlockType, master.BlockScreen, master.BlockGuid, default, block.BlockInstanceId, Vector3Int.zero, Array.Empty<SlotItem>(), error);

@@ -114,7 +114,7 @@ namespace Client.Tests.PlaceSystem.Common
         // A UIStateControl starting in placement mode (built like the UIStateControlTest precedent)
         private UIStateControl CreatePlaceBlockUiState()
         {
-            var dictionary = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null);
+            var dictionary = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null);
             var field = typeof(UIStateDictionary).GetField("_stateDictionary", BindingFlags.Instance | BindingFlags.NonPublic);
             var states = (Dictionary<UIStateEnum, IUIState>)field.GetValue(dictionary);
             states[UIStateEnum.PlaceBlock] = new IdleUIState();

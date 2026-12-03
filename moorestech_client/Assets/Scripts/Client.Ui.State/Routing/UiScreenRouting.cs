@@ -19,6 +19,7 @@ namespace Client.Ui.State.Routing
                 case UIStateEnum.PlayerInventory: return UiScreen.PlayerInventory;
                 case UIStateEnum.SubInventory: return UiScreen.SubInventory;
                 case UIStateEnum.ResearchTree: return UiScreen.ResearchTree;
+                case UIStateEnum.ProductionPlanner: return UiScreen.ProductionPlanner;
                 case UIStateEnum.BuildMenu: return UiScreen.BuildMenu;
                 case UIStateEnum.ChallengeList: return UiScreen.ChallengeList;
                 case UIStateEnum.PauseMenu: return UiScreen.PauseMenu;

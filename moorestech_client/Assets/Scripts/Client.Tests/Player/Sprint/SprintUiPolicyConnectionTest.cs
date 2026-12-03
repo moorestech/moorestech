@@ -46,7 +46,7 @@ namespace Client.Tests.Player
 
             // 移動可・走り反転不可の画面を宣言
             // Declare a screen allowing movement but disabling sprint toggling
-            var dictionary = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null);
+            var dictionary = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null);
             var states = TestReflection.GetField<Dictionary<UIStateEnum, IUIState>>(dictionary, "_stateDictionary");
             states[UIStateEnum.GameScreen] = new ScreenPolicy(true, null);
             states[UIStateEnum.SubInventory] = new ScreenPolicy(false, UIStateEnum.GameScreen);

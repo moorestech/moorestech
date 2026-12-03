@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mooresmaster.Model.BlocksModule;
-using Core.Master.Validator.Item;
+using Core.Master.Validator.OrbitalPayload;
 
 namespace Core.Master.Validator.Block
 {
@@ -13,18 +13,13 @@ namespace Core.Master.Validator.Block
         internal static string Validate(Blocks blocks)
         {
             var logs = "";
-            var payloads = MasterHolder.ItemMaster.Items.OrbitalPayloads;
-            var payloadGuids = new HashSet<Guid>(payloads.Select(payload => payload.PayloadItemGuid));
             foreach (var block in blocks.Data)
             {
                 if (block.BlockParam is not RocketLaunchPadBlockParam param) continue;
+                var payloadGuids = new HashSet<Guid>(param.LaunchPayloads.Select(payload => payload.PayloadItemGuid));
                 logs += ValidateScalars(block.Name, param);
-                logs += ValidateMaterials(block.Name, param);
-                logs += ValidateOutputCapacity(block.Name, param);
-
-                // 積荷表が空だと揃う積荷が無く、永遠に建造しない
-                // With an empty payload table nothing can ever be loaded, so the pad would never build
-                if (payloadGuids.Count == 0) logs += $"[BlockMaster] {block.Name} is a RocketLaunchPad but items.orbitalPayloads is empty\n";
+                logs += ValidateMaterials(block.Name, param, payloadGuids);
+                logs += ValidatePayloads(block.Name, param);
             }
             return logs;
 
@@ -40,12 +35,15 @@ namespace Core.Master.Validator.Block
                 if (!IsPositiveFinite(param.LaunchSeconds)) result += $"[BlockMaster] {name} launchSeconds must be finite and > 0\n";
                 if (param.OutputSlotCount < 1) result += $"[BlockMaster] {name} outputSlotCount must be >= 1\n";
                 if (param.LaunchMaterials.Length == 0) result += $"[BlockMaster] {name} launchMaterials must not be empty\n";
+                // 積荷が無いと揃う積荷が無く、永遠に建造しない
+                // Without payloads nothing can ever be loaded, so the pad would never build
+                if (param.LaunchPayloads.Length == 0) result += $"[BlockMaster] {name} launchPayloads must not be empty\n";
                 return result;
             }
 
             bool IsPositiveFinite(float value) => 0 < value && !float.IsInfinity(value);
 
-            string ValidateMaterials(string name, RocketLaunchPadBlockParam param)
+            string ValidateMaterials(string name, RocketLaunchPadBlockParam param, HashSet<Guid> payloadGuids)
             {
                 // 資材は実在・重複なし・積荷と別アイテム・1便ぶんがレベル1のスタックに収まる
                 // Materials must exist, be unique, differ from payloads, and fit one launch in a level-1 stack
@@ -59,24 +57,24 @@ namespace Core.Master.Validator.Block
                     if (payloadGuids.Contains(material.ItemGuid)) result += $"[BlockMaster] {name} launch material {material.ItemGuid} is also an orbital payload\n";
                     if (material.Count < 1) result += $"[BlockMaster] {name} launch material count must be >= 1\n";
 
-                    var firstLevelStack = ItemStackLevelTableValidator.GetInitialStackLimit(MasterHolder.ItemMaster.Items, material.ItemGuid);
-                    if (firstLevelStack != null && firstLevelStack < material.Count) result += $"[BlockMaster] {name} launch material {material.ItemGuid} count {material.Count} exceeds level-1 stack {firstLevelStack}\n";
+                    var firstLevelStack = MasterHolder.ItemMaster.GetStackLevelTable(MasterHolder.ItemMaster.GetItemMaster(material.ItemGuid).StackLevelTableGuid).StackCounts[0];
+                    if (firstLevelStack < material.Count) result += $"[BlockMaster] {name} launch material {material.ItemGuid} count {material.Count} exceeds level-1 stack {firstLevelStack}\n";
                 }
                 return result;
             }
 
-            string ValidateOutputCapacity(string name, RocketLaunchPadBlockParam param)
+            string ValidatePayloads(string name, RocketLaunchPadBlockParam param)
             {
-                // 空の出力口に1便ぶんの成果が入りきらない積荷は、その台で永遠に出力満杯のまま打ち上がらない
-                // A payload whose single launch outputs cannot fit empty output slots would stay output-full forever on this pad
+                // 積荷は重複なし、1便の個数はレート・枠・出口に収まる
+                // Payloads must be unique and each launch count must fit rate, slot and outlets
                 var result = "";
-                foreach (var payload in payloads)
+                var seen = new HashSet<Guid>();
+                foreach (var payload in param.LaunchPayloads)
                 {
-                    // 合算・切上げはItemMasterへ
-                    // Delegate aggregation and ceiling division to ItemMaster
-                    var counts = payload.ArrivalOutputs.Select(output => (MasterHolder.ItemMaster.GetItemId(output.ItemGuid), output.Count));
-                    var stackCount = MasterHolder.ItemMaster.CountRequiredSlotsAtLevelOne(counts);
-                    if (param.OutputSlotCount < stackCount) result += $"[BlockMaster] {name} outputSlotCount {param.OutputSlotCount} cannot hold one launch of payload {payload.PayloadItemGuid} ({stackCount} stacks at level-1 stack)\n";
+                    // 積荷枠は1種1枠なので重複は積めない
+                    // One slot per kind, so a duplicate cannot be loaded
+                    if (!seen.Add(payload.PayloadItemGuid)) result += $"[BlockMaster] {name} has duplicate launch payload:{payload.PayloadItemGuid}\n";
+                    result += OrbitalTripPayloadValidator.Validate(name, payload.PayloadItemGuid, payload.CountPerLaunch, param.OutputSlotCount);
                 }
                 return result;
             }

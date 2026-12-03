@@ -1,0 +1,91 @@
+/* 生産計画画面: 舞台いっぱい（研究と違い持ち物を出さない。visual-vocabulary §1 の例外・ADR 0108） */
+/* Production planner: covers the whole stage (unlike research, no inventory; visual-vocabulary §1 exception, ADR 0108) */
+.production-planner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    flex-direction: column;
+}
+
+.production-planner__panel {
+    flex-grow: 1;
+}
+
+.production-planner__top-bar {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: var(--mantine-spacing-sm);
+}
+
+.production-planner__plan-selector {
+    max-width: 220px;
+    flex-direction: row;
+    align-items: center;
+}
+
+.production-planner__plans {
+    max-height: 180px;
+    width: 480px;
+    max-width: 100%;
+    flex-grow: 0;
+    align-self: flex-start;
+}
+
+.production-planner__plans .form-button {
+    flex-shrink: 0;
+}
+
+.production-planner__plan-actions {
+    flex-direction: row;
+    margin-left: var(--mantine-spacing-xs);
+}
+
+.production-planner__tabs {
+    margin-left: var(--mantine-spacing-lg);
+}
+
+.production-planner__close-hint {
+    margin-left: auto;
+}
+
+.production-planner__no-plan {
+    margin-top: var(--mantine-spacing-xl);
+    -unity-text-align: middle-center;
+}
+
+.production-planner__body {
+    flex-grow: 1;
+    flex-direction: row;
+    min-height: 0;
+}
+
+.production-planner__main {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.production-planner__tab-content {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.production-planner__graph-footer {
+    flex-direction: row;
+    flex-shrink: 0;
+    padding-top: var(--mantine-spacing-xs);
+    border-top-width: 1px;
+    border-top-color: var(--mantine-color-default-border);
+}
+
+.production-planner__side.game-scroll-view {
+    flex-grow: 0;
+    width: 300px;
+    flex-shrink: 0;
+    margin-left: var(--stage-column-gap);
+    border-left-width: 1px;
+    border-left-color: var(--mantine-color-default-border);
+    padding-left: var(--mantine-spacing-sm);
+}

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Core.Item;
 using Core.Update;
 using Game.Blueprint;
+using Game.ProductionPlan;
 using Game.Challenge;
 using Game.CleanRoom;
 using Game.Construction;
@@ -46,6 +47,7 @@ namespace Game.SaveLoad.Json
         private readonly SaveBackfilledFieldsRecord _saveBackfilledFieldsRecord;
         private readonly PlayerIdentityRegistry _playerIdentityRegistry;
         private readonly SpaceElevatorCablePool _spaceElevatorCablePool;
+        private readonly IProductionPlanLookup _productionPlanLookup;
 
         public AssembleSaveJsonText(
             IPlayerInventoryDataStore inventoryDataStore,
@@ -68,7 +70,7 @@ namespace Game.SaveLoad.Json
             IMiningCooldownDatastore miningCooldownDatastore,
             SaveBackfilledFieldsRecord saveBackfilledFieldsRecord,
             PlayerIdentityRegistry playerIdentityRegistry,
-            SpaceElevatorCablePool spaceElevatorCablePool)
+            SpaceElevatorCablePool spaceElevatorCablePool, IProductionPlanLookup productionPlanLookup)
         {
             _inventoryDataStore = inventoryDataStore;
             _entitiesDatastore = entitiesDatastore;
@@ -91,6 +93,7 @@ namespace Game.SaveLoad.Json
             _saveBackfilledFieldsRecord = saveBackfilledFieldsRecord;
             _playerIdentityRegistry = playerIdentityRegistry;
             _spaceElevatorCablePool = spaceElevatorCablePool;
+            _productionPlanLookup = productionPlanLookup;
         }
 
         public string AssembleSaveJson()
@@ -129,7 +132,8 @@ namespace Game.SaveLoad.Json
                 GameRandom.ExportState(),
                 new List<string>(_saveBackfilledFieldsRecord.Fields),
                 _playerIdentityRegistry.GetSaveJsonObject(),
-                _spaceElevatorCablePool.GetSaveData()
+                _spaceElevatorCablePool.GetSaveData(),
+                new List<ProductionPlanJsonObject>(_productionPlanLookup.Plans)
             );
             saveAllInfo.CurrentTick = GameUpdater.CurrentTick;
             return saveAllInfo;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Blueprint;
+using Game.ProductionPlan;
 using Game.Challenge;
 using Game.CleanRoom.Save;
 using Game.Construction;
@@ -23,7 +24,7 @@ namespace Game.SaveLoad.Json.WorldVersions
     {
         // セーブ形式の現在版。マイグレーション連鎖の終点であり、形式を変えるPRがここを上げる
         // The current save format version; the migration chain's destination, raised by any PR that changes the format
-        public const int CurrentVersion = 12;
+        public const int CurrentVersion = 13;
 
         [JsonProperty("worldVersion")] public int WorldVersion = CurrentVersion;
 
@@ -51,7 +52,8 @@ namespace Game.SaveLoad.Json.WorldVersions
             ulong[] randomState,
             List<string> backfilledFields,
             PlayersSaveJsonObject players,
-            SpaceElevatorCablePoolSaveData spaceElevatorCablePool)
+            SpaceElevatorCablePoolSaveData spaceElevatorCablePool,
+            [JsonConverter(typeof(ProductionPlansSaveJsonConverter))] List<ProductionPlanJsonObject> productionPlans)
         {
             World = world;
             Inventory = inventory;
@@ -77,6 +79,7 @@ namespace Game.SaveLoad.Json.WorldVersions
             BackfilledFields = backfilledFields;
             Players = players;
             SpaceElevatorCablePool = spaceElevatorCablePool;
+            ProductionPlans = productionPlans;
         }
 
         [JsonProperty("players")] public PlayersSaveJsonObject Players { get; }
@@ -104,6 +107,7 @@ namespace Game.SaveLoad.Json.WorldVersions
         // 欠損は null のまま残し、復元前の必須欠損検査で止める
         // A missing section stays null and is stopped by the required-field check before restoring
         [JsonProperty("spaceElevatorCablePool")] public SpaceElevatorCablePoolSaveData SpaceElevatorCablePool { get; }
+        [JsonProperty("productionPlans")] public List<ProductionPlanJsonObject> ProductionPlans { get; }
         // 未打ち上げと欠損を区別し、現在版の欠損はロード時に拒否する
         // Distinguish not-yet-launched from absent, rejecting absence when loading the current version
         [JsonProperty("rocketHasLaunchedOnce")] public bool? RocketHasLaunchedOnce { get; }

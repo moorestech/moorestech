@@ -117,8 +117,8 @@ properties:
           schemaId: items
           foreignKeyIdPath: /data/[*]/itemGuid
           displayElementPath: /data/[*]/name
-# 軌道へ運べる積荷の表。打ち上げ口（発射台・エレベーター拠点）はここに載る積荷だけを扱い、軌道到着で打ち上げ成果を出す
-# Table of cargo that can be sent to orbit; launch sites only handle cargo listed here and yield the arrival outputs on orbital arrival
+# 軌道へ運べる積荷と交換レートの表。unitCount個が軌道に着くごとにarrivalOutputsを1回ぶん出す。1回に運ぶ個数は打ち上げ口（発射台・エレベーター拠点）が各自持つ
+# Table of orbital cargo and its exchange rate: every unitCount arriving items yield arrivalOutputs once; each launch site owns how many it carries per trip
 - key: orbitalPayloads
   type: array
   overrideCodeGeneratePropertyName: OrbitalPayloadMasterElement
@@ -131,9 +131,8 @@ properties:
         schemaId: items
         foreignKeyIdPath: /data/[*]/itemGuid
         displayElementPath: /data/[*]/name
-    - key: countPerLaunch
+    - key: unitCount
       type: integer
-      default: 1
     - key: arrivalOutputs
       type: array
       overrideCodeGeneratePropertyName: OrbitalArrivalOutputElement

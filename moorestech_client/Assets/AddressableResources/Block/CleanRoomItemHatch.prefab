@@ -477,7 +477,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 7191305746461401765}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: CleanRoomItemHatch
   m_TagString: Untagged
   m_Icon: {fileID: 0}

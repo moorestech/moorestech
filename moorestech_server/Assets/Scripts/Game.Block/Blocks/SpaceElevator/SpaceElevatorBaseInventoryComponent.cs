@@ -42,9 +42,9 @@ namespace Game.Block.Blocks.SpaceElevator
         private readonly int _slotCount;
         private readonly IBlockInventoryInserter _blockInventoryInserter;
         private readonly OpenableInventoryItemDataStoreService _itemDataStoreService;
-        // 積荷と1便の個数（マスタ積荷表）
-        // Payloads and per-launch counts from the master table
-        private readonly Dictionary<ItemId, int> _countPerLaunchByCarriedPayload;
+        // 運ぶ積荷と1昇降の個数
+        // Carried payloads and per-climb counts
+        private readonly Dictionary<ItemId, int> _countPerClimbByCarriedPayload;
         public SpaceElevatorBaseInventoryComponent(BlockInstanceId blockInstanceId, SpaceElevatorBaseBlockParam param, IBlockInventoryInserter blockInventoryInserter, IOrbitalArrivalService arrivalService, IOrbitalCargoSelectionReader cargoSelection)
         {
             BlockInstanceId = blockInstanceId;
@@ -53,10 +53,8 @@ namespace Game.Block.Blocks.SpaceElevator
             _slotCount = FirstOutputSlot + param.OutputSlotCount;
             _outputSlots = Enumerable.Range(FirstOutputSlot, param.OutputSlotCount).ToArray();
             _itemDataStoreService = new OpenableInventoryItemDataStoreService(InvokeEvent, ServerContext.ItemStackFactory, _slotCount);
-            _countPerLaunchByCarriedPayload = param.CarriedPayloadItemGuids.ToDictionary(
-                guid => MasterHolder.ItemMaster.GetItemId(guid),
-                guid => MasterHolder.ItemMaster.Items.OrbitalPayloads.Single(payload => payload.PayloadItemGuid == guid).CountPerLaunch);
-            Inlet = new SpaceElevatorBaseInlet(_itemDataStoreService, _countPerLaunchByCarriedPayload, cargoSelection, _inventoryChanged);
+            _countPerClimbByCarriedPayload = SpaceElevatorCarriedPayloads.Get(param).ToDictionary(payload => payload.PayloadItemId, payload => payload.CountPerTrip);
+            Inlet = new SpaceElevatorBaseInlet(_itemDataStoreService, _countPerClimbByCarriedPayload, cargoSelection, _inventoryChanged);
             #region Internal
             void InvokeEvent(int slot, IItemStack itemStack)
             {
@@ -74,17 +72,12 @@ namespace Game.Block.Blocks.SpaceElevator
             var itemJsons = BlockComponentStateReader.Read<List<ItemStackSaveJsonObject>>(componentStates, SaveKey);
             SpaceElevatorInventoryRestorer.Restore(itemJsons, _itemDataStoreService, _slotCount, blockInstanceId);
         }
-        // 入口の受入定義を配信側と共有する
-        // Share the inlet acceptance definition with the publisher
-        public static IReadOnlyList<ItemId> GetCarriedPayloadItemIds(SpaceElevatorBaseBlockParam param) => param.CarriedPayloadItemGuids.Select(guid => MasterHolder.ItemMaster.GetItemId(guid)).ToList();
         // 昇降機からの入口の読み取りは、ここを通して壊れた後の読み取りを止める（今のコードの PeekSatellite と同じ流儀）
         // The climber reads the inlet only through these, so reads after destruction are stopped (same style as the existing PeekSatellite)
         internal SatelliteInletState PeekSatellite(out ItemId satelliteId) { CheckDestroy(this); return Inlet.Peek(out satelliteId); }
         internal SpaceElevatorBaseStatus InletWaitStatus() { CheckDestroy(this); return Inlet.WaitStatus(); }
         internal ItemId? SelectedCargoItemId() { CheckDestroy(this); return Inlet.SelectedCargoItemId(); }
-        // ロード時に昇降中の積荷を1便ぶんへ正規化し、昇らせない分は入口・出口へ戻す（入らなければ消す）
-        // Normalize a climbing payload to one launch on load, returning the rest to the inlet or outlets (discarding what does not fit)
-        internal IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload) { return SpaceElevatorInventoryRestorer.TakeLaunchableClimbingPayloadOnLoad(savedPayload, _countPerLaunchByCarriedPayload, _itemDataStoreService, _outputSlots, BlockInstanceId); }
+        internal IItemStack TakeLaunchableClimbingPayloadOnLoad(IItemStack savedPayload) { return SpaceElevatorInventoryRestorer.TakeLaunchableClimbingPayloadOnLoad(savedPayload, _countPerClimbByCarriedPayload, _itemDataStoreService, _outputSlots, BlockInstanceId); }
         // 収納確認から取り出しまでを在庫の所有者が完結する
         // The inventory owner checks capacity and takes the satellite together
         internal SatelliteTakeResult TryTakeSatelliteForClimb(out IItemStack satellite, out ItemId satelliteId)
@@ -94,12 +87,12 @@ namespace Game.Block.Blocks.SpaceElevator
             var inlet = Inlet.Peek(out satelliteId);
             // silent-ok: 通常の入口待機 / 呼出側が理由を状態詳細と初回ログへ反映する
             if (inlet != SatelliteInletState.Carriable) return SatelliteInletWait.ToWaitResult(inlet);
-            var countPerLaunch = _countPerLaunchByCarriedPayload[satelliteId];
+            var countPerClimb = _countPerClimbByCarriedPayload[satelliteId];
             // silent-ok: 成果の収納待機 / 呼出側が出口待ちをUIへ配信する
-            if (!InventoryInsertItem.TryFillAllPreferringExisting(_arrivalService.PreviewArrivalOutputs(satelliteId, countPerLaunch), CopyOutlets())) return SatelliteTakeResult.OutputBlocked;
+            if (!InventoryInsertItem.TryFillAllPreferringExisting(_arrivalService.PreviewArrivalOutputs(satelliteId, countPerClimb), CopyOutlets())) return SatelliteTakeResult.OutputBlocked;
             var stack = _itemDataStoreService.GetItem(SatelliteSlot);
-            _itemDataStoreService.SetItem(SatelliteSlot, stack.SubItem(countPerLaunch));
-            satellite = ServerContext.ItemStackFactory.Create(stack.Id, countPerLaunch);
+            _itemDataStoreService.SetItem(SatelliteSlot, stack.SubItem(countPerClimb));
+            satellite = ServerContext.ItemStackFactory.Create(stack.Id, countPerClimb);
             return SatelliteTakeResult.Taken;
         }
         // 一度だけ模擬し、到着成功後に同じ配置を確定する

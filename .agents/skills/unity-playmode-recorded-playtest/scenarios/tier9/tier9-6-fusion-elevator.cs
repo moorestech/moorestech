@@ -1,6 +1,6 @@
 using Game.Context;
-// 出荷マスタで核融合炉を動かして宇宙エレベーター拠点へ給電し、ケーブルで接続して、ICチップLv1 が1便ぶん（20個）そろうまで昇らず、そろうと昇り切り出口に計算データが出ることを確かめる
-// On the shipped master, power the space elevator base from a fusion reactor, connect it with cables, and see IC chips Lv1 wait until one launch (20) is in, then climb and deliver compute data
+// 出荷マスタで核融合炉を動かして宇宙エレベーター拠点へ給電し、ケーブルで接続して、ICチップLv1 が1回の昇降ぶん（500個）そろうまで昇らず、そろうと昇り切り出口に計算データが出ることを確かめる
+// On the shipped master, power the space elevator base from a fusion reactor, connect it with cables, and see IC chips Lv1 wait until one climb (500) is in, then climb and deliver compute data
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -44,7 +44,8 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     p.WarpPlayer(new Vector3(0f, 32.5f, -15f));
     var (deuteriumId, cableId) = (MasterHolder.FluidMaster.GetFluidId(Guid.Parse("01a167e9-21b2-7bb0-b6a3-0f17d349704e")), MasterHolder.ItemMaster.GetItemId(Guid.Parse("01a16290-f793-748b-a0b0-91d44be0d4ab")));
     var (payloadGuid, computeDataId) = (Guid.Parse("f6dd7835-0845-4877-87d0-b719d037ae7d"), PlaytestItemOps.ResolveItemId("計算データ")); // ICチップLv1
-    var (payloadId, countPerLaunch) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), MasterHolder.ItemMaster.Items.OrbitalPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerLaunch);
+    var baseParam = (SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "宇宙エレベーター拠点").BlockParam;
+    var (payloadId, countPerClimb) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), baseParam.CarriedPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerClimb);
 
     // 軌道エレベーターの建設と核融合炉を前提ごと完了扱いにし、拠点が研究から解放されたことを確かめる
     // Mark orbital elevator construction and fusion reactor done with prerequisites, then confirm the base is unlocked by research
@@ -89,31 +90,34 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     await p.Until(() => Detail().SelectedCargoItemId == payloadId && Detail().Status == SpaceElevatorBaseStatus.InsufficientCable, 10f, "ICチップLv1 を選び、サーバーがケーブル不足と判定した");
     await p.UntilUiElement("space-elevator-status", 15f);
     await p.Screenshot("02-elevator-not-enough-cable");
-    // ケーブル1便の軌道到着でプールを満たし、接続する（本物の打ち上げは段4で確かめた）
-    // Fill the pool with one cable launch arriving in orbit, then connect (the real launch was covered in stage 4)
-    var cablesPerElevator = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).CablesPerElevator;
-    p.Note($"グラフェンケーブル1便（{cablesPerElevator}本）の軌道到着をサーバーで起こし、接続ボタンを押す");
-    await p.RunOnServer("ケーブル1便を軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, cablesPerElevator));
-    await p.Until(() => Detail().CablePoolAmount == cablesPerElevator, 10f, $"プールが{cablesPerElevator}本になった");
+    // 1基目に要るケーブルの軌道到着でプールを満たし、接続する（本物の打ち上げは段4で確かめた）
+    // Fill the pool with the first base's cables arriving in orbit, then connect (the real launch was covered in stage 4)
+    var firstElevatorCableCount = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).FirstElevatorCableCount;
+    var cableMultiplier = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).CableCountMultiplierPerConnectedElevator;
+    p.Assert(Detail().RequiredCableCount == firstElevatorCableCount, $"接続前は次の1基に{firstElevatorCableCount}本が要る required={Detail().RequiredCableCount}");
+    p.Note($"1基目に要るグラフェンケーブル（{firstElevatorCableCount}本）の軌道到着をサーバーで起こし、接続ボタンを押す");
+    await p.RunOnServer("1基目のケーブルを軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, firstElevatorCableCount));
+    await p.Until(() => Detail().CablePoolAmount == firstElevatorCableCount, 10f, $"プールが{firstElevatorCableCount}本になった");
     await p.ClickUi("space-elevator-connect");
     await p.Until(() => Detail().IsConnected, 10f, "拠点が接続済みになった");
-    await p.WaitForCableCount(0, 10f, "プールから1エレベーター分が引かれた");
+    await p.WaitForCableCount(0, 10f, "プールから1基目の本数が引かれた");
+    await p.Until(() => Detail().RequiredCableCount == (long)firstElevatorCableCount * cableMultiplier, 10f, $"次の1基の本数が{(long)firstElevatorCableCount * cableMultiplier}本に増えた");
     var (cableObject, climberObject) = (elevatorObject.GetComponentsInChildren<Transform>(true).First(t => t.name == "Cable").gameObject, elevatorObject.GetComponentsInChildren<Transform>(true).First(t => t.name == "Climber"));
     await p.Until(() => cableObject.activeSelf, 10f, "ケーブルが現れた");
     await p.Screenshot("03-elevator-connected");
 
-    // 1便に満たない ICチップでは昇らず入口に残り、そろうと電力を使って昇り始める。UI を閉じて南から見上げる
+    // 1回の昇降に満たない ICチップでは昇らず入口に残り、そろうと電力を使って昇り始める。UI を閉じて南から見上げる
     // Fewer IC chips than one launch stay waiting in the inlet; a full launch climbs on power. Close the UI and look up from the south
-    p.Note($"ICチップLv1 を{countPerLaunch - 1}個だけ入口に入れ、昇らずに待つことを確かめる");
+    p.Note($"ICチップLv1 を{countPerClimb - 1}個だけ入口に入れ、昇らずに待つことを確かめる");
     await Refuel();
-    await p.RunOnServer($"ICチップLv1 {countPerLaunch - 1}個を拠点の入口へ入れる", () => Inlet().SetItem(0, payloadId, countPerLaunch - 1));
+    await p.RunOnServer($"ICチップLv1 {countPerClimb - 1}個を拠点の入口へ入れる", () => Inlet().SetItem(0, payloadId, countPerClimb - 1));
     await p.WaitSeconds(3f);
-    p.Assert(Detail().Status == SpaceElevatorBaseStatus.WaitingSatellite && Inlet().InventoryItems[0].Count == countPerLaunch - 1, $"1便に満たないと昇らず入口に残る status={Detail().Status} inlet={Inlet().InventoryItems[0].Count}");
+    p.Assert(Detail().Status == SpaceElevatorBaseStatus.WaitingSatellite && Inlet().InventoryItems[0].Count == countPerClimb - 1, $"1回の昇降に満たないと昇らず入口に残る status={Detail().Status} inlet={Inlet().InventoryItems[0].Count}");
     await p.Screenshot("04-elevator-waiting-payload");
     // 昇り始めで状態表示が変わると閉じるボタンの位置がずれてクリックが外れるため、そろえる前に UI を閉じる
     // Close the UI before topping up; the status change at climb start shifts the close button and the click misses
     await CloseUi();
-    await p.RunOnServer($"ICチップLv1 を{countPerLaunch}個にそろえる", () => Inlet().SetItem(0, payloadId, countPerLaunch));
+    await p.RunOnServer($"ICチップLv1 を{countPerClimb}個にそろえる", () => Inlet().SetItem(0, payloadId, countPerClimb));
     await p.Until(() => Detail().Status is SpaceElevatorBaseStatus.Climbing or SpaceElevatorBaseStatus.LowPower, 15f, "昇降が始まった");
     var startY = climberObject.localPosition.y;
     p.WarpPlayer(new Vector3(elevatorPos.x + 4.5f, 32.5f, -20f));
@@ -126,8 +130,8 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     // 昇り切ると到着の表どおりの成果が出口に出る（電力不足で遅くなる分を見込んで待ちは3倍）
     // On reaching the top the arrival-table output appears at the outlet (the wait is tripled for low-power slowdown)
     var climbSeconds = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).ClimbSeconds;
-    var expected = (await p.ReadArrivalOutputs(payloadId, countPerLaunch)).Where(s => s.Id == computeDataId).Sum(s => s.Count);
-    p.Assert(countPerLaunch == 20 && expected == 20, $"ICチップLv1 の1便は20個で、到着成果は計算データ20個（{countPerLaunch} 個 → {expected} 個）");
+    var expected = (await p.ReadArrivalOutputs(payloadId, countPerClimb)).Where(s => s.Id == computeDataId).Sum(s => s.Count);
+    p.Assert(countPerClimb == 500 && expected == 40, $"ICチップLv1 の1回の昇降は500個で、到着成果は計算データ40個（{countPerClimb} 個 → {expected} 個）");
     p.Note($"昇降 {climbSeconds} 秒を早送りせずに待つ");
     var deadline = Time.realtimeSinceStartup + climbSeconds * 3f + 10f;
     for (var second = 0; !Delivered() && Time.realtimeSinceStartup < deadline; second++)
@@ -140,11 +144,11 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     await p.Screenshot("06-elevator-delivered");
     await CloseUi();
 
-    // 接続済みの拠点を撤去すると1エレベーター分がプールへ戻る
-    // Removing the connected base returns one elevator's worth to the pool
-    p.Note($"接続済みの拠点を撤去し、プールに{cablesPerElevator}本が戻ることを確かめる");
+    // 接続済みの拠点を撤去すると最後の1基分（1基だけなら1基目の本数）がプールへ戻る
+    // Removing the connected base returns the last base's cost (the first count when only one) to the pool
+    p.Note($"接続済みの拠点を撤去し、プールに{firstElevatorCableCount}本が戻ることを確かめる");
     p.Assert(await p.RemoveBlock(elevatorPos), "拠点を撤去した");
-    await p.WaitForCableCount(cablesPerElevator, 10f, $"プールに{cablesPerElevator}本が戻った");
+    await p.WaitForCableCount(firstElevatorCableCount, 10f, $"プールに{firstElevatorCableCount}本が戻った");
     p.Note("段6 完了");
 
     #region Internal

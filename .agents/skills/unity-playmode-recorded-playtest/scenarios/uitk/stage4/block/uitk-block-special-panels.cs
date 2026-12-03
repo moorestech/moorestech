@@ -117,8 +117,8 @@ return PlaytestRunner.Run("uitk-block-special-panels", new PlaytestRunOptions { 
     await p.Until(() => Detail().SelectedCargoItemId == chipId && Shown("space-elevator-status") && Text("space-elevator-status").Trim().Length > 0, 15f, "ICチップLv1 を選び（サーバー）、状態文が出た");
     p.Note($"宇宙エレベーターの状態文={Text("space-elevator-status")} server={Detail().Status}");
     await Capture("space-elevator");
-    var cablesPerElevator = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).CablesPerElevator;
-    await p.RunOnServer("ケーブル1便を軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, cablesPerElevator));
+    var firstElevatorCableCount = ((SpaceElevatorBaseBlockParam)elevator.BlockMasterElement.BlockParam).FirstElevatorCableCount;
+    await p.RunOnServer("1基目のケーブルを軌道へ到着させる", () => ServerContext.GetService<IOrbitalArrivalService>().Arrive(cableId, firstElevatorCableCount));
     await p.UntilUiElement("space-elevator-connect", 10f);
     await p.ClickUi("space-elevator-connect");
     await p.Until(() => Detail().IsConnected, 10f, "拠点が接続済みになった（サーバーの状態）");

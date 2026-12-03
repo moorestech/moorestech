@@ -2,6 +2,7 @@
     "name": "Game.SaveLoad",
     "rootNamespace": "",
     "references": [
+        "Game.ProductionPlan",
         "Game.Orbit",
         "Game.SpaceElevator",
         "Game.PlayerIdentity",

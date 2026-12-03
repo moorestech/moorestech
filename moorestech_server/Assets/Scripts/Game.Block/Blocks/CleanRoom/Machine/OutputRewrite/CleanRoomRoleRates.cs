@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using Core.Master.CleanRoomRoles;
 using Game.Block.Blocks.CleanRoom.Machine.Yield;
 using Game.Block.Blocks.CleanRoom.Machine.YieldPreview;
 using Game.Block.Blocks.Machine.Module;
 using Game.Block.Interface.Component;
+using Mooresmaster.Model.CleanRoomModule;
 
 namespace Game.Block.Blocks.CleanRoom.Machine.OutputRewrite
 {
@@ -20,15 +22,31 @@ namespace Game.Block.Blocks.CleanRoom.Machine.OutputRewrite
             return ChipYieldFormula.ReducedRate(classYield.LayerFailRate, moduleEffect.QualityShift, role.Exposure.MaxFailReduction);
         }
 
-        // ダイシングの率を1回で算出
-        // Compute dicing rates once, with the approach weight discounting loss
+        // ダイシングの率を1回で算出。LvKの表へはLvK以上のモジュールの効きだけで近づく
+        // Compute dicing rates once; each tier's table is approached only by modules at or above that tier
         public static DicingPreview Dicing(DicingRecipeRole role, CleanRoomClassYield classYield, MachineModuleEffect moduleEffect)
         {
-            var approachWeight = ChipYieldFormula.ApproachWeight(moduleEffect.QualityShift, classYield.QualityMultiplier, role.Dicing.QualityApproachScale);
-            var qualityTier = Math.Min(moduleEffect.HighestQualityModuleTier, role.DieLevelCount);
-            var noModuleTable = role.Dicing.QualityTierDieTables[0];
-            var tierTable = role.Dicing.QualityTierDieTables[qualityTier];
-            var levelRates = ChipYieldFormula.DicingRates(noModuleTable.LevelRates, noModuleTable.FailedRate, tierTable.LevelRates, tierTable.FailedRate, classYield.DieLossRate, role.Dicing.MaxLossReduction, approachWeight, out var lossRate, out var failedRate);
+            return Dicing(role.Dicing, role.DieLevelCount, classYield, moduleEffect);
+        }
+
+        internal static DicingPreview Dicing(DicingsElement dicing, int topTier, CleanRoomClassYield classYield, MachineModuleEffect moduleEffect)
+        {
+            var dieTables = dicing.QualityTierDieTables;
+            var qualityTier = Math.Min(moduleEffect.HighestQualityModuleTier, topTier);
+            var noModuleTable = dieTables[0];
+
+            // 各Lvの表と同Lv以上の効果を組に
+            // Pair each tier's table with the effect from that tier and above.
+            var tiers = new (IReadOnlyList<float> levelRates, float failedRate, float qualityEffectSum)[topTier];
+            for (var tier = 1; tier <= topTier; tier++)
+            {
+                var table = dieTables[tier];
+                tiers[tier - 1] = (table.LevelRates, table.FailedRate, moduleEffect.QualityShiftAtOrAboveTier(tier));
+            }
+
+            var levelRates = ChipYieldFormula.DicingRates((noModuleTable.LevelRates, noModuleTable.FailedRate), tiers,
+                classYield.QualityMultiplier, dicing.QualityApproachScale, classYield.DieLossRate, dicing.MaxLossReduction,
+                out var lossRate, out var failedRate);
             return new DicingPreview(lossRate, qualityTier, levelRates, failedRate);
         }
     }

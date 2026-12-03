@@ -1009,7 +1009,7 @@
     "orbitalPayloads": [
         {
             "payloadItemGuid": "5c8e0000-0000-4000-8000-000000000004",
-            "countPerLaunch": 1,
+            "unitCount": 1,
             "arrivalOutputs": [
                 {
                     "itemGuid": "5c8e0000-0000-4000-8000-000000000006",
@@ -1019,17 +1019,17 @@
         },
         {
             "payloadItemGuid": "5c8e0000-0000-4000-8000-000000000005",
-            "countPerLaunch": 5,
+            "unitCount": 5,
             "arrivalOutputs": []
         },
         {
             "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000001",
-            "countPerLaunch": 50,
+            "unitCount": 50,
             "arrivalOutputs": []
         },
         {
             "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000002",
-            "countPerLaunch": 1,
+            "unitCount": 1,
             "arrivalOutputs": [
                 {
                     "itemGuid": "5e1ea7a0-0002-4000-8000-000000000003",
@@ -1039,7 +1039,7 @@
         },
         {
             "payloadItemGuid": "00000000-0000-0000-c0de-000000000061",
-            "countPerLaunch": 1,
+            "unitCount": 1,
             "arrivalOutputs": [
                 {
                     "itemGuid": "5c8e0000-0000-4000-8000-000000000006",
@@ -1049,7 +1049,7 @@
         },
         {
             "payloadItemGuid": "00000000-0000-0000-c0de-000000000062",
-            "countPerLaunch": 1,
+            "unitCount": 1,
             "arrivalOutputs": [
                 {
                     "itemGuid": "5c8e0000-0000-4000-8000-000000000006",
@@ -1059,7 +1059,7 @@
         },
         {
             "payloadItemGuid": "5e1ea7a0-0002-4000-8000-000000000004",
-            "countPerLaunch": 3,
+            "unitCount": 3,
             "arrivalOutputs": [
                 {
                     "itemGuid": "5e1ea7a0-0002-4000-8000-000000000003",

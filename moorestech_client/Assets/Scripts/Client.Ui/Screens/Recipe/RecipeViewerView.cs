@@ -1,3 +1,6 @@
+using UniRx;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.Components.Controls;
 using Client.Ui.Components.Panels;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
@@ -16,6 +19,7 @@ namespace Client.Ui.Screens.Recipe
     public sealed class RecipeViewerView : VisualElement
     {
         private const string SelectedClass = "recipe-viewer--selected";
+        private readonly IProductionPlannerEntryCommands _entryCommands;
         private readonly RecipeEntryPartsContext _context;
         private readonly LocalizedLabel _hint;
         private readonly VisualElement _content;
@@ -23,11 +27,13 @@ namespace Client.Ui.Screens.Recipe
         private bool _shownHasRecipes;
         private RecipeViewerViewModel _latest = RecipeViewerNoSelection.Instance;
         private bool _shown = true;
+        private System.Threading.CancellationTokenSource _lifetime = new();
         private RecipeEntryList _list;
 
-        public RecipeViewerView(RecipeEntryPartsContext context)
+        public RecipeViewerView(RecipeEntryPartsContext context, IProductionPlannerEntryCommands entryCommands)
         {
             _context = context;
+            _entryCommands = entryCommands;
             AddToClassList("recipe-viewer");
             var panel = new GamePanel("recipe-viewer", GamePanelFrame.Craft);
 
@@ -81,6 +87,13 @@ namespace Client.Ui.Screens.Recipe
                 var header = new ItemHeaderView();
                 header.SetName(_context.Content.ItemName(selected.ItemId));
                 _content.Add(header);
+                // 解放判定と拒否通知はコマンド側
+                // The command checks unlocks and reports rejection.
+                var planButton = new FormButton("recipe-viewer-add-to-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddToPlan), FormButtonVariant.Subtle);
+                planButton.AddToClassList("recipe-viewer__add-to-plan");
+                var itemId = selected.ItemId;
+                planButton.OnClicked.Subscribe(_ => _entryCommands.AddTargetAndOpen(itemId, _lifetime.Token));
+                _content.Add(planButton);
 
                 // レシピが無ければ「レシピ無し」、あれば列（Web の Stack gap sm）
                 // "No recipes" when empty, otherwise the list (the Web Stack gap sm)
@@ -103,6 +116,15 @@ namespace Client.Ui.Screens.Recipe
 
         public void SetShown(bool shown)
         {
+            if (_shown != shown)
+            {
+                if (shown) _lifetime = new System.Threading.CancellationTokenSource();
+                else
+                {
+                    _lifetime.Cancel();
+                    _lifetime.Dispose();
+                }
+            }
             _shown = shown;
             UiDisplay.SetShown(this, shown);
             if (shown)

@@ -32,7 +32,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
         public void 受け付けないアイテムのShiftは候補が無く入れ口の物だけが入口へ向かう()
         {
             var selected = new OrbitalCargoDetail(GpuSatellite, null, new[] { new OrbitalCargoChoice(GpuSatellite, 20, Array.Empty<ItemAmount>(), false) }, new[] { GpuSatellite }, 240);
-            var elevator = SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 0, 0f, SpaceElevatorBaseStatus.ReadyToConnect, GpuSatellite, null), 0, 1, 2, 1000, selected);
+            var elevator = SpecialStateDetailReader.SpaceElevator(new SpaceElevatorBaseStateDetail(false, 0, 0f, SpaceElevatorBaseStatus.ReadyToConnect, GpuSatellite, null, 0, 1000), 0, 1, 2, selected);
             var open = Contribute(BlockMasterElement.BlockTypeConst.SpaceElevatorBase, S.SpaceElevatorBase, SpecialDetailSamples.ElevatorWithNetwork(elevator));
 
             var wood = BlockSlotRestrictionResolver.Resolve(open, Wood) as BoundBlockSlots;

@@ -1,3 +1,4 @@
+using Client.Ui.State.Routing;
 using System.Collections.Generic;
 using Client.Ui.State.SkitPresence;
 using Client.Ui.State.Text;
@@ -15,12 +16,14 @@ namespace Client.Ui.State.Challenge
     {
         private readonly ChallengeProgressState _progressState;
         private readonly BlockingSkitPresence _blockingSkitPresence;
+        private readonly UiRoutingState _routing;
         private readonly ReactiveProperty<CurrentChallengeHudViewModel> _current;
 
         public IReadOnlyReactiveProperty<CurrentChallengeHudViewModel> Current => _current;
 
-        public CurrentChallengeHudModel(ChallengeProgressState progressState, BlockingSkitPresence blockingSkitPresence)
+        public CurrentChallengeHudModel(ChallengeProgressState progressState, BlockingSkitPresence blockingSkitPresence, UiRoutingState routing)
         {
+            _routing = routing;
             _progressState = progressState;
             _blockingSkitPresence = blockingSkitPresence;
             _current = new ReactiveProperty<CurrentChallengeHudViewModel>(Build());
@@ -32,7 +35,9 @@ namespace Client.Ui.State.Challenge
             // The completion notice arrives after Categories is replaced; it lives for the whole game, so subscriptions stay
             _progressState.OnChallengeCompleted.Subscribe(_ => Rebuild());
             _blockingSkitPresence.IsBlocking.Skip(1).Subscribe(_ => Rebuild());
-            Rebuild();
+            // 生産計画を開くと非表示にし、閉じると現在の進行状態から復元する
+            // Hide during planning and restore the latest progress on return
+            _routing.Current.Select(snapshot => snapshot.Screen == UiScreen.ProductionPlanner).DistinctUntilChanged().Subscribe(_ => Rebuild());
 
             #region Internal
 
@@ -48,6 +53,7 @@ namespace Client.Ui.State.Challenge
         {
             // カテゴリ順×受信順（Web の ChallengeDtoBuilder.BuildCurrent の並びの写し）。題はマスタの内容キー
             // Category order times received order (port of the Web ChallengeDtoBuilder.BuildCurrent order); titles are master content keys
+            if (_routing.Current.Value.Screen == UiScreen.ProductionPlanner) return CurrentChallengeHudViewModel.Hidden;
             var objectives = new List<UiText>();
             foreach (var category in _progressState.Categories)
             foreach (var challenge in category.CurrentChallenges)

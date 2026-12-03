@@ -17,9 +17,73 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
             return 1d - Math.Exp(-effectiveQuality / qualityApproachScale);
         }
 
+        // 各Lvの品質効果から表を混ぜ、損失と生存ダイの内訳を求める
+        // Use each tier's quality effect to blend the tables and derive loss and survivor rates
+        internal static double[] DicingRates((IReadOnlyList<float> levelRates, float failedRate) noModuleTable,
+            IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, float qualityEffectSum)> tiers,
+            double classQualityMultiplier, double qualityApproachScale, double classDieLossRate, double maxLossReduction,
+            out double dieLossRate, out double failedRate)
+        {
+            var weightedTiers = new (IReadOnlyList<float> levelRates, float failedRate, double approachWeight)[tiers.Count];
+            for (var index = 0; index < tiers.Count; index++)
+            {
+                var (levels, failed, qualityEffectSum) = tiers[index];
+                weightedTiers[index] = (levels, failed, ApproachWeight(qualityEffectSum, classQualityMultiplier, qualityApproachScale));
+            }
+
+            var fullModuleRates = TierMixedFullModuleRates(weightedTiers, out var fullModuleFailedRate);
+            return DicingRates(noModuleTable.levelRates, noModuleTable.failedRate, fullModuleRates, fullModuleFailedRate,
+                classDieLossRate, maxLossReduction, weightedTiers[0].approachWeight, out dieLossRate, out failedRate);
+        }
+
+        // 近づき度の差で表を混合（添字0はLv1）
+        // Mix tables by approach-weight gaps (index 0 is Lv1).
+        internal static double[] TierMixedFullModuleRates(
+            IReadOnlyList<(IReadOnlyList<float> levelRates, float failedRate, double approachWeight)> weightedTiers, out double mixedFailedRate)
+        {
+            var tierCount = weightedTiers.Count;
+            var levelCount = weightedTiers[0].levelRates.Count;
+            var lowestTierWeight = weightedTiers[0].approachWeight;
+            var mixed = new double[levelCount];
+            mixedFailedRate = 0d;
+
+            // LvK表の取り分は (w_K − w_{K+1}) ÷ w_1。下位表にも上位チップの枠がある
+            // The tier K table takes (w_K - w_{K+1}) / w_1, and lower tables can also yield higher-level chips
+            for (var tierIndex = 0; tierIndex < tierCount; tierIndex++)
+            {
+                var share = TierShare(tierIndex);
+                var (levelRates, failedRate, _) = weightedTiers[tierIndex];
+                for (var level = 0; level < levelCount; level++) mixed[level] += levelRates[level] * share;
+                mixedFailedRate += failedRate * share;
+            }
+            return mixed;
+
+            #region Internal
+
+            double TierShare(int tierIndex)
+            {
+                // silent-ok: 品質モジュール無しでは十分入れた側の重みが0でこの表は使われない / 機械UIにはモジュール無しの表がそのまま出る
+                if (lowestTierWeight <= 0d) return tierIndex == 0 ? 1d : 0d;
+                var upperWeight = tierIndex + 1 < tierCount ? weightedTiers[tierIndex + 1].approachWeight : 0d;
+                return (weightedTiers[tierIndex].approachWeight - upperWeight) / lowestTierWeight;
+            }
+
+            #endregion
+        }
+
+        // 旧Mod DLLが参照する引数型を保ち、計算は混合表と同じ式を使う
+        // Keep the parameter types referenced by existing mod DLLs and share the mixed-table formula.
+        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<float> tierLevelRates, float tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
+        {
+            var convertedTierLevelRates = new double[tierLevelRates.Count];
+            for (var level = 0; level < convertedTierLevelRates.Length; level++) convertedTierLevelRates[level] = tierLevelRates[level];
+            return DicingRates(noModuleLevelRates, noModuleFailedRate, convertedTierLevelRates, tierFailedRate,
+                classDieLossRate, maxLossReduction, approachWeight, out dieLossRate, out failedRate);
+        }
+
         // 近づき度で損失率と振り分けを算出
         // Mix no-module and full-module states by the approach weight into the loss rate and per-survivor split
-        public static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<float> tierLevelRates, float tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
+        internal static double[] DicingRates(IReadOnlyList<float> noModuleLevelRates, float noModuleFailedRate, IReadOnlyList<double> tierLevelRates, double tierFailedRate, double classDieLossRate, double maxLossReduction, double approachWeight, out double dieLossRate, out double failedRate)
         {
             // 損失率と生き残りはここで1回だけ導出する。十分入れた状態の損失は maxLossReduction だけ減る
             // Derive the loss and survival only here; the full-module state loses maxLossReduction less
@@ -37,8 +101,8 @@ namespace Game.Block.Blocks.CleanRoom.Machine.Yield
 
             #region Internal
 
-            // 二つの表を重みで混ぜ、レベル別割合を算出
-            // Linearly mix the no-module and highest-tier tables by the table weight into level rates and the failed-die rate
+            // モジュール無しと十分入れた側の表を混ぜ、生存ダイの内訳を算出
+            // Blend the no-module and full-module tables into survivor rates.
             double[] BlendedDieRates(out double blendedFailedRate)
             {
                 var levelCount = tierLevelRates.Count;

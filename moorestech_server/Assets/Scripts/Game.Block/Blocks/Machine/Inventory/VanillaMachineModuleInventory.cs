@@ -79,8 +79,10 @@ namespace Game.Block.Blocks.Machine.Inventory
         // Whether the module works on this machine; quality works only where allowed
         public bool IsModuleEffective(ModuleMasterElement module)
         {
-            return _allowQualityModule || module.EffectAxis != ModuleMasterElement.EffectAxisConst.Quality;
+            return IsModuleEffective(module, _allowQualityModule);
         }
+
+        public static bool IsModuleEffective(ModuleMasterElement module, bool allowsQuality) => allowsQuality || module.EffectAxis != ModuleMasterElement.EffectAxisConst.Quality;
 
         // そのモジュールをあと1個、効く形で入れられるか
         // Whether one more of the module fits effectively

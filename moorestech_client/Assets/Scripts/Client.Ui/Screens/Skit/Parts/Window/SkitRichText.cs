@@ -11,16 +11,13 @@ namespace Client.Ui.Screens.Skit.Parts.Window
         // 残りの字を透明にする開きタグ。Task 8 Step 1 の実測で決める（D-10）
         // Opening tag that turns the remaining characters transparent; settled by the Task 8 Step 1 measurement (D-10)
         public const string HiddenTailOpenTag = "<alpha=#00>"; // look-exception: LX-51
-        // 「<」の直後に挟む幅 0 の字。語結合子は改行の機会も作らない。Task 8 Step 1 の実測で決める（D-48）
-        // Zero-width character inserted right after '<'; a word joiner adds no line-break opportunity; settled by the Task 8 Step 1 measurement (D-48)
-        private const string TagBreaker = "\u2060";
         private const string BackgroundSeparator = " : ";
 
         public static string Literal(string text)
         {
             // どの「<」もタグの始まりにならないよう、直後に幅 0 の字を挟む。noparse と違い閉じタグの字面も削らずに済む
             // Insert a zero-width character after every '<' so none starts a tag; unlike noparse, a literal closing tag needs no removal
-            return text.Replace("<", "<" + TagBreaker);
+            return Client.Ui.State.Text.UiText.EscapeLiteral(text);
         }
 
         // 出した字の後ろに残りの字を透明で続け、折り返しと行の位置を全文と同じに保つ（A-82）

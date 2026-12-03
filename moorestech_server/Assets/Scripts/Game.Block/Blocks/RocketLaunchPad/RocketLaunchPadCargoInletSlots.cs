@@ -7,8 +7,8 @@ using Game.Block.Interface.Component;
 
 namespace Game.Block.Blocks.RocketLaunchPad
 {
-    // 発射台の積荷入れ口。積荷表の全種類を運び、選び直しで外れた種類の入れ口を返す
-    // The pad's payload inlets; carries every kind in the payload table and refunds inlets of kinds dropped by a reselection
+    // launchPayloadsの種類を運ぶ入れ口。選び直しで外れた種類は返す
+    // Inlets for launchPayloads kinds; refunds kinds dropped by a reselection
     internal class RocketLaunchPadCargoInletSlots : IOrbitalCargoInletSlots
     {
         public IReadOnlyCollection<ItemId> CarriedPayloadItemIds { get; }

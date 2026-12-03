@@ -63,12 +63,13 @@ return PlaytestRunner.Run("tier9-4-rocket-launch", new PlaytestRunOptions { Reco
     p.Assert(wired.Count == 2 && wired.All(w => w), "発電機 → 電柱 → 発射台を配線した");
     await Refuel();
 
-    // 1便ぶんの資材と ICチップLv1（積荷表の1便の個数）を積むと、初打ち上げ前の台は建造の合図を待つ
-    // With one launch of materials and IC chip Lv1 (the table's per-launch count) loaded, a pad before the first launch waits for the build command
+    // 1便ぶんの資材と ICチップLv1（発射台の1便の個数）を積むと、初打ち上げ前の台は建造の合図を待つ
+    // With one launch of materials and IC chip Lv1 (the pad's per-launch count) loaded, a pad before the first launch waits for the build command
     var payloadId = PlaytestItemOps.ResolveItemId("ICチップLv1");
     var payloadGuid = MasterHolder.ItemMaster.GetItemMaster(payloadId).ItemGuid;
-    var countPerLaunch = MasterHolder.ItemMaster.Items.OrbitalPayloads.Single(payload => payload.PayloadItemGuid == payloadGuid).CountPerLaunch;
-    p.Assert(countPerLaunch == 20, $"ICチップLv1 の1便は20個（{countPerLaunch} 個）");
+    var padParam = (RocketLaunchPadBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "ロケット発射台").BlockParam;
+    var countPerLaunch = padParam.LaunchPayloads.Single(payload => payload.PayloadItemGuid == payloadGuid).CountPerLaunch;
+    p.Assert(countPerLaunch == 250, $"ICチップLv1 の1便は250個（{countPerLaunch} 個）");
     var padObject = await p.WaitBlockGameObject(padPos);
     await p.Until(() => !padObject.IsPlayingPlaceAnimation, 30f, "発射台の設置演出が終わった");
     // 未選択の台は何も受け取らないので、開いて一覧の行を押して選んでから積む（ADR 0106 の 1・2。Lv1 はロケット技術の前提で解放済み）
