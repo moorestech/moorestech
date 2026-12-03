@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using NUnit.Framework;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
@@ -17,7 +18,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 素材を計算しないにすると再生せず使用済みは余剰になる()
         {
-            var supply = new PlanProcessSetting(Zeolite, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
+            var supply = new PlanStandardProcessSetting(Zeolite, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
             var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, new[] { supply }));
 
             Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
@@ -30,7 +31,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             // 裁定 2026-12-04「手動なら再生しない」。使用済みゼオライトは余剰に出る
             // Ruling 2026-12-04 "no regeneration when manual"; spent zeolite shows as surplus
-            var manual = new PlanProcessSetting(Zeolite, new ManualRecipeChoice(ZeoliteNewRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var manual = new PlanStandardProcessSetting(Zeolite, new ManualRecipeChoice(ZeoliteNewRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, new[] { manual }));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
@@ -46,7 +47,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             // 手動の素材は再生しない規則が先に効く（収束するかは形次第なので問わない）
             // The no-regeneration-when-manual rule applies first (convergence depends on the shape, so not asserted)
-            var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var manual = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, new[] { manual }));
 
             Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
@@ -57,7 +58,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             // 石炭の採掘元を抜く。石炭は得られないが素材へ戻らないので使用済み品に数えず、未解放の箱で止まる
             // Drop the coal source; coal is unobtainable but does not lead back to zeolite, so it is not a spent item and stops at a locked box
-            var result = ProductionPlanCalculator.Calculate(ZeoliteLineWithoutCoalSource(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLineWithoutCoalSource(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanStandardProcessSetting>()));
 
             var regen = result.Processes.Single(p => p.IsRegeneration);
             Assert.AreEqual(12d, regen.ProducedPerMinute, 1e-9);
@@ -68,13 +69,47 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 循環レシピで代用している素材には再生を足さない()
         {
-            var result = ProductionPlanCalculator.Calculate(TankCycle(), Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>()));
-
-            Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration && p.Process is RecipeProcess { IsAutoCycleFallback: true }));
-            foreach (var process in result.Processes.Where(p => p.IsRegeneration))
+            // 自己投入で純増する先順位と、そこで出る使用済み品を戻す後順位はどちらも循環
+            // Both candidates cycle: the first recipe is net positive with self-feed, and the second consumes its spent by-product.
+            var recipes = new[]
             {
-                Assert.IsTrue(result.TryGetProcess(process.Key.Material, out var standard));
-                Assert.IsFalse(standard.IsAutoCycleFallback, $"{process.Key} は循環レシピで代用している素材に足された");
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Zeolite, 1) }, new[] { Amount(Zeolite, 2), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, Array.Empty<ProductionSource>());
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Zeolite, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            Assert.IsTrue(standard.IsAutoCycleFallback);
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.AreEqual(1d, spent.SurplusPerMinute);
+            Assert.IsFalse(result.Processes.Any(process => process.IsRegeneration && process.Key.Material.Equals(Zeolite)));
+        }
+
+        [TestCase(0, 0)]
+        [TestCase(1, 1)]
+        public void 消費ゼロの枠は再生の回収原料にも補助原料にもならない(int spentPerRun, int expectedRecovery)
+        {
+            // 通常工程に余剰が出る素材でも、消費ゼロなら依存関係と必要量から外す
+            // Zero-consumption inputs add no dependencies or demand, even when ordinary equipment produces them as surplus.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(Coal, 1), Amount(Water, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, spentPerRun), Amount(Coal, 0), Amount(Water, 0) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60), new ProductionSource(Pump, Water, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.AreEqual(expectedRecovery, result.Processes.Where(process => process.IsRegeneration).Sum(process => process.ProducedPerMinute));
+            foreach (var material in new[] { Coal, Water })
+            {
+                Assert.IsTrue(result.TryGetProcess(material, out var fuel));
+                Assert.AreEqual(0d, fuel.DemandPerMinute);
+                Assert.AreEqual(1d, fuel.SurplusPerMinute);
             }
         }
 
@@ -83,7 +118,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         {
             // 既存の RegenCycle（v8 の銅板と同じ形）。インゴットは新規 0、再生 30
             // Existing RegenCycle (same shape as v8 copper plate): ingot new 0, regen 30
-            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, Array.Empty<PlanStandardProcessSetting>()));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             var regen = result.Processes.Single(p => p.IsRegeneration);
@@ -97,7 +132,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 使用済み品の出ない計画は再生工程を持たない()
         {
-            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanStandardProcessSetting>()));
 
             Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));

@@ -12,15 +12,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal static class CyclicRecipeBalance
     {
-        internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, RegenerationFlows regeneration, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)
+        internal static bool TrySolve(IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedDemand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedCredit, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)
         {
             rates = new Dictionary<MaterialKey, MaterialRunRatio>();
             var componentCounts = new Dictionary<MaterialKey, double>();
             recipeCounts = componentCounts;
-            // 群ごとの解は正味の需要で解くので、起点の充当（再生の戻す量）を需要から引く（負の需要は他の群の消費で打ち消される）
-            // Groups solve net demand, so subtract the seeded credit (regeneration returns) from demand (negative demand cancels against other groups' consumption)
-            var (demands, seedCredit) = regeneration.SeedTotals(targets);
-            foreach (var (material, amount) in seedCredit) demands[material] = (demands.TryGetValue(material, out var current) ? current : default) - amount;
+            // 充当だけの素材は探索の起点にせず、需要行の収支で差し引く
+            // Seed discovery from demand and deduct credits only on the resulting balance rows.
             var materials = CollectDemands();
             var groups = materials.Where(material => table.Get(material) is RecipeProcess)
                 .GroupBy(material => ((RecipeProcess)table.Get(material)).Recipe)
@@ -47,8 +45,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // 反復中に0になった工程も変数に残し、共有レシピの持ち主は既存の発見順で決める
                 // Keep zeroed recipes as variables and preserve the discovered order for equipment ownership.
-                var found = new HashSet<MaterialKey>(demands.Keys);
-                var pending = new List<MaterialKey>(demands.Keys);
+                var found = new HashSet<MaterialKey>(seedDemand.Keys);
+                var pending = new List<MaterialKey>(seedDemand.Keys);
                 for (var index = 0; index < pending.Count; index++)
                 {
                     if (table.Get(pending[index]) is not RecipeProcess recipe) continue;
@@ -102,7 +100,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             MaterialRunRatio Missing(MaterialKey material, MaterialRunRatio[] amounts)
             {
-                var need = demands.TryGetValue(material, out var perMinute) ? perMinute : default;
+                seedDemand.TryGetValue(material, out var perMinute);
+                seedCredit.TryGetValue(material, out var credit);
+                var need = perMinute - credit;
                 for (var index = 0; index < groups.Length; index++)
                 {
                     if (amounts[index].Sign == 0) continue;

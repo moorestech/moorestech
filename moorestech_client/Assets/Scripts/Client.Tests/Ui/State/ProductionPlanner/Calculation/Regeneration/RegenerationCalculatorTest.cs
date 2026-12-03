@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
 using NUnit.Framework;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
 using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
@@ -17,7 +18,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 使用済みゼオライトは全量再生に回り新規は0になる()
         {
-            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanStandardProcessSetting>()));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             var regen = Single(result, Zeolite);
@@ -47,7 +48,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 再生で足りない分だけ新規で作る()
         {
-            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6), Target(Zeolite, 3) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6), Target(Zeolite, 3) }, Array.Empty<PlanStandardProcessSetting>()));
 
             Assert.AreEqual(12d, Single(result, Zeolite).ProducedPerMinute, 1e-9);
             Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
@@ -59,7 +60,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 再生レシピが複数あれば候補順に割り当て需要を超えない()
         {
-            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300) }, Array.Empty<PlanStandardProcessSetting>()));
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
@@ -78,7 +79,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void シリコンも目標にすると再生と新規が両方動く()
         {
-            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300), Target(PolySilicon, 30) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(CutDie, 300), Target(PolySilicon, 30) }, Array.Empty<PlanStandardProcessSetting>()));
 
             var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
             Assert.AreEqual(8d, regens[0].ProducedPerMinute, 1e-9);
@@ -94,14 +95,27 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 使用済み品1つに再生レシピが2つあっても再生工程は1つ()
         {
-            // ADR 追補: 1 つの使用済み品に再生レシピが複数（石炭版／木炭版）なら、自動選定の規則で 1 つ
-            // ADR addendum: when one spent item has several recycling recipes (coal / charcoal), the auto-selection rule picks one
-            var result = ProductionPlanCalculator.Calculate(ZeoliteLineWithCharcoal(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanProcessSetting>()));
+            // 先の候補はウェハが尽きて止まる。共通の使用済み品が残っても次の候補には渡さない
+            // The first recipe runs out of wafers; the second cannot use the remaining shared spent items.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 2) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 2), Amount(RejectedWafer, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(RejectedWafer, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteCharcoalRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
 
             var regen = Single(result, Zeolite);
-            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), regen.Key, "候補の先頭の石炭版");
-            Assert.AreEqual(12d, regen.ProducedPerMinute, 1e-9);
-            Assert.IsFalse(result.Processes.Any(p => p.Key.Equals(ProcessKey.Regeneration(Zeolite, ZeoliteCharcoalRegenRecipe))), "木炭版は並ばない");
+            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), regen.Key);
+            Assert.AreEqual(1d, regen.ProducedPerMinute);
+            Assert.IsFalse(result.TryGetProcess(ProcessKey.Regeneration(Zeolite, ZeoliteCharcoalRegenRecipe), out _));
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            Assert.AreEqual(1d, standard.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.AreEqual(1d, spent.SurplusPerMinute);
         }
 
         private static ProcessResult Single(ProductionPlanResult result, MaterialKey material) => result.Processes.Single(p => p.IsRegeneration && p.Key.Material.Equals(material));

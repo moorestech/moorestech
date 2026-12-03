@@ -42,7 +42,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     ? exactDemand : MaterialRunRatio.FromDouble(Value(solution.GrossDemand, material));
                 var modifiers = table.ModifiersOf(material);
                 var produced = process is RecipeProcess r ? Flow(material, runRate, r.Recipe.OutputPerCraft(material), modifiers.YieldOf(material)) : Flow(material, runRate, 1d, 1d);
-                var surplus = Math.Max(0d, produced.Runs + Value(solution.ByproductCredit, material) - demand.Runs);
+                var uncredited = regeneration.Flows.UncreditedSupplyOf(material, table).Runs;
+                var surplus = Math.Max(0d, produced.Runs + Value(solution.ByproductCredit, material) - demand.Runs) + uncredited;
                 var count = Value(solution.MachineCounts, material);
                 var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
                 return new ProcessResult(process, ProcessKey.Standard(owner), produced, demand, surplus, count, modifiers, Power(process, count, modifiers), targets.Contains(material));
@@ -77,7 +78,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 foreach (var run in regeneration.Runs)
                 {
                     foreach (var (input, perMinute) in run.Inputs()) flows.Add((ProcessKey.Standard(input), run.Key, perMinute, PlanEdgeKind.Input));
-                    foreach (var (output, perMinute) in run.Outputs())
+                    foreach (var (output, perMinute) in run.CreditedOutputs(table))
                     {
                         var kind = output.Equals(run.Key.Material) ? PlanEdgeKind.Regeneration : PlanEdgeKind.Byproduct;
                         flows.Add((run.Key, ProcessKey.Standard(output), perMinute, kind));

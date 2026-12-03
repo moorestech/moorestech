@@ -17,6 +17,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         internal static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table, RegenerationFlows regeneration, IReadOnlyList<MaterialKey> previousOrder)
         {
+            // 目標と再生の初期流量は割当が変わるまで固定
+            // Targets and initial flows stay fixed until the regeneration assignment changes.
+            var (seedDemand, seedCredit) = regeneration.SeedTotals(targets, table);
+            var seedGrossApproximation = seedDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+            var seedCreditApproximation = seedCredit.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
             var rate = new Dictionary<MaterialKey, double>();
             var counts = new Dictionary<MaterialKey, double>();
             // 再生で副産物を入力に足しても、共有レシピを担当する通常工程の順序を保つ
@@ -60,11 +65,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // ownRecipeCredit は「その素材自身と同じレシピ」から来た副産物（自分の稼働で賄う分なので需要から引かない）
                 // ownRecipeCredit is by-product from the material's own recipe (covered by its own run, so not subtracted from demand)
-                // 目標と再生工程の入力は需要、再生の戻す量は副産物と同じく充当として数える（起点は RegenerationFlows の 1 か所）
-                // Targets and regeneration inputs count as demand, regeneration returns as credit like by-products (seeded in one place in RegenerationFlows)
-                var (seedDemand, seedCredit) = regeneration.SeedTotals(targets);
-                var gross = seedDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
-                var credit = seedCredit.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+                var gross = new Dictionary<MaterialKey, double>(seedGrossApproximation);
+                var credit = new Dictionary<MaterialKey, double>(seedCreditApproximation);
                 var ownRecipeCredit = new Dictionary<MaterialKey, double>();
                 var ownRecipeDemand = new Dictionary<MaterialKey, double>();
                 foreach (var (material, runRate) in current)
@@ -93,8 +95,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             bool TryBalance(out DemandSolution solution)
             {
                 solution = null;
-                if (!CyclicRecipeBalance.TrySolve(targets, regeneration, order, table, out var exactRates, out var recipeCounts)) return false;
-                var (flowRates, flowDemand, byproducts, exactCredit) = DemandEquipment.BalanceFlows(targets, regeneration, table, exactRates);
+                if (!CyclicRecipeBalance.TrySolve(seedDemand, seedCredit, order, table, out var exactRates, out var recipeCounts)) return false;
+                var (flowRates, flowDemand, byproducts, exactCredit) = DemandEquipment.BalanceFlows(seedDemand, seedCredit, table, exactRates);
                 var balanced = flowRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 var demand = flowDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
                 if (!Finite(demand) || !Finite(byproducts) || !Finite(balanced)) return false;
@@ -162,7 +164,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // Targets first, then discovery order (closest first), then unused by-products (surplus boxes)
                 return targets.Select(target => MaterialKey.Item(target.ItemGuid))
                     .Concat(order.Where(material => gross.ContainsKey(material) || credit.ContainsKey(material) || rate.ContainsKey(material)))
-                    .Concat(gross.Keys).Concat(credit.Keys).Distinct().ToList();
+                    .Concat(gross.Keys).Concat(credit.Keys).Concat(regeneration.OutputMaterials).Distinct().ToList();
             }
 
             void Add(Dictionary<MaterialKey, double> map, MaterialKey material, double amount)

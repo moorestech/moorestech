@@ -103,6 +103,34 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(ordinary + regenerated - used, wafer.SurplusPerMinute);
         }
 
+        [Test]
+        public void 再投入で戻る補助原料は純消費だけで再生回数を制限する()
+        {
+            // 石炭は通常工程から毎分1を受け取り、再生は毎回2を投入して1を戻す
+            // Standard equipment yields one coal per minute; each regeneration craft consumes two and returns one.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 10), Amount(Coal, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(Coal, 2) },
+                    new[] { Amount(Zeolite, 1), Amount(Coal, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1), Target(Zeolite, 9) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var regeneration = result.Processes.Single(process => process.IsRegeneration);
+            Assert.AreEqual(1d, regeneration.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            Assert.AreEqual(9d, standard.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(Coal, out var coal));
+            Assert.AreEqual(2d, coal.DemandPerMinute);
+            Assert.AreEqual(0d, coal.SurplusPerMinute);
+            var returns = result.Edges.Single(edge => edge.FromProcess.Equals(regeneration.Key) && edge.ToProcess.Material.Equals(Coal));
+            Assert.AreEqual(1d, returns.PerMinute);
+        }
+
         private static ProductionPlanResult WithRegeneratedWafers(int ordinary, int regenerated, int fuelPerCraft, MaterialAmount[] grapheneInputs, PlanTarget[] targets)
         {
             var recipes = SharedWaferRecipes(ordinary, fuelPerCraft).Concat(new[]
@@ -112,7 +140,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
                 BuildRecipe(RegenRecipe, Furnace, 40, new[] { Amount(SpentIngot, 1) }, new[] { Amount(Ingot, 1), Amount(RejectedWafer, regenerated) }),
             }).ToArray();
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
-            return ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanProcessSetting>()));
+            return ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
         }
 
         private static ProductionPlanResult CalculateSharedWafer(bool coalFirst, int wafersPerTank, int wafersPerCraft, bool mineableWafer)
@@ -122,7 +150,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             var stone = new ProductionSource(Miner, Stone, 60);
             var sources = mineableWafer ? new[] { stone, new ProductionSource(NewFurnace, RejectedWafer, 60) } : new[] { stone };
             var catalog = BuildCatalog(recipes, sources);
-            return ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanProcessSetting>()));
+            return ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
         }
 
         private static ProductionRecipe[] SharedWaferRecipes(int wafersPerTank, int wafersPerCraft)

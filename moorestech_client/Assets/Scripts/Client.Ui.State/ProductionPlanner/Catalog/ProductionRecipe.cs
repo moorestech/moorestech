@@ -43,7 +43,9 @@ namespace Client.Ui.State.ProductionPlanner.Catalog
             RecipeGuid = VariantGuid(recipeGuid, level);
             Machine = machine;
             Seconds = seconds;
-            Inputs = Array.AsReadOnly(inputs.ToArray());
+            // 消費量ゼロの枠は通常需要にも再生の依存関係にも入れない
+            // Keep zero-consumption slots out of both ordinary demand and recycling dependencies.
+            Inputs = Array.AsReadOnly(inputs.Where(input => input.Amount != 0d).ToArray());
             Outputs = Array.AsReadOnly(outputs.ToArray());
         }
 

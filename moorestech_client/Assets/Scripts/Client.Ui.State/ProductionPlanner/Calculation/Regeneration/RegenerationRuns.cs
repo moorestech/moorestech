@@ -28,6 +28,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 foreach (var (material, perMinute) in run.Outputs()) Add(supply, material, perMinute);
             }
             Flows = new RegenerationFlows(demand, supply);
+
+            #region Internal
+
+            static void Add(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio addition)
+                => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
+
+            #endregion
         }
 
         public bool SameAs(RegenerationRuns other)
@@ -40,7 +47,5 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return true;
         }
 
-        private static void Add(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio addition)
-            => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
     }
 }

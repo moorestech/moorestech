@@ -28,11 +28,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         }
 
         internal static (Dictionary<MaterialKey, MaterialRunRatio> Rates, Dictionary<MaterialKey, MaterialRunRatio> Demand, Dictionary<MaterialKey, double> Credits, Dictionary<MaterialKey, MaterialRunRatio> ExactCredits) BalanceFlows(
-            IReadOnlyList<PlanTarget> targets, RegenerationFlows regeneration, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedDemand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedCredit, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
         {
             // 群をまたぐ変換比を保持したまま総需要と副産物を集計（起点の目標・再生は RegenerationFlows の 1 か所）
             // Preserve conversion ratios across components while summing gross demand and by-products (targets and regeneration seeded in RegenerationFlows)
-            var (demands, credits) = regeneration.SeedTotals(targets);
+            var demands = new Dictionary<MaterialKey, MaterialRunRatio>(seedDemand);
+            var credits = new Dictionary<MaterialKey, MaterialRunRatio>(seedCredit);
             foreach (var (material, rate) in exactRates)
             {
                 var recipe = (RecipeProcess)table.Get(material);

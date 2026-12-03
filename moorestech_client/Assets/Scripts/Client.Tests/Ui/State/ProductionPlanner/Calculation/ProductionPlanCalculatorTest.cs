@@ -19,12 +19,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(Miner, Ingot, 60),
                 new Client.Ui.State.ProductionPlanner.Catalog.ProductionSource(Miner, Dust, 60),
             });
-            var plan = Plan(new[] { Target(Dust, 1), Target(Ingot, 1) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Dust, 1), Target(Ingot, 1) }, Array.Empty<PlanStandardProcessSetting>());
             var auto = ProductionPlanCalculator.Calculate(catalog, plan);
             Assert.AreEqual(DemandSolveStatus.Converged, auto.Status);
             Assert.AreEqual(1, auto.Processes.Count(p => p.Process is SourceProcess));
             Assert.IsInstanceOf<SourceProcess>(ProcessResolver.ResolveAuto(catalog, Ingot));
-            var reversed = ProductionPlanCalculator.Calculate(catalog, Plan(plan.Targets.Reverse().ToArray(), Array.Empty<PlanProcessSetting>()));
+            var reversed = ProductionPlanCalculator.Calculate(catalog, Plan(plan.Targets.Reverse().ToArray(), Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, reversed.Status);
             Assert.IsInstanceOf<SourceProcess>(reversed.Processes.Single(p => p.Process.Material.Equals(Ingot)).Process);
             foreach (var result in auto.Processes)
@@ -34,8 +34,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
             var manual = Plan(plan.Targets, new[]
             {
-                new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
-                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
             });
             Assert.AreEqual(DemandSolveStatus.NotConverged, ProductionPlanCalculator.Calculate(catalog, manual).Status);
         }
@@ -63,7 +63,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
             #region Internal
 
-            PlanProcessSetting SelectRecipe(MaterialKey material) => new(material, new ManualRecipeChoice(recycle), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            PlanStandardProcessSetting SelectRecipe(MaterialKey material) => new(material, new ManualRecipeChoice(recycle), Array.Empty<Guid>(), ProcessEndpoint.Produce);
 
             #endregion
         }
@@ -73,8 +73,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             var split = BuildRecipe(SplitRecipe, Furnace, 6, new[] { Amount(Slag, 9) }, new[] { Amount(Dust, 2), Amount(Slag, 10) });
             var catalog = BuildCatalog(new[] { split }, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
-            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, Array.Empty<PlanProcessSetting>());
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, Array.Empty<PlanStandardProcessSetting>());
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationRuns.None.Flows);
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
@@ -91,7 +91,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 台数は小数と切り上げを持ち電力は切り上げた台数で数える()
         {
-            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanStandardProcessSetting>()));
             AssertCount(result, Ingot, 2.0125, 3);
             AssertCount(result, Dust, 0.50625, 1);
             AssertCount(result, Ore, 0.125, 1);
@@ -104,7 +104,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 共通の中間素材は1工程に合算する()
         {
-            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30), Target(Dust, 15) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30), Target(Dust, 15) }, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(1, result.Processes.Count(p => p.Process.Material.Equals(Dust)));
             Assert.IsTrue(result.TryGetProcess(Dust, out var dust));
             Assert.AreEqual(30d, dust.DemandPerMinute, 1e-9, "精錬の 15 と目標の 15");
@@ -113,7 +113,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 矢印ごとにベルト本数を出し液体には出さない()
         {
-            var result = ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(WetSmeltWithSlag(), Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanStandardProcessSetting>()));
             var dustEdge = result.Edges.Single(e => e.FromProcess.Material.Equals(Dust) && e.ToProcess.Material.Equals(Ingot));
             Assert.AreEqual(150d, dustEdge.PerMinute, 1e-9);
             Assert.AreEqual(2, ((ItemBeltLoad)dustEdge.Belt).Belts, "150/分 ÷ 120/分 を切り上げ");
@@ -131,10 +131,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var slow = Belt(2, 9, 60);
             var fast = Belt(3, 1, 600);
             var catalog = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { fast, slow });
-            var plan = Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Ingot, 300) }, Array.Empty<PlanStandardProcessSetting>());
             Assert.AreEqual(3, ((ItemBeltLoad)ProductionPlanCalculator.Calculate(catalog, plan).Edges.Single(e => e.ToProcess.Material.Equals(Ingot)).Belt).Belts);
 
-            var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.Processes, plan.RegenerationSettings, plan.NodePositions);
+            var fixedPlan = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, new FixedBeltChoice(fast.BlockGuid), plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
             var result = ProductionPlanCalculator.Calculate(catalog, fixedPlan);
             Assert.AreEqual(1, ((ItemBeltLoad)result.Edges.Single(e => e.ToProcess.Material.Equals(Ingot)).Belt).Belts);
 
@@ -165,7 +165,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 BuildRecipe(SmeltRecipe, NewFurnace, 1, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.MaterialAmount>(), new[] { Amount(Ingot, 1) }),
                 BuildRecipe(SplitRecipe, NewFurnace, 1, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.MaterialAmount>(), new[] { Amount(Dust, 1) }),
             }, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
-            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ore, 1), Target(Ingot, 1), Target(Dust, 1) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ore, 1), Target(Ingot, 1), Target(Dust, 1) }, Array.Empty<PlanStandardProcessSetting>()));
             CollectionAssert.AreEqual(new[] { 20d, 100d }, result.Power.GearByRpm.Select(group => group.Rpm));
             CollectionAssert.AreEqual(new[] { 5d, 20d }, result.Power.GearByRpm.Select(group => group.Torque));
             Assert.AreEqual(2100d, result.Power.GearPower, 1e-9);
@@ -174,7 +174,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 未収束は状態で返し台数は打ち切り時点の値()
         {
-            var result = ProductionPlanCalculator.Calculate(DivergentCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(DivergentCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.NotConverged, result.Status);
             AssertCount(result, Ingot, 1050d / 60d, 18);
         }

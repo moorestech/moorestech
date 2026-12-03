@@ -38,6 +38,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> Outputs()
             => Process.Recipe.Outputs.Select(output => output.Material).Distinct().Select(material => (material, Runs * OutputPerRun(Process, Modifiers, material)));
 
+        internal IEnumerable<(MaterialKey Material, MaterialRunRatio PerMinute)> CreditedOutputs(ProcessTable table)
+            => Outputs().Where(output => table.IsAutoChoice(output.Material));
+
         // 素材へ戻した量（毎分）
         // Amount returned to the material per minute
         public MaterialRunRatio Returned => Runs * OutputPerRun(Process, Modifiers, Key.Material);

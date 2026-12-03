@@ -42,7 +42,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
     {
         // 再生レシピの BaseRecipeGuid（レシピのレベル違いが替わっても同じ設定・位置に当たる）
         // The recycling recipe's BaseRecipeGuid (the same settings and position apply across level variants)
-        public Guid RecipeGuid { get; }
+        internal Guid RecipeGuid { get; }
 
         internal RegenerationProcessKey(MaterialKey material, Guid recipeGuid) : base(material)
         {

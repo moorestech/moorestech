@@ -19,7 +19,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 BuildRecipe(SmeltRecipe, Furnace, 1d, Array.Empty<MaterialAmount>(), new[] { Amount(Dust, 10), Amount(Slag, 12), Amount(Ingot, 5) }),
             }, Array.Empty<ProductionSource>());
             var plan = MakePlan(new[] { Target(Dust, 1.5), Target(Slag, 2.5), Target(Ingot, 1.8) });
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationFlows.None);
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationRuns.None.Flows);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
             var first = solution.RunRate.TryGetValue(Dust, out var dust) ? dust : 0d;
@@ -79,7 +79,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             };
             var catalog = BuildCatalog(fromSource ? recipes.Take(1).ToArray() : recipes,
                 fromSource ? new[] { new ProductionSource(Miner, Slag, 60) } : Array.Empty<ProductionSource>());
-            var plan = Plan(new[] { Target(Ingot, target) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Ingot, target) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.IsTrue(result.TryGetProcess(Slag, out var slag));
@@ -101,7 +101,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         public void 別目標の微量需要を合算して採掘機とベルトの定格を判定する(bool extra, double machines, double belts)
         {
             var targets = extra ? new[] { Target(Dust, 240d), Target(Ingot, 2e-15) } : new[] { Target(Dust, 240d) };
-            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(targets, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.IsTrue(result.TryGetProcess(Ore, out var ore));
             Assert.AreEqual(120d, ore.DemandPerMinute);
@@ -115,8 +115,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         private static ProductionPlanSnapshot MakePlan(PlanTarget[] targets)
             => Plan(targets, new[]
             {
-                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
-                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
             });
     }
 }

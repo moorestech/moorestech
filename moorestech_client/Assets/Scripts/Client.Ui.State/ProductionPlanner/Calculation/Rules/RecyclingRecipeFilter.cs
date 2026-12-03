@@ -28,15 +28,19 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         // For regeneration: inputs unobtainable without consuming the material whose recipes lead back to it (spent or failed items)
         internal static IReadOnlyCollection<MaterialKey> SpentInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
         {
-            return UnobtainableInputs(catalog, recipe, material, NoSelections).Where(input => !input.Equals(material) && LeadsBackTo(catalog, input, material)).ToArray();
-        }
+            return UnobtainableInputs(catalog, recipe, material, NoSelections).Where(input => !input.Equals(material) && LeadsBackTo(input)).ToArray();
 
-        // start の作り方を遡り、素材を入力に使う工程へ行き着くか（探索は Walk の 1 本）
-        // Whether walking start's recipes backwards reaches a recipe consuming the material (one traversal, Walk)
-        private static bool LeadsBackTo(ProductionCatalog catalog, MaterialKey start, MaterialKey material)
-        {
-            Walk(catalog, new[] { start }, material, NoSelections, out var reachesMaterial);
-            return reachesMaterial;
+            #region Internal
+
+            // 入力から作り方を遡り、再生の主産物を消費する工程へ行き着くか
+            // Walk recipes upstream to check whether any of them consumes the regenerated material.
+            bool LeadsBackTo(MaterialKey start)
+            {
+                Walk(catalog, new[] { start }, material, NoSelections, out var reachesMaterial);
+                return reachesMaterial;
+            }
+
+            #endregion
         }
 
         // starts から作り方の入力を遡って集める。素材そのものには入らず、行き着いたかだけを返す

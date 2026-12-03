@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
+using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
@@ -10,11 +11,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     internal sealed class RegenerationInputBudget
     {
+        private readonly ProcessTable _table;
         private readonly Dictionary<MaterialKey, Stock> _stocks = new();
         internal bool HasOrdinarySurplus { get; }
 
-        internal RegenerationInputBudget(DemandSolution solution, RegenerationFlows previous)
+        internal RegenerationInputBudget(DemandSolution solution, RegenerationFlows previous, ProcessTable table)
         {
+            _table = table;
             // 通常工程の正味量はこの回の間は固定。前回の再生の供給は、各素材の順番が来たときに入れ替える
             // Keep ordinary balances fixed for this round and replace previous regeneration supply at each material's turn.
             foreach (var material in solution.Materials)
@@ -22,13 +25,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var stock = StockOf(material);
                 solution.ExactCredit.TryGetValue(material, out var credit);
                 solution.ExactDemand.TryGetValue(material, out var demand);
-                stock.RegenerationSupply = previous.SupplyOf(material);
+                stock.RegenerationSupply = previous.CreditedSupplyOf(material, table);
                 stock.OrdinaryBalance = credit - stock.RegenerationSupply - (demand - previous.DemandOf(material));
-                if (stock.OrdinaryBalance.Sign > 0) HasOrdinarySurplus = true;
+                if (0 < stock.OrdinaryBalance.Sign) HasOrdinarySurplus = true;
             }
         }
 
-        internal MaterialRunRatio Available(MaterialKey material, bool spent)
+        private MaterialRunRatio Available(MaterialKey material, bool spent)
         {
             var stock = StockOf(material);
             if (!spent) return Positive(stock.OrdinaryBalance + stock.RegenerationSupply - stock.SpentUse - stock.AuxiliaryUse);
@@ -43,18 +46,67 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             // この回の消費量はゼロから積むため、前回の工程からは供給だけを取り消す
             // Consumption is rebuilt from zero in this round, so only undo the old run's supply.
-            foreach (var (material, amount) in previous.Outputs()) StockOf(material).RegenerationSupply -= amount;
+            foreach (var (material, amount) in previous.CreditedOutputs(_table)) StockOf(material).RegenerationSupply -= amount;
         }
 
-        internal void Assign(RegenerationRun run, IReadOnlyCollection<MaterialKey> spent)
+        internal bool TryAssign(RegenerationProcessKey key, RecipeProcess recipe, ProcessModifiers modifiers, MaterialRunRatio shortage,
+            IReadOnlyCollection<MaterialKey> spent, IReadOnlyCollection<MaterialKey> constrainedAuxiliaries, out RegenerationRun run)
         {
-            foreach (var (material, amount) in run.Inputs())
+            run = null;
+            var returnedPerRun = RegenerationRun.OutputPerRun(recipe, modifiers, key.Material);
+            if (!(0 < returnedPerRun.Sign))
+            {
+                Debug.LogWarning($"[RegenerationInputBudget] recipe {recipe.Recipe.RecipeGuid} returns {returnedPerRun.Runs} of {key.Material} per craft; skipped");
+                return false;
+            }
+
+            var amount = shortage / returnedPerRun;
+            var auxiliaryReturns = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var input in recipe.Recipe.Inputs.Select(entry => entry.Material).Distinct())
+            {
+                var consumed = RegenerationRun.InputPerRun(recipe, input);
+                if (!(0 < consumed.Sign))
+                {
+                    Debug.LogWarning($"[RegenerationInputBudget] recipe {recipe.Recipe.RecipeGuid} consumes {consumed.Runs} of {input} per craft; skipped");
+                    return false;
+                }
+
+                // 回収原料は通常の在庫から全量を取り、補助原料は同じ加工で戻る分を差し引く
+                // Charge the full spent input to ordinary stock and deduct same-craft returns from auxiliary use.
+                var isSpent = spent.Contains(input);
+                var constrained = constrainedAuxiliaries.Contains(input);
+                if (constrained && _table.IsAutoChoice(input))
+                {
+                    var reused = RegenerationRun.OutputPerRun(recipe, modifiers, input);
+                    if (0 < reused.CompareTo(consumed)) reused = consumed;
+                    auxiliaryReturns.Add(input, reused);
+                    consumed -= reused;
+                }
+                if ((!isSpent && !constrained) || consumed.Sign == 0) continue;
+                var limit = Available(input, isSpent) / consumed;
+                if (0 < amount.CompareTo(limit)) amount = limit;
+            }
+            // silent-ok: 在庫が無いため割り当てない / 通常の工程と余剰の表示から確認できる
+            if (!(0 < amount.Sign)) return false;
+
+            // 再投入量を入出力の記帳から同じだけ引く。計算と表示へは実際の入出力を渡す
+            // Deduct the same reused amount from both stock entries; keep physical flows for calculation and display.
+            run = new RegenerationRun(key, recipe, modifiers, amount);
+            foreach (var (material, perMinute) in run.Inputs())
             {
                 var stock = StockOf(material);
-                if (spent.Contains(material)) stock.SpentUse += amount;
-                else stock.AuxiliaryUse += amount;
+                if (spent.Contains(material)) stock.SpentUse += perMinute;
+                else stock.AuxiliaryUse += perMinute - Reused(material);
             }
-            foreach (var (material, amount) in run.Outputs()) StockOf(material).RegenerationSupply += amount;
+            foreach (var (material, perMinute) in run.CreditedOutputs(_table)) StockOf(material).RegenerationSupply += perMinute - Reused(material);
+            return true;
+
+            #region Internal
+
+            MaterialRunRatio Reused(MaterialKey material)
+                => auxiliaryReturns.TryGetValue(material, out var perRun) ? perRun * amount : default;
+
+            #endregion
         }
 
         private Stock StockOf(MaterialKey material)
@@ -63,7 +115,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return _stocks[material] = new Stock();
         }
 
-        private static MaterialRunRatio Positive(MaterialRunRatio amount) => amount.Sign > 0 ? amount : default;
+        private static MaterialRunRatio Positive(MaterialRunRatio amount) => 0 < amount.Sign ? amount : default;
 
         private sealed class Stock
         {

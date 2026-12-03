@@ -14,7 +14,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         internal static RegenerationRuns Assign(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
         {
-            var inputs = new RegenerationInputBudget(solution, current.Flows);
+            var inputs = new RegenerationInputBudget(solution, current.Flows, table);
             if (!inputs.HasOrdinarySurplus) return RegenerationRuns.None;
 
             // 素材の不足は前回の再生を含む符号付きの収支から始める
@@ -35,7 +35,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 foreach (var previous in previousByMaterial[material])
                 {
                     inputs.RemovePreviousSupply(previous);
-                    AdjustNeed(previous.Outputs(), previous.Inputs());
+                    AdjustNeed(previous.CreditedOutputs(table), previous.Inputs());
                 }
                 var standard = table.Get(material);
                 // silent-ok: 手動の作り方（裁定 2026-12-04）・供給・循環レシピの代用は再生しない / 箱の作り方・「計算しない」・「循環するレシピで計算」の表示と、使用済み品の余剰
@@ -56,13 +56,12 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (spent.Any(assignedSpent.Contains)) continue;
                     var key = ProcessKey.Regeneration(material, recipe.Recipe.BaseRecipeGuid);
                     var modifiers = table.RegenerationModifiersOf(key, recipe);
-                    var amount = AvailableRuns(recipe, modifiers, material, spent);
+                    var constrainedAuxiliaries = recipe.Recipe.Inputs.Select(input => input.Material).Distinct()
+                        .Where(input => !spent.Contains(input) && IsConstrainedAuxiliary(input)).ToArray();
                     // silent-ok: 他工程と共有する入力の余りを使い切った / 先に割り当てた工程の流量と素材の通常工程で確認できる
-                    if (amount.Sign <= 0) continue;
-                    var run = new RegenerationRun(key, recipe, modifiers, amount);
+                    if (!inputs.TryAssign(key, recipe, modifiers, need[material], spent, constrainedAuxiliaries, out var run)) continue;
                     runs.Add(run);
-                    AdjustNeed(run.Inputs(), run.Outputs());
-                    inputs.Assign(run, spent);
+                    AdjustNeed(run.Inputs(), run.CreditedOutputs(table));
                     assignedSpent.UnionWith(spent);
                 }
             }
@@ -70,27 +69,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             #region Internal
 
-            MaterialRunRatio AvailableRuns(RecipeProcess recipe, ProcessModifiers modifiers, MaterialKey material, IReadOnlyCollection<MaterialKey> spent)
-            {
-                // 不足と、各使用済み品の余りのうち一番小さい回数まで回す（量は RegenerationRun の導出を使う）
-                // Run up to the smallest of the shortfall and each spent item's spare (amounts come from RegenerationRun)
-                var output = RegenerationRun.OutputPerRun(recipe, modifiers, material);
-                var amount = need[material] / output;
-                foreach (var input in recipe.Recipe.Inputs.Select(entry => entry.Material).Distinct())
-                {
-                    // 他の通常工程に付随する副産物はその工程を余計に動かして補えない。独立した採取・生産の補助原料は通常の需要にする
-                    // Limit co-products tied to other active equipment without scaling it up; independently supplied auxiliary inputs remain normal demand.
-                    var isSpent = spent.Contains(input);
-                    if (!isSpent && !assignedSpent.Contains(input))
-                    {
-                        var sharedOutput = table.Get(input) is RecipeProcess source && owners.TryGetValue(source.Recipe, out var owner) && !owner.Equals(input);
-                        if (!sharedOutput) continue;
-                    }
-                    var limit = inputs.Available(input, isSpent) / RegenerationRun.InputPerRun(recipe, input);
-                    if (limit.CompareTo(amount) < 0) amount = limit;
-                }
-                return amount;
-            }
+            // 通常工程に付随する副産物は、その設備を余計に動かして補えない
+            // A co-product tied to standard equipment cannot be replenished by scaling up that equipment.
+            bool IsConstrainedAuxiliary(MaterialKey input)
+                => assignedSpent.Contains(input)
+                    || (table.Get(input) is RecipeProcess source && owners.TryGetValue(source.Recipe, out var owner) && !owner.Equals(input));
 
             // 確定した加工の全入出力をその場で反映し、次の候補と同じ需要を取り合わないようにする
             // Apply the entire craft balance immediately so the next candidate only covers the remaining demand.

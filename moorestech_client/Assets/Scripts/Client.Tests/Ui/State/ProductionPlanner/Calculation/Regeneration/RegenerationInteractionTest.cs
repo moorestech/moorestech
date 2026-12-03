@@ -63,10 +63,63 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(0d, silicon.ProducedPerMinute);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 他素材の再生で出た副産物は手動の製法や採取を減らさない(bool useSource)
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 2) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(PolySilicon, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1) }, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 2) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, PolySilicon, 60) });
+            PlanMachineChoice choice = useSource ? new ManualSourceChoice(Miner.BlockGuid) : new ManualRecipeChoice(SiliconNewRecipe);
+            var manual = new PlanStandardProcessSetting(PolySilicon, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, new[] { manual }));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var regeneration = result.Processes.Single(process => process.IsRegeneration);
+            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), regeneration.Key);
+            Assert.IsTrue(result.TryGetProcess(PolySilicon, out var silicon));
+            Assert.AreEqual(2d, silicon.ProducedPerMinute);
+            Assert.AreEqual(2d, silicon.SurplusPerMinute);
+            Assert.IsFalse(result.Edges.Any(edge => edge.FromProcess.Equals(regeneration.Key) && edge.ToProcess.Material.Equals(PolySilicon)));
+        }
+
+        [Test]
+        public void 再生の余剰しかない素材では相互に併産する通常レシピを起動しない()
+        {
+            // 石炭とシリコンは相互に併産する。再生が使う石炭だけを通常工程で作る
+            // Coal and silicon co-produce each other; only coal is needed for regeneration.
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, Crusher, 10, new[] { Amount(Zeolite, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(PolySilicon, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(Coal, 1) },
+                    new[] { Amount(Zeolite, 1), Amount(PolySilicon, 1) }),
+                BuildRecipe(DieRegenRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Coal, 2), Amount(PolySilicon, 1) }),
+                BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 3) }, new[] { Amount(PolySilicon, 2), Amount(Coal, 1) }),
+            };
+            var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 10) }, Array.Empty<PlanStandardProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            Assert.IsTrue(result.TryGetProcess(Coal, out var coal));
+            Assert.AreEqual(10d, coal.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(PolySilicon, out var silicon));
+            Assert.AreEqual(0d, silicon.ProducedPerMinute);
+            Assert.IsTrue(result.TryGetProcess(Stone, out var stone));
+            Assert.AreEqual(5d, stone.ProducedPerMinute);
+        }
+
         private static ProductionPlanResult Calculate(ProductionRecipe[] recipes)
         {
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60) });
-            return ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanProcessSetting>()));
+            return ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
         }
     }
 }
