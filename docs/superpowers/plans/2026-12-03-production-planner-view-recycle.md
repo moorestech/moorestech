@@ -3623,7 +3623,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `RegenerationSettingsViewModel`・`RegenerationSettingsBuilder.TryBuild(PlanContext, out RegenerationSettingsViewModel)`
   - グラフの再生の箱の名前 `plan-node-<素材キー>/regeneration:<再生レシピの BaseRecipeGuid N形式>`、札のクラス `plan-node-card__recycled`（Task 7 の録画が探す）、右の列の再生の札 `production-planner-process-recycled`
 
-- [ ] **Step 1: グラフの L1 テストを書く**
+- [x] **Step 1: グラフの L1 テストを書く**
 
 `RegenerationGraphTabViewTest.cs`（実マスタの先頭 3 品目・3 ブロックで、目標が素材を使用済みにし、再生が素材へ戻す形を組む。表示素材の解決に実マスタが要るため。再生の機械は枠 2 にしてモジュールの枠を出す）:
 
@@ -3813,12 +3813,12 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsFalse(nodes.Single(n => n.ProcessKey.Equals(ProcessKey.Standard(Zeolite))).IsSelected);
 ```
 
-- [ ] **Step 2: テストが落ちることを確かめる**
+- [x] **Step 2: テストが落ちることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `TryGetSelectedProcessKey` が無いのでコンパイルエラー
 
-- [ ] **Step 3: 選択とコマンドを工程キーにする**
+- [x] **Step 3: 選択とコマンドを工程キーにする**
 
 選択の未選択は「工程キーが無い（`null`）」の 1 つの形だけで表し、`bool` との二重持ちをやめる（型レビュー 5-A）。型を替えた名前は全部替える（7-2）。
 
@@ -4031,7 +4031,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 }
 ```
 
-- [ ] **Step 4: 右の列に再生の設定を出す**
+- [x] **Step 4: 右の列に再生の設定を出す**
 
 `Client.Ui/Screens/ProductionPlanner/Side/ProcessModuleSlots.cs`（`ProcessSettingsSection.Render` のローカル関数 `ModuleSlots` をそのまま出し、通常・再生の両方から使う）:
 
@@ -4114,7 +4114,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
 （ファイルは 130 行前後になる。）
 
-- [ ] **Step 5: グラフ・合算一覧・ツリーに札と毎分を出し、押下を工程キーで送る**
+- [x] **Step 5: グラフ・合算一覧・ツリーに札と毎分を出し、押下を工程キーで送る**
 
 `PlanGraph.uss` の `.plan-node-card__cycle` の規則の直後に足す:
 
@@ -4197,7 +4197,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 Run: `git grep -n -e "TryGetSelectedProcess(" -e "SelectedMaterial(" -e "_materialsByNodeKey" -- moorestech_client/Assets/Scripts`
 Expected: 0 件
 
-- [ ] **Step 6: 用語集を更新する**
+- [x] **Step 6: 用語集を更新する**
 
 `CONTEXT.md` の「### 生産計画」:
 - 「**工程**:」の本文末尾の「共通素材は消費先が複数でも1工程に合算される。」の後に「ただし使用済み品から素材を戻す再生工程は、その素材の工程とは別に並ぶ。」を足す。
@@ -4209,12 +4209,12 @@ Expected: 0 件
 _Avoid_: リサイクル工程（ツリーの「自工程への再投入」と紛れる）
 ```
 
-- [ ] **Step 7: コンパイルしテストを通す**
+- [x] **Step 7: コンパイルしテストを通す**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "^(?!.*\.Calculation\.V8).*(ProductionPlanner|PlanGraph|PlanTree|MergedList|Regeneration|ProcessSettings|TargetPicker|ProductionPlanModule|ProductionPlanCalculator)"`
 Expected: ErrorCount 0 / PASS
 
-- [ ] **Step 8: コミットする**
+- [x] **Step 8: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner CONTEXT.md moorestech_client/Assets/Scripts/Client.Tests/Ui
