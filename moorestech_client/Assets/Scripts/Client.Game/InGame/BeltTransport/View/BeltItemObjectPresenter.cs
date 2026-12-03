@@ -18,7 +18,7 @@ namespace Client.Game.InGame.BeltTransport.View
     {
         // 混んだ区画へ入った瞬間に数千個を一度に作ると1フレームが数百ms止まるため、1回の更新で新しく作る数を絞り残りは次の更新へ回す
         // Creating thousands at once when entering a dense area stalls a frame for hundreds of ms, so cap new objects per refresh and defer the rest
-        private const int MaxCreatePerRefresh = 100;
+        private const int MaxCreatePerRefresh = 30;
 
         private readonly BeltTransportClientCache _cache;
         private readonly IBeltItemObjectFactory _factory;
