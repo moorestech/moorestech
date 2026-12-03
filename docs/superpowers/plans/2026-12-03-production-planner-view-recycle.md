@@ -60,7 +60,7 @@
 ## 設計検査記録
 
 - 配置検査（spec-architecture-review Phase 1〜2.5）: 実施済み / 違反0件・修正0件 / 2回実施。新規パターン4件（ProcessKey の class 化・セーブと画面で区切りが違う・外側の割当ループ・上限512を合算で数える）は判断記録に記載
-- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強2・弱8・第3バケツ0 / 強2と弱の一部を agent 前提で採用、残りは現状維持（判断記録）
+- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強2・弱8・第3バケツ0 / 強2と弱の一部を agent 前提で採用、残りは現状維持（判断記録）。改訂範囲の再検査で弱2（grep 範囲・注記）を修正
 
 ---
 
@@ -2150,7 +2150,7 @@ Expected: `IsRegeneration`・`FromProcess`・`ModuleOwner`・`TryGetProcess(Proc
 
 - [ ] **Step 5: 再生の流量・回数の型を書く**
 
-`Calculation/Regeneration/RegenerationFlows.cs`（ソルバー 3 か所〈`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment.BalanceFlows`〉が再生の流量を足し込むのは `SeedTotals` の 1 か所だけ）:
+`Calculation/Regeneration/RegenerationFlows.cs`（ソルバー 3 か所〈`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment.BalanceFlows`〉が再生の流量を足し込むのは `SeedTotals` の 1 か所だけ。`CyclicRecipeBalance` に残る「充当を需要から引いて正味へ畳む」処理は再生の足し込みではなく既存の充当の畳み込みで、`SeedTotals` へは寄せない）:
 
 ```csharp
 using System.Collections.Generic;
@@ -4192,7 +4192,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 - `RecordingProductionPlannerCommands.cs`: `SelectProcess(ProcessKey process) => Record($"selectProcess:{process.ToNodeKey()}")`、`CycleModule(ProcessKey process, int index) => Record($"modules:{process.ToNodeKey()}:{index}")`、`MoveNode(ProcessKey process, Vector2 treePosition) => Record($"move:{process.ToNodeKey()}:{treePosition}")`（通常工程の `ToNodeKey()` は素材と同じなので、記録の文字列を比べる既存テストは変わらない）。
 - `PlanGraphTabViewTest.cs:109-110`・`136-137`: `Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected)); Assert.AreEqual(ProcessKey.Standard(target.Material), selected);`。`:134` は Task 4 で `ProcessKey.Standard(target.Material)` になっているので変えない。
 - `ProductionPlannerCommandsTest.cs:129`: `_commands.MoveNode(ProcessKey.Standard(Dust), Vector2.one);`
-- `new PlanContext(…)` は引数が 6 つから 5 つになる。4・5 番目の `false, default` は `null`、`true, 素材` は `ProcessKey.Standard(素材)`、`selectIngot, Ingot`（`ProcessSettingsBuilderTest.cs:145`）は `selectIngot ? ProcessKey.Standard(Ingot) : null`、`false, first`（`TargetPickerRowsBuilderTest.cs:36`）は `null`、`selectTarget, ingot`（`ProductionPlannerScreenTestKit.cs:86`）は `selectTarget ? ProcessKey.Standard(ingot) : null` にする（`git grep -n "new PlanContext("` で全件。Task 5 の `RegenerationViewModelTest` も含む）。
+- `new PlanContext(…)` は引数が 6 つから 5 つになる。4・5 番目の `false, default` は `null`、`true, 素材` は `ProcessKey.Standard(素材)`、`selectIngot, Ingot`（`ProcessSettingsBuilderTest.cs:145`）は `selectIngot ? ProcessKey.Standard(Ingot) : null`、`false, first`（`TargetPickerRowsBuilderTest.cs:36`）は `null`、`selectTarget, ingot`（`ProductionPlannerScreenTestKit.cs:86`）は `selectTarget ? ProcessKey.Standard(ingot) : null` にする（`git grep -n "PlanContext("` で全件〈完全修飾で書かれた `ProductionPlanCalculatorTest.cs:143` の `false, default` は `null`、`ProductionPlanModuleTest.cs:154` の `true, Ingot` は `ProcessKey.Standard(Ingot)`〉。Task 5 の `RegenerationViewModelTest` も含む）。
 
 Run: `git grep -n -e "TryGetSelectedProcess(" -e "SelectedMaterial(" -e "_materialsByNodeKey" -- moorestech_client/Assets/Scripts`
 Expected: 0 件
