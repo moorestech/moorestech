@@ -34,7 +34,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // Trace each non-returned input to its active origin; independently obtainable auxiliary inputs can reuse their own returns.
                 foreach (var input in recipe.Inputs)
                 {
-                    if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.ComesFromConsuming(input.Material, material))
+                    if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.IsCoproductFromConsuming(input.Material, material))
                         spent.Add(input.Material);
                 }
                 if (spent.Count != 0) result.Add(new RegenerationCandidate(candidate, spent));
