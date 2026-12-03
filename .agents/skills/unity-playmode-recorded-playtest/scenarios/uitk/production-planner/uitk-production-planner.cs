@@ -105,7 +105,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await p.UntilUiElement("production-planner-stop-here", 10f);
     await p.ScreenshotWithoutOverlay("03-process-settings");
     await p.ClickUi("production-planner-stop-here");
-    await p.Until(() => store.Plans.Value[0].GetProcessSetting(input).Endpoint == ProcessEndpoint.Supply, 10f, "工程が供給になる");
+    await p.Until(() => store.Plans.Value[0].GetStandardProcessSetting(input).Endpoint == ProcessEndpoint.Supply, 10f, "工程が供給になる");
     await p.ScreenshotWithoutOverlay("04-stopped");
 
     // 3b. 「＋目標を追加」で画面の中の品目一覧を開き、先頭の品目を目標に足す
