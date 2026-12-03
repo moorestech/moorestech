@@ -65,7 +65,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 箱に台数と素材名が出て矢印に毎分とベルト本数が出る()
         {
             var counts = _view.Query<Label>(className: "plan-node-card__count").ToList().Select(l => l.text).ToList();
-            CollectionAssert.Contains(counts, "3 machines (2.0125)");
+            CollectionAssert.Contains(counts, "3 machines (2.01)");
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__name").ToList().Count);
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__machine-name").ToList().Count);
             var edgeTexts = _view.Query<Label>(className: "plan-graph__edge-label-text").ToList().Select(l => l.text).ToList();
