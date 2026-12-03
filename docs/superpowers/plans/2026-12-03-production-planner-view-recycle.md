@@ -214,7 +214,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Consumes: なし
 - Produces: `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`（生産計画を開く）・`LocalizationKeys.Ui.ProductionPlanner.Recycled`（再生）。Task 3・Task 6 が使う
 
-- [ ] **Step 1: CSV の行を置き換える**
+- [x] **Step 1: CSV の行を置き換える**
 
 列は `key,Source,english,japanese,german,korean`（Source は english と同じ）。次の行を、キーで探してそのまま置き換える（行番号は今の位置の目安）。値にカンマは入れない（引用符なしの CSV のため）:
 
@@ -245,12 +245,12 @@ ui.productionPlanner.openPlan,Open production plan,Open production plan,生産�
 ui.productionPlanner.recycled,Recycled,Recycled,再生,Recycelt,재생
 ```
 
-- [ ] **Step 2: 古い文言の残りを探す**
+- [x] **Step 2: 古い文言の残りを探す**
 
 Run: `git grep -n -e "Esc or right-click" -e "右短押しで閉じる" -e "自動（解放済みで最新）" -e "自動で選ばれる" -e "押した工程の設定" -e "Stop here (supplied" -e "Auto (newest" -e "Selected process" -- ':!docs/adr/*.md' ':!docs/superpowers/plans'`
 Expected: `ProductionPlannerViewLayoutTest.cs:62`（次の Step で直す）以外は 0 件。モック `docs/adr/0108-production-planner-mock.html` は検索に入る（ADR 本文の「今」の列は除外）。ヒットがあれば同じ意味の新しい文言に直す（モックの HTML・用語集を含む）。
 
-- [ ] **Step 3: テストの期待値を直す**
+- [x] **Step 3: テストの期待値を直す**
 
 `ProductionPlannerViewLayoutTest.cs:62` を次にする:
 
@@ -258,12 +258,12 @@ Expected: `ProductionPlannerViewLayoutTest.cs:62`（次の Step で直す）以�
             StringAssert.EndsWith("Esc / right-click to close", hint.text);
 ```
 
-- [ ] **Step 4: コンパイルしてキーの生成を確かめる**
+- [x] **Step 4: コンパイルしてキーの生成を確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `git status --short moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlannerViewLayoutTest|LocalizationKey|Localization\."`
 Expected: ErrorCount 0 / `_CompileRequester.cs` が変更ありとして出る / PASS。`_CompileRequester.cs` が変わらず新しいキーが生成されないときは、`docs/development/uloop-troubleshooting.md` を読んでから Editor 側の SchemaWatcher のログ（`uloop get-logs --project-path ./moorestech_client --log-type Error`）を確かめる。`_CompileRequester.cs` は手で書き換えない。
 
-- [ ] **Step 5: コミットする**
+- [x] **Step 5: コミットする**
 
 ```bash
 git add Localization/localization.csv moorestech_client/Assets/Scripts/Client.Localization/_CompileRequester.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerViewLayoutTest.cs
