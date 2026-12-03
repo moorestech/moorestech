@@ -23,14 +23,16 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
         // 案内を出す近傍の広さ。自身の接続範囲の何倍までを「惜しくも届かなかった」とみなすか
         // How wide the advisory neighborhood is: how many times the block's own connection range still counts as "just missed"
         private const float InfoSearchRangeMultiplier = 2f;
+        private static readonly List<(BlockGameObject Block, ElectricWireStateChangeProcessor Processor)> NearBuffer = new();
 
         public static List<(Vector3Int TargetPos, float Distance)> Collect(BlockId blockId, Vector3Int position, BlockDirection direction, BlockGameObjectDataStore blockDataStore)
         {
             var blockMaster = MasterHolder.BlockMaster.GetBlockMaster(blockId);
             var ownInfo = new BlockPositionInfo(position, direction, blockMaster.BlockSize);
-            // 相互判定は自分の範囲ボックスに相手が入ることを要するため、その外側の相手は候補にしても選ばれない。全ブロックへのTryGetComponentを避けるため先に位置で絞る
-            // The mutual rule needs the partner inside our own range box, so anything outside can never be selected; filter by position before TryGetComponent on every block
-            var hasOwnRange = ElectricWireBlockParamResolver.TryGetWireRangeParam(blockMaster.BlockParam, out _, out var ownProfile, out _);
+            // 相互判定は自分の範囲ボックスに相手が入ることを要するため、その外側の相手は候補にしても選ばれない。近傍区画の電線ブロックだけを引き、全ブロック走査を避ける
+            // The mutual rule needs the partner inside our own range box, so anything outside can never be selected; take wire blocks from nearby cells only and skip the full scan
+            // silent-ok: 呼び手(ApplyAutoConnect)が電気系であることを確かめてから呼ぶため到達しない / 電気系で接続線が出なければプレビューで気づく
+            if (!ElectricWireBlockParamResolver.TryGetWireRangeParam(blockMaster.BlockParam, out _, out var ownProfile, out _)) return new List<(Vector3Int, float)>();
             var (candidates, positions) = BuildReceivedCandidates();
 
             var selected = ElectricWireAutoConnectSelector.SelectPlacementTargets(blockMaster.BlockParam, ownInfo, candidates);
@@ -46,10 +48,10 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
                 var built = new List<ElectricWireConnectCandidate>();
                 var builtPositions = new Dictionary<BlockInstanceId, Vector3Int>();
 
-                foreach (var block in blockDataStore.BlockGameObjectByInstanceIdDictionary.Values)
+                ElectricWireBlockGrid.CollectNear(blockDataStore, ownInfo, MaxHorizontal(ownProfile), NearBuffer);
+                foreach (var (block, processor) in NearBuffer)
                 {
-                    if (hasOwnRange && !IsInsideOwnRangeBox(ownInfo, ownProfile, block.BlockPosInfo)) continue;
-                    if (!block.TryGetComponent<ElectricWireStateChangeProcessor>(out var processor)) continue;
+                    if (!IsInsideOwnRangeBox(ownInfo, ownProfile, block.BlockPosInfo)) continue;
 
                     built.Add(new ElectricWireConnectCandidate(block.BlockInstanceId, block.BlockMasterElement.BlockParam, block.BlockPosInfo, processor.CurrentPartnerIds.Count));
                     builtPositions[block.BlockInstanceId] = block.BlockPosInfo.OriginalPos;
@@ -117,11 +119,16 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConn
             #endregion
         }
 
+        private static int MaxHorizontal(ConnectionRangeProfile ownProfile)
+        {
+            return Mathf.Max(Mathf.Max(ownProfile.HorizontalAgainstPole, ownProfile.HorizontalAgainstMachine), 1);
+        }
+
         // 自分の占有範囲を相手種別ごとの最大範囲で広げた箱に、相手の占有範囲が掛かるか。相互判定の必要条件なので、外れた相手は選定で必ず落ちる
         // Whether the partner's footprint touches our footprint grown by the largest range of any partner kind; a necessary condition of the mutual rule, so a miss is always rejected
         private static bool IsInsideOwnRangeBox(BlockPositionInfo ownInfo, ConnectionRangeProfile ownProfile, BlockPositionInfo targetInfo)
         {
-            var horizontal = Mathf.Max(Mathf.Max(ownProfile.HorizontalAgainstPole, ownProfile.HorizontalAgainstMachine), 1);
+            var horizontal = MaxHorizontal(ownProfile);
             var height = Mathf.Max(Mathf.Max(ownProfile.HeightAgainstPole, ownProfile.HeightAgainstMachine), 1);
             return targetInfo.MinPos.x <= ownInfo.MaxPos.x + horizontal && ownInfo.MinPos.x - horizontal <= targetInfo.MaxPos.x &&
                    targetInfo.MinPos.y <= ownInfo.MaxPos.y + height && ownInfo.MinPos.y - height <= targetInfo.MaxPos.y &&
