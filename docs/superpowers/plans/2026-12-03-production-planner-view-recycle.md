@@ -4236,7 +4236,7 @@ L1 では、実入力でレシピビューアから開く通し・実マスタ�
 - Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 4 の `ProcessKey.Regeneration`・`ProductionPlanSnapshot.ModulesOf/TryGetNodePosition(ProcessKey, …)`、Task 6 の札のクラス `plan-node-card__recycled`・右の列の `production-planner-process-recycled`・枠 `production-planner-module-0`
 - Produces: 録画・スクショ 7 枚・`result.json`
 
-- [ ] **Step 1: シナリオを書く**
+- [x] **Step 1: シナリオを書く**
 
 ```csharp
 // 生産計画: 0件で「生産計画を開く」→酸素タンクを目標に足す→ゼオライトの再生の箱と台数の小数→再生の箱にモジュールを付けて動かす→合算一覧・ツリー→開き直しても目標は増えず再生の位置とモジュールが残る
@@ -4412,7 +4412,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
 
 使う機械・レシピ・品目は Step 1 の冒頭の GUID（ピン 9d349f90 の `moorestechAlphaMod_8` で確かめた）。開始時の解放状態に依らないよう、3 レシピとその機械（`MachineRecipes` の `BlockGuid`）と 6 品目をサーバーで解放する。空気タンク・砕いた石材・石炭を作る系列は解放しないので、それらは未解放か採掘の箱で止まる（再生の確認には足りる）。`MaterialKey`・`ProcessKey` はどちらも `Client.Game.InGame.ProductionPlan.Model`。ドラッグは既存の `uitk-production-planner.cs` の手順 2 と同じ。「台数 1.01」はモジュールを付ける前に確かめる（速度モジュールで台数が変わるため）。
 
-- [ ] **Step 2: マスタのピン worktree を用意して流す**
+- [x] **Step 2: マスタのピン worktree を用意して流す**
 
 Run:
 
@@ -4427,12 +4427,12 @@ uloop control-play-mode --project-path ./moorestech_client --action stop
 
 Expected: `result.json` が成功、スクショ 7 枚と録画ができる。録画とスクショを見て、① 01 でパネル上部に「生産計画を開く」があり 0 件の案内が「計画がありません。…」、② 02 でゼオライトの左に「再生」の札つきの箱があり台数が「2台（1.01）」、ゼオライトの箱の毎分が 20、使用済みゼオライトに余剰が出ていない、③ 03 で候補ボタンが「自動」だけ・見出しが「工程の設定」、③b 03b で右の列が「ゼオライト・再生・モジュールの枠 4 つ（1 つ目にモジュールのアイコン）」だけで、再生の箱が下へ動き、台数が 1.01 から減っている、④ 04・05 に再生の行と札、⑤ 06 で計画が 1 件のまま・再生の箱が動かした位置にある、を目で確かめる。言語が英語で出たら同じ箇所を英語の文言（Open production plan・Recycled・Auto・Process settings）で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/planner-view-recycle .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
 
-- [ ] **Step 3: 既存の生産計画の録画も流し直す**
+- [x] **Step 3: 既存の生産計画の録画も流し直す**
 
 Run: `cp "$SKILL/scenarios/uitk/production-planner/uitk-production-planner.cs" "$SCRATCH/" && "$SKILL/scripts/run-scenario.sh" ./moorestech_client "$SCRATCH/uitk-production-planner.cs"`
 Expected: 成功（既存の流れ〈追加・ドラッグ・計算しない・4 タブ・右短押しと Esc〉が工程キーの導入で壊れていない）。このシナリオが使うマスタのピンが今のピンと違って起動できないときは、その旨を報告に書き、Step 2 の新しいシナリオの成功で代える。
 
-- [ ] **Step 4: コミットする**
+- [x] **Step 4: コミットする**
 
 ```bash
 git add .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs
@@ -4502,3 +4502,9 @@ planning 中に決めたこと（agent前提）:
 
 - 再生前の通常工程の発見順を各回へ渡し、後から需要に入った使用済み品へ共有設備の持ち主が移らないようにする。実装の初回検証で v8 の69品目中20品目が未収束となり、この補正後は0件。
 - 素材ごとに前回の割当を取り消して選び直し、採用した全入出力をすぐ反映する。他の再生が使う補助原料も需要に含め、同じ需要を二重に満たさない。回収原料は通常工程由来の余りから取り、補助原料は使える再生由来の余りを先に充てる。両方の使い道がある副産物を二重に配らず、別の通常工程の副産物に依存する補助原料は残量までに抑える。
+
+### unityプレイ録画テストで確認した表示
+
+- 日本語の循環説明は自然幅289pxで欄162pxからはみ出し、同列の箱は約28px重なった。折り返しと行間隔を調整した結果、説明は幅159pxの欄に145pxで収まり、同じ箱の間隔は約72px。
+- 空のモジュール枠は枠付きの共通部品で表示する。通常工程のレシピ式は候補ボタンの幅で折り返し、同じ機械でも材料と生成量を読める。
+- 新規録画32件、既存録画25件が合格。位置と速度モジュールを保持したまま目標を増やさず開けることを、実ゲームで確かめた。
