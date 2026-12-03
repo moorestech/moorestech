@@ -32,6 +32,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             public UniTask<List<ProductionPlanMessagePack>> GetAll(CancellationToken ct) => UniTask.FromResult(Plans);
         }
 
+        internal sealed class PendingListSource : IProductionPlanListSource
+        {
+            private readonly UniTaskCompletionSource<List<ProductionPlanMessagePack>> _response = new();
+
+            public UniTask<List<ProductionPlanMessagePack>> GetAll(CancellationToken ct) => _response.Task;
+            internal void Complete(List<ProductionPlanMessagePack> plans) => _response.TrySetResult(plans);
+        }
+
         internal sealed class RecordingTransitionRequester : IUiStateTransitionRequester
         {
             public List<UIStateEnum> Requested { get; } = new();

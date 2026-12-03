@@ -152,7 +152,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(plan, result, catalog, ProcessKey.Standard(Ingot), false);
-            Assert.IsTrue(new Client.Ui.State.ProductionPlanner.ViewModel.Side.ProcessSettingsBuilder().TryBuild(context, out var settings));
+            Assert.IsTrue(new Client.Ui.State.ProductionPlanner.ViewModel.Side.ProcessSettingsBuilder().TryBuildStandard(context, out var settings));
             var expected = new[] { _speed.ItemGuid, Guid.Empty };
             CollectionAssert.AreEqual(expected, settings.AutoFittedModules);
             var manual = settings.Candidates.Single(row => row.IsSelected);

@@ -1,8 +1,12 @@
+using System;
+using System.Collections.Generic;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.Components.Controls;
+using Client.Ui.Components.Slots;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
+using Client.Ui.Foundation.Tooltip;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel;
@@ -45,8 +49,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
         {
             _subscriptions.Clear();
             _body.Clear();
-            var shown = _settings.TryBuild(context, out var settings);
-            var regenerationShown = RegenerationSettingsBuilder.TryBuild(context, out var regeneration);
+            var shown = _settings.TryBuildStandard(context, out var settings);
+            var regenerationShown = ProcessSettingsBuilder.TryBuildRegeneration(context, out var regeneration);
             UiDisplay.SetShown(_root, shown || regenerationShown);
 
             // 再生レシピが作り方を決めるので、素材名と札の下でモジュールだけ選べる
@@ -57,8 +61,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 var badge = Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-side__process-title");
                 badge.name = "production-planner-process-recycled";
                 _body.Add(badge);
-                if (0 < regeneration.ModuleSlotCount)
-                    _body.Add(ProcessModuleSlots.Create(regeneration.Key, regeneration.ModuleSlotCount, regeneration.AllowQualityModule, regeneration.ModuleItemGuids, context.Catalog, _materials, _commands));
+                RenderModuleSlots(regeneration.Key, regeneration.ModuleSlotCount, regeneration.AllowQualityModule, regeneration.ModuleItemGuids);
                 return;
             }
 
@@ -102,10 +105,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             }
             _body.Add(candidates);
 
-            // 押すたび空と各モジュールを巡回
-            // Cycle through empty and eligible modules on each press.
-            if (0 < settings.ModuleSlotCount)
-                _body.Add(ProcessModuleSlots.Create(ProcessKey.Standard(material), settings.ModuleSlotCount, settings.AllowQualityModule, settings.ModuleItemGuids, context.Catalog, _materials, _commands));
+            RenderModuleSlots(ProcessKey.Standard(material), settings.ModuleSlotCount, settings.AllowQualityModule, settings.ModuleItemGuids);
 
             #region Internal
 
@@ -115,6 +115,43 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 label.AddToClassList(className);
                 label.AddToClassList(UiTypographyClass.TextBold);
                 return label;
+            }
+
+            void RenderModuleSlots(ProcessKey processKey, int slotCount, bool allowQualityModule, IReadOnlyList<Guid> modules)
+            {
+                if (slotCount <= 0) return; // silent-ok: 機械に枠が無い / 設定欄に枠を表示しない
+                var slots = new VisualElement { pickingMode = PickingMode.Ignore };
+                slots.AddToClassList("plan-side__module-slots");
+                for (var slot = 0; slot < slotCount; slot++)
+                {
+                    // 作った計画に残っている使えないモジュールも枠で知らせる
+                    // Mark a saved module in its slot when it can no longer be used.
+                    var guid = PlanModuleSlots.GetOrEmpty(modules, slot);
+                    var frame = new SlotFrame($"production-planner-module-{slot}");
+                    var available = context.Catalog.TryGetModule(guid, out var module) && module.WorksOn(allowQualityModule);
+                    frame.SetState(new SlotFrameState(false, available, false, false, false));
+                    frame.AddToClassList("plan-side__module-slot");
+                    if (available)
+                    {
+                        var content = new SlotContent();
+                        content.SetIcon(_materials.ItemIcon(module.ItemId), GameIconFallback.IdText);
+                        frame.Add(content);
+                    }
+                    else if (guid != Guid.Empty)
+                    {
+                        frame.Add(new LocalizedLabel(UiText.FromVerbatim("⚠")) { pickingMode = PickingMode.Ignore });
+                        HoverTooltipMark.Mark(frame, UiText.FromVerbatim($"⚠ {guid}"));
+                    }
+                    var index = slot;
+                    // 枠外で離した操作や右押しでは巡回させず、左クリックの確定を待つ
+                    // Cycle only on a completed left click, preserving cancellation and right-button behavior.
+                    frame.RegisterCallback<ClickEvent>(evt =>
+                    {
+                        if (evt.button == (int)MouseButton.LeftMouse) _commands.CycleModule(processKey, index);
+                    });
+                    slots.Add(frame);
+                }
+                _body.Add(slots);
             }
 
             #endregion

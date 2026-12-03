@@ -17,7 +17,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         private ProductionPlanResult _result;
         private ProcessSettingsViewModel _settings;
 
-        public bool TryBuild(PlanContext context, out ProcessSettingsViewModel settings)
+        public bool TryBuildStandard(PlanContext context, out ProcessSettingsViewModel settings)
         {
             // 同じ計算結果と選択素材ならタブを替えても試算は変わらない
             // Tab changes keep previews valid for the same result and selected material.
@@ -26,13 +26,26 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 settings = _settings;
                 return true;
             }
-            var shown = TryBuildSettings(context, out settings);
+            var shown = TryBuildStandardSettings(context, out settings);
             _settings = settings;
             _result = context.Result;
             return shown;
         }
 
-        private static bool TryBuildSettings(PlanContext context, out ProcessSettingsViewModel settings)
+        public static bool TryBuildRegeneration(PlanContext context, out RegenerationSettingsViewModel settings)
+        {
+            settings = null;
+            // silent-ok: 再生工程を押していない・再計算で消えた / 右の列は通常の設定を出すか区画を隠す
+            if (!context.TryGetSelectedProcessKey(out var selected) || selected is not RegenerationProcessKey key || !context.Result.TryGetProcess(key, out var process)) return false;
+
+            // 枠の数は通常の設定と同じ頭打ち（送った列がサーバーで拒否されない）
+            // The slot count shares the standard settings' cap (the sent list is never rejected by the server)
+            var (slots, allowQuality) = ModuleSlotOptions(process.Process);
+            settings = new RegenerationSettingsViewModel(key, slots, allowQuality, context.Plan.ModulesOf(key));
+            return true;
+        }
+
+        private static bool TryBuildStandardSettings(PlanContext context, out ProcessSettingsViewModel settings)
         {
             settings = null;
             // silent-ok: 通常工程を押していない・再計算で消えた / 右の列は再生の設定を出すか区画を隠す
@@ -58,9 +71,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 
             // 表示する枠の数も、候補へ収める枠の数も同じ頭打ちの数（送った列がサーバーで拒否されない）
             // The displayed slot count and the count candidates are fitted to share one cap (the sent list is never rejected by the server)
-            var hasMachine = ProcessMachineMath.TryGetMachine(current.Process, out var machine);
-            var slots = hasMachine ? ProductionPlanMachineEdit.CappedSlots(machine) : 0;
-            var allowQuality = hasMachine && machine.AllowQualityModule;
+            var (slots, allowQuality) = ModuleSlotOptions(current.Process);
             var (autoCount, autoFitted) = Preview(autoPick, AutoMachineChoice.Instance);
             settings = new ProcessSettingsViewModel(material, current.ModuleOwner.Material, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
             return true;
@@ -78,5 +89,10 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 
             #endregion
         }
+        private static (int slots, bool allowQuality) ModuleSlotOptions(ResolvedProcess process) =>
+            ProcessMachineMath.TryGetMachine(process, out var machine)
+                ? (ProductionPlanMachineEdit.CappedSlots(machine), machine.AllowQualityModule)
+                : (0, false);
+
     }
 }

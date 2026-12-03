@@ -17,7 +17,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 候補は自動の順で並び先頭に印があり各候補での台数を出す()
         {
             var context = Context(Array.Empty<PlanProcessSetting>(), true);
-            Assert.IsTrue(_builder.TryBuild(context, out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var settings));
             Assert.IsTrue(settings.IsAuto);
             // 新炉3秒、新炉6秒、旧炉8秒の順
             // Expect newer furnace (3 s), newer (6 s), then older (8 s).
@@ -36,7 +36,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 手動で選んだ候補に印が付き自動ではない()
         {
             var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
-            Assert.IsTrue(_builder.TryBuild(Context(new[] { manual }, true), out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(Context(new[] { manual }, true), out var settings));
             Assert.IsFalse(settings.IsAuto);
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)settings.Candidates.Single(c => c.IsSelected).Candidate).Recipe.RecipeGuid);
         }
@@ -45,7 +45,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 先頭の候補も手動で固定でき自動とは区別される()
         {
             var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(NewSmeltFastRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
-            Assert.IsTrue(_builder.TryBuild(Context(new[] { manual }, true), out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(Context(new[] { manual }, true), out var settings));
             Assert.IsFalse(settings.IsAuto);
             Assert.IsTrue(settings.Candidates[0].IsSelected);
         }
@@ -53,7 +53,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [Test]
         public void 工程を押していなければ作らない()
         {
-            Assert.IsFalse(_builder.TryBuild(Context(Array.Empty<PlanProcessSetting>(), false), out _));
+            Assert.IsFalse(_builder.TryBuildStandard(Context(Array.Empty<PlanProcessSetting>(), false), out _));
         }
 
         [Test]
@@ -64,7 +64,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var catalog = RegenCycle();
             var plan = Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>());
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, ProcessKey.Standard(Ingot), false);
-            Assert.IsTrue(_builder.TryBuild(context, out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var settings));
             Assert.IsFalse(settings.Candidates[0].IsAutoPick);
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)settings.Candidates.Single(c => c.IsAutoPick).Candidate).Recipe.RecipeGuid);
         }
@@ -75,7 +75,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             // 同じ ProcessMachineMath の式を通すので、モジュールの倍率を含めて一致する（裁定「5件とも直す」の⑤）
             // Both go through ProcessMachineMath, so they agree including module multipliers (ruling item 5)
             var context = Context(Array.Empty<PlanProcessSetting>(), true);
-            Assert.IsTrue(_builder.TryBuild(context, out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var settings));
             Assert.IsTrue(context.Result.TryGetProcess(Ingot, out var current));
             Assert.AreEqual(current.MachineCount, settings.Candidates.Single(c => c.IsAutoPick).MachineCount, 1e-9);
         }
@@ -93,7 +93,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, ProcessKey.Standard(Ingot), false);
 
-            Assert.IsTrue(_builder.TryBuild(context, out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var settings));
             Assert.IsTrue(context.Result.TryGetProcess(Ingot, out var current));
             Assert.AreEqual(3000d, current.ProducedPerMinute, 1e-9);
             Assert.AreEqual(1.525d, current.MachineCount, 1e-9);
@@ -120,7 +120,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, Array.Empty<PlanProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             var context = new PlanContext(plan, result, catalog, ProcessKey.Standard(Slag), false);
-            Assert.IsTrue(_builder.TryBuild(context, out var settings));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var settings));
             Assert.AreEqual(Dust, settings.EquipmentOwner);
             Assert.AreEqual(0d, settings.AutoMachineCount);
             Assert.AreEqual(0d, settings.Candidates.Single().MachineCount);
@@ -130,11 +130,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         public void 同じ収支と選択素材の候補試算を再利用する()
         {
             var context = Context(Array.Empty<PlanProcessSetting>(), true);
-            Assert.IsTrue(_builder.TryBuild(context, out var first));
+            Assert.IsTrue(_builder.TryBuildStandard(context, out var first));
             var otherTab = new PlanContext(context.Plan, context.Result, context.Catalog, ProcessKey.Standard(Ingot), true);
-            Assert.IsTrue(_builder.TryBuild(otherTab, out var next));
+            Assert.IsTrue(_builder.TryBuildStandard(otherTab, out var next));
             Assert.AreSame(first, next);
-            Assert.IsTrue(_builder.TryBuild(Context(Array.Empty<PlanProcessSetting>(), true), out var newResult));
+            Assert.IsTrue(_builder.TryBuildStandard(Context(Array.Empty<PlanProcessSetting>(), true), out var newResult));
             Assert.AreNotSame(first, newResult);
         }
 

@@ -106,6 +106,11 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 bool StillAtOrigin() => !lifetime.IsCancellationRequested && selection == _session.SelectionVersion;
             }
 
+            void Open(Guid planGuid)
+            {
+                if (RequestPlannerTransition()) _session.SelectPlan(planGuid);
+            }
+
             #endregion
         }
 
@@ -171,13 +176,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return ProductionPlanEditing.CreateEmpty(planGuid, name);
         }
 
-        private void Open(Guid planGuid)
-        {
-            if (RequestPlannerTransition()) _session.SelectPlan(planGuid);
-        }
-
-        // 生産計画の画面へ遷移し、拒まれたらトーストを出す（Open と OpenPlanner が共有）
-        // Transition to the planner and toast on refusal (shared by Open and OpenPlanner)
+        // 生産計画の画面へ遷移し、拒まれたらトーストを出す（目標追加と閲覧が共有）
+        // Transition to the planner and toast on refusal (shared by adding a target and opening the planner)
         private bool RequestPlannerTransition()
         {
             if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return true;

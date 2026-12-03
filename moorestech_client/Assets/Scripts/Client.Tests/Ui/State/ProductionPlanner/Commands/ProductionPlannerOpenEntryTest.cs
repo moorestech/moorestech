@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Text.RegularExpressions;
 using Client.Game.InGame.ProductionPlan;
@@ -26,14 +27,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
     public class ProductionPlannerOpenEntryTest : ScreenTestHost
     {
         private FakeProductionPlanEditSender _sender;
-        private ListSource _lists;
+        private PendingListSource _lists;
 
         [SetUp]
         public void SetUp()
         {
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _sender = new FakeProductionPlanEditSender();
-            _lists = new ListSource();
+            _lists = new PendingListSource();
         }
 
         [Test]
@@ -42,11 +43,16 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             // サーバーには計画が 1 件ある。開いた時点で一覧が揃っていないと「取得失敗」の画面になるため
             // The server has one plan; without the list the screen would show the request-failed state
             var existing = ProductionPlanEditing.CreateEmpty(Guid.Parse("10000000-0000-4000-8000-0000000000f1"), "existing");
-            _lists.Plans = new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(existing) };
             var requester = new RecordingTransitionRequester();
             var store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
 
             Build(store, requester).OpenPlanner(CancellationToken.None);
+
+            // 一覧の応答を保留している間は、空の計画画面へ遷移しない
+            // Keep the screen closed while the list response is pending.
+            Assert.IsFalse(store.HasCompleteList);
+            Assert.IsEmpty(requester.Requested);
+            _lists.Complete(new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(existing) });
 
             Assert.IsTrue(store.HasCompleteList);
             Assert.AreEqual(1, store.Plans.Value.Count);
@@ -59,14 +65,18 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void 一覧を取れなければ遷移せず取得失敗を知らせる()
         {
-            _lists.Plans = null;
-            LogAssert.Expect(LogType.Error, new Regex("could not fetch production plans"));
             var requester = new RecordingTransitionRequester();
 
             Build(new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10)), requester).OpenPlanner(CancellationToken.None);
 
             Assert.IsEmpty(requester.Requested);
-            Assert.IsNotEmpty(ShownToasts);
+            Assert.IsEmpty(ShownToasts);
+
+            LogAssert.Expect(LogType.Error, new Regex("could not fetch production plans"));
+            _lists.Complete(null);
+
+            Assert.IsEmpty(requester.Requested);
+            Assert.AreEqual("Could not reach the server to save the plan", ShownToasts.Single().Text);
         }
 
         [Test]
@@ -77,7 +87,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
             Build(store, new RefusingTransitionRequester()).OpenPlanner(CancellationToken.None);
 
-            Assert.IsNotEmpty(ShownToasts);
+            Assert.AreEqual("Could not reach the server to save the plan", ShownToasts.Single().Text);
             Assert.IsEmpty(_sender.Creates);
         }
 
