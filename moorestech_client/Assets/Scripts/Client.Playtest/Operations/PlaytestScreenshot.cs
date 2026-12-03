@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Client.Playtest.Overlay;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
@@ -11,6 +12,24 @@ namespace Client.Playtest.Operations
     /// </summary>
     public static class PlaytestScreenshot
     {
+        // 操作ログがゲーム画面を隠さないよう、静止画の撮影中だけ表示を一時停止する
+        // Suspend the action overlay for the still capture so game UI remains visible
+        public static async UniTask ScreenshotWithoutOverlay(this PlaytestDriver driver, string name)
+        {
+            var overlay = UnityEngine.Object.FindFirstObjectByType<PlaytestOverlayView>();
+            var wasEnabled = overlay.enabled;
+            overlay.enabled = false;
+            try
+            {
+                await UniTask.DelayFrame(1);
+                await driver.Screenshot(name);
+            }
+            finally
+            {
+                overlay.enabled = wasEnabled;
+            }
+        }
+
         public static async UniTask<string> Capture(string runDirectory, string name)
         {
             var path = Path.Combine(runDirectory, $"{name}.png");

@@ -13,7 +13,6 @@ using Client.Playtest;
 using Client.Playtest.Input;
 using Client.Playtest.Operations;
 using Client.Playtest.Operations.Ui;
-using Client.Playtest.Overlay;
 using Game.Context;
 using Game.UnlockState;
 using UnityEngine;
@@ -80,7 +79,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     p.Assert(Root().Q(className: "plan-graph__edge-label")?.childCount == 2, "矢印に毎分量とベルト本数が出る");
     p.Assert(Root().Q(className: "current-challenge-hud")?.resolvedStyle.display == DisplayStyle.None
         && Root().Q("tutorial-overlay")?.childCount == 0, "生産計画を開くとチャレンジとチュートリアルの枠が消える");
-    await CaptureScreen("01-graph");
+    await p.ScreenshotWithoutOverlay("01-graph");
 
     // 2. 目標の箱を左ドラッグで右へ動かす → 位置がサーバーへ保存される
     // 2. Left-drag the target box to the right -> the position is saved on the server
@@ -97,17 +96,17 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     p.Assert(Card(target).worldBound.center.x > start.x + 40f, "再描画後も目標の箱が右へ動いた位置に残る");
     store.Plans.Value[0].TryGetNodePosition(ProcessKey.Standard(target), out var savedPosition);
     p.Note($"箱の座標: {start} → {Card(target).worldBound.center}、保存した座標 {savedPosition}");
-    await CaptureScreen("02-moved");
+    await p.ScreenshotWithoutOverlay("02-moved");
 
     // 3. 材料の箱を押して設定を開き「ここで止める」
     // 3. Tap an input box to open its settings and press "stop here"
     p.Note("材料の工程をここで止める");
     await p.ClickUi($"plan-node-{input.ToNodeKey()}");
     await p.UntilUiElement("production-planner-stop-here", 10f);
-    await CaptureScreen("03-process-settings");
+    await p.ScreenshotWithoutOverlay("03-process-settings");
     await p.ClickUi("production-planner-stop-here");
     await p.Until(() => store.Plans.Value[0].GetProcessSetting(input).Endpoint == ProcessEndpoint.Supply, 10f, "工程が供給になる");
-    await CaptureScreen("04-stopped");
+    await p.ScreenshotWithoutOverlay("04-stopped");
 
     // 3b. 「＋目標を追加」で画面の中の品目一覧を開き、先頭の品目を目標に足す
     // 3b. Open the in-screen item list with "+ Add target" and add the first item as a target
@@ -116,7 +115,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     await p.Until(() => Shown(Root().Q("production-planner-target-search")), 5f, "検索欄のある品目一覧が出る");
     var pickRow = Root().Query(className: "plan-side__picker-row").ToList().FirstOrDefault(row => row.name != $"production-planner-target-pick-{plan.Targets[0].ItemGuid}");
     p.Assert(pickRow != null, "解放済みで機械か採掘で作れる品目が一覧に並ぶ");
-    await CaptureScreen("04b-target-picker");
+    await p.ScreenshotWithoutOverlay("04b-target-picker");
     await p.ClickUi(pickRow.name);
     var picked = System.Guid.Parse(pickRow.name.Substring("production-planner-target-pick-".Length));
     await p.Until(() => store.Plans.Value[0].Targets.Count == 2 && store.Plans.Value[0].Targets.Any(t => t.ItemGuid == picked), 10f, "選んだ品目が目標に加わる");
@@ -129,13 +128,13 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     p.Assert(!Shown(Root().Q(className: "plan-table__power")), "切替前は電力が出ない");
     await p.ClickUi("production-planner-show-power");
     await p.Until(() => Shown(Root().Q(className: "plan-table__power")), 5f, "電力が出る");
-    await CaptureScreen("05-merged-with-power");
+    await p.ScreenshotWithoutOverlay("05-merged-with-power");
     await p.ClickUi("production-planner-tab-tree");
     await p.Until(() => Shown(Root().Q("production-planner-tree-rows")), 5f, "ツリーが出る");
-    await CaptureScreen("06-tree");
+    await p.ScreenshotWithoutOverlay("06-tree");
     await p.ClickUi("production-planner-tab-raw");
     await p.Until(() => Shown(Root().Q("production-planner-raw-rows")), 5f, "原料表が出る");
-    await CaptureScreen("07-raw");
+    await p.ScreenshotWithoutOverlay("07-raw");
 
     // 5. グラフで右ドラッグしても閉じない／右短押しでインベントリへ
     // 5. A right drag on the graph does not close it; a right short press returns to the inventory
@@ -163,22 +162,6 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 
     #region Internal
 
-    // ツリーや合算一覧の左端を隠さないよう、静止画の撮影中だけ操作ログを外す
-    // Hide the action overlay during still captures so the tree and totals remain readable
-    async UniTask CaptureScreen(string name)
-    {
-        var overlay = Object.FindFirstObjectByType<PlaytestOverlayView>();
-        overlay.enabled = false;
-        try
-        {
-            await UniTask.DelayFrame(1);
-            await p.Screenshot(name);
-        }
-        finally
-        {
-            overlay.enabled = true;
-        }
-    }
 
     VisualElement Root() => GameUiRoot.Instance.GetRootElement();
 

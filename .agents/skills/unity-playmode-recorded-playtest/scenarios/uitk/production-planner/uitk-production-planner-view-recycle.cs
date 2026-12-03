@@ -9,7 +9,6 @@ using Client.Game.InGame.UI.UIState;
 using Client.Playtest;
 using Client.Playtest.Input;
 using Client.Playtest.Operations;
-using Client.Playtest.Overlay;
 using Client.Ui.Foundation.Text;
 using VContainer;
 using Core.Master;
@@ -79,7 +78,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
     await p.Until(() => Shown("production-planner-no-plan"), 10f, "計画がないときの案内が出る");
     p.Assert(store.Plans.Value.Count == 0, "開いただけでは計画を作らない");
-    await CaptureScreen("01-empty");
+    await p.ScreenshotWithoutOverlay("01-empty");
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
 
@@ -105,14 +104,24 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     var wrapped = warning.MeasureTextSize(warning.text, 0, VisualElement.MeasureMode.Undefined, 0, VisualElement.MeasureMode.Undefined);
     p.Assert(warning.MeasureSingleLineWidth() > warning.contentRect.width && wrapped.x <= warning.contentRect.width + 1f, $"循環の説明が折り返して欄内に収まる（描画 {wrapped}、欄幅 {warning.contentRect.width}）");
     p.Assert(!spentCard.worldBound.Overlaps(Card(MaterialKey.Item(coal).ToNodeKey()).worldBound) && !Card(standardKey).worldBound.Overlaps(Card(MaterialKey.Item(airTank).ToNodeKey()).worldBound), $"同じ列の箱に重なりがない（使用済み {spentCard.worldBound}、石炭 {Card(MaterialKey.Item(coal).ToNodeKey()).worldBound}）");
-    await CaptureScreen("02-graph-regeneration");
+    await p.ScreenshotWithoutOverlay("02-graph-regeneration");
 
     // 3. ゼオライトの通常の箱を押す → 候補ボタン「自動」
     // 3. Tap the standard zeolite box -> the "Auto" candidate button
     await p.ClickUi($"plan-node-{standardKey}");
     await p.UntilUiElement("production-planner-candidate-auto", 10f);
     p.Assert(Root().Q("production-planner-candidate-auto").Query<LocalizedLabel>().ToList().Any(label => label.SourceText == "自動"), "候補のボタンに「自動」と表示する");
-    await CaptureScreen("03-process-settings");
+    var candidate = Root().Q("production-planner-candidate-0");
+    var formula = candidate.Q<LocalizedLabel>(className: "plan-side__candidate-formula");
+    formula.selection.isSelectable = true;
+    formula.selection.cursorIndex = 0;
+    var first = formula.LocalToWorld(formula.selection.cursorPosition);
+    formula.selection.cursorIndex = formula.text.Length;
+    var last = formula.LocalToWorld(formula.selection.cursorPosition);
+    formula.selection.isSelectable = false;
+    var viewport = candidate.GetFirstAncestorOfType<ScrollView>().contentViewport.worldBound;
+    p.Assert(formula.SourceText == "使用済みゼオライト × 5 + 石炭 × 1 → ゼオライト × 5" && first.y < last.y && candidate.worldBound.Contains(first) && candidate.worldBound.Contains(last) && viewport.Contains(first) && viewport.Contains(last), $"候補式の先頭と生成量が枠内に折り返される（{formula.SourceText}、先頭 {first}、末尾 {last}、候補 {candidate.worldBound}、表示域 {viewport}）");
+    await p.ScreenshotWithoutOverlay("03-process-settings");
 
     // 3b. 再生の箱を押す → モジュールの枠だけの設定。枠 0 を押してモジュールを付け、箱を左ドラッグで動かす
     // 3b. Tap the regeneration box -> module-only settings; press slot 0 to set a module, then left-drag the box
@@ -139,18 +148,19 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     // Keep the offset from the standard zeolite box so it compares even if reopening resets the view
     var regenOffset = regenMoved - Card(standardKey).worldBound.center;
     p.Note($"再生の箱: {regenStart} → {regenMoved}");
-    p.Assert(!Card(regenKey).Q<LocalizedLabel>(className: "plan-node-card__count").SourceText.Contains("1.01"), "速度モジュールを付けると必要台数が変わる");
-    await CaptureScreen("03b-regeneration-settings");
+    var moduleCount = Card(regenKey).Q<LocalizedLabel>(className: "plan-node-card__count").SourceText;
+    p.Assert(moduleCount == "1台（0.8）", $"速度モジュールを付けると必要台数が「1台（0.8）」になる（実際 {moduleCount}）");
+    await p.ScreenshotWithoutOverlay("03b-regeneration-settings");
 
     p.Note("合算一覧とツリー");
     await p.ClickUi("production-planner-tab-merged");
     await p.Until(() => Shown("production-planner-merged-total"), 5f, "合算一覧が出る");
     p.Assert(HasBadge("plan-table__row"), "合算一覧に再生の行がある");
-    await CaptureScreen("04-merged");
+    await p.ScreenshotWithoutOverlay("04-merged");
     await p.ClickUi("production-planner-tab-tree");
     await p.Until(() => Shown("production-planner-tree-rows"), 5f, "ツリーが出る");
     p.Assert(HasBadge("plan-tree__row"), "ツリーに再生の行がある");
-    await CaptureScreen("05-tree");
+    await p.ScreenshotWithoutOverlay("05-tree");
 
     p.Note("開き直しても目標は増えない");
     await p.PressKey(Key.Escape);
@@ -163,7 +173,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     p.Assert(store.Plans.Value[0].TryGetNodePosition(regenProcess, out _) && store.Plans.Value[0].ModulesOf(regenProcess).FirstOrDefault() == speedModule, "開き直しても再生の位置とモジュールが残る");
     var reopenedOffset = Root().Q($"plan-node-{regenKey}").worldBound.center - Card(standardKey).worldBound.center;
     p.Assert(Vector2.Distance(reopenedOffset, regenOffset) < 2f, $"開き直しても再生の箱は動かした位置に出る（相対 {regenOffset} → {reopenedOffset}）");
-    await CaptureScreen("06-reopen");
+    await p.ScreenshotWithoutOverlay("06-reopen");
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
     #region Internal
@@ -179,17 +189,6 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
         await p.UntilUiElement($"plan-node-{regenKey}", 10f);
     }
 
-    async UniTask CaptureScreen(string name)
-    {
-        var overlay = UnityEngine.Object.FindFirstObjectByType<PlaytestOverlayView>();
-        overlay.enabled = false;
-        try
-        {
-            await UniTask.DelayFrame(1);
-            await p.Screenshot(name);
-        }
-        finally { overlay.enabled = true; }
-    }
 
     bool HasBadge(string rowClass) => Root().Query(className: rowClass).ToList().SelectMany(row => row.Query<LocalizedLabel>().ToList()).Any(label => label.SourceText == badge);
     bool Shown(string name) => Root().Q(name) is VisualElement element && element.resolvedStyle.display != DisplayStyle.None && element.worldBound.width > 0f;
