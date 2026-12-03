@@ -7,8 +7,8 @@ namespace Server.Event.EventReceive.ProductionPlan
 {
 #pragma warning disable CS0618
     /// <summary>
-    /// 再生工程の設定と箱の位置の転送形。セーブ形と1対1
-    /// Wire forms of regeneration settings and box positions; 1:1 with the saved forms
+    /// セーブ形と1対1
+    /// Maps one-to-one to the saved forms.
     /// </summary>
     [MessagePackObject]
     public class ProductionPlanRegenerationProcessMessagePack

@@ -20,8 +20,8 @@ using static Client.Tests.Ui.State.ProductionPlanner.Commands.ProductionPlannerE
 namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 「生産計画を開く」は目標を足さず、一覧が未取得なら取り寄せてから画面へ移り、取得や遷移の失敗を知らせることを確かめる
-    /// Verifies "Open production plan" adds no target, fetches the list first when missing, then moves to the screen, and reports failures
+    /// 目標を足さず未取得一覧を待ち失敗を通知
+    /// Checks that opening adds no target, fetches a missing list first, and reports fetch or transition failures.
     /// </summary>
     public class ProductionPlannerOpenEntryTest : ScreenTestHost
     {
@@ -47,8 +47,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
             Build(store, requester).OpenPlanner(CancellationToken.None);
 
-            // 一覧の応答を保留している間は、空の計画画面へ遷移しない
-            // Keep the screen closed while the list response is pending.
+            // 一覧応答までは画面を開かない
+            // Keep the screen closed until the list response arrives.
             Assert.IsFalse(store.HasCompleteList);
             Assert.IsEmpty(requester.Requested);
             _lists.Complete(new List<ProductionPlanMessagePack> { ProductionPlanWireWriter.ToWire(existing) });

@@ -86,8 +86,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
             Assert.IsTrue(result.TryGetProcess(MetalSilicon, out var newSilicon));
             Assert.AreEqual(0d, newSilicon.ProducedPerMinute, 1e-9);
 
-            // 余りは失敗ウェハ 1 枚と失敗ダイ 300 個
-            // Leftovers: 1 failed wafer and all 300 failed dies
             Assert.IsTrue(result.TryGetProcess(FailedWafer, out var wafer));
             Assert.AreEqual(1d, wafer.SurplusPerMinute, 1e-9);
             Assert.IsTrue(result.TryGetProcess(FailedDie, out var die));

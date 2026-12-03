@@ -17,8 +17,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         public RegenerationRuns(IReadOnlyList<RegenerationRun> runs)
         {
-            // 流量は RegenerationRun の導出をそのまま合算する（モジュールの追加出力も込み）
-            // Sum the flows derived by RegenerationRun as they are (including extra output from modules)
+            // 再生工程の導出流量を追加出力ごと合算
+            // Sum the flows derived by each regeneration run, including extra output from modules.
             Runs = runs;
             var demand = new Dictionary<MaterialKey, MaterialRunRatio>();
             var supply = new Dictionary<MaterialKey, MaterialRunRatio>();

@@ -4,8 +4,8 @@ using Client.Game.InGame.ProductionPlan.Model;
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     /// <summary>
-    /// 再生工程が足す需要（使用済み品・燃料）と戻す量（素材）。ソルバーには符号付きの追加流量として渡す
-    /// Demand added by regeneration (spent items, fuel) and the amount it returns (materials); fed to the solver as signed extra flows
+    /// 再生の入出力を符号付きで渡す
+    /// Pass regeneration inputs and outputs as signed flows.
     /// </summary>
     internal sealed class RegenerationFlows
     {

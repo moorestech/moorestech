@@ -124,8 +124,8 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 slots.AddToClassList("plan-side__module-slots");
                 for (var slot = 0; slot < slotCount; slot++)
                 {
-                    // 作った計画に残っている使えないモジュールも枠で知らせる
-                    // Mark a saved module in its slot when it can no longer be used.
+                    // 保存済みの使用不可モジュールも表示
+                    // Show saved modules even when they can no longer be used.
                     var guid = PlanModuleSlots.GetOrEmpty(modules, slot);
                     var frame = new SlotFrame($"production-planner-module-{slot}");
                     var available = context.Catalog.TryGetModule(guid, out var module) && module.WorksOn(allowQualityModule);

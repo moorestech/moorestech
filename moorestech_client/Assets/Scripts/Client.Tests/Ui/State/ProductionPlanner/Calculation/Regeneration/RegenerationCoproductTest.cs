@@ -29,8 +29,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Sand, 60) });
             var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
 
-            // 失敗ウェハは使わずに残し、ゼオライトだけを再生する
-            // Leave all rejected wafers unused and regenerate only zeolite.
+            // 失敗ウェハを残しゼオライトだけ再生
+            // Regenerate only zeolite, leaving failed wafers unused.
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             CollectionAssert.AreEqual(new[] { ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe) }, result.Processes.Where(p => p.IsRegeneration).Select(p => p.Key));
             Assert.IsTrue(result.TryGetProcess(PolySilicon, out var silicon));

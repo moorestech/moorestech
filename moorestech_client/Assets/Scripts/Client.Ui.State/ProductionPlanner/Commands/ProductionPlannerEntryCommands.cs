@@ -16,8 +16,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 計画の画面を開く。品目を指定した入口では選択中または新規の計画に毎分10の目標を足す
-    /// Open the planner, adding a target at 10 per minute to the selected or new plan when an item is given
+    /// 品目指定時は選択中または新規の計画に毎分10を追加
+    /// Add a target at 10 per minute to the selected or new plan when an item is specified.
     /// </summary>
     public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
     {
@@ -176,8 +176,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return ProductionPlanEditing.CreateEmpty(planGuid, name);
         }
 
-        // 生産計画の画面へ遷移し、拒まれたらトーストを出す（目標追加と閲覧が共有）
-        // Transition to the planner and toast on refusal (shared by adding a target and opening the planner)
+        // 閲覧と目標追加で遷移拒否のトーストを共有
+        // Share the transition refusal toast between viewing and adding a target.
         private bool RequestPlannerTransition()
         {
             if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return true;

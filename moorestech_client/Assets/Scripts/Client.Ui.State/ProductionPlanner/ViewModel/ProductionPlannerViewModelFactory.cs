@@ -64,8 +64,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
                     if (current.Machine is ManualRecipeChoice recipe && recipe.RecipeGuid != ((ManualRecipeChoice)old.Machine).RecipeGuid) return false;
                     if (current.Machine is ManualSourceChoice source && source.BlockGuid != ((ManualSourceChoice)old.Machine).BlockGuid) return false;
                 }
-                // 再生の設定（モジュール）も計算の入力。替えたら計算し直す
-                // Regeneration settings (modules) are calculation inputs too; recalculate when they change
+                // 再生モジュールも再計算の条件
+                // Changes to regeneration modules also trigger recalculation.
                 for (var i = 0; i < plan.RegenerationSettings.Count; i++)
                 {
                     var current = plan.RegenerationSettings[i];

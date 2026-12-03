@@ -61,8 +61,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
 
-        // モジュールは持ち主の工程の型で保存先を分ける（通常は素材の設定、再生は再生の設定）
-        // Modules are stored by the owning process type (standard: material settings; regeneration: its own settings)
+        // 通常は素材、再生は工程キーで保存
+        // Store modules by material for standard processes and by process key for regeneration.
         public static ProductionPlanSnapshot SetModules(ProductionPlanSnapshot plan, ProcessKey owner, IReadOnlyList<Guid> modules)
         {
             switch (owner)

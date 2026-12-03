@@ -47,8 +47,8 @@ namespace Client.Ui.Screens.Recipe
             _content = new VisualElement();
             _content.AddToClassList("recipe-viewer__content");
 
-            // 品目を選ばなくても今の計画を開ける入口（ADR 0108 追補 2026-12-03）
-            // Entry that opens the current plan without picking an item (ADR 0108 addendum 2026-12-03)
+            // 未選択でも開ける（ADR 0108）
+            // Allow opening without item selection (ADR 0108).
             var openPlan = new FormButton("recipe-viewer-open-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.OpenPlan), FormButtonVariant.Subtle);
             openPlan.AddToClassList("recipe-viewer__open-plan");
             openPlan.OnClicked.Subscribe(_ => _entryCommands.OpenPlanner(_lifetime.Token));
@@ -67,8 +67,8 @@ namespace Client.Ui.Screens.Recipe
             // silent-ok: 隠れている間は覚えるだけ（出し直しで組む）/ RecipeViewerViewTest の隠して出し直す件が見る
             if (!_shown) return;
 
-            // 選択に応じて案内と中身を切り替え、パネルの高さを変える（Web height 300 / 432.983）
-            // Selection switches the panel height and swaps between the hint and the content (Web height 300 / 432.983)
+            // Web参照の高さは300と432.983
+            // The web reference uses heights of 300 and 432.983.
             var selected = vm as RecipeViewerItemSelected;
             EnableInClassList(SelectedClass, selected != null);
             UiDisplay.SetShown(_hint, selected == null);

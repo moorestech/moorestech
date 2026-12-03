@@ -6,8 +6,8 @@ using NUnit.Framework;
 namespace Tests.UnitTest.Game.ProductionPlan
 {
     /// <summary>
-    /// 再生工程の欄の形の検証（素材＋再生レシピで一意・通常と合わせた件数の上限）
-    /// Shape checks for the regeneration sections (unique per material and recycling recipe, size cap shared with standard)
+    /// 素材とレシピの一意性、通常・再生の共通上限を検証
+    /// Checks uniqueness by material and recipe and the shared standard and regeneration size cap.
     /// </summary>
     public class ProductionPlanRegenerationValidatorTest
     {

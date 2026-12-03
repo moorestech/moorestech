@@ -9,10 +9,6 @@ using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.Re
 
 namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 {
-    /// <summary>
-    /// 手動の作り方・供給・循環レシピの代用では再生工程を足さず、使用済み品の無い計画は変わらないことを確かめる
-    /// Verifies no regeneration is added for a manual route, supply or a looping fallback, and plans without spent items are unchanged
-    /// </summary>
     public class RegenerationGuardTest
     {
         [Test]

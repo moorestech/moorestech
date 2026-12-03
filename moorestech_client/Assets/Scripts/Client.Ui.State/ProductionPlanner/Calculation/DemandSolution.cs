@@ -46,8 +46,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             Materials = materials;
         }
 
-        // 同じレシピのどの出力が実際に設備を動かすかは、計算で決まった稼働量を使う
-        // The solved run rates identify the output that operates each shared recipe.
+        // 共有レシピの担当出力は解の稼働量で判定
+        // Use solved run rates to identify the owning output of each shared recipe.
         internal IReadOnlyDictionary<ProductionRecipe, MaterialKey> RecipeOwners(ProcessTable table)
             => RunRate.Keys.Where(key => table.Get(key) is RecipeProcess)
                 .ToDictionary(key => ((RecipeProcess)table.Get(key)).Recipe, key => key);

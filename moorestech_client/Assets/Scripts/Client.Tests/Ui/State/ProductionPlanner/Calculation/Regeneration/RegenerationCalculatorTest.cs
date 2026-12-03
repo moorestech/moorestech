@@ -10,8 +10,8 @@ using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.Re
 namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 {
     /// <summary>
-    /// 計画内で出る使用済み品が再生工程に回り、不足分だけ通常の作り方で補うことを確かめる（ADR 0108 追補 2026-12-03）
-    /// Verifies spent items made in the plan feed regeneration and only the shortfall uses the normal route (ADR 0108 addendum 2026-12-03)
+    /// 計画内の使用済み品を再生し不足分を生産（ADR 0108）
+    /// Regenerate spent items from the plan and produce only the shortfall (ADR 0108 addendum).
     /// </summary>
     public class RegenerationCalculatorTest
     {

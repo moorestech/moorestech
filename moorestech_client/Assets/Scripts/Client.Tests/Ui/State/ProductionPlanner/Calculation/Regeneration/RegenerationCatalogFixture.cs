@@ -7,8 +7,8 @@ using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatal
 namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 {
     /// <summary>
-    /// 使用済み品の再生を確かめる手組みのカタログ（v8 のゼオライト・金属シリコンの形）
-    /// Hand-built catalogs for spent-item regeneration (shaped like v8 zeolite and metal silicon)
+    /// v8のゼオライトと金属シリコンを模す
+    /// Models v8 zeolite and metal silicon.
     /// </summary>
     public static class RegenerationCatalogFixture
     {
@@ -59,8 +59,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             return new ProductionCatalog(ZeoliteRecipes(), ZeoliteSources(), ZeoliteLine().Belts, modules, 1, new HashSet<Guid>());
         }
 
-        // 再生の設定だけを持つ計画
-        // A plan carrying regeneration settings only
         public static ProductionPlanSnapshot PlanWith(IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanRegenerationSetting> regenerations)
         {
             return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d002"), "regen", targets, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), regenerations, Array.Empty<PlanNodePosition>());

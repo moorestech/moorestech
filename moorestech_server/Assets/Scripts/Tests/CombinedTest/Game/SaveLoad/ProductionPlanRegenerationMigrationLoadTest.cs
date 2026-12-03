@@ -15,8 +15,8 @@ using Tests.UnitTest.Game.ProductionPlan;
 
 namespace Tests.CombinedTest.Game.SaveLoad
 {
-    // 版13の計画入りセーブが実ロードで版14へ上がり、計画が再生の空欄つきで戻ることを検証
-    // Verify a version-13 save with a plan loads as version 14 and the plan returns with empty regeneration sections
+    // 版13を実ロードで版14へ移行し再生欄の空を確認
+    // Checks that a real v13 load migrates to v14 and initializes empty regeneration fields.
     public class ProductionPlanRegenerationMigrationLoadTest
     {
         private static readonly Guid PlanGuid = Guid.Parse("10000000-0000-4000-8000-000000000013");
@@ -40,8 +40,8 @@ namespace Tests.CombinedTest.Game.SaveLoad
         {
             var original = BuildVersion13Save().ToString();
 
-            // 一時ファイルをセーブパスにしてゲーム起動と同じ経路でロード
-            // Load through the same path as game start with a temporary file as the save
+            // 一時セーブをゲーム起動と同じ経路で読む
+            // Load the temporary save through the game startup path.
             Directory.CreateDirectory(_archiveRoot);
             var sourcePath = WorldDataDirectory.FromWorldRoot(_archiveRoot).SaveJsonFilePath;
             File.WriteAllText(sourcePath, original);
@@ -54,8 +54,8 @@ namespace Tests.CombinedTest.Game.SaveLoad
             Assert.AreEqual(sourcePath, configuredDirectory.SaveJsonFilePath);
             loadProvider.GetRequiredService<IWorldSaveDataLoader>().LoadOrInitialize();
 
-            // 計画は目標と工程の設定を保ったまま、再生の欄は空で戻る
-            // The plan keeps its targets and process settings; regeneration sections come back empty
+            // 既存設定を維持し再生欄は空
+            // Preserve existing plan data and leave regeneration fields empty.
             var plan = loadProvider.GetRequiredService<IProductionPlanLookup>().Plans.Single();
             Assert.AreEqual(PlanGuid, plan.PlanGuid);
             Assert.AreEqual("鉄", plan.Name);
@@ -67,8 +67,8 @@ namespace Tests.CombinedTest.Game.SaveLoad
             Assert.AreEqual(0, plan.RegenerationProcesses.Count);
             Assert.AreEqual(0, plan.RegenerationNodePositions.Count);
 
-            // 原本は版13として退避され、再保存は現在版
-            // The original is archived as version 13 and the re-save is at the current version
+            // 版13の原本を退避し現行版で再保存
+            // Archive the v13 original and re-save at the current version.
             Assert.AreEqual(original, File.ReadAllText(configuredDirectory.BackupSaveJsonPath(13)));
             var resaved = JObject.Parse(loadProvider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
             Assert.AreEqual(14, resaved["worldVersion"].Value<int>());

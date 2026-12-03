@@ -21,8 +21,8 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V13ToV14
             var plan = (JObject)result.Save["productionPlans"][0];
             Assert.AreEqual(0, ((JArray)plan["regenerationProcesses"]).Count);
             Assert.AreEqual(0, ((JArray)plan["regenerationNodePositions"]).Count);
-            // 変換後の計画はロードと同じ型変換と検証を通る
-            // The converted plan passes the same deserialization and validation as load
+            // ロードと同じ型変換・検証を通す
+            // Use the same deserialization and validation as load.
             Assert.IsTrue(ProductionPlanValidator.TryValidate(plan.ToObject<ProductionPlanJsonObject>(), out var reason), reason);
         }
 

@@ -30,8 +30,6 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
             var nodes = new List<PlanGraphNodeViewModel>();
             foreach (var process in result.Processes)
             {
-                // 選んだ工程キーと一致する箱だけを強調する
-                // Highlight only the box whose key matches the selection
                 var key = process.Key;
                 var previous = incoming[key].Distinct().ToList();
                 var isSelected = key.Equals(selected);

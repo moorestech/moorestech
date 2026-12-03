@@ -20,8 +20,8 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             var targets = new HashSet<MaterialKey>(plan.Targets.Select(t => MaterialKey.Item(t.ItemGuid)));
 
             var owners = solution.RecipeOwners(table);
-            // 再生工程は、戻す先の素材の通常工程の直後に並べる
-            // Regeneration processes follow the standard process of the material they restore
+            // 素材の通常工程の直後に再生工程を並べる
+            // Place regeneration directly after the material's standard process.
             var processes = new List<ProcessResult>();
             foreach (var material in solution.Materials)
             {

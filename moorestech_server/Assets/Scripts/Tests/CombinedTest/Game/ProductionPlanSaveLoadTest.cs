@@ -148,8 +148,8 @@ namespace Tests.CombinedTest.Game
             var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
             StringAssert.Contains("\"productionPlans\"", saveJson);
 
-            // 保存ファイルのキーと座標はモデルの再シリアライズを介さず確かめる
-            // Check the saved keys and coordinates directly in the JSON
+            // 座標とキーは保存JSONで直接検証
+            // Check keys and positions directly in the saved JSON.
             var json = JObject.Parse(saveJson)["productionPlans"].Single();
             var savedSetting = json["regenerationProcesses"].Single();
             Assert.AreEqual((int)PlanMaterialKindJson.Fluid, savedSetting["materialKind"].Value<int>());

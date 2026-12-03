@@ -65,8 +65,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             var plan = new ProductionPlanSnapshot(source.PlanGuid, source.Name, source.Targets, source.Belt, source.StandardProcesses, source.RegenerationSettings,
                 new[] { new PlanNodePosition(coal, new Vector2(1, 2)), new PlanNodePosition(charcoal, charcoalPosition) });
 
-            // 一方の変更後も、同素材の別レシピに保存された値が残る
-            // Updating one recipe preserves saved values for the other recipe of the same material
+            // 同素材の別レシピの座標は維持
+            // Preserve the position of the other recipe for the same material.
             var coalPosition = new Vector2(3, 4);
             Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, plan, coal, coalPosition, out var edited, out _));
             Assert.AreEqual(2, edited.NodePositions.Count);

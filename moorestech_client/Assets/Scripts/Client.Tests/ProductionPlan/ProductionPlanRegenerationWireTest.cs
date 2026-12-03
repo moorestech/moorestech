@@ -10,8 +10,8 @@ using UnityEngine;
 namespace Client.Tests.ProductionPlan
 {
     /// <summary>
-    /// 再生の設定と箱の位置が、送る形と受ける形を往復しても工程キーごとに戻ることを確かめる
-    /// Verifies regeneration settings and box positions survive the wire round trip per process key
+    /// 工程キー別に再生設定と座標を往復
+    /// Round-trips regeneration settings and positions by process key.
     /// </summary>
     public class ProductionPlanRegenerationWireTest
     {
@@ -31,8 +31,8 @@ namespace Client.Tests.ProductionPlan
                 new[] { new PlanRegenerationSetting(regeneration, new[] { Module, Guid.Empty }), new PlanRegenerationSetting(other, new[] { Guid.Empty, Module }), PlanRegenerationSetting.Default(empty) },
                 new[] { new PlanNodePosition(ProcessKey.Standard(Zeolite), new Vector2(1f, 2f)), new PlanNodePosition(regeneration, new Vector2(-3f, 4f)), new PlanNodePosition(other, new Vector2(5f, -6f)) });
 
-            // 省略される既定値と、レシピの異なる2つの液体キーを往復する
-            // Round-trip two different fluid recipe keys and an omitted default
+            // 液体の別レシピと省略した既定値を検証
+            // Checks separate fluid recipe keys and an omitted default.
             var wire = ProductionPlanWireWriter.ToWire(plan);
             Assert.AreEqual(2, wire.RegenerationProcesses.Count, "既定のままの再生の設定は送らない");
             var payload = MessagePackSerializer.Serialize(wire);

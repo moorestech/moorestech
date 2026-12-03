@@ -13,8 +13,8 @@ using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.Re
 namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 {
     /// <summary>
-    /// 再生工程のモジュールが台数と戻す量に効き、通常工程のモジュールとは別に持つことを確かめる（裁定 2026-12-04）
-    /// Verifies regeneration modules change machine count and returned amount, kept apart from the standard process's modules (ruling 2026-12-04)
+    /// 再生の台数・戻り量と通常設定との分離（裁定12月4日）
+    /// Checks regeneration machine count, returned amounts and independent settings (Dec 4 ruling).
     /// </summary>
     public class RegenerationModuleTest
     {
@@ -73,8 +73,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 再生のモジュールだけを替えても画面の工場は計算し直す()
         {
-            // 同じ工場で、設定件数を固定して装着内容と工程キーを一つずつ変える
-            // Reuse one factory and change the module and its process key separately, keeping the setting count fixed.
+            // 同じ工場・設定件数で装着とキーを比較
+            // Reuse the factory and hold the setting count fixed while varying the module and key separately.
             var otherRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b301");
             var otherKey = ProcessKey.Regeneration(PolySilicon, otherRecipe);
             var catalog = BuildTwoLines(otherRecipe);
@@ -109,8 +109,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 
             ProductionCatalog BuildTwoLines(Guid regenerationRecipe)
             {
-                // 独立した再生工程を追加し、付け替え先の装着結果も確認する
-                // Add an independent regeneration process so the destination's module effect is observable.
+                // 別の再生工程で移動先の効果も検証
+                // Use a separate regeneration process to verify the effect at the destination.
                 var zeolite = ZeoliteLine();
                 var recipes = zeolite.RecipesProducing(OxygenTank).Concat(zeolite.RecipesProducing(Zeolite)).Concat(new[]
                 {

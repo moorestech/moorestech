@@ -5,8 +5,8 @@ using Client.Game.InGame.ProductionPlan.Model;
 namespace Client.Ui.State.ProductionPlanner.Calculation
 {
     /// <summary>
-    /// 再生工程1つ（工程キー・再生レシピ・モジュール倍率・毎分の加工回数）と、その流量の導出
-    /// One regeneration process (key, recycling recipe, module multipliers, crafts per minute) and the derivation of its flows
+    /// 再生工程の毎分流量を導出
+    /// Derives the per-minute flows for a regeneration process.
     /// </summary>
     internal sealed class RegenerationRun
     {

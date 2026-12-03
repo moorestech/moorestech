@@ -6,8 +6,8 @@ using UnityEngine;
 namespace Client.Game.InGame.ProductionPlan.Model
 {
     /// <summary>
-    /// サーバーが持つ計画1件の不変の写し。計算結果はマスタと解放状態から毎回出す
-    /// Immutable copy of one server-held plan. Results are recomputed from master and unlock state.
+    /// サーバー計画の不変コピー。結果はマスタと解放状態で再計算
+    /// Immutable server plan copy; recompute results from master data and unlock state.
     /// </summary>
     public sealed class ProductionPlanSnapshot
     {
@@ -32,8 +32,8 @@ namespace Client.Game.InGame.ProductionPlan.Model
 
         public PlanStandardProcessSetting GetStandardProcessSetting(MaterialKey material)
         {
-            // 保存されていない工程は自動・モジュール無し・作る
-            // An unsaved process defaults to auto, no modules and produce.
+            // 未保存は自動・作る・モジュールなし
+            // Unsaved settings default to auto, produce and no modules.
             foreach (var process in StandardProcesses)
             {
                 if (process.Material.Equals(material)) return process;
@@ -50,8 +50,6 @@ namespace Client.Game.InGame.ProductionPlan.Model
             return PlanRegenerationSetting.Default(key);
         }
 
-        // モジュールの持ち主の工程から、保存されたモジュールの列を引く（通常は素材の設定、再生は再生の設定）
-        // Look up saved modules by the owning process (standard: the material's settings; regeneration: its own settings)
         public IReadOnlyList<Guid> ModulesOf(ProcessKey owner) => owner switch
         {
             StandardProcessKey standard => GetStandardProcessSetting(standard.Material).ModuleItemGuids,

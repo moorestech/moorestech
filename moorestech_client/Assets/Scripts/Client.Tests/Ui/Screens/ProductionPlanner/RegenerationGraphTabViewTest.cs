@@ -172,8 +172,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             simulate.FrameUpdate();
             var rows = _view.Query(className: rowClass).ToList();
             var recycled = rows.Single(row => Rates(row).Any(label => label.WordsText == "Recycled"));
-            // 合算では同素材の通常行、ツリーでは再生の枝の流量を確認する
-            // Check the standard material row in the merged list and the regeneration branch in the tree.
+            // 合算は通常行、ツリーは再生枝の流量
+            // Check flow on the standard row in the merged list and the regeneration branch in the tree.
             var rateRow = tab == ProductionPlannerTab.MergedList
                 ? rows.Single(row => row != recycled && MaterialName(row) == MaterialName(recycled))
                 : recycled;

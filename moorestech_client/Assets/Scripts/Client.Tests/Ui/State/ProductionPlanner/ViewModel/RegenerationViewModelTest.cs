@@ -14,8 +14,8 @@ using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.Re
 namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 {
     /// <summary>
-    /// 再生工程がグラフ・合算一覧・ツリーに通常工程と別の箱・行で出ることを確かめる
-    /// Verifies regeneration processes appear as boxes and rows separate from the standard process in the graph, merged list and tree
+    /// グラフ・合算・ツリーで再生を通常工程と分ける
+    /// Checks separate regeneration boxes and rows in the graph, merged list and tree.
     /// </summary>
     public class RegenerationViewModelTest
     {
@@ -40,8 +40,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             CollectionAssert.Contains(standard.PreviousKeys, regen.Key);
             Assert.IsTrue(graph.Edges.Any(e => e.FromKey == regen.Key && e.ToKey == standard.Key));
 
-            // 再生の工程キーを選ぶと再生の箱だけが強調される
-            // Selecting the regeneration key highlights only the regeneration box
+            // 再生キーで再生の箱だけを強調
+            // Highlight only the regeneration box for its key.
             var regenSelected = new PlanContext(context.Plan, context.Result, context.Catalog, regen.Result.Key, false);
             var nodes = PlanGraphBuilder.Build(regenSelected).Nodes;
             Assert.IsTrue(nodes.Single(n => n.Result.IsRegeneration).IsSelected);

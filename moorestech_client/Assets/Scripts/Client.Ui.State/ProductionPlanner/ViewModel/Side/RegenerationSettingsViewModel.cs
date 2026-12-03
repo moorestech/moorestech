@@ -5,8 +5,8 @@ using Client.Game.InGame.ProductionPlan.Model;
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 {
     /// <summary>
-    /// 再生工程の設定の VM（素材と再生レシピ・モジュールの枠だけ。作り方の候補と供給は持たない）
-    /// VM for regeneration settings (material, recycling recipe and module slots only; no route candidates or supply)
+    /// 作り方と供給の選択肢を持たない
+    /// Holds no route candidates or supply option.
     /// </summary>
     public sealed class RegenerationSettingsViewModel
     {

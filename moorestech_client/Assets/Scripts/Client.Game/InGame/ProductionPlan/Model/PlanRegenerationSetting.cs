@@ -5,8 +5,8 @@ using System.Linq;
 namespace Client.Game.InGame.ProductionPlan.Model
 {
     /// <summary>
-    /// 再生工程の設定（モジュールだけ。機械と作り方は再生レシピで決まる）
-    /// Settings of a regeneration process (modules only; the recycling recipe fixes machine and route)
+    /// 機械と作り方は再生レシピで決まる
+    /// The recycling recipe fixes the machine and route.
     /// </summary>
     public sealed class PlanRegenerationSetting
     {
