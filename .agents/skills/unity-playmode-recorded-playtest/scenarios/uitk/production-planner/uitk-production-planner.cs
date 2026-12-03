@@ -27,11 +27,6 @@ const string CrusherBlockName = "原始的な粉砕機";
 var crushRecipeGuid = System.Guid.Parse("38a31836-436b-4b09-9c36-912eff32d861");
 
 var options = new PlaytestRunOptions { Record = true };
-// 開幕演出がプレイヤーを移すため、演出を終えて足場に立たせてから録画を始める
-// Finish the opening sequence before placing the player on the scaffold and starting the recording
-await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitUntilLeftStory(4, 5f);
-PlaytestSetup.SetMapObjectsVisible(false);
-await PlaytestSetup.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
 return PlaytestRunner.Run("uitk-production-planner", options, async p =>
 {
     await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
@@ -47,7 +42,11 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
     if (!keyReached || Keyboard.current.f12Key.isPressed || !Keyboard.current.enabled || !Mouse.current.enabled)
         throw new System.InvalidOperationException($"プレイテストの注入入力が成立しない: {inputState}");
     p.Note($"注入入力確認: {inputState}");
+    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
+    await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
+    p.HideMapObjects();
+    p.WarpPlayer(new Vector3(0f, PlaytestSetup.GroundTopY + 1.5f, 0f));
     await p.Until(() => Mathf.Abs(p.PlayerPosition.y - PlaytestSetup.GroundTopY) < 0.2f, 10f, "アバターが撮影用の足場に着地する");
     var store = ClientDIContext.DIContainer.DIContainerResolver.Resolve<ClientProductionPlanStore>();
 
