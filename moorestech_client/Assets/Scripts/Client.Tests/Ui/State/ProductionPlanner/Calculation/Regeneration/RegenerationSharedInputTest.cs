@@ -110,8 +110,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             // Standard equipment yields one coal per minute; each regeneration craft consumes two and returns one.
             var recipes = new[]
             {
-                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) },
-                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 10), Amount(Coal, 1) }),
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1), Amount(AirTank, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 10) }),
+                BuildRecipe(DieRegenRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(AirTank, 1), Amount(Coal, 1) }),
                 BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
                 BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(Coal, 2) },
                     new[] { Amount(Zeolite, 1), Amount(Coal, 1) }),
@@ -134,12 +135,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 後の工程が全量を再投入する補助原料は前の工程に渡さない()
         {
-            // タンクから得る石炭1個でゼオライトを0.5回再生し、シリコンは自身の戻りだけで再生する
-            // One coal from the tank supports half a zeolite craft; silicon regeneration reuses all its own coal.
+            // 空気タンクの併産で得る石炭1個でゼオライトを0.5回再生し、シリコンは自身の戻りだけで再生する
+            // One coal from making the air tank supports half a zeolite craft; silicon regeneration reuses all its own coal.
             var recipes = new[]
             {
-                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 1) },
-                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(RejectedWafer, 1), Amount(Coal, 1) }),
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1), Amount(PolySilicon, 1), Amount(AirTank, 1) },
+                    new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(RejectedWafer, 1) }),
+                BuildRecipe(DieRegenRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(AirTank, 1), Amount(Coal, 1) }),
                 BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
                 BuildRecipe(SiliconNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(PolySilicon, 1) }),
                 BuildRecipe(ZeoliteRegenRecipe, Furnace, 4, new[] { Amount(SpentZeolite, 1), Amount(Coal, 2) }, new[] { Amount(Zeolite, 1) }),

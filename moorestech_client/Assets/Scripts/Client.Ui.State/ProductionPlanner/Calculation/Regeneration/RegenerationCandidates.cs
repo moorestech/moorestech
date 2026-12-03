@@ -30,22 +30,11 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (standard is RecipeProcess chosen && chosen.Recipe.BaseRecipeGuid == recipe.BaseRecipeGuid) continue;
                 if (recipe.Inputs.Any(input => input.Material.Equals(material))) continue;
                 var spent = new HashSet<MaterialKey>(RecyclingRecipeFilter.SpentInputs(catalog, recipe, material));
-                // 戻りのない原料は個別に発生元を辿る。独立調達できる補助原料が加工で戻る場合は再投入に使う
-                // Trace each non-returned input to its active origin; independently obtainable auxiliary inputs can reuse their own returns.
+                // 対象素材を使う通常工程から来た併産物は、別の採取候補があっても全量を回収する
+                // Collect the full input co-produced by an active ordinary process consuming the target, even when extraction is unlocked.
                 foreach (var input in recipe.Inputs)
                 {
-                    if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.IsCoproductFromConsuming(input.Material, material))
-                        spent.Add(input.Material);
-                }
-                // 戻らない回収原料がなければ、加工から戻る原料をすべて通常の併産分から回収する
-                // Without a non-returned spent input, collect all returned ingredients from ordinary co-production.
-                if (spent.All(input => 0 < recipe.OutputPerCraft(input)))
-                {
-                    foreach (var input in recipe.Inputs)
-                    {
-                        if (0 < recipe.OutputPerCraft(input.Material) && ordinary.IsCoproductFromConsuming(input.Material, material))
-                            spent.Add(input.Material);
-                    }
+                    if (!spent.Contains(input.Material) && ordinary.IsCoproductFromConsuming(input.Material, material)) spent.Add(input.Material);
                 }
                 if (spent.Count != 0) result.Add(new RegenerationCandidate(candidate, spent));
             }

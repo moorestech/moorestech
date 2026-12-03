@@ -78,6 +78,34 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.IsFalse(rows.Any(row => row.IsRecycled));
         }
 
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        [TestCase(true, true)]
+        public void 片方だけ戻る二つの回収原料は採取の解放にかかわらず全量を通常工程から取る(bool unlockSpent, bool unlockWafer)
+        {
+            var recipes = new[]
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(Zeolite, 1) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 1), Amount(RejectedWafer, 1) }),
+                BuildRecipe(ZeoliteNewRecipe, NewFurnace, 5, new[] { Amount(Stone, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, new[] { Amount(SpentZeolite, 3), Amount(RejectedWafer, 1) }, new[] { Amount(Zeolite, 1), Amount(SpentZeolite, 1) }),
+            };
+            var mined = new List<MaterialKey> { Stone };
+            if (unlockSpent) mined.Add(SpentZeolite);
+            if (unlockWafer) mined.Add(RejectedWafer);
+            var catalog = BuildCatalog(recipes, mined.Select(material => new ProductionSource(Miner, material, 60)).ToArray());
+            var plan = Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>());
+
+            // 原料の採取と再投入はともにゼロ。併産された使用済み品1個が再生1/3回を賄う
+            // No mining or internal reuse occurs: the one spent co-product covers a third of a craft.
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            var recovered = result.Processes.Single(row => row.IsRegeneration).ProducedPerMinute;
+            var reused = PlanTreeBuilder.Build(result, plan.Targets, out _).Where(row => row.IsRecycled).Sum(row => row.PerMinute);
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.IsTrue(result.TryGetProcess(RejectedWafer, out var wafer));
+            Assert.AreEqual((DemandSolveStatus.Converged, 1d / 3d, 0d, 0d, 0d), (result.Status, recovered, reused, spent.ProducedPerMinute, wafer.ProducedPerMinute));
+        }
+
         [Test]
         public void ウェハを石炭の回収原料に使う枝とゼオライトの補助原料に使う枝の由来を分ける()
         {
