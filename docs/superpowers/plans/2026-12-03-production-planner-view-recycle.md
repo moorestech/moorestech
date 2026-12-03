@@ -1662,7 +1662,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - `PlanTreeRow.IsRegeneration`、`MergedListRow.RegeneratedPerMinute`・`.AvailablePerMinute`
   - テスト用の `RegenerationCatalogFixture.ZeoliteLineWithCharcoal()`・`ZeoliteLineWith(IReadOnlyList<ProductionModule>)`・`PlanWith(targets, regenerations)`（Task 6 の L1 も使う）
 
-- [ ] **Step 1: 再生のテスト用カタログを書く**
+- [x] **Step 1: 再生のテスト用カタログを書く**
 
 `RegenerationCatalogFixture.cs`（機械は既存 `ProductionCatalogFixture` の `Miner`・`Crusher`・`Furnace`・`NewFurnace` を使う。sortPriority は Crusher・Furnace が 0、NewFurnace が 5。モジュールの枠は Furnace と NewFurnace が 2、Crusher は 0 なので、ゼオライトの再生はモジュールを試せる Furnace に置く）:
 
@@ -1780,7 +1780,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 
 候補順の確認（`ListCandidates` は sortPriority 降順→1 台の毎分出力降順→GUID）: ゼオライトは 石炭版の再生（Furnace・5 個/301 ティック≒19.9/分）→新規（Furnace・1 個/101 ティック≒11.9/分、GUID `…b102`）→木炭版の再生（同じ 11.9/分、GUID `…b10a`）。再生は循環するので自動の通常工程は新規。シリコンは ウェハ再生（8/81≒118.5/分）→ダイ再生（1/81≒14.8/分）→新規（1/161≒7.5/分）。通常工程は新規。
 
-- [ ] **Step 2: 計算のテストを書く**
+- [x] **Step 2: 計算のテストを書く**
 
 `RegenerationCalculatorTest.cs`:
 
@@ -2121,12 +2121,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 
 （期待値が合わないときは、期待値を書き換えずに `ProductionPlanModuleTest` のコメントにあるテスト用モジュールの倍率と `ProductionRecipe.CycleTicks` の丸めを確かめる。）
 
-- [ ] **Step 3: テストが落ちることを確かめる**
+- [x] **Step 3: テストが落ちることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `IsRegeneration`・`FromProcess`・`ModuleOwner`・`TryGetProcess(ProcessKey, …)` の再生の結果が無いのでコンパイルエラー（`TryGetProcess(ProcessKey, …)` 自体は Task 4 で足してある）
 
-- [ ] **Step 4: 工程の表に再生のモジュール倍率と「自動か」を足す**
+- [x] **Step 4: 工程の表に再生のモジュール倍率と「自動か」を足す**
 
 `ProcessTable.cs`:
 - フィールド `_modifiers` の下に `private readonly Dictionary<RegenerationProcessKey, ProcessModifiers> _regenerationModifiers = new();` を足す。
@@ -2148,7 +2148,7 @@ Expected: `IsRegeneration`・`FromProcess`・`ModuleOwner`・`TryGetProcess(Proc
         }
 ```
 
-- [ ] **Step 5: 再生の流量・回数の型を書く**
+- [x] **Step 5: 再生の流量・回数の型を書く**
 
 `Calculation/Regeneration/RegenerationFlows.cs`（ソルバー 3 か所〈`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment.BalanceFlows`〉が再生の流量を足し込むのは `SeedTotals` の 1 か所だけ。`CyclicRecipeBalance` に残る「充当を需要から引いて正味へ畳む」処理は再生の足し込みではなく既存の充当の畳み込みで、`SeedTotals` へは寄せない）:
 
@@ -2301,7 +2301,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-- [ ] **Step 6: 再生レシピの判定を取り出す**
+- [x] **Step 6: 再生レシピの判定を取り出す**
 
 `Rules/RecyclingRecipeFilter.cs` を次に置き換える（`FeedsWithoutConsuming` の判定は同値のまま。遡る探索は `Walk` の 1 本にし、`UnobtainableInputs` と `LeadsBackTo` が共有する。再生の割当用に、その素材を食う工程でしか賄えず、作り方を遡ると素材へ戻る入力＝使用済み品を返す `SpentInputs` を足す。作り方も採掘元も無い燃料〈未解放の石炭など〉は「得られない」が素材へ戻らないので使用済み品に数えず、普通の需要として未解放の箱に出す）:
 
@@ -2432,7 +2432,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-- [ ] **Step 7: ソルバーに再生の流量を通す**
+- [x] **Step 7: ソルバーに再生の流量を通す**
 
 `DemandSolution.cs` を次に置き換える:
 
@@ -2573,7 +2573,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
 テストの呼び出し `DemandSolver.Solve(targets, table)`（`ProductionPlanCalculatorTest.cs:77`、`DemandSolverTest.cs:194`、`ProductionBalanceRegressionTest.cs:27,92`、`ExactMaterialFlowTest.cs:22`）は第 3 引数に `RegenerationFlows.None` を足す。`new DemandSolution(` を他で呼んでいれば（`git grep -n "new DemandSolution(" moorestech_client/Assets/Scripts`）第 9 引数に空の辞書を足す。
 
-- [ ] **Step 8: 割当ループを書く**
+- [x] **Step 8: 割当ループを書く**
 
 `Calculation/Regeneration/RegenerationAssignment.cs`:
 
@@ -2711,7 +2711,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-- [ ] **Step 9: 結果の型に工程の識別子を足す**
+- [x] **Step 9: 結果の型に工程の識別子を足す**
 
 `ProcessResult.cs`（`ProcessResult` クラス）:
 - `public MaterialKey EquipmentOwner { get; }` を `public ProcessKey ModuleOwner { get; }`（モジュールの持ち主の工程。通常工程は持ち主の素材の `StandardProcessKey`、再生工程は自分のキー）に替え、2 つのコンストラクタの引数 `MaterialKey equipmentOwner` も `ProcessKey moduleOwner` にする（名前を替えて全使用箇所をコンパイルエラーにする）。
@@ -2750,7 +2750,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         public bool TryGetProcess(MaterialKey material, out ProcessResult process) => TryGetProcess(ProcessKey.Standard(material), out process);
 ```
 
-- [ ] **Step 10: 計算機で再生工程と矢印を出す**
+- [x] **Step 10: 計算機で再生工程と矢印を出す**
 
 `ProductionPlanCalculator.cs` を次に置き換える:
 
@@ -2889,7 +2889,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 }
 ```
 
-- [ ] **Step 11: 改名で壊れたテストの呼び出しを追従させる**
+- [x] **Step 11: 改名で壊れたテストの呼び出しを追従させる**
 
 `EquipmentOwner` の改名: `ProductionBalanceRegressionTest.cs:102` と `ProductionPlanMachineEditTest.cs:26` の `Assert.AreEqual(Ingot, byproduct.EquipmentOwner)` を `Assert.AreEqual(ProcessKey.Standard(Ingot), byproduct.ModuleOwner)` に、`ProductionPlannerTablesTest.cs:128` の `new ProcessResult(target.Process, target.Process.Material, …)` の第 2 引数を `ProcessKey.Standard(target.Process.Material)` にする（`using Client.Game.InGame.ProductionPlan.Model;` が無ければ足す）。`ProcessSettingsBuilderTest.cs:124` の `settings.EquipmentOwner` は VM の素材の欄なので変えない。
 
@@ -2898,7 +2898,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 Run: `git grep -n -e "\.From\b" -e "\.To\b" -- moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests/Ui`
 Expected: `PlanEdge` の旧名（`edge.From`・`edge.To` など）を使う行が、テストでは 0 件（`ProcessModifiers.From(` など `PlanEdge` 以外の `From` は対象外）。`ViewModel` 側の残りは Step 14〜17 で直し、Step 18 でまとめてコンパイルする。
 
-- [ ] **Step 12: v8 の実マスタで再生を確かめるテストを書く**
+- [x] **Step 12: v8 の実マスタで再生を確かめるテストを書く**
 
 `Calculation/V8/ProductionPlanV8RegenerationTest.cs`（`[Explicit]`。`ProductionPlanV8ConvergenceTest` と同じ準備）:
 
@@ -3017,7 +3017,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
 }
 ```
 
-- [ ] **Step 13: VM のテストを書く**
+- [x] **Step 13: VM のテストを書く**
 
 `RegenerationViewModelTest.cs`:
 
@@ -3108,7 +3108,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 14: 副産物と再生の受け取りを工程キーで数える**
+- [x] **Step 14: 副産物と再生の受け取りを工程キーで数える**
 
 `ProductionByproductFlow.cs` を次に置き換える:
 
@@ -3154,7 +3154,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 }
 ```
 
-- [ ] **Step 15: グラフの VM と自動配置を工程キーにする**
+- [x] **Step 15: グラフの VM と自動配置を工程キーにする**
 
 `PlanGraphViewModel.cs` の `PlanGraphNodeViewModel` を次にする（辺・グラフの型は変えない）:
 
@@ -3339,7 +3339,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
 }
 ```
 
-- [ ] **Step 16: ツリーと合算一覧・モジュールの引き継ぎを工程キーにする**
+- [x] **Step 16: ツリーと合算一覧・モジュールの引き継ぎを工程キーにする**
 
 `PlanTreeRow.cs` の `IsByproductSource` の下に足す:
 
@@ -3536,7 +3536,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
 Run: `git grep -n "EquipmentOwner" -- moorestech_client/Assets/Scripts`
 Expected: `ProcessSettingsViewModel`（VM の素材の欄）と `ProcessSettingsBuilderTest.cs:124` だけ。
 
-- [ ] **Step 17: グラフの画面の型を追従させる**
+- [x] **Step 17: グラフの画面の型を追従させる**
 
 `PlanGraphTabView.cs` の `UpdateRetainedNodes` の選択と位置を工程キーにする（再生の箱の押下の扱いは Task 6）:
 
@@ -3567,7 +3567,7 @@ Expected: `ProcessSettingsViewModel`（VM の素材の欄）と `ProcessSettings
 
 （箱の位置は計算に効かないので比べない。既存どおり。）
 
-- [ ] **Step 18: コンパイルし、生産計画のテストを全部通す**
+- [x] **Step 18: コンパイルし、生産計画のテストを全部通す**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: ErrorCount 0。残るエラーが `From`/`To`・`EdgesTo`・`Positions` の旧い使い方なら、このタスクの規則（素材と比べる箇所は `.Material`、工程を指す箇所は `ProcessKey`）で直す。
@@ -3578,7 +3578,7 @@ Expected: PASS（`[Explicit]` の V8 は除く）。既存テストで期待値�
 Run（v8 の実マスタ）: `.moorestech-external-revisions.json` の master ピン（今は `9d349f90`）の worktree `/Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-9d349f90` を `MOORES_PP_V8_SERVER_DIR=<その worktree>/server_v8` として Editor に渡して起動し直し（渡し方は `docs/development/macmini/unity-editor.md`）、`uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "Calculation\.V8"`
 Expected: `ProductionPlanV8RegenerationTest` と `ProductionPlanV8ConvergenceTest`（全品目の未収束 0 件）が PASS。この 2 件は負の需要を通した全品目の確認がここにしか無いので、未実行のままこのタスクを完了にしない。未収束が出たら品目名をメッセージから拾い、`[RegenerationBalance]` の警告が出ているかを `uloop get-logs --project-path ./moorestech_client --log-type Warning` で確かめる。
 
-- [ ] **Step 19: コミットする**
+- [x] **Step 19: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner/Graph/PlanGraphTabView.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs
@@ -4497,3 +4497,8 @@ planning 中に決めたこと（agent前提）:
 - **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移し、新しい `RecipeViewerOpenPlanTest` の「パネル内にある」Assert も「パネルの上端より上にある」に替える（Task 3 Step 7・検査 7-3）。
 - **0 件の画面は ADR 追補どおり既存の案内文（「新しい計画」かレシピビューアの「生産計画に追加」で作れる）を出し、「＋目標を追加」は出さない。** 0 件では目標を足す先の計画が無いため（検査 7-1）。
 - **録画テストは必要（ランタイムの UI と実マスタの計算・セーブを往復する再生の設定と位置に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
+
+### 実装時に確認した再生の収支
+
+- 再生前の通常工程の発見順を各回へ渡し、後から需要に入った使用済み品へ共有設備の持ち主が移らないようにする。実装の初回検証で v8 の69品目中20品目が未収束となり、この補正後は0件。
+- 素材ごとに前回の割当を取り消して選び直し、採用した全入出力をすぐ反映する。他の再生が使う補助原料も需要に含め、同じ需要を二重に満たさない。回収原料は通常工程由来の余りから取り、補助原料は使える再生由来の余りを先に充てる。両方の使い道がある副産物を二重に配らず、別の通常工程の副産物に依存する補助原料は残量までに抑える。
