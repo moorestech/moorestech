@@ -477,3 +477,1135 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 （`.meta` は Unity がコンパイル時に作ったものだけを足す。無ければ 2 行目の `git add` は飛ばす。）
+
+### Task 4: 計算に再生工程を足す（ProcessKey・割当ループ）
+
+**Files:**
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Keys/ProcessKey.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Regeneration/RegenerationFlows.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Regeneration/RegenerationRun.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Regeneration/RegenerationRuns.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Regeneration/RegenerationAssignment.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Regeneration/RegenerationBalance.cs`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Rules/RecyclingRecipeFilter.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/DemandSolver.cs:15,55-60,82-95`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/DemandSolution.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Rules/CyclicRecipeBalance.cs:15-21`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/Rules/DemandEquipment.cs:30-60`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanCalculator.cs`（全体）
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProcessResult.cs:33-75`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/PlanEdge.cs:5-9,46-71`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanResult.cs:49-53`
+- Modify（呼び出しの追従のみ）: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionPlanCalculatorTest.cs`、`.../Calculation/DemandSolverTest.cs`、`.../Calculation/ProductionBalanceRegressionTest.cs`、`.../Calculation/ExactMaterialFlowTest.cs`、`moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/Regeneration/RegenerationCatalogFixture.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/Regeneration/RegenerationCalculatorTest.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/Regeneration/RegenerationGuardTest.cs`
+- Create: `moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation/V8/ProductionPlanV8RegenerationTest.cs`
+
+**Interfaces:**
+- Consumes: 既存 `ProcessResolver.ListCandidates(ProductionCatalog, MaterialKey)`（候補順＝自動選定の順）、`RecipeProcess.IsAutoCycleFallback`、`ProductionRecipe.BaseRecipeGuid/RecipeGuid/OutputPerCraft/InputPerCraft/CycleTicks`、`MaterialRunRatio`
+- Produces（Task 5 が使う）:
+  - `public readonly struct ProcessKey : IEquatable<ProcessKey>` — `MaterialKey Material`、`ProcessRole Role`、`static ProcessKey Standard(MaterialKey)`、`static ProcessKey Regeneration(MaterialKey, Guid recipeGuid)`、`string ToNodeKey()`
+  - `public enum ProcessRole { Standard, Regeneration }`
+  - `ProcessResult.Key`（`ProcessKey`）、`ProcessResult.IsRegeneration`（`bool`）
+  - `PlanEdge.FromProcess` / `PlanEdge.ToProcess`（`ProcessKey`。旧 `From`/`To` は消す）、`PlanEdgeKind.Regeneration`（再生工程→素材の通常工程）
+  - `ProductionPlanResult.TryGetProcess(MaterialKey, out ProcessResult)` は通常工程だけを返す
+  - `internal static DemandSolution DemandSolver.Solve(IReadOnlyList<PlanTarget>, ProcessTable, RegenerationFlows)`（再生なしは `RegenerationFlows.None`）
+
+- [ ] **Step 1: 再生のテスト用カタログを書く**
+
+`RegenerationCatalogFixture.cs`（機械は既存 `ProductionCatalogFixture` の `Miner`・`Crusher`・`Furnace`・`NewFurnace` を使う。どれも sortPriority は Crusher・Furnace が 0、NewFurnace が 5）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
+{
+    /// <summary>
+    /// 使用済み品の再生を確かめる手組みのカタログ（v8 のゼオライト・金属シリコンの形）
+    /// Hand-built catalogs for spent-item regeneration (shaped like v8 zeolite and metal silicon)
+    /// </summary>
+    public static class RegenerationCatalogFixture
+    {
+        public static readonly MaterialKey AirTank = Item("00000000-0000-0000-0000-00000000a101");
+        public static readonly MaterialKey OxygenTank = Item("00000000-0000-0000-0000-00000000a102");
+        public static readonly MaterialKey Zeolite = Item("00000000-0000-0000-0000-00000000a103");
+        public static readonly MaterialKey SpentZeolite = Item("00000000-0000-0000-0000-00000000a104");
+        public static readonly MaterialKey Stone = Item("00000000-0000-0000-0000-00000000a105");
+        public static readonly MaterialKey Coal = Item("00000000-0000-0000-0000-00000000a106");
+        public static readonly MaterialKey Sand = Item("00000000-0000-0000-0000-00000000a107");
+        public static readonly MaterialKey Silicon = Item("00000000-0000-0000-0000-00000000a108");
+        public static readonly MaterialKey Wafer = Item("00000000-0000-0000-0000-00000000a109");
+        public static readonly MaterialKey Chip = Item("00000000-0000-0000-0000-00000000a10a");
+        public static readonly MaterialKey FailedWafer = Item("00000000-0000-0000-0000-00000000a10b");
+        public static readonly MaterialKey Die = Item("00000000-0000-0000-0000-00000000a10c");
+        public static readonly MaterialKey FailedDie = Item("00000000-0000-0000-0000-00000000a10d");
+
+        public static readonly Guid OxygenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b101");
+        public static readonly Guid ZeoliteNewRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b102");
+        public static readonly Guid ZeoliteRegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b103");
+        public static readonly Guid SiliconNewRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b104");
+        public static readonly Guid WaferRegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b108");
+        public static readonly Guid DieRegenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b109");
+
+        // 酸素1回でゼオライト2個が使用済みになる。再生は15秒で5個戻し（石炭1個）、新規は5秒で1個
+        // One oxygen craft spends 2 zeolite; regen returns 5 in 15 s (1 coal), new makes 1 in 5 s
+        public static ProductionCatalog ZeoliteLine()
+        {
+            var recipes = new List<ProductionRecipe>
+            {
+                BuildRecipe(OxygenRecipe, NewFurnace, 10, new[] { Amount(AirTank, 1), Amount(Zeolite, 2) }, new[] { Amount(OxygenTank, 1), Amount(SpentZeolite, 2) }),
+                BuildRecipe(ZeoliteNewRecipe, Furnace, 5, new[] { Amount(Stone, 1), Amount(Coal, 1) }, new[] { Amount(Zeolite, 1) }),
+                BuildRecipe(ZeoliteRegenRecipe, Crusher, 15, new[] { Amount(SpentZeolite, 5), Amount(Coal, 1) }, new[] { Amount(Zeolite, 5) }),
+            };
+            return BuildCatalog(recipes, new[] { new ProductionSource(Miner, AirTank, 60), new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Coal, 60) });
+        }
+
+        // 露光1回で失敗ウェハ1枚、切断1回で失敗ダイ300個。再生はウェハ1枚→シリコン8、ダイ60個→シリコン1。新規は砂2→シリコン1
+        // One exposure yields 1 failed wafer, one cut 300 failed dies; regen: wafer 1 -> silicon 8, dies 60 -> silicon 1; new: sand 2 -> silicon 1
+        public static ProductionCatalog SiliconLine()
+        {
+            var recipes = new List<ProductionRecipe>
+            {
+                BuildRecipe(SiliconNewRecipe, Furnace, 8, new[] { Amount(Sand, 2) }, new[] { Amount(Silicon, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b105"), Furnace, 8, new[] { Amount(Silicon, 10) }, new[] { Amount(Wafer, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b106"), NewFurnace, 10, new[] { Amount(Wafer, 1) }, new[] { Amount(Chip, 1), Amount(FailedWafer, 1) }),
+                BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b107"), NewFurnace, 10, new[] { Amount(Chip, 1) }, new[] { Amount(Die, 300), Amount(FailedDie, 300) }),
+                BuildRecipe(WaferRegenRecipe, Crusher, 4, new[] { Amount(FailedWafer, 1) }, new[] { Amount(Silicon, 8) }),
+                BuildRecipe(DieRegenRecipe, Crusher, 4, new[] { Amount(FailedDie, 60) }, new[] { Amount(Silicon, 1) }),
+            };
+            return BuildCatalog(recipes, new[] { new ProductionSource(Miner, Sand, 60) });
+        }
+
+        private static MaterialKey Item(string guid) => MaterialKey.Item(Guid.Parse(guid));
+    }
+}
+```
+
+候補順の確認（`ListCandidates` は sortPriority 降順→1 台の毎分出力降順→GUID）: ゼオライトは 再生（Crusher・5 個/301 ティック≒19.9/分）→新規（Furnace・1 個/101 ティック≒11.9/分）。再生は循環するので自動の通常工程は新規。シリコンは ウェハ再生（8/81≒118.5/分）→ダイ再生（1/81≒14.8/分）→新規（1/161≒7.5/分）。通常工程は新規。
+
+- [ ] **Step 2: 計算のテストを書く**
+
+`RegenerationCalculatorTest.cs`:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
+{
+    /// <summary>
+    /// 計画内で出る使用済み品が再生工程に回り、不足分だけ通常の作り方で補うことを確かめる（ADR 0108 追補 2026-12-03）
+    /// Verifies spent items made in the plan feed regeneration and only the shortfall uses the normal route (ADR 0108 addendum 2026-12-03)
+    /// </summary>
+    public class RegenerationCalculatorTest
+    {
+        [Test]
+        public void 使用済みゼオライトは全量再生に回り新規は0になる()
+        {
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var regen = Single(result, Zeolite);
+            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe), regen.Key);
+            Assert.AreEqual(12d, regen.ProducedPerMinute, 1e-9, "酸素 6 回 × 使用済み 2 個 = 12 個を 15 秒 5 個の再生で 2.4 回");
+            Assert.AreEqual(2.4d * 301d / 1200d, regen.MachineCount, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            Assert.AreEqual(ZeoliteNewRecipe, ((RecipeProcess)standard.Process).Recipe.RecipeGuid, "新規の自動選定は従来どおり循環しない方");
+            Assert.AreEqual(0d, standard.ProducedPerMinute, 1e-9);
+            Assert.AreEqual(0d, standard.SurplusPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.AreEqual(0d, spent.SurplusPerMinute, 1e-9, "使用済みは使い切る");
+            Assert.IsTrue(result.TryGetProcess(Coal, out var coal));
+            Assert.AreEqual(2.4d, coal.ProducedPerMinute, 1e-9, "再生 1 回に石炭 1 個");
+
+            // 再生工程は素材の通常工程の直後に並び、矢印は 入力→再生→素材
+            // The regeneration process follows the standard one; arrows run inputs -> regeneration -> material
+            var index = result.Processes.ToList().IndexOf(standard);
+            Assert.AreSame(regen, result.Processes[index + 1]);
+            var into = result.Edges.Single(e => e.Kind == PlanEdgeKind.Regeneration);
+            Assert.AreEqual(regen.Key, into.FromProcess);
+            Assert.AreEqual(ProcessKey.Standard(Zeolite), into.ToProcess);
+            Assert.AreEqual(12d, into.PerMinute, 1e-9);
+            Assert.AreEqual(12d, result.Edges.Single(e => e.ToProcess.Equals(regen.Key) && e.FromProcess.Equals(ProcessKey.Standard(SpentZeolite))).PerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 再生で足りない分だけ新規で作る()
+        {
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6), Target(Zeolite, 3) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.AreEqual(12d, Single(result, Zeolite).ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
+            Assert.AreEqual(3d, standard.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Coal, out var coal));
+            Assert.AreEqual(5.4d, coal.ProducedPerMinute, 1e-9, "新規 3 個＋再生 2.4 回");
+        }
+
+        [Test]
+        public void 再生レシピが複数あれば候補順に割り当て需要を超えない()
+        {
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(Die, 300) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
+            CollectionAssert.AreEqual(new[] { ProcessKey.Regeneration(Silicon, WaferRegenRecipe), ProcessKey.Regeneration(Silicon, DieRegenRecipe) }, regens.Select(p => p.Key).ToArray(), "ウェハの再生（候補の先頭）から割り当てる");
+            Assert.AreEqual(8d, regens[0].ProducedPerMinute, 1e-9, "失敗ウェハ 1 枚 → 8 個");
+            Assert.AreEqual(2d, regens[1].ProducedPerMinute, 1e-9, "シリコンの需要 10 の残り 2 だけ");
+            Assert.IsTrue(result.TryGetProcess(Silicon, out var standard));
+            Assert.AreEqual(0d, standard.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(FailedDie, out var dies));
+            Assert.AreEqual(180d, dies.SurplusPerMinute, 1e-9, "300 個のうち再生 2 回 × 60 個だけ使い、残りは余剰");
+            Assert.IsTrue(result.TryGetProcess(FailedWafer, out var wafers));
+            Assert.AreEqual(0d, wafers.SurplusPerMinute, 1e-9);
+        }
+
+        [Test]
+        public void シリコンも目標にすると再生と新規が両方動く()
+        {
+            var result = ProductionPlanCalculator.Calculate(SiliconLine(), Plan(new[] { Target(Die, 300), Target(Silicon, 30) }, Array.Empty<PlanProcessSetting>()));
+
+            var regens = result.Processes.Where(p => p.IsRegeneration).ToList();
+            Assert.AreEqual(8d, regens[0].ProducedPerMinute, 1e-9);
+            Assert.AreEqual(5d, regens[1].ProducedPerMinute, 1e-9, "失敗ダイ 300 個 ÷ 60 = 5 回");
+            Assert.IsTrue(result.TryGetProcess(Silicon, out var standard));
+            Assert.AreEqual(27d, standard.ProducedPerMinute, 1e-9, "需要 40 − 再生 13");
+            Assert.IsTrue(result.TryGetProcess(Sand, out var sand));
+            Assert.AreEqual(54d, sand.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(FailedDie, out var dies));
+            Assert.AreEqual(0d, dies.SurplusPerMinute, 1e-9);
+        }
+
+        private static ProcessResult Single(ProductionPlanResult result, MaterialKey material) => result.Processes.Single(p => p.IsRegeneration && p.Key.Material.Equals(material));
+    }
+}
+```
+
+`RegenerationGuardTest.cs`（二重計上しない場合と、再生が無い計画が変わらないこと）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using NUnit.Framework;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
+{
+    /// <summary>
+    /// 供給・手動の再生・循環レシピの代用では再生工程を足さず、使用済み品の無い計画は変わらないことを確かめる
+    /// Verifies no regeneration is added for supply, a manual regen choice or a looping fallback, and plans without spent items are unchanged
+    /// </summary>
+    public class RegenerationGuardTest
+    {
+        [Test]
+        public void 素材を計算しないにすると再生せず使用済みは余剰になる()
+        {
+            var supply = new PlanProcessSetting(Zeolite, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
+            var result = ProductionPlanCalculator.Calculate(ZeoliteLine(), Plan(new[] { Target(OxygenTank, 6) }, new[] { supply }));
+
+            Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
+            Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+            Assert.AreEqual(12d, spent.SurplusPerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 手動で再生レシピを選ぶと従来どおり未収束で再生工程は足さない()
+        {
+            var manual = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, new[] { manual }));
+
+            Assert.AreEqual(DemandSolveStatus.NotConverged, result.Status);
+            Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
+        }
+
+        [Test]
+        public void 循環レシピで代用している素材には再生を足さない()
+        {
+            var result = ProductionPlanCalculator.Calculate(TankCycle(), Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration && p.Process is RecipeProcess { IsAutoCycleFallback: true }));
+            foreach (var process in result.Processes.Where(p => p.IsRegeneration))
+            {
+                Assert.IsTrue(result.TryGetProcess(process.Key.Material, out var standard));
+                Assert.IsFalse(standard.IsAutoCycleFallback, $"{process.Key} は循環レシピで代用している素材に足された");
+            }
+        }
+
+        [Test]
+        public void グラフェンの使用済みインゴットは全量再生に回る()
+        {
+            // 既存の RegenCycle（v8 の銅板と同じ形）。インゴットは新規 0、再生 30
+            // Existing RegenCycle (same shape as v8 copper plate): ingot new 0, regen 30
+            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Graphene, 30) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
+            var regen = result.Processes.Single(p => p.IsRegeneration);
+            Assert.AreEqual(ProcessKey.Regeneration(Ingot, RegenRecipe), regen.Key);
+            Assert.AreEqual(30d, regen.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(0d, ingot.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(result.TryGetProcess(Ore, out var ore));
+            Assert.AreEqual(0d, ore.ProducedPerMinute, 1e-9);
+        }
+
+        [Test]
+        public void 使用済み品の出ない計画は再生工程を持たない()
+        {
+            var result = ProductionPlanCalculator.Calculate(RegenCycle(), Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>()));
+
+            Assert.IsFalse(result.Processes.Any(p => p.IsRegeneration));
+            Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
+            Assert.AreEqual(10d, ingot.ProducedPerMinute, 1e-9);
+        }
+    }
+}
+```
+
+`TankCycle` の目標（`Oxygen`）は `ProductionCatalogFixture.TankCycle` の既存テスト（`ProcessResolverTest` の「全候補が循環するなら先頭を採りログに出す」）と同じ素材を使う。目標の素材名が違えばそのテストが使う目標に合わせ、`LogAssert` でそのテストと同じ警告を受ける（警告が出る経路なので `LogAssert.Expect` を同じ文言で足す）。
+
+- [ ] **Step 3: テストが落ちることを確かめる**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: `ProcessKey`・`IsRegeneration`・`FromProcess` が無いのでコンパイルエラー
+
+- [ ] **Step 4: `ProcessKey` を書く**
+
+`Calculation/Keys/ProcessKey.cs`:
+
+```csharp
+using System;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    public enum ProcessRole
+    {
+        Standard,
+        Regeneration,
+    }
+
+    /// <summary>
+    /// 計算結果の工程の識別子。通常工程は素材ごとに1つ、再生工程は素材と再生レシピの組で1つ
+    /// Identity of a calculated process: one standard process per material, one regeneration process per material and recycling recipe
+    /// </summary>
+    public readonly struct ProcessKey : IEquatable<ProcessKey>
+    {
+        public MaterialKey Material { get; }
+        public ProcessRole Role { get; }
+        private readonly Guid _regenerationRecipe;
+
+        private ProcessKey(MaterialKey material, ProcessRole role, Guid regenerationRecipe)
+        {
+            Material = material;
+            Role = role;
+            _regenerationRecipe = regenerationRecipe;
+        }
+
+        public static ProcessKey Standard(MaterialKey material) => new(material, ProcessRole.Standard, Guid.Empty);
+        public static ProcessKey Regeneration(MaterialKey material, Guid recipeGuid) => new(material, ProcessRole.Regeneration, recipeGuid);
+
+        // 通常工程は素材のキーのまま（保存済みの箱の位置と既存の testid に一致させる）
+        // Standard processes keep the material key (matching saved box positions and existing testids)
+        public string ToNodeKey() => Role == ProcessRole.Standard ? Material.ToNodeKey() : $"{Material.ToNodeKey()}/regeneration:{_regenerationRecipe:N}";
+
+        public bool Equals(ProcessKey other) => Material.Equals(other.Material) && Role == other.Role && _regenerationRecipe == other._regenerationRecipe;
+        public override bool Equals(object obj) => obj is ProcessKey other && Equals(other);
+        public override int GetHashCode() => HashCode.Combine(Material, Role, _regenerationRecipe);
+        public override string ToString() => ToNodeKey();
+    }
+}
+```
+
+- [ ] **Step 5: 再生の流量・回数の型を書く**
+
+`Calculation/Regeneration/RegenerationFlows.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 再生工程が足す需要（使用済み品・燃料）と戻す量（素材）。ソルバーには符号付きの追加流量として渡す
+    /// Demand added by regeneration (spent items, fuel) and the amount it returns (materials); fed to the solver as signed extra flows
+    /// </summary>
+    internal sealed class RegenerationFlows
+    {
+        public static readonly RegenerationFlows None = new(new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>());
+
+        public IReadOnlyDictionary<MaterialKey, MaterialRunRatio> Demand { get; }
+        public IReadOnlyDictionary<MaterialKey, MaterialRunRatio> Supply { get; }
+
+        public RegenerationFlows(IReadOnlyDictionary<MaterialKey, MaterialRunRatio> demand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> supply)
+        {
+            Demand = demand;
+            Supply = supply;
+        }
+
+        public MaterialRunRatio DemandOf(MaterialKey material) => Demand.TryGetValue(material, out var amount) ? amount : default;
+        public MaterialRunRatio SupplyOf(MaterialKey material) => Supply.TryGetValue(material, out var amount) ? amount : default;
+    }
+}
+```
+
+`Calculation/Regeneration/RegenerationRun.cs`:
+
+```csharp
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 再生工程1つ（素材・再生レシピ・毎分の加工回数）
+    /// One regeneration process (material, recycling recipe, crafts per minute)
+    /// </summary>
+    internal sealed class RegenerationRun
+    {
+        public ProcessKey Key { get; }
+        public RecipeProcess Process { get; }
+        public MaterialRunRatio Runs { get; }
+
+        public RegenerationRun(RecipeProcess process, MaterialRunRatio runs)
+        {
+            Key = ProcessKey.Regeneration(process.Material, process.Recipe.RecipeGuid);
+            Process = process;
+            Runs = runs;
+        }
+    }
+}
+```
+
+`Calculation/Regeneration/RegenerationRuns.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 計画の再生工程の一覧と、それが足す流量
+    /// The plan's regeneration processes and the flows they add
+    /// </summary>
+    internal sealed class RegenerationRuns
+    {
+        public static readonly RegenerationRuns None = new(Array.Empty<RegenerationRun>());
+
+        public IReadOnlyList<RegenerationRun> Runs { get; }
+        public RegenerationFlows Flows { get; }
+
+        public RegenerationRuns(IReadOnlyList<RegenerationRun> runs)
+        {
+            // 再生はモジュールを付けないので、レシピの数量そのままで流量を出す
+            // Regeneration carries no modules, so flows use the recipe amounts as they are
+            Runs = runs;
+            var demand = new Dictionary<MaterialKey, MaterialRunRatio>();
+            var supply = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var run in runs)
+            {
+                foreach (var input in run.Process.Recipe.Inputs) Add(demand, input.Material, run.Runs * MaterialRunRatio.FromDouble(input.Amount));
+                foreach (var output in run.Process.Recipe.Outputs) Add(supply, output.Material, run.Runs * MaterialRunRatio.FromDouble(output.Amount));
+            }
+            Flows = new RegenerationFlows(demand, supply);
+        }
+
+        public bool SameAs(RegenerationRuns other)
+        {
+            if (Runs.Count != other.Runs.Count) return false;
+            for (var i = 0; i < Runs.Count; i++)
+            {
+                if (!Runs[i].Key.Equals(other.Runs[i].Key) || Runs[i].Runs.CompareTo(other.Runs[i].Runs) != 0) return false;
+            }
+            return true;
+        }
+
+        private static void Add(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio addition)
+            => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
+    }
+}
+```
+
+- [ ] **Step 6: 再生レシピの判定を取り出す**
+
+`Rules/RecyclingRecipeFilter.cs` を次に置き換える（`FeedsWithoutConsuming` の判定は同値。ループの原因になる入力を返す `LoopingInputs` を足す）:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 再生レシピ（入力がその素材を食う工程でしか賄えずループに陥るもの）を見分ける
+    /// Detects recycling recipes (an input only obtainable by consuming the material, which loops)
+    /// </summary>
+    internal static class RecyclingRecipeFilter
+    {
+        private static readonly IReadOnlyDictionary<MaterialKey, ResolvedProcess> NoSelections = new Dictionary<MaterialKey, ResolvedProcess>();
+
+        internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        {
+            return LoopingInputs(catalog, recipe, material, NoSelections).Count == 0;
+        }
+
+        internal static bool FeedsWithoutConsuming(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
+        {
+            return LoopingInputs(catalog, recipe, material, selected).Count == 0;
+        }
+
+        // 再生工程の割当用。その素材を食わずには得られない入力（使用済み品など）
+        // For regeneration: inputs that cannot be obtained without consuming the material (spent items etc.)
+        internal static IReadOnlyCollection<MaterialKey> LoopingInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material)
+        {
+            return LoopingInputs(catalog, recipe, material, NoSelections);
+        }
+
+        private static IReadOnlyCollection<MaterialKey> LoopingInputs(ProductionCatalog catalog, ProductionRecipe recipe, MaterialKey material, IReadOnlyDictionary<MaterialKey, ResolvedProcess> selected)
+        {
+            // 入力から遡れる素材を集め、その素材を食わずに得られるものを不動点で広げる
+            // Collect materials reachable from the inputs, then grow the set obtainable without consuming the material to a fixed point
+            var reachesMaterial = false;
+            var reachable = CollectReachable();
+
+            // 入力からこの素材へ戻る道が無ければループしようがない（未解放で止まるだけの候補も順位どおり採る）
+            // With no path from the inputs back to this material it cannot loop (a candidate that only stops at locked materials keeps its rank)
+            if (!reachesMaterial) return Array.Empty<MaterialKey>();
+            var obtainable = new HashSet<MaterialKey>();
+            var changed = true;
+            while (changed)
+            {
+                changed = false;
+                foreach (var candidate in reachable)
+                {
+                    if (obtainable.Contains(candidate) || !IsObtainable(candidate)) continue;
+                    obtainable.Add(candidate);
+                    changed = true;
+                }
+            }
+            return recipe.Inputs.Select(input => input.Material).Where(input => input.Equals(material) || !obtainable.Contains(input)).Distinct().ToArray();
+
+            #region Internal
+
+            HashSet<MaterialKey> CollectReachable()
+            {
+                var found = new HashSet<MaterialKey>();
+                var queue = new Queue<MaterialKey>();
+                foreach (var input in recipe.Inputs) queue.Enqueue(input.Material);
+                while (0 < queue.Count)
+                {
+                    var next = queue.Dequeue();
+                    if (next.Equals(material))
+                    {
+                        reachesMaterial = true;
+                        continue;
+                    }
+                    if (!found.Add(next)) continue;
+                    foreach (var producer in RecipesFor(next))
+                    {
+                        foreach (var input in producer.Inputs) queue.Enqueue(input.Material);
+                    }
+                }
+                return found;
+            }
+
+            bool IsObtainable(MaterialKey candidate)
+            {
+                // 採掘・ポンプか入力が全部得られるレシピがある。作り方の無い素材は数えない（数えると自動が別の経路を選んだときにループを見逃す）
+                // Has a miner/pump or a fully fed recipe; no-way materials do not count (counting them misses loops when auto picks another route)
+                var hasSource = selected.TryGetValue(candidate, out var process) ? process is SourceProcess : 0 < catalog.SourcesFor(candidate).Count;
+                if (hasSource) return true;
+                foreach (var producer in RecipesFor(candidate))
+                {
+                    if (AllInputsIn(producer)) return true;
+                }
+                return false;
+            }
+
+            IReadOnlyList<ProductionRecipe> RecipesFor(MaterialKey candidate)
+            {
+                // 確定した工程はその枝だけを辿り、まだ決まっていない素材は全候補を調べる
+                // Traverse only the selected branch for decided materials, and every candidate for undecided materials
+                if (!selected.TryGetValue(candidate, out var process)) return catalog.RecipesProducing(candidate);
+                return process is RecipeProcess producer ? new[] { producer.Recipe } : Array.Empty<ProductionRecipe>();
+            }
+
+            bool AllInputsIn(ProductionRecipe target)
+            {
+                foreach (var input in target.Inputs)
+                {
+                    if (input.Material.Equals(material) || !obtainable.Contains(input.Material)) return false;
+                }
+                return true;
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+- [ ] **Step 7: ソルバーに再生の流量を通す**
+
+`DemandSolution.cs` を次に置き換える:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    public enum DemandSolveStatus
+    {
+        Converged,
+        NotConverged,
+    }
+
+    /// <summary>
+    /// 需要の解。RunRate はレシピなら毎分の加工回数、それ以外は毎分量
+    /// Demand solution; RunRate is crafts per minute for recipes, amount per minute otherwise
+    /// </summary>
+    public sealed class DemandSolution
+    {
+        public DemandSolveStatus Status { get; }
+        public IReadOnlyDictionary<MaterialKey, double> RunRate { get; }
+        internal IReadOnlyDictionary<MaterialKey, double> MachineCounts { get; }
+        internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactRates { get; }
+        internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactDemand { get; }
+        internal IReadOnlyDictionary<MaterialKey, MaterialRunRatio> ExactCredit { get; }
+        public IReadOnlyDictionary<MaterialKey, double> GrossDemand { get; }
+        public IReadOnlyDictionary<MaterialKey, double> ByproductCredit { get; }
+        public IReadOnlyList<MaterialKey> Materials { get; }
+
+        internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials)
+            : this(status, runRate, machineCounts, grossDemand, byproductCredit, materials, new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>(), new Dictionary<MaterialKey, MaterialRunRatio>())
+        {
+        }
+
+        internal DemandSolution(DemandSolveStatus status, IReadOnlyDictionary<MaterialKey, double> runRate, IReadOnlyDictionary<MaterialKey, double> machineCounts, IReadOnlyDictionary<MaterialKey, double> grossDemand, IReadOnlyDictionary<MaterialKey, double> byproductCredit, IReadOnlyList<MaterialKey> materials,
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactDemand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactCredit)
+        {
+            Status = status;
+            RunRate = runRate;
+            MachineCounts = machineCounts;
+            ExactRates = exactRates;
+            ExactDemand = exactDemand;
+            ExactCredit = exactCredit;
+            GrossDemand = grossDemand;
+            ByproductCredit = byproductCredit;
+            Materials = materials;
+        }
+
+        // 再生の割当が収まらなかったとき、最後の解を未収束として出す
+        // Show the last solution as not converged when the regeneration assignment did not settle
+        internal DemandSolution AsNotConverged() => new(DemandSolveStatus.NotConverged, RunRate, MachineCounts, GrossDemand, ByproductCredit, Materials, ExactRates, ExactDemand, ExactCredit);
+    }
+}
+```
+
+`DemandSolver.cs`:
+- 15 行目のシグネチャを `internal static DemandSolution Solve(IReadOnlyList<PlanTarget> targets, ProcessTable table, RegenerationFlows regeneration)` にする（クラスは `public static` のまま）。
+- `Accumulate` の `foreach (var target in targets) Add(gross, ...);` の直後に足す:
+
+```csharp
+                // 再生工程の入力は需要、戻す量は副産物と同じく充当として数える
+                // Regeneration inputs count as demand and its returns as credit, like by-products
+                foreach (var (material, amount) in regeneration.Demand) Add(gross, material, amount.Runs);
+                foreach (var (material, amount) in regeneration.Supply) Add(credit, material, amount.Runs);
+```
+
+- `TryBalance` を次に置き換える:
+
+```csharp
+            bool TryBalance(out DemandSolution solution)
+            {
+                solution = null;
+                if (!CyclicRecipeBalance.TrySolve(targets, regeneration, order, table, out var exactRates, out var recipeCounts)) return false;
+                var (flowRates, flowDemand, byproducts, exactCredit) = DemandEquipment.BalanceFlows(targets, regeneration, table, exactRates);
+                var balanced = flowRates.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+                var demand = flowDemand.ToDictionary(pair => pair.Key, pair => pair.Value.Runs);
+                if (!Finite(demand) || !Finite(byproducts) || !Finite(balanced)) return false;
+                var balancedCounts = DemandEquipment.CountsForBalance(table, flowRates, recipeCounts);
+                if (!DemandEquipment.CanDisplay(table, balanced, balancedCounts, byproducts)) return false;
+                rate = balanced;
+                solution = new DemandSolution(DemandSolveStatus.Converged, balanced, balancedCounts, demand, byproducts, Present(demand, byproducts), flowRates, flowDemand, exactCredit);
+                return true;
+            }
+```
+
+`CyclicRecipeBalance.TrySolve` のシグネチャを `internal static bool TrySolve(IReadOnlyList<PlanTarget> targets, RegenerationFlows regeneration, IReadOnlyList<MaterialKey> order, ProcessTable table, out Dictionary<MaterialKey, MaterialRunRatio> rates, out Dictionary<MaterialKey, double> recipeCounts)` にし、`var demands = ...;` の直後に足す:
+
+```csharp
+            // 再生の入力を需要に足し、戻す量を需要から引く（負の需要は他の群の消費で打ち消される）
+            // Add regeneration inputs to demand and subtract its returns (negative demand cancels against other groups' consumption)
+            foreach (var (material, amount) in regeneration.Demand) demands[material] = (demands.TryGetValue(material, out var current) ? current : default) + amount;
+            foreach (var (material, amount) in regeneration.Supply) demands[material] = (demands.TryGetValue(material, out var current) ? current : default) - amount;
+```
+
+`DemandEquipment.BalanceFlows` を次に置き換える（戻り値に正確な充当を足す）:
+
+```csharp
+        internal static (Dictionary<MaterialKey, MaterialRunRatio> Rates, Dictionary<MaterialKey, MaterialRunRatio> Demand, Dictionary<MaterialKey, double> Credits, Dictionary<MaterialKey, MaterialRunRatio> ExactCredits) BalanceFlows(
+            IReadOnlyList<PlanTarget> targets, RegenerationFlows regeneration, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
+        {
+            // 群をまたぐ変換比を保持したまま総需要と副産物を集計（再生の入力は需要、戻す量は充当）
+            // Preserve conversion ratios across components while summing gross demand and by-products (regeneration inputs as demand, returns as credit)
+            var demands = new Dictionary<MaterialKey, MaterialRunRatio>();
+            var credits = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var target in targets) Add(demands, MaterialKey.Item(target.ItemGuid), MaterialRunRatio.FromDouble(target.PerMinute));
+            foreach (var (material, amount) in regeneration.Demand) Add(demands, material, amount);
+            foreach (var (material, amount) in regeneration.Supply) Add(credits, material, amount);
+            foreach (var (material, rate) in exactRates)
+            {
+                var recipe = (RecipeProcess)table.Get(material);
+                var modifiers = table.ModifiersOf(material);
+                foreach (var input in recipe.Recipe.Inputs) Add(demands, input.Material, rate * MaterialRunRatio.FromDouble(input.Amount));
+                foreach (var output in recipe.Recipe.Outputs)
+                {
+                    if (output.Material.Equals(material)) continue;
+                    Add(credits, output.Material, rate * MaterialRunRatio.FromDouble(output.Amount) * MaterialRunRatio.FromDouble(modifiers.YieldOf(output.Material)));
+                }
+            }
+
+            var rates = exactRates.ToDictionary(pair => pair.Key, pair => pair.Value);
+            foreach (var (material, demand) in demands)
+            {
+                if (table.Get(material) is RecipeProcess) continue;
+                var remainder = demand - (credits.TryGetValue(material, out var credit) ? credit : default);
+                if (remainder.Sign > 0) rates.Add(material, remainder);
+            }
+            return (rates, demands, credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs), credits);
+
+            #region Internal
+
+            static void Add(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio addition)
+                => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
+
+            #endregion
+        }
+```
+
+テストの呼び出し `DemandSolver.Solve(targets, table)`（`ProductionPlanCalculatorTest.cs:77`、`DemandSolverTest.cs:194`、`ProductionBalanceRegressionTest.cs:27,92`、`ExactMaterialFlowTest.cs:22`）は第 3 引数に `RegenerationFlows.None` を足す。`new DemandSolution(` を他で呼んでいれば（`git grep -n "new DemandSolution(" moorestech_client/Assets/Scripts`）第 9 引数に空の辞書を足す。
+
+- [ ] **Step 8: 割当ループを書く**
+
+`Calculation/Regeneration/RegenerationAssignment.cs`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 計画内で余る使用済み品を、素材の不足を上限に再生レシピへ割り当てる（ADR 0108 追補 2026-12-03）
+    /// Assigns spare spent items to recycling recipes, capped by each material's shortfall (ADR 0108 addendum 2026-12-03)
+    /// </summary>
+    internal static class RegenerationAssignment
+    {
+        internal static RegenerationRuns Assign(ProductionCatalog catalog, ProcessTable table, DemandSolution solution, RegenerationRuns current)
+        {
+            // 今の再生を除いた収支で、使用済み品の余りと素材の不足を出す
+            // Without the current regeneration, find spare spent items and each material's shortfall
+            var spare = new Dictionary<MaterialKey, MaterialRunRatio>();
+            var need = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var material in solution.Materials)
+            {
+                var credit = Value(solution.ExactCredit, material) - current.Flows.SupplyOf(material);
+                var demand = Value(solution.ExactDemand, material) - current.Flows.DemandOf(material);
+                var balance = credit - demand;
+                if (balance.Sign > 0) spare[material] = balance;
+                else if (balance.Sign < 0) need[material] = demand - credit;
+            }
+
+            // 素材は計算の順、再生レシピは自動選定の候補順に割り当てる
+            // Assign materials in calculation order and recycling recipes in auto-selection candidate order
+            var runs = new List<RegenerationRun>();
+            foreach (var material in solution.Materials)
+            {
+                var standard = table.Get(material);
+                // silent-ok: 供給・循環レシピの代用は再生を足すと二重計上になる / 箱の「計算しない」「循環するレシピで計算」の表示
+                if (!need.ContainsKey(material) || standard is SuppliedProcess || standard is RecipeProcess { IsAutoCycleFallback: true }) continue;
+                var usedRecipes = new HashSet<Guid>();
+                if (standard is RecipeProcess chosen) usedRecipes.Add(chosen.Recipe.BaseRecipeGuid);
+                foreach (var candidate in ProcessResolver.ListCandidates(catalog, material))
+                {
+                    if (!need.ContainsKey(material)) break;
+                    if (candidate is not RecipeProcess recipe || !usedRecipes.Add(recipe.Recipe.BaseRecipeGuid)) continue;
+                    var looping = RecyclingRecipeFilter.LoopingInputs(catalog, recipe.Recipe, material);
+                    if (looping.Count == 0 || looping.Contains(material) || !looping.All(spare.ContainsKey)) continue;
+                    runs.Add(new RegenerationRun(recipe, Take(recipe, material, looping)));
+                }
+            }
+            return new RegenerationRuns(runs);
+
+            #region Internal
+
+            MaterialRunRatio Take(RecipeProcess recipe, MaterialKey material, IReadOnlyCollection<MaterialKey> looping)
+            {
+                // 不足と、各使用済み品の余りのうち一番小さい回数まで回す
+                // Run up to the smallest of the shortfall and each spent item's spare
+                var output = MaterialRunRatio.FromDouble(recipe.Recipe.OutputPerCraft(material));
+                var amount = need[material] / output;
+                foreach (var input in looping)
+                {
+                    var limit = spare[input] / MaterialRunRatio.FromDouble(recipe.Recipe.InputPerCraft(input));
+                    if (limit.CompareTo(amount) < 0) amount = limit;
+                }
+                Subtract(need, material, amount * output);
+                foreach (var input in looping) Subtract(spare, input, amount * MaterialRunRatio.FromDouble(recipe.Recipe.InputPerCraft(input)));
+                return amount;
+            }
+
+            static void Subtract(Dictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material, MaterialRunRatio used)
+            {
+                var rest = amounts[material] - used;
+                if (rest.Sign > 0) amounts[material] = rest;
+                else amounts.Remove(material);
+            }
+
+            #endregion
+        }
+
+        private static MaterialRunRatio Value(IReadOnlyDictionary<MaterialKey, MaterialRunRatio> amounts, MaterialKey material) => amounts.TryGetValue(material, out var amount) ? amount : default;
+    }
+}
+```
+
+（`spare` に入る時点で余りは正なので `Take` の回数は正。手動で再生レシピを通常工程に選んだ素材は `usedRecipes` に先に入るので同じレシピを再生に重ねない。）
+
+`Calculation/Regeneration/RegenerationBalance.cs`:
+
+```csharp
+using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using UnityEngine;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 需要を解く→余った使用済み品を再生に割り当てる→再生込みで解き直す、を割当が変わらなくなるまで回す
+    /// Solve demand, assign spare spent items to regeneration and re-solve with it until the assignment stops changing
+    /// </summary>
+    internal static class RegenerationBalance
+    {
+        private const int MaxRounds = 8;
+
+        internal static (DemandSolution Solution, RegenerationRuns Regeneration) Solve(ProductionCatalog catalog, IReadOnlyList<PlanTarget> targets, ProcessTable table)
+        {
+            var runs = RegenerationRuns.None;
+            for (var round = 0; round < MaxRounds; round++)
+            {
+                var solution = DemandSolver.Solve(targets, table, runs.Flows);
+                // silent-ok: 未収束は DemandSolver がログ済み / 画面上部の未収束の帯
+                if (solution.Status == DemandSolveStatus.NotConverged) return (solution, runs);
+                var next = RegenerationAssignment.Assign(catalog, table, solution, runs);
+                if (next.SameAs(runs)) return (solution, runs);
+                runs = next;
+            }
+
+            Debug.LogWarning($"[RegenerationBalance] regeneration assignment did not settle in {MaxRounds} rounds; showing the last one as not converged");
+            return (DemandSolver.Solve(targets, table, runs.Flows).AsNotConverged(), runs);
+        }
+    }
+}
+```
+
+- [ ] **Step 9: 結果の型に工程の識別子を足す**
+
+`ProcessResult.cs`（`ProcessResult` クラス）:
+- プロパティに足す: `public ProcessKey Key { get; }` と `public bool IsRegeneration => Key.Role == ProcessRole.Regeneration;`
+- public コンストラクタの本体の先頭に `Key = ProcessKey.Standard(process.Material);` を足す。
+- 既存の internal コンストラクタ（`MaterialRunRatio` 版）の直後に足す:
+
+```csharp
+        // 再生工程用。識別子だけが通常工程と違う
+        // For regeneration processes; only the identity differs from a standard process
+        internal ProcessResult(ProcessKey key, ResolvedProcess process, MaterialKey equipmentOwner, MaterialRunRatio producedPerMinute, MaterialRunRatio demandPerMinute,
+            double surplusPerMinute, double machineCount, ProcessModifiers modifiers, ProcessPower power, bool isTarget)
+            : this(process, equipmentOwner, producedPerMinute, demandPerMinute, surplusPerMinute, machineCount, modifiers, power, isTarget)
+        {
+            Key = key;
+        }
+```
+
+`PlanEdge.cs`:
+- `PlanEdgeKind` に `Regeneration,` を足す（`Byproduct` の後）。
+- `PlanEdge` の `From`/`To` を `public ProcessKey FromProcess { get; }` / `public ProcessKey ToProcess { get; }` に改名し、2 つのコンストラクタの引数 `MaterialKey from, MaterialKey to` を `ProcessKey from, ProcessKey to` にする。
+- 要約コメントを「工程の箱から箱への流れ（入力は 供給側→使う側、副産物は 作る側→副産物、再生は 再生工程→素材の通常工程）」／“Flow between process boxes (inputs supplier→consumer, by-products producer→by-product, regeneration regeneration process→the material's standard process)” にする。
+
+`ProductionPlanResult.TryGetProcess` を次にする:
+
+```csharp
+        // 素材の通常工程だけを返す（設定・モジュール・箱の位置は通常工程が持つ）
+        // Returns only the material's standard process (settings, modules and box positions belong to it)
+        public bool TryGetProcess(MaterialKey material, out ProcessResult process)
+        {
+            var key = ProcessKey.Standard(material);
+            process = Processes.FirstOrDefault(p => p.Key.Equals(key));
+            return process != null;
+        }
+```
+
+- [ ] **Step 10: 計算機で再生工程と矢印を出す**
+
+`ProductionPlanCalculator.cs` を次に置き換える:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.ProductionPlanner.Catalog;
+
+namespace Client.Ui.State.ProductionPlanner.Calculation
+{
+    /// <summary>
+    /// 工程別の台数と動力／矢印別のベルト本数
+    /// Machine counts and power by process / Belt counts by edge
+    /// </summary>
+    public static class ProductionPlanCalculator
+    {
+        public static ProductionPlanResult Calculate(ProductionCatalog catalog, ProductionPlanSnapshot plan)
+        {
+            var table = new ProcessTable(catalog, plan);
+            var (solution, regeneration) = RegenerationBalance.Solve(catalog, plan.Targets, table);
+            var hasBelt = table.TryGetBelt(out var belt);
+            var targets = new HashSet<MaterialKey>(plan.Targets.Select(t => MaterialKey.Item(t.ItemGuid)));
+
+            var owners = solution.RunRate.Keys.Where(key => table.Get(key) is RecipeProcess)
+                .ToDictionary(key => ((RecipeProcess)table.Get(key)).Recipe, key => key);
+            // 再生工程は、戻す先の素材の通常工程の直後に並べる
+            // Regeneration processes follow the standard process of the material they restore
+            var processes = new List<ProcessResult>();
+            foreach (var material in solution.Materials)
+            {
+                processes.Add(BuildProcess(material));
+                foreach (var run in regeneration.Runs.Where(run => run.Key.Material.Equals(material))) processes.Add(BuildRegeneration(run));
+            }
+            return new ProductionPlanResult(solution.Status, processes, BuildEdges(), SumPower());
+
+            #region Internal
+
+            ProcessResult BuildProcess(MaterialKey material)
+            {
+                // 作った量は 稼働量×1 回の出力（取り方などは稼働量そのもの）。余剰は 作った量＋副産物と再生の充当−需要
+                // Produced is run rate × output per craft (or the run rate itself); surplus is produced + by-product and regeneration credit − demand
+                var process = table.Get(material);
+                var runRate = Value(solution.RunRate, material);
+                var demand = solution.ExactDemand.TryGetValue(material, out var exactDemand)
+                    ? exactDemand : MaterialRunRatio.FromDouble(Value(solution.GrossDemand, material));
+                var modifiers = table.ModifiersOf(material);
+                var produced = process is RecipeProcess r ? Flow(material, runRate, r.Recipe.OutputPerCraft(material), modifiers.YieldOf(material)) : Flow(material, runRate, 1d, 1d);
+                var surplus = Math.Max(0d, produced.Runs + Value(solution.ByproductCredit, material) - demand.Runs);
+                var count = Value(solution.MachineCounts, material);
+                var owner = process is RecipeProcess active && owners.TryGetValue(active.Recipe, out var source) ? source : material;
+                return new ProcessResult(process, owner, produced, demand, surplus, count, modifiers, Power(process, count, modifiers), targets.Contains(material));
+            }
+
+            ProcessResult BuildRegeneration(RegenerationRun run)
+            {
+                // 再生はモジュールを付けず、作った分はすべて素材の需要に充てる（余剰は出ない）
+                // Regeneration carries no modules and everything it makes goes to the material's demand (no surplus)
+                var recipe = run.Process.Recipe;
+                var produced = run.Runs * MaterialRunRatio.FromDouble(recipe.OutputPerCraft(run.Key.Material));
+                var count = run.Runs.MachineCount(recipe.CycleTicks(1d));
+                return new ProcessResult(run.Key, run.Process, run.Key.Material, produced, produced, 0d, count, ProcessModifiers.None, Power(run.Process, count, ProcessModifiers.None), false);
+            }
+
+            List<PlanEdge> BuildEdges()
+            {
+                var flows = new List<(ProcessKey from, ProcessKey to, MaterialRunRatio amount, PlanEdgeKind kind)>();
+                foreach (var material in solution.Materials)
+                {
+                    if (table.Get(material) is not RecipeProcess recipe) continue;
+                    var runRate = Value(solution.RunRate, material);
+                    if (runRate <= 0d) continue;
+                    var modifiers = table.ModifiersOf(material);
+                    var self = ProcessKey.Standard(material);
+                    foreach (var input in recipe.Recipe.Inputs) flows.Add((ProcessKey.Standard(input.Material), self, Flow(material, runRate, input.Amount, 1d), PlanEdgeKind.Input));
+                    foreach (var output in recipe.Recipe.Outputs)
+                    {
+                        if (!output.Material.Equals(material)) flows.Add((self, ProcessKey.Standard(output.Material), Flow(material, runRate, output.Amount, modifiers.YieldOf(output.Material)), PlanEdgeKind.Byproduct));
+                    }
+                }
+                // 再生は 入力→再生工程→素材の通常工程。素材以外の出力は副産物として流す
+                // Regeneration flows inputs -> regeneration -> the material's standard process; other outputs flow as by-products
+                foreach (var run in regeneration.Runs)
+                {
+                    foreach (var input in run.Process.Recipe.Inputs) flows.Add((ProcessKey.Standard(input.Material), run.Key, run.Runs * MaterialRunRatio.FromDouble(input.Amount), PlanEdgeKind.Input));
+                    foreach (var output in run.Process.Recipe.Outputs)
+                    {
+                        var kind = output.Material.Equals(run.Key.Material) ? PlanEdgeKind.Regeneration : PlanEdgeKind.Byproduct;
+                        flows.Add((run.Key, ProcessKey.Standard(output.Material), run.Runs * MaterialRunRatio.FromDouble(output.Amount), kind));
+                    }
+                }
+                return flows.GroupBy(flow => (flow.from, flow.to, flow.kind))
+                    .Select(group => Edge(group.Key.from, group.Key.to, group.Aggregate(default(MaterialRunRatio), (total, flow) => total + flow.amount), group.Key.kind)).ToList();
+            }
+
+            MaterialRunRatio Flow(MaterialKey owner, double runs, double units, double yieldMultiplier)
+            {
+                if (!solution.ExactRates.TryGetValue(owner, out var exact)) return MaterialRunRatio.FromDouble(ProcessMachineMath.MultiplyFlow(runs, units * yieldMultiplier));
+                return exact * MaterialRunRatio.FromDouble(units) * MaterialRunRatio.FromDouble(yieldMultiplier);
+            }
+
+            PlanEdge Edge(ProcessKey from, ProcessKey to, MaterialRunRatio perMinute, PlanEdgeKind kind)
+            {
+                // アイテムの矢印だけ本数を算出。運ぶ素材は入力なら出どころ、副産物と再生なら行き先
+                // Count belts on item edges only; the carried material is the source for inputs and the destination otherwise
+                var carried = kind == PlanEdgeKind.Input ? from.Material : to.Material;
+                EdgeBeltLoad load = carried.Kind == MaterialKind.Fluid ? FluidLoad.Instance
+                    : hasBelt ? new ItemBeltLoad(ProcessMachineMath.Ceiling(perMinute.EquipmentCountForCapacity(belt.ItemsPerMinute, 1d)))
+                    : NoBeltLoad.Instance;
+                return new PlanEdge(from, to, perMinute, kind, load);
+            }
+
+            PowerTotals SumPower()
+            {
+                var gear = processes.Where(p => 0d < p.Power.GearTorque)
+                    .GroupBy(p => p.Power.GearRpm)
+                    .OrderBy(g => g.Key)
+                    .Select(g => new GearRpmTotal(g.Key, g.Sum(p => p.Power.GearTorque)))
+                    .ToList();
+                return new PowerTotals(processes.Sum(p => p.Power.ElectricWatts), gear);
+            }
+
+            double Value(IReadOnlyDictionary<MaterialKey, double> map, MaterialKey material) => map.TryGetValue(material, out var value) ? value : 0d;
+
+            ProcessPower Power(ResolvedProcess process, double count, ProcessModifiers modifiers)
+            {
+                // 電力は切り上げた台数で数える（稼働率で割り引かない。裁定「切り上げた台数で数える」）
+                // Drive is counted on the rounded-up machine count (not discounted by utilisation; ruling "count rounded-up machines")
+                if (!ProcessMachineMath.TryGetMachine(process, out var machine)) return ProcessPower.None;
+                var ceiling = ProcessMachineMath.Ceiling(count);
+                return machine.Power.ForMachines(ceiling, modifiers.PowerMultiplier);
+            }
+
+            #endregion
+        }
+    }
+}
+```
+
+- [ ] **Step 11: 改名で壊れたテストの呼び出しを追従させる**
+
+`PlanEdge.From`/`.To` を使うテスト（`ExactMaterialFlowTest.cs:51,92,110`、`ProductionPlanCalculatorTest.cs:62,117,120,121,135,139,146`、`ProductionPlannerTablesTest.cs:102,105,129`）は、素材と比べている箇所を `edge.FromProcess.Material`／`edge.ToProcess.Material` に、`new PlanEdge(...)` の素材引数を `ProcessKey.Standard(素材)`（`ProductionPlannerTablesTest.cs:105` は `edge.ToProcess, edge.FromProcess`）に直す。期待値は変えない（通常工程だけの計画では意味が同じ）。`using Client.Ui.State.ProductionPlanner.Calculation;` が無いファイルには足す。
+
+Run: `git grep -n -e "\.From\b" -e "\.To\b" -- moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Ui/Screens/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests/Ui`
+Expected: `PlanEdge` の旧名を使う行が 0 件（`ViewModel` 側の残りは Task 5 で直すので、このタスクの終わりではコンパイルエラーとして残ってよい。Task 4 と Task 5 は同じ実装者が続けて行い、Task 5 の Step でまとめてコンパイルする）
+
+- [ ] **Step 12: v8 の実マスタで再生を確かめるテストを書く**
+
+`Calculation/V8/ProductionPlanV8RegenerationTest.cs`（`[Explicit]`。`ProductionPlanV8ConvergenceTest` と同じ準備）:
+
+```csharp
+using System;
+using System.Linq;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.Recipe.Source;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Client.Ui.State.ProductionPlanner.Catalog;
+using Core.Master;
+using NUnit.Framework;
+using Server.Boot;
+using Tests.Module.TestMod;
+
+namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
+{
+    /// <summary>
+    /// v8 実マスタ全解放で、ゼオライトと銅板の使用済み品が再生に回り新規が 0 になることを確かめる
+    /// With the real v8 master fully unlocked, checks spent zeolite and copper plate go to regeneration and new production is 0
+    /// </summary>
+    [Explicit("v8 の実マスタを読む確認。MOORES_PP_V8_SERVER_DIR を設定して手で流す")]
+    public class ProductionPlanV8RegenerationTest
+    {
+        private const string ServerDirVariable = "MOORES_PP_V8_SERVER_DIR";
+        private static readonly MaterialKey OxygenTank = MaterialKey.Item(Guid.Parse("019e06db-bdad-745a-af33-fc1a063a2c5c"));
+        private static readonly MaterialKey Zeolite = MaterialKey.Item(Guid.Parse("019e06dc-7e71-755a-b346-7a6d8089d28b"));
+        private static readonly MaterialKey GrapheneSheet = MaterialKey.Item(Guid.Parse("01a16297-4724-73b9-82c3-2e77120be77d"));
+        private static readonly MaterialKey CopperPlate = MaterialKey.Item(Guid.Parse("019e0a92-1907-707a-8625-630d86a076ee"));
+        private static readonly Guid ZeoliteCoalRegen = Guid.Parse("019e071b-b53c-747b-af55-da721506c90f");
+        private static readonly Guid CopperRegen = Guid.Parse("01a167e9-21ee-7339-b7b6-351ad1775730");
+
+        [TearDown]
+        public void RestoreTestMaster()
+        {
+            // 後続のテストが forUnitTest のマスタを前提にするので戻す
+            // Later tests assume the forUnitTest master, so restore it
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+        }
+
+        [Test]
+        public void v8のゼオライトと銅板は使用済みを再生に回す()
+        {
+            var catalog = LoadV8Catalog();
+
+            // 酸素タンク毎分 6: 使用済みゼオライト 12 個を石炭版の再生（15 秒 5 個）で 2.4 回
+            // Oxygen tank 6/min: 12 spent zeolite through the coal regen (5 per 15 s) at 2.4 crafts
+            var oxygen = ProductionPlanCalculator.Calculate(catalog, Plan(OxygenTank, 6));
+            Assert.AreEqual(DemandSolveStatus.Converged, oxygen.Status);
+            var zeoliteRegen = oxygen.Processes.Single(p => p.IsRegeneration && p.Key.Material.Equals(Zeolite));
+            Assert.AreEqual(ProcessKey.Regeneration(Zeolite, ZeoliteCoalRegen), zeoliteRegen.Key);
+            Assert.AreEqual(12d, zeoliteRegen.ProducedPerMinute, 1e-9);
+            Assert.IsTrue(oxygen.TryGetProcess(Zeolite, out var newZeolite));
+            Assert.AreEqual(0d, newZeolite.ProducedPerMinute, 1e-9);
+
+            // グラフェン毎分 10: 使用済み銅板 10 枚を電気炉 3 秒の再生で 10 回
+            // Graphene 10/min: 10 spent copper plates through the 3 s electric-furnace regen at 10 crafts
+            var graphene = ProductionPlanCalculator.Calculate(catalog, Plan(GrapheneSheet, 10));
+            Assert.AreEqual(DemandSolveStatus.Converged, graphene.Status);
+            var copperRegen = graphene.Processes.Single(p => p.IsRegeneration && p.Key.Material.Equals(CopperPlate));
+            Assert.AreEqual(ProcessKey.Regeneration(CopperPlate, CopperRegen), copperRegen.Key);
+            Assert.AreEqual(10d, copperRegen.ProducedPerMinute, 1e-9);
+            Assert.AreEqual(10d * 61d / 1200d, copperRegen.MachineCount, 1e-9);
+        }
+
+        private static ProductionCatalog LoadV8Catalog()
+        {
+            // マスタの場所が無ければ失敗させる（黙って通すと確認したことにならない）
+            // Fail when the master location is missing (passing silently would not be a check)
+            var serverDir = Environment.GetEnvironmentVariable(ServerDirVariable);
+            if (string.IsNullOrEmpty(serverDir)) Assert.Fail($"{ServerDirVariable} is not set; point it at <master pin worktree>/server_v8");
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(serverDir));
+            var unlock = new FakeGameUnlockStateData();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) unlock.SetBlock(block.BlockGuid, true);
+            foreach (var itemId in MasterHolder.ItemMaster.GetItemAllIds()) unlock.SetItem(itemId, true);
+            foreach (var recipe in MasterHolder.MachineRecipesMaster.MachineRecipes.Data) unlock.SetMachineRecipe(recipe.MachineRecipeGuid, true);
+            return ProductionCatalogFromMaster.Build(unlock, 1, new FixedCraftCapLookup(), new Client.Tests.Ui.State.ItemMove.FixedMaxStackLookup(64));
+        }
+
+        private static ProductionPlanSnapshot Plan(MaterialKey target, double perMinute)
+            => new(Guid.NewGuid(), "v8", new[] { new PlanTarget(target.Guid, perMinute) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+    }
+}
+```
+
+- [ ] **Step 13: コミットする（Task 5 と合わせてコンパイルが通った後に 1 回でもよい）**
+
+Task 4 単独ではビュー側（Task 5）が旧名を使っていてコンパイルが通らない。Task 5 の Step 8 まで進めてからコンパイル・テストし、Task 4 と Task 5 を別々のコミットに分けて入れる（`git add` は各タスクの Files 節のパス＋Unity が作った `.meta`）。
+
+```bash
+git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs
+git commit -m "生産計画の計算で、計画内で出る使用済み品を再生工程に回し不足分だけ新規で作る
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
