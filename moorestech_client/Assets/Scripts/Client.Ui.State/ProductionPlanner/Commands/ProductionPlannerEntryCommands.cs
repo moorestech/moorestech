@@ -16,8 +16,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 選択中または新規の計画が対象／毎分10の目標を追加して画面を開く
-    /// Use the selected plan or a new one / Add a target at 10 per minute and open the planner
+    /// 計画の画面を開く。品目を指定した入口では選択中または新規の計画に毎分10の目標を足す
+    /// Open the planner, adding a target at 10 per minute to the selected or new plan when an item is given
     /// </summary>
     public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
     {
@@ -109,6 +109,25 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             #endregion
         }
 
+        public void OpenPlanner(CancellationToken lifetime)
+        {
+            Run().Forget();
+
+            #region Internal
+
+            async UniTaskVoid Run()
+            {
+                // 一覧が未取得のまま開くと「取得失敗」の画面になるので、既存の EnsureList で先に取り寄せる
+                // Opening before the list arrives shows the request-failed screen, so fetch it first via EnsureList
+                if (!await EnsureList(lifetime)) return; // silent-ok: 入口を離れたか取得失敗 / 現在の画面か EnsureList のトースト
+                // 計画の選び方は画面側（ProductionPlannerSelection）が決めるので、遷移だけを頼む
+                // The screen resolves which plan to show (ProductionPlannerSelection), so only request the transition
+                RequestPlannerTransition();
+            }
+
+            #endregion
+        }
+
         private Guid PendingCreateGuid()
         {
             if (_unconfirmedCreateGuid == Guid.Empty) _unconfirmedCreateGuid = Guid.NewGuid();
@@ -154,8 +173,16 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         private void Open(Guid planGuid)
         {
-            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) _session.SelectPlan(planGuid);
-            else _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            if (RequestPlannerTransition()) _session.SelectPlan(planGuid);
+        }
+
+        // 生産計画の画面へ遷移し、拒まれたらトーストを出す（Open と OpenPlanner が共有）
+        // Transition to the planner and toast on refusal (shared by Open and OpenPlanner)
+        private bool RequestPlannerTransition()
+        {
+            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return true;
+            _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            return false;
         }
     }
 }

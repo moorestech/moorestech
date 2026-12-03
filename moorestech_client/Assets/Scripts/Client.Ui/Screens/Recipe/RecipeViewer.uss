@@ -114,6 +114,14 @@
     -unity-text-align: middle-center;
 }
 
+/* パネル上部の「生産計画を開く」。品目の選択に関わらず出し、幅は中身に合わせて左へ寄せる */
+/* "Open production plan" at the top of the panel; shown regardless of selection and left-aligned at its content width */
+.recipe-viewer .recipe-viewer__open-plan {
+    margin-bottom: var(--mantine-spacing-xs);
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+
 /* 見出しの下の「生産計画に追加」。見出しとの間を空け、幅は中身に合わせて左へ寄せる */
 /* "Add to production plan" under the header; spaced from it and left-aligned at its content width */
 .recipe-viewer .recipe-viewer__add-to-plan {

@@ -70,6 +70,9 @@ namespace Client.Tests.Ui.Screens.Recipe
     /// </summary>
     public sealed class RecordingEntryCommands : CommandRecorder<ItemId>, IProductionPlannerEntryCommands
     {
+        public int OpenCount { get; private set; }
+
         public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime) => Record(itemId);
+        public void OpenPlanner(System.Threading.CancellationToken lifetime) => OpenCount++;
     }
 }

@@ -42,5 +42,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
                 return true;
             }
         }
+
+        // 遷移を必ず断る（入口の拒否の通知を確かめる）
+        // Always refuses the transition (to check the entry's rejection report)
+        internal sealed class RefusingTransitionRequester : IUiStateTransitionRequester
+        {
+            public bool RequestTransition(UIStateEnum requested) => false;
+        }
     }
 }
