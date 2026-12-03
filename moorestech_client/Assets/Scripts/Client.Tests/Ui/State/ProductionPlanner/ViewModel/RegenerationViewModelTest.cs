@@ -99,7 +99,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             };
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Zeolite, 60),
                 new ProductionSource(Miner, PolySilicon, 60) });
-            var plan = Plan(new[] { Target(OxygenTank, 1), Target(BlankWafer, 1) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(OxygenTank, 1), Target(BlankWafer, 1) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             var tree = PlanTreeBuilder.Build(result, plan.Targets, out _);
 
@@ -121,7 +121,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         private static PlanContext Context(bool selectZeolite, PlanNodePosition[] positions)
         {
             var catalog = ZeoliteLine();
-            var plan = new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d101"), "zeolite", new[] { Target(OxygenTank, 6) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), positions);
+            var plan = new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d101"), "zeolite", new[] { Target(OxygenTank, 6) }, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), positions);
             return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectZeolite ? ProcessKey.Standard(Zeolite) : null, false);
         }
     }

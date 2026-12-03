@@ -146,7 +146,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var edge = viewport.Q(className: "plan-graph__edge-label");
             var before = card.worldBound.center;
             var plan = _context.Plan;
-            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings,
+            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings,
                 new[] { new PlanNodePosition(ProcessKey.Standard(target.Material), target.TreePosition + new Vector2(-20f, 0f)) });
             var context = new PlanContext(saved, _context.Result, _context.Catalog, null, false);
 

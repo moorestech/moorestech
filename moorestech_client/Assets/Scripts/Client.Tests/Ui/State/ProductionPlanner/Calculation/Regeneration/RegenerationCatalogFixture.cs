@@ -63,7 +63,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         // A plan carrying regeneration settings only
         public static ProductionPlanSnapshot PlanWith(IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanRegenerationSetting> regenerations)
         {
-            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d002"), "regen", targets, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), regenerations, Array.Empty<PlanNodePosition>());
+            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d002"), "regen", targets, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), regenerations, Array.Empty<PlanNodePosition>());
         }
 
         // 同じ系列で石炭の採掘元だけが無い（燃料が未解放の形）

@@ -55,7 +55,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             Assert.IsTrue(catalog.CanBeTarget(target.Guid));
             var recipe = catalog.RecipesProducing(target).Single(row => row.InputPerCraft(input) > 0d);
             Assert.IsTrue(0d < recipe.InputPerCraft(input));
-            var legacy = new PlanProcessSetting(target, new ManualRecipeChoice(ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var legacy = new PlanStandardProcessSetting(target, new ManualRecipeChoice(ForUnitTestLevelInheritanceIds.CappedInheritRecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             Assert.AreEqual(recipe.RecipeGuid, ((RecipeProcess)ProcessResolver.Resolve(catalog, legacy)).Recipe.RecipeGuid);
         }
 
@@ -75,13 +75,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Catalog
             Assert.IsFalse(candidates[0].SameChoiceAs(candidates[1]));
             var second = candidates.Single(candidate => candidate.Recipe.RecipeGuid == levelTwo.RecipeGuid);
 
-            var setting = new PlanProcessSetting(common, new ManualRecipeChoice(second.Recipe.RecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(common, new ManualRecipeChoice(second.Recipe.RecipeGuid), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var plan = new ProductionPlanSnapshot(Guid.NewGuid(), "test", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { setting }, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
             var save = JsonConvert.SerializeObject(ProductionPlanWireWriter.ToWire(plan).ToJson());
             var wire = ProductionPlanMessagePack.FromJson(JsonConvert.DeserializeObject<ProductionPlanJsonObject>(save));
             var restored = ProductionPlanSnapshotConverter.FromWire(new[] { wire }).Single();
             var rebuilt = BuildCatalog();
-            var resolved = (RecipeProcess)ProcessResolver.Resolve(WithCommonOutput(rebuilt, Variant(rebuilt, 1), Variant(rebuilt, 2)), restored.GetProcessSetting(common));
+            var resolved = (RecipeProcess)ProcessResolver.Resolve(WithCommonOutput(rebuilt, Variant(rebuilt, 1), Variant(rebuilt, 2)), restored.GetStandardProcessSetting(common));
             Assert.IsTrue(resolved.SameChoiceAs(second));
             Assert.Greater(resolved.Recipe.InputPerCraft(InputAt(2)), 0d);
             Assert.AreEqual(0d, resolved.Recipe.InputPerCraft(InputAt(1)));

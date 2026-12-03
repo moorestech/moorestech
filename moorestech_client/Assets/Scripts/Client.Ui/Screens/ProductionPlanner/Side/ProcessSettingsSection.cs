@@ -74,7 +74,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _body.Add(Label(_materials.Name(MaterialRefResolver.Resolve(material)), "plan-side__process-title"));
             var supplied = settings.Endpoint == ProcessEndpoint.Supply;
             var stopHere = new FormButton("production-planner-stop-here", new UiText(LocalizationKeys.Ui.ProductionPlanner.StopHere), supplied ? FormButtonVariant.Filled : FormButtonVariant.Subtle);
-            _subscriptions.Add(stopHere.OnClicked.Subscribe(_ => _commands.SetEndpoint(material, supplied ? ProcessEndpoint.Produce : ProcessEndpoint.Supply)));
+            _subscriptions.Add(stopHere.OnClicked.Subscribe(_ => _commands.SetStandardEndpoint(material, supplied ? ProcessEndpoint.Produce : ProcessEndpoint.Supply)));
             _body.Add(stopHere);
 
             // 供給中も薄い候補を押せば生産に戻る
@@ -88,7 +88,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             auto.Add(Label(ProductionNumberText.MachineCount(settings.AutoMachineCount, Client.Ui.State.ProductionPlanner.Calculation.ProcessMachineMath.Ceiling(settings.AutoMachineCount)), "plan-side__candidate-count"));
             auto.AddToClassList("plan-side__candidate");
             auto.AddToClassList("plan-side__candidate-detail");
-            _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseAuto(material)));
+            _subscriptions.Add(auto.OnClicked.Subscribe(_ => _commands.ChooseStandardAuto(material)));
             candidates.Add(auto);
             for (var i = 0; i < settings.Candidates.Count; i++)
             {
@@ -100,7 +100,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 // 替えた先の機械の枠に収めたモジュールの列を一緒に送る（枠の少ない機械へ替えたら切り詰める。裁定「5件とも直す」の③）
                 // Send the module list fitted to the new machine (trimmed for fewer slots; ruling item 3)
                 var candidate = row.Candidate;
-                _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.ChooseCandidate(material, candidate)));
+                _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.ChooseStandardCandidate(material, candidate)));
                 candidates.Add(button);
             }
             _body.Add(candidates);

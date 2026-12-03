@@ -16,7 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         private static readonly ConditionalWeakTable<ProductionCatalog, AutoProcessSelection> AutoSelections = new();
 
-        public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)
+        public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanStandardProcessSetting setting)
         {
             // 「ここで止める」は機械の選択より優先する
             // "Stop here" takes precedence over the machine choice

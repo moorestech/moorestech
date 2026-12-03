@@ -129,7 +129,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 通常工程のモジュールは再生工程に効かない()
         {
-            var standard = new PlanProcessSetting(Zeolite, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
+            var standard = new PlanStandardProcessSetting(Zeolite, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
             var result = ProductionPlanCalculator.Calculate(ZeoliteLineWith(new[] { _speed }), Plan(new[] { Target(OxygenTank, 6) }, new[] { standard }));
 
             Assert.IsTrue(result.TryGetProcess(RegenKey, out var regen));

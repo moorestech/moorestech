@@ -38,7 +38,7 @@ namespace Tests.CombinedTest.Game.SaveLoad
         [TestCase("ProductionPlans")]
         public void 版13の計画は再生の空欄を足してロードされる(string sectionName)
         {
-            var original = BuildVersion13Save(sectionName).ToString();
+            var original = BuildVersion13Save().ToString();
 
             // 一時ファイルをセーブパスにしてゲーム起動と同じ経路でロード
             // Load through the same path as game start with a temporary file as the save
@@ -60,10 +60,10 @@ namespace Tests.CombinedTest.Game.SaveLoad
             Assert.AreEqual(PlanGuid, plan.PlanGuid);
             Assert.AreEqual("鉄", plan.Name);
             Assert.AreEqual(30d, plan.Targets.Single().PerMinute);
-            Assert.AreEqual(12.5f, plan.NodePositions.Single().X);
-            Assert.AreEqual(-3f, plan.NodePositions.Single().Y);
-            Assert.AreEqual(PlanGuid.ToString(), plan.Processes.Single().MaterialGuidStr);
-            Assert.AreEqual(PlanEndpointJson.Supply, plan.Processes.Single().Endpoint);
+            Assert.AreEqual(12.5f, plan.StandardNodePositions.Single().X);
+            Assert.AreEqual(-3f, plan.StandardNodePositions.Single().Y);
+            Assert.AreEqual(PlanGuid.ToString(), plan.StandardProcesses.Single().MaterialGuidStr);
+            Assert.AreEqual(PlanEndpointJson.Supply, plan.StandardProcesses.Single().Endpoint);
             Assert.AreEqual(0, plan.RegenerationProcesses.Count);
             Assert.AreEqual(0, plan.RegenerationNodePositions.Count);
 
@@ -75,26 +75,30 @@ namespace Tests.CombinedTest.Game.SaveLoad
             var resavedPlan = resaved["productionPlans"][0];
             Assert.IsEmpty((JArray)resavedPlan["regenerationProcesses"]);
             Assert.IsEmpty((JArray)resavedPlan["regenerationNodePositions"]);
-        }
 
-        // 現行のセーブに計画を1件作り、再生の欄を消して版13へ戻す
-        // Create one plan in a current save, then drop the regeneration sections and stamp version 13
-        private static JObject BuildVersion13Save(string sectionName)
-        {
-            var (_, provider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
-            var plan = ProductionPlanDatastoreTest.Plan(PlanGuid, "鉄", 30);
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, PlanGuid, 12.5f, -3f));
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, PlanGuid, PlanMachineModeJson.Auto, null, new List<string>(), PlanEndpointJson.Supply));
-            Assert.AreEqual(ProductionPlanEditResult.Success, provider.GetRequiredService<IProductionPlanMutation>().Create(plan));
-            var save = JObject.Parse(provider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
-            var plans = (JArray)save["productionPlans"];
-            var entry = (JObject)plans.Single();
-            entry.Remove("regenerationProcesses");
-            entry.Remove("regenerationNodePositions");
-            save.Remove("productionPlans");
-            save[sectionName] = plans;
-            save["worldVersion"] = 13;
-            return save;
+            #region Internal
+
+            // 現行のセーブに計画を1件作り、再生の欄を消して版13へ戻す
+            // Create one plan in a current save, then drop the regeneration sections and stamp version 13
+            JObject BuildVersion13Save()
+            {
+                var (_, provider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+                var plan = ProductionPlanDatastoreTest.Plan(PlanGuid, "鉄", 30);
+                plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, PlanGuid, 12.5f, -3f));
+                plan.StandardProcesses.Add(new ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson.Item, PlanGuid, PlanMachineModeJson.Auto, null, new List<string>(), PlanEndpointJson.Supply));
+                Assert.AreEqual(ProductionPlanEditResult.Success, provider.GetRequiredService<IProductionPlanMutation>().Create(plan));
+                var save = JObject.Parse(provider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
+                var plans = (JArray)save["productionPlans"];
+                var entry = (JObject)plans.Single();
+                entry.Remove("regenerationProcesses");
+                entry.Remove("regenerationNodePositions");
+                save.Remove("productionPlans");
+                save[sectionName] = plans;
+                save["worldVersion"] = 13;
+                return save;
+            }
+
+            #endregion
         }
     }
 }

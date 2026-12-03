@@ -27,12 +27,12 @@ namespace Game.ProductionPlan
         {
             // 上限は通常と再生の合計で数える（クライアントは両方を1つの箱の一覧で扱う）
             // Count the cap over standard and regeneration together (the client treats both as one list of boxes)
-            if (MaxProcesses < Count(plan?.Processes) + Count(plan?.RegenerationProcesses))
+            if (MaxProcesses < Count(plan?.StandardProcesses) + Count(plan?.RegenerationProcesses))
             {
                 reason = $"processes must be 0..{MaxProcesses} including regeneration";
                 return ProductionPlanEditResult.ProcessesFull;
             }
-            if (MaxProcesses < Count(plan?.NodePositions) + Count(plan?.RegenerationNodePositions))
+            if (MaxProcesses < Count(plan?.StandardNodePositions) + Count(plan?.RegenerationNodePositions))
             {
                 reason = $"nodePositions must be 0..{MaxProcesses} including regeneration";
                 return ProductionPlanEditResult.NodePositionsFull;
@@ -49,8 +49,8 @@ namespace Game.ProductionPlan
                 if (string.IsNullOrWhiteSpace(plan.Name) || MaxNameLength < plan.Name.Length) return $"name must be 1..{MaxNameLength} characters";
                 if (plan.Targets == null || MaxTargets < plan.Targets.Count) return $"targets must be 0..{MaxTargets}";
                 if (plan.Belt == null) return "belt is null";
-                if (plan.Processes == null) return $"processes must be 0..{MaxProcesses}";
-                if (plan.NodePositions == null) return $"nodePositions must be 0..{MaxProcesses}";
+                if (plan.StandardProcesses == null) return $"processes must be 0..{MaxProcesses}";
+                if (plan.StandardNodePositions == null) return $"nodePositions must be 0..{MaxProcesses}";
                 if (plan.RegenerationProcesses == null) return $"regenerationProcesses must be 0..{MaxProcesses}";
                 if (plan.RegenerationNodePositions == null) return $"regenerationNodePositions must be 0..{MaxProcesses}";
                 return CheckTargets() ?? CheckBelt() ?? CheckProcesses() ?? CheckNodes() ?? CheckRegenerationProcesses() ?? CheckRegenerationNodes();
@@ -78,7 +78,7 @@ namespace Game.ProductionPlan
             string CheckProcesses()
             {
                 var seen = new HashSet<(PlanMaterialKindJson, Guid)>();
-                foreach (var process in plan.Processes)
+                foreach (var process in plan.StandardProcesses)
                 {
                     if (process == null || !Enum.IsDefined(typeof(PlanMaterialKindJson), process.MaterialKind) || !IsGuid(process.MaterialGuidStr)) return "process material is malformed";
                     if (!seen.Add((process.MaterialKind, Guid.Parse(process.MaterialGuidStr)))) return $"process {process.MaterialGuidStr} is duplicated";
@@ -93,7 +93,7 @@ namespace Game.ProductionPlan
             string CheckNodes()
             {
                 var seen = new HashSet<(PlanMaterialKindJson, Guid)>();
-                foreach (var node in plan.NodePositions)
+                foreach (var node in plan.StandardNodePositions)
                 {
                     if (node == null || !IsGuid(node.MaterialGuidStr) || !Enum.IsDefined(typeof(PlanMaterialKindJson), node.MaterialKind)) return "node position material is malformed";
                     if (!seen.Add((node.MaterialKind, Guid.Parse(node.MaterialGuidStr)))) return $"node position {node.MaterialGuidStr} is duplicated";

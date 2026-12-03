@@ -68,9 +68,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         public void RemoveTarget(Guid itemGuid) => Edit(new RemoveTargetEdit(itemGuid)).Forget();
         public void AddTarget(Guid itemGuid) => Edit(new AddTargetEdit(itemGuid)).Forget();
-        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Edit(new ChooseMachineEdit(material, candidate, false)).Forget();
-        public void ChooseAuto(MaterialKey material) => Edit(new ChooseMachineEdit(material, null, true)).Forget();
-        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Edit(new SetEndpointEdit(material, endpoint)).Forget();
+        public void ChooseStandardCandidate(MaterialKey material, ResolvedProcess candidate) => Edit(new ChooseStandardMachineEdit(material, candidate, false)).Forget();
+        public void ChooseStandardAuto(MaterialKey material) => Edit(new ChooseStandardMachineEdit(material, null, true)).Forget();
+        public void SetStandardEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Edit(new SetStandardEndpointEdit(material, endpoint)).Forget();
         public void CycleModule(ProcessKey processKey, int index) => Edit(new CycleModuleEdit(processKey, index)).Forget();
         public void SetBelt(PlanBeltChoice belt) => Edit(new SetBeltEdit(belt)).Forget();
         public void MoveNode(ProcessKey processKey, Vector2 treePosition) => Edit(new MoveNodeEdit(processKey, treePosition)).Forget();

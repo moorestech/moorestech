@@ -27,7 +27,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
                 BuildRecipe(WaferRegenRecipe, Furnace, 4, new[] { Amount(RejectedWafer, 1) }, new[] { Amount(PolySilicon, 1) }),
             };
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Stone, 60), new ProductionSource(Miner, Sand, 60) });
-            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>()));
 
             // 失敗ウェハは使わずに残し、ゼオライトだけを再生する
             // Leave all rejected wafers unused and regenerate only zeolite.

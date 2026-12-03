@@ -33,7 +33,7 @@ namespace Server.Event.EventReceive.ProductionPlan
     }
 
     [MessagePackObject]
-    public class ProductionPlanProcessMessagePack
+    public class ProductionPlanStandardProcessMessagePack
     {
         [Key(0)] public int MaterialKind { get; set; }
         [Key(1)] public string MaterialGuidStr { get; set; }
@@ -43,15 +43,15 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Key(5)] public int Endpoint { get; set; }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public ProductionPlanProcessMessagePack() { }
+        public ProductionPlanStandardProcessMessagePack() { }
 
-        public static ProductionPlanProcessMessagePack FromJson(ProductionPlanProcessJsonObject p) => new()
+        public static ProductionPlanStandardProcessMessagePack FromJson(ProductionPlanStandardProcessJsonObject p) => new()
         {
             MaterialKind = (int)p.MaterialKind, MaterialGuidStr = p.MaterialGuidStr, MachineMode = (int)p.MachineMode,
             ChoiceGuidStr = p.ChoiceGuidStr, ModuleItemGuidStrs = new List<string>(p.ModuleItemGuidStrs), Endpoint = (int)p.Endpoint,
         };
 
-        public ProductionPlanProcessJsonObject ToJson() => new()
+        public ProductionPlanStandardProcessJsonObject ToJson() => new()
         {
             MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, MachineMode = (PlanMachineModeJson)MachineMode,
             ChoiceGuidStr = ChoiceGuidStr, ModuleItemGuidStrs = ModuleItemGuidStrs, Endpoint = (PlanEndpointJson)Endpoint,
@@ -59,7 +59,7 @@ namespace Server.Event.EventReceive.ProductionPlan
     }
 
     [MessagePackObject]
-    public class ProductionPlanNodePositionMessagePack
+    public class ProductionPlanStandardNodePositionMessagePack
     {
         [Key(0)] public int MaterialKind { get; set; }
         [Key(1)] public string MaterialGuidStr { get; set; }
@@ -67,10 +67,10 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Key(3)] public float Y { get; set; }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public ProductionPlanNodePositionMessagePack() { }
+        public ProductionPlanStandardNodePositionMessagePack() { }
 
-        public static ProductionPlanNodePositionMessagePack FromJson(ProductionPlanNodePositionJsonObject n) => new() { MaterialKind = (int)n.MaterialKind, MaterialGuidStr = n.MaterialGuidStr, X = n.X, Y = n.Y };
-        public ProductionPlanNodePositionJsonObject ToJson() => new() { MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, X = X, Y = Y };
+        public static ProductionPlanStandardNodePositionMessagePack FromJson(ProductionPlanStandardNodePositionJsonObject n) => new() { MaterialKind = (int)n.MaterialKind, MaterialGuidStr = n.MaterialGuidStr, X = n.X, Y = n.Y };
+        public ProductionPlanStandardNodePositionJsonObject ToJson() => new() { MaterialKind = (PlanMaterialKindJson)MaterialKind, MaterialGuidStr = MaterialGuidStr, X = X, Y = Y };
     }
 #pragma warning restore CS0618
 }

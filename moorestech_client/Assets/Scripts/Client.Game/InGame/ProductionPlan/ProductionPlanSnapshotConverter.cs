@@ -41,8 +41,8 @@ namespace Client.Game.InGame.ProductionPlan
                 // Copy only validated identifiers and values into the plan model
                 var targets = new List<PlanTarget>();
                 foreach (var target in json.Targets) targets.Add(new PlanTarget(Guid.Parse(target.ItemGuidStr), target.PerMinute));
-                var processes = new List<PlanProcessSetting>();
-                foreach (var process in json.Processes) processes.Add(ToProcess(process));
+                var processes = new List<PlanStandardProcessSetting>();
+                foreach (var process in json.StandardProcesses) processes.Add(ToStandardProcess(process));
                 var regenerations = new List<PlanRegenerationSetting>();
                 foreach (var process in json.RegenerationProcesses)
                 {
@@ -53,7 +53,7 @@ namespace Client.Game.InGame.ProductionPlan
                 // 通常と再生の箱の位置は1つの一覧にまとめる（画面は工程キーで引く）
                 // Merge standard and regeneration box positions into one list (the screen looks them up by process key)
                 var nodes = new List<PlanNodePosition>();
-                foreach (var node in json.NodePositions)
+                foreach (var node in json.StandardNodePositions)
                 {
                     var key = ProcessKey.Standard(ToMaterial(node.MaterialKind, node.MaterialGuidStr));
                     nodes.Add(new PlanNodePosition(key, new Vector2(node.X, node.Y)));
@@ -69,7 +69,7 @@ namespace Client.Game.InGame.ProductionPlan
                 return true;
             }
 
-            PlanProcessSetting ToProcess(ProductionPlanProcessJsonObject process)
+            PlanStandardProcessSetting ToStandardProcess(ProductionPlanStandardProcessJsonObject process)
             {
                 PlanMachineChoice machine = process.MachineMode switch
                 {
@@ -79,7 +79,12 @@ namespace Client.Game.InGame.ProductionPlan
                 };
                 var modules = ToModules(process.ModuleItemGuidStrs);
                 var endpoint = process.Endpoint == PlanEndpointJson.Supply ? ProcessEndpoint.Supply : ProcessEndpoint.Produce;
-                return new PlanProcessSetting(ToMaterial(process.MaterialKind, process.MaterialGuidStr), machine, modules, endpoint);
+                return new PlanStandardProcessSetting(ToMaterial(process.MaterialKind, process.MaterialGuidStr), machine, modules, endpoint);
+            }
+
+            RegenerationProcessKey ToRegeneration(PlanMaterialKindJson kind, string materialGuid, string recipeGuid)
+            {
+                return ProcessKey.Regeneration(ToMaterial(kind, materialGuid), Guid.Parse(recipeGuid));
             }
 
             #endregion
@@ -88,11 +93,6 @@ namespace Client.Game.InGame.ProductionPlan
         private static MaterialKey ToMaterial(PlanMaterialKindJson kind, string guid)
         {
             return kind == PlanMaterialKindJson.Fluid ? MaterialKey.Fluid(Guid.Parse(guid)) : MaterialKey.Item(Guid.Parse(guid));
-        }
-
-        private static RegenerationProcessKey ToRegeneration(PlanMaterialKindJson kind, string materialGuid, string recipeGuid)
-        {
-            return ProcessKey.Regeneration(ToMaterial(kind, materialGuid), Guid.Parse(recipeGuid));
         }
 
         private static List<Guid> ToModules(List<string> moduleItemGuids)

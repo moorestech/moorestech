@@ -21,7 +21,7 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanRegenerationProcessMessagePack() { }
 
-        public static ProductionPlanRegenerationProcessMessagePack FromJson(ProductionPlanRegenerationProcessJsonObject p) => new()
+        internal static ProductionPlanRegenerationProcessMessagePack FromJson(ProductionPlanRegenerationProcessJsonObject p) => new()
         {
             MaterialKind = (int)p.MaterialKind,
             MaterialGuidStr = p.MaterialGuidStr,
@@ -29,7 +29,7 @@ namespace Server.Event.EventReceive.ProductionPlan
             ModuleItemGuidStrs = new List<string>(p.ModuleItemGuidStrs),
         };
 
-        public ProductionPlanRegenerationProcessJsonObject ToJson() => new()
+        internal ProductionPlanRegenerationProcessJsonObject ToJson() => new()
         {
             MaterialKind = (PlanMaterialKindJson)MaterialKind,
             MaterialGuidStr = MaterialGuidStr,
@@ -50,7 +50,7 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
         public ProductionPlanRegenerationNodePositionMessagePack() { }
 
-        public static ProductionPlanRegenerationNodePositionMessagePack FromJson(ProductionPlanRegenerationNodePositionJsonObject n) => new()
+        internal static ProductionPlanRegenerationNodePositionMessagePack FromJson(ProductionPlanRegenerationNodePositionJsonObject n) => new()
         {
             MaterialKind = (int)n.MaterialKind,
             MaterialGuidStr = n.MaterialGuidStr,
@@ -59,7 +59,7 @@ namespace Server.Event.EventReceive.ProductionPlan
             Y = n.Y,
         };
 
-        public ProductionPlanRegenerationNodePositionJsonObject ToJson() => new()
+        internal ProductionPlanRegenerationNodePositionJsonObject ToJson() => new()
         {
             MaterialKind = (PlanMaterialKindJson)MaterialKind,
             MaterialGuidStr = MaterialGuidStr,

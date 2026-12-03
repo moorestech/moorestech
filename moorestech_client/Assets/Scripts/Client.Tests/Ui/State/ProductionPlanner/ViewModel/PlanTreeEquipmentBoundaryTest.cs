@@ -18,7 +18,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             // 9 tick に1個の採掘機は、定格1200/9を同じ方法で比較する
             // For a miner yielding one item per nine ticks, compare capacity 1200/9 the same way in both views.
             var source = new ProductionSource(Miner, Ore, 1200d, 9d);
-            var plan = Plan(new[] { Target(Ore, target) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Ore, target) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(BuildCatalog(Array.Empty<ProductionRecipe>(), new[] { source }), plan);
             var process = MergedListRowsBuilder.Build(result).Single().Process;
             var branch = PlanTreeBuilder.Build(result, plan.Targets, out _).Single();
@@ -38,7 +38,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var supplier = BuildRecipe(CrushRecipe, Crusher, 0.95d, new[] { Amount(Ore, 1) }, new[] { Amount(Dust, 1) });
             var recipes = useMiner ? new[] { consumer } : new[] { consumer, supplier };
             var source = new ProductionSource(Miner, useMiner ? Dust : Ore, 60d);
-            var plan = Plan(new[] { Target(Ingot, target) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Ingot, target) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(BuildCatalog(recipes, new[] { source }), plan);
             var process = MergedListRowsBuilder.Build(result).Single(row => row.Material.Equals(Dust)).Process;
             var branch = PlanTreeBuilder.Build(result, plan.Targets, out _).Single(row => row.Material.Equals(Dust));

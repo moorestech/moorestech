@@ -34,9 +34,9 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         }
         public void RemoveTarget(Guid itemGuid) => Record($"removeTarget:{itemGuid}");
         public void AddTarget(Guid itemGuid) => Record($"addTarget:{itemGuid}");
-        public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
-        public void ChooseAuto(MaterialKey material) => Record($"chooseAuto:{material.ToNodeKey()}");
-        public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
+        public void ChooseStandardCandidate(MaterialKey material, ResolvedProcess candidate) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
+        public void ChooseStandardAuto(MaterialKey material) => Record($"chooseAuto:{material.ToNodeKey()}");
+        public void SetStandardEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
         public void CycleModule(ProcessKey processKey, int index) => Record($"modules:{processKey.ToNodeKey()}:{index}");
         public void SetBelt(PlanBeltChoice belt) => Record($"belt:{belt.GetType().Name}");
         public void MoveNode(ProcessKey processKey, Vector2 treePosition) => Record($"move:{processKey.ToNodeKey()}:{treePosition}");

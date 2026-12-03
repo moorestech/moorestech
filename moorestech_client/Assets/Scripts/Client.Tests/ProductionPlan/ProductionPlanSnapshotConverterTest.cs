@@ -25,8 +25,8 @@ namespace Client.Tests.ProductionPlan
             var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", new[] { new PlanTarget(Ingot.Guid, 30) }, new FixedBeltChoice(Belt),
                 new[]
                 {
-                    new PlanProcessSetting(Ingot, new ManualRecipeChoice(Recipe), new[] { Module }, ProcessEndpoint.Produce),
-                    new PlanProcessSetting(Water, new ManualSourceChoice(Recipe), new[] { Guid.Empty, Module }, ProcessEndpoint.Supply),
+                    new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(Recipe), new[] { Module }, ProcessEndpoint.Produce),
+                    new PlanStandardProcessSetting(Water, new ManualSourceChoice(Recipe), new[] { Guid.Empty, Module }, ProcessEndpoint.Supply),
                 },
                 Array.Empty<PlanRegenerationSetting>(),
                 new[] { new PlanNodePosition(ProcessKey.Standard(Ingot), new Vector2(12.5f, -3f)) });
@@ -40,9 +40,9 @@ namespace Client.Tests.ProductionPlan
             Assert.AreEqual(Ingot.Guid, restored.Targets[0].ItemGuid);
             Assert.AreEqual(30d, restored.Targets[0].PerMinute);
             Assert.AreEqual(Belt, ((FixedBeltChoice)restored.Belt).BlockGuid);
-            Assert.AreEqual(Recipe, ((ManualRecipeChoice)restored.GetProcessSetting(Ingot).Machine).RecipeGuid);
-            Assert.AreEqual(Module, restored.GetProcessSetting(Ingot).ModuleItemGuids[0]);
-            var water = restored.GetProcessSetting(Water);
+            Assert.AreEqual(Recipe, ((ManualRecipeChoice)restored.GetStandardProcessSetting(Ingot).Machine).RecipeGuid);
+            Assert.AreEqual(Module, restored.GetStandardProcessSetting(Ingot).ModuleItemGuids[0]);
+            var water = restored.GetStandardProcessSetting(Water);
             Assert.AreEqual(Recipe, ((ManualSourceChoice)water.Machine).BlockGuid);
             CollectionAssert.AreEqual(new[] { Guid.Empty, Module }, water.ModuleItemGuids);
             Assert.AreEqual(ProcessEndpoint.Supply, water.Endpoint);
@@ -53,14 +53,14 @@ namespace Client.Tests.ProductionPlan
         [Test]
         public void 既定のままの工程は書かない()
         {
-            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { PlanProcessSetting.Default(Ingot) }, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
-            Assert.AreEqual(0, ProductionPlanWireWriter.ToWire(plan).Processes.Count);
+            var plan = new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, new[] { PlanStandardProcessSetting.Default(Ingot) }, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
+            Assert.AreEqual(0, ProductionPlanWireWriter.ToWire(plan).StandardProcesses.Count);
         }
 
         [Test]
         public void 形の悪い計画は捨ててログに出す()
         {
-            var broken = ProductionPlanWireWriter.ToWire(new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>()));
+            var broken = ProductionPlanWireWriter.ToWire(new ProductionPlanSnapshot(PlanGuid, "鉄", Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>()));
             broken.PlanGuidStr = "not-a-guid";
             LogAssert.Expect(LogType.Warning, new Regex("ProductionPlanSnapshotConverter"));
             Assert.AreEqual(0, ProductionPlanSnapshotConverter.FromWire(new[] { broken }).Count);

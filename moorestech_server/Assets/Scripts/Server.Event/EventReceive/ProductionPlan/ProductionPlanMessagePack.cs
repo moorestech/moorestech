@@ -17,8 +17,8 @@ namespace Server.Event.EventReceive.ProductionPlan
         [Key(1)] public string Name { get; set; }
         [Key(2)] public List<ProductionPlanTargetMessagePack> Targets { get; set; }
         [Key(3)] public ProductionPlanBeltMessagePack Belt { get; set; }
-        [Key(4)] public List<ProductionPlanProcessMessagePack> Processes { get; set; }
-        [Key(5)] public List<ProductionPlanNodePositionMessagePack> NodePositions { get; set; }
+        [Key(4)] public List<ProductionPlanStandardProcessMessagePack> StandardProcesses { get; set; }
+        [Key(5)] public List<ProductionPlanStandardNodePositionMessagePack> StandardNodePositions { get; set; }
         [Key(6)] public List<ProductionPlanRegenerationProcessMessagePack> RegenerationProcesses { get; set; }
         [Key(7)] public List<ProductionPlanRegenerationNodePositionMessagePack> RegenerationNodePositions { get; set; }
 
@@ -36,8 +36,8 @@ namespace Server.Event.EventReceive.ProductionPlan
                 Name = plan.Name,
                 Targets = plan.Targets.Select(ProductionPlanTargetMessagePack.FromJson).ToList(),
                 Belt = ProductionPlanBeltMessagePack.FromJson(plan.Belt),
-                Processes = plan.Processes.Select(ProductionPlanProcessMessagePack.FromJson).ToList(),
-                NodePositions = plan.NodePositions.Select(ProductionPlanNodePositionMessagePack.FromJson).ToList(),
+                StandardProcesses = plan.StandardProcesses.Select(ProductionPlanStandardProcessMessagePack.FromJson).ToList(),
+                StandardNodePositions = plan.StandardNodePositions.Select(ProductionPlanStandardNodePositionMessagePack.FromJson).ToList(),
                 RegenerationProcesses = plan.RegenerationProcesses.Select(ProductionPlanRegenerationProcessMessagePack.FromJson).ToList(),
                 RegenerationNodePositions = plan.RegenerationNodePositions.Select(ProductionPlanRegenerationNodePositionMessagePack.FromJson).ToList(),
             };
@@ -51,8 +51,8 @@ namespace Server.Event.EventReceive.ProductionPlan
             return new ProductionPlanJsonObject(Guid.TryParse(PlanGuidStr, out var guid) ? guid : Guid.Empty, Name,
                 Targets?.Select(t => t?.ToJson()).ToList(),
                 Belt?.ToJson(),
-                Processes?.Select(p => p?.ToJson()).ToList(),
-                NodePositions?.Select(n => n?.ToJson()).ToList(),
+                StandardProcesses?.Select(p => p?.ToJson()).ToList(),
+                StandardNodePositions?.Select(n => n?.ToJson()).ToList(),
                 RegenerationProcesses?.Select(p => p?.ToJson()).ToList(),
                 RegenerationNodePositions?.Select(n => n?.ToJson()).ToList());
         }

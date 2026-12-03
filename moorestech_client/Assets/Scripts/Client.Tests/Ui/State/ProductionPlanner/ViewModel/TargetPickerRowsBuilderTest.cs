@@ -32,7 +32,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var first = Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(items[0]);
             var second = Client.Game.InGame.ProductionPlan.Model.MaterialKey.Item(items[1]);
             var catalog = new ProductionCatalog(Array.Empty<ProductionRecipe>(), new[] { new ProductionSource(Miner, first, 60), new ProductionSource(Miner, second, 60) }, Array.Empty<ProductionBelt>(), Array.Empty<ProductionModule>(), 1, new HashSet<Guid>(items));
-            var plan = Plan(new[] { Target(first, 10) }, Array.Empty<Client.Game.InGame.ProductionPlan.Model.PlanProcessSetting>());
+            var plan = Plan(new[] { Target(first, 10) }, Array.Empty<Client.Game.InGame.ProductionPlan.Model.PlanStandardProcessSetting>());
             var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, null, false);
 
             CollectionAssert.AreEqual(new[] { items[1] }, TargetPickerRowsBuilder.Build(context, string.Empty).Select(r => r.ItemGuid).ToArray(), "既にある目標は出ない");

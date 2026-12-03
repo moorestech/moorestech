@@ -69,13 +69,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             ProductionPlanEditing.TryAddTarget(catalog.GetCurrent(), plan, _itemGuid, out var edited, out reason) ? edited : null;
     }
 
-    internal sealed class ChooseMachineEdit : PlanEdit
+    internal sealed class ChooseStandardMachineEdit : PlanEdit
     {
         private readonly MaterialKey _material;
         private readonly ResolvedProcess _candidate;
         private readonly bool _isAuto;
 
-        internal ChooseMachineEdit(MaterialKey material, ResolvedProcess candidate, bool isAuto)
+        internal ChooseStandardMachineEdit(MaterialKey material, ResolvedProcess candidate, bool isAuto)
         {
             _material = material;
             _candidate = candidate;
@@ -91,20 +91,20 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // 毎回現在の候補から引き、別素材・供給・未解放を手動にしない
             // Resolve against the latest candidates and reject different materials, supply, and locked choices.
             if (_isAuto)
-                return ProductionPlanMachineEdit.Apply(catalog, plan, _material, current, ProcessResolver.ResolveAuto(catalog, _material), AutoMachineChoice.Instance);
+                return ProductionPlanMachineEdit.ApplyStandardChoice(catalog, plan, _material, current, ProcessResolver.ResolveAuto(catalog, _material), AutoMachineChoice.Instance);
             if (_candidate is not (RecipeProcess or SourceProcess) || !_candidate.Material.Equals(_material)) return null;
             var candidate = ProcessResolver.ListCandidates(catalog, _material).FirstOrDefault(value => value.SameChoiceAs(_candidate));
             if (candidate == null) return null;
-            return ProductionPlanMachineEdit.Apply(catalog, plan, _material, current, candidate, ProductionPlanMachineEdit.ManualChoice(candidate));
+            return ProductionPlanMachineEdit.ApplyStandardChoice(catalog, plan, _material, current, candidate, ProductionPlanMachineEdit.StandardManualChoice(candidate));
         }
     }
 
-    internal sealed class SetEndpointEdit : PlanEdit
+    internal sealed class SetStandardEndpointEdit : PlanEdit
     {
         private readonly MaterialKey _material;
         private readonly ProcessEndpoint _endpoint;
 
-        internal SetEndpointEdit(MaterialKey material, ProcessEndpoint endpoint)
+        internal SetStandardEndpointEdit(MaterialKey material, ProcessEndpoint endpoint)
         {
             _material = material;
             _endpoint = endpoint;
@@ -115,8 +115,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             reason = UiCommandRejectReason.ProductionPlanInvalid;
             var currentCatalog = catalog.GetCurrent();
             if (!TryGetProcess(plan, currentCatalog, _material, out _)) return null;
-            var current = plan.GetProcessSetting(_material);
-            var edited = ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
+            var current = plan.GetStandardProcessSetting(_material);
+            var edited = ProductionPlanEditing.SetStandardProcessSetting(plan, new PlanStandardProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
             return ProductionPlanMachineEdit.TransferRecipeModules(currentCatalog, plan, edited);
         }
     }

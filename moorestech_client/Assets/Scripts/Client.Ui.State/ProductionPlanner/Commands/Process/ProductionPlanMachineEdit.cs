@@ -13,7 +13,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 {
     internal static class ProductionPlanMachineEdit
     {
-        internal static PlanMachineChoice ManualChoice(ResolvedProcess candidate) =>
+        internal static PlanMachineChoice StandardManualChoice(ResolvedProcess candidate) =>
             candidate switch
             {
                 RecipeProcess recipe => new ManualRecipeChoice(recipe.Recipe.RecipeGuid),
@@ -47,15 +47,15 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return true;
         }
 
-        internal static ProductionPlanSnapshot Apply(ProductionCatalog catalog, ProductionPlanSnapshot plan, MaterialKey material, ProcessResult current, ResolvedProcess candidate, PlanMachineChoice choice)
+        internal static ProductionPlanSnapshot ApplyStandardChoice(ProductionCatalog catalog, ProductionPlanSnapshot plan, MaterialKey material, ProcessResult current, ResolvedProcess candidate, PlanMachineChoice choice)
         {
             // 分離する場合に備え、元の設備の有効な装着を保つ
             // Preserve valid modules on the previous equipment in case the choice splits the equipment.
             var originalOwner = current.ModuleOwner.Material;
-            var originalModules = plan.GetProcessSetting(originalOwner).ModuleItemGuids;
+            var originalModules = plan.GetStandardProcessSetting(originalOwner).ModuleItemGuids;
             var edited = FitOwner(plan, originalOwner, current.Process, originalModules, catalog);
             var fittedForChoice = Fit(originalModules, candidate, catalog);
-            edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(material, choice, fittedForChoice, ProcessEndpoint.Produce));
+            edited = ProductionPlanEditing.SetStandardProcessSetting(edited, new PlanStandardProcessSetting(material, choice, fittedForChoice, ProcessEndpoint.Produce));
 
             // 共有設備の受け持ち素材は変更後の計算で決まる。装着列は設備の持ち主へ置く
             // The recalculation identifies the equipment owner after the change. Store the module slots on that owner.
@@ -63,15 +63,15 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             if (!resolution.TryGetProcess(material, out var chosen) || chosen.ModuleOwner.Equals(ProcessKey.Standard(material)))
                 return TransferRecipeModules(catalog, plan, edited, resolution);
             var newOwner = chosen.ModuleOwner.Material;
-            var ownerModules = newOwner.Equals(originalOwner) ? originalModules : edited.GetProcessSetting(newOwner).ModuleItemGuids;
+            var ownerModules = newOwner.Equals(originalOwner) ? originalModules : edited.GetStandardProcessSetting(newOwner).ModuleItemGuids;
             edited = FitOwner(edited, newOwner, chosen.Process, ownerModules, catalog);
-            edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(material, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce));
+            edited = ProductionPlanEditing.SetStandardProcessSetting(edited, new PlanStandardProcessSetting(material, choice, Array.Empty<Guid>(), ProcessEndpoint.Produce));
             return TransferRecipeModules(catalog, plan, edited, resolution);
         }
 
         internal static ProductionPlanSnapshot TransferRecipeModules(ProductionCatalog catalog, ProductionPlanSnapshot before, ProductionPlanSnapshot edited)
         {
-            if (ReferenceEquals(before, edited) || !before.Processes.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
+            if (ReferenceEquals(before, edited) || !before.StandardProcesses.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
             return TransferRecipeModules(catalog, before, edited, ProductionPlanCalculator.Calculate(catalog, edited));
         }
 
@@ -79,20 +79,20 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         {
             // 同じレシピを担当する素材が替わっても、装着は稼働している設備に引き継ぐ
             // Carry modules with active recipe equipment when its representative material changes.
-            if (!before.Processes.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
+            if (!before.StandardProcesses.Any(setting => setting.ModuleItemGuids.Count != 0)) return edited;
             var previous = ProductionPlanCalculator.Calculate(catalog, before);
             var owners = previous.Processes.Where(IsCarrier).ToDictionary(row => ((RecipeProcess)row.Process).Recipe, row => row.ModuleOwner.Material);
             foreach (var row in resolution.Processes)
             {
                 if (!IsCarrier(row) || !owners.TryGetValue(((RecipeProcess)row.Process).Recipe, out var owner) || owner.Equals(row.ModuleOwner.Material)) continue;
                 var recipe = (RecipeProcess)row.Process;
-                edited = FitOwner(edited, row.ModuleOwner.Material, recipe, before.GetProcessSetting(owner).ModuleItemGuids, catalog);
+                edited = FitOwner(edited, row.ModuleOwner.Material, recipe, before.GetStandardProcessSetting(owner).ModuleItemGuids, catalog);
                 // 選び直した素材が別の機械を動かす場合は、その機械向けの装着を残す
                 // Retain modules fitted to a different machine chosen for the previous material.
                 if (resolution.TryGetProcess(owner, out var other) && other.ModuleOwner.Equals(ProcessKey.Standard(owner)) &&
                     ProcessMachineMath.TryGetMachine(other.Process, out _)) continue;
-                var setting = edited.GetProcessSetting(owner);
-                edited = ProductionPlanEditing.SetProcessSetting(edited, new PlanProcessSetting(owner, setting.Machine, Array.Empty<Guid>(), setting.Endpoint));
+                var setting = edited.GetStandardProcessSetting(owner);
+                edited = ProductionPlanEditing.SetStandardProcessSetting(edited, new PlanStandardProcessSetting(owner, setting.Machine, Array.Empty<Guid>(), setting.Endpoint));
             }
             return edited;
 
@@ -107,10 +107,10 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         private static ProductionPlanSnapshot FitOwner(ProductionPlanSnapshot plan, MaterialKey material, ResolvedProcess process, IReadOnlyList<Guid> modules, ProductionCatalog catalog)
         {
-            var setting = plan.GetProcessSetting(material);
+            var setting = plan.GetStandardProcessSetting(material);
             var fitted = Fit(modules, process, catalog);
             if (fitted.SequenceEqual(setting.ModuleItemGuids)) return plan;
-            return ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, setting.Machine, fitted, setting.Endpoint));
+            return ProductionPlanEditing.SetStandardProcessSetting(plan, new PlanStandardProcessSetting(material, setting.Machine, fitted, setting.Endpoint));
         }
 
         private static IReadOnlyList<Guid> Fit(IReadOnlyList<Guid> modules, ResolvedProcess process, ProductionCatalog catalog) =>

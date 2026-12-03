@@ -15,9 +15,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     public sealed class ProcessSettingsBuilder
     {
         private ProductionPlanResult _result;
-        private ProcessSettingsViewModel _settings;
+        private StandardProcessSettingsViewModel _settings;
 
-        public bool TryBuildStandard(PlanContext context, out ProcessSettingsViewModel settings)
+        public bool TryBuildStandard(PlanContext context, out StandardProcessSettingsViewModel settings)
         {
             // 同じ計算結果と選択素材ならタブを替えても試算は変わらない
             // Tab changes keep previews valid for the same result and selected material.
@@ -45,7 +45,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             return true;
         }
 
-        private static bool TryBuildStandardSettings(PlanContext context, out ProcessSettingsViewModel settings)
+        private static bool TryBuildStandardSettings(PlanContext context, out StandardProcessSettingsViewModel settings)
         {
             settings = null;
             // silent-ok: 通常工程を押していない・再計算で消えた / 右の列は再生の設定を出すか区画を隠す
@@ -54,7 +54,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 
             // 自動の印は ResolveAuto と同じ選択に付ける（循環する候補は先頭でも付かない）
             // The auto mark goes to the same choice as ResolveAuto (a looping candidate never gets it, even when first)
-            var setting = context.Plan.GetProcessSetting(material);
+            var setting = context.Plan.GetStandardProcessSetting(material);
             var modules = context.Plan.ModulesOf(current.ModuleOwner);
             var isAuto = setting.Machine is AutoMachineChoice;
             var autoPick = ProcessResolver.ResolveAuto(context.Catalog, material);
@@ -65,7 +65,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 // 自動時は自動行だけを選択表示
                 // Only the Auto row is selected in automatic mode.
                 var isSelected = !isAuto && candidate.SameChoiceAs(current.Process);
-                var (count, fitted) = Preview(candidate, ProductionPlanMachineEdit.ManualChoice(candidate));
+                var (count, fitted) = Preview(candidate, ProductionPlanMachineEdit.StandardManualChoice(candidate));
                 rows.Add(new ProcessCandidateRow(candidate, isSelected, candidate.SameChoiceAs(autoPick), count, fitted, candidate is RecipeProcess recipe && 1 < candidates.OfType<RecipeProcess>().Count(other => other.Recipe.Machine.BlockGuid == recipe.Recipe.Machine.BlockGuid)));
             }
 
@@ -73,14 +73,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
             // The displayed slot count and the count candidates are fitted to share one cap (the sent list is never rejected by the server)
             var (slots, allowQuality) = ModuleSlotOptions(current.Process);
             var (autoCount, autoFitted) = Preview(autoPick, AutoMachineChoice.Instance);
-            settings = new ProcessSettingsViewModel(material, current.ModuleOwner.Material, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
+            settings = new StandardProcessSettingsViewModel(material, current.ModuleOwner.Material, isAuto, rows, setting.Endpoint, slots, allowQuality, modules, autoFitted, autoCount);
             return true;
 
             #region Internal
 
             (double count, IReadOnlyList<Guid> modules) Preview(ResolvedProcess candidate, PlanMachineChoice choice)
             {
-                var preview = ProductionPlanMachineEdit.Apply(context.Catalog, context.Plan, material, current, candidate, choice);
+                var preview = ProductionPlanMachineEdit.ApplyStandardChoice(context.Catalog, context.Plan, material, current, candidate, choice);
                 var result = ProductionPlanCalculator.Calculate(context.Catalog, preview);
                 // silent-ok: 候補への切り替えで工程が消えた / 候補の台数は 0 と表示
                 if (!result.TryGetProcess(material, out var output)) return (0d, Array.Empty<Guid>());

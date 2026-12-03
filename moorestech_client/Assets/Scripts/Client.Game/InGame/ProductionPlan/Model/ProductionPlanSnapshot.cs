@@ -15,30 +15,30 @@ namespace Client.Game.InGame.ProductionPlan.Model
         public string Name { get; }
         public IReadOnlyList<PlanTarget> Targets { get; }
         public PlanBeltChoice Belt { get; }
-        public IReadOnlyList<PlanProcessSetting> Processes { get; }
+        public IReadOnlyList<PlanStandardProcessSetting> StandardProcesses { get; }
         public IReadOnlyList<PlanRegenerationSetting> RegenerationSettings { get; }
         public IReadOnlyList<PlanNodePosition> NodePositions { get; }
 
-        public ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanProcessSetting> processes, IReadOnlyList<PlanRegenerationSetting> regenerationSettings, IReadOnlyList<PlanNodePosition> nodePositions)
+        public ProductionPlanSnapshot(Guid planGuid, string name, IReadOnlyList<PlanTarget> targets, PlanBeltChoice belt, IReadOnlyList<PlanStandardProcessSetting> standardProcesses, IReadOnlyList<PlanRegenerationSetting> regenerationSettings, IReadOnlyList<PlanNodePosition> nodePositions)
         {
             PlanGuid = planGuid;
             Name = name;
             Targets = Array.AsReadOnly(targets.ToArray());
             Belt = belt;
-            Processes = Array.AsReadOnly(processes.ToArray());
+            StandardProcesses = Array.AsReadOnly(standardProcesses.ToArray());
             RegenerationSettings = Array.AsReadOnly(regenerationSettings.ToArray());
             NodePositions = Array.AsReadOnly(nodePositions.ToArray());
         }
 
-        public PlanProcessSetting GetProcessSetting(MaterialKey material)
+        public PlanStandardProcessSetting GetStandardProcessSetting(MaterialKey material)
         {
             // 保存されていない工程は自動・モジュール無し・作る
             // An unsaved process defaults to auto, no modules and produce.
-            foreach (var process in Processes)
+            foreach (var process in StandardProcesses)
             {
                 if (process.Material.Equals(material)) return process;
             }
-            return PlanProcessSetting.Default(material);
+            return PlanStandardProcessSetting.Default(material);
         }
 
         public PlanRegenerationSetting GetRegenerationSetting(RegenerationProcessKey key)
@@ -54,7 +54,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
         // Look up saved modules by the owning process (standard: the material's settings; regeneration: its own settings)
         public IReadOnlyList<Guid> ModulesOf(ProcessKey owner) => owner switch
         {
-            StandardProcessKey standard => GetProcessSetting(standard.Material).ModuleItemGuids,
+            StandardProcessKey standard => GetStandardProcessSetting(standard.Material).ModuleItemGuids,
             RegenerationProcessKey regeneration => GetRegenerationSetting(regeneration).ModuleItemGuids,
             _ => throw new ArgumentException($"Unknown process key {owner}", nameof(owner)),
         };

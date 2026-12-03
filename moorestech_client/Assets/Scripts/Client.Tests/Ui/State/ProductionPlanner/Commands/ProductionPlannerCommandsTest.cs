@@ -27,7 +27,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [SetUp]
         public void SetUp()
         {
-            _plan = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(ProductionCatalogFixture.Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            _plan = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(ProductionCatalogFixture.Ingot, 30) }, Array.Empty<PlanStandardProcessSetting>());
             _store = new ClientProductionPlanStore();
             _store.Apply(new[] { ProductionPlanWireWriter.ToWire(_plan) });
             _session = new ProductionPlannerSession();
@@ -75,13 +75,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             var catalog = ProductionCatalogFixture.OreChainWithNewFurnace();
             var oldFurnace = ProcessResolver.ListCandidates(catalog, ProductionCatalogFixture.Ingot).Last();
-            _commands.ChooseCandidate(ProductionCatalogFixture.Ingot, oldFurnace);
-            var choice = (ManualRecipeChoice)_sender.Updates.Last().GetProcessSetting(ProductionCatalogFixture.Ingot).Machine;
+            _commands.ChooseStandardCandidate(ProductionCatalogFixture.Ingot, oldFurnace);
+            var choice = (ManualRecipeChoice)_sender.Updates.Last().GetStandardProcessSetting(ProductionCatalogFixture.Ingot).Machine;
             Assert.AreEqual(ProductionCatalogFixture.SmeltRecipe, choice.RecipeGuid);
 
             Apply(_sender.Updates.Last());
-            _commands.ChooseAuto(ProductionCatalogFixture.Ingot);
-            Assert.AreEqual(0, _sender.Updates.Last().Processes.Count);
+            _commands.ChooseStandardAuto(ProductionCatalogFixture.Ingot);
+            Assert.AreEqual(0, _sender.Updates.Last().StandardProcesses.Count);
         }
 
         [Test]
@@ -112,7 +112,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             var dustRecipe = ProcessResolver.ListCandidates(OreChain(), Dust).Single();
             LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
-            _commands.ChooseCandidate(Ingot, dustRecipe);
+            _commands.ChooseStandardCandidate(Ingot, dustRecipe);
             Assert.IsEmpty(_sender.Updates);
         }
 
@@ -125,7 +125,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _commands.RemoveTarget(Dust.Guid);
 
             var missingRate = _commands.TrySetTargetPerMinute(_plan.PlanGuid, Dust.Guid, 42);
-            _commands.SetEndpoint(Dust, ProcessEndpoint.Supply);
+            _commands.SetStandardEndpoint(Dust, ProcessEndpoint.Supply);
             _commands.MoveNode(ProcessKey.Standard(Dust), Vector2.one);
             Apply(_sender.Updates[0]);
             for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
@@ -149,8 +149,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void ここで止めると終点が供給になる()
         {
-            _commands.SetEndpoint(ProductionCatalogFixture.Dust, ProcessEndpoint.Supply);
-            Assert.AreEqual(ProcessEndpoint.Supply, _sender.Updates.Single().GetProcessSetting(ProductionCatalogFixture.Dust).Endpoint);
+            _commands.SetStandardEndpoint(ProductionCatalogFixture.Dust, ProcessEndpoint.Supply);
+            Assert.AreEqual(ProcessEndpoint.Supply, _sender.Updates.Single().GetStandardProcessSetting(ProductionCatalogFixture.Dust).Endpoint);
         }
 
         [Test]

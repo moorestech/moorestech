@@ -43,7 +43,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     /// 工程の設定（候補・自動か・終点・モジュールの枠）
     /// Settings of the selected process (candidates, auto or not, endpoint, module slots)
     /// </summary>
-    public sealed class ProcessSettingsViewModel
+    public sealed class StandardProcessSettingsViewModel
     {
         public MaterialKey Material { get; }
         public MaterialKey EquipmentOwner { get; }
@@ -56,7 +56,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         public IReadOnlyList<Guid> ModuleItemGuids { get; }
         public IReadOnlyList<Guid> AutoFittedModules { get; }
 
-        internal ProcessSettingsViewModel(MaterialKey material, MaterialKey equipmentOwner, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, bool allowQualityModule, IReadOnlyList<Guid> moduleItemGuids, IReadOnlyList<Guid> autoFittedModules, double autoMachineCount)
+        internal StandardProcessSettingsViewModel(MaterialKey material, MaterialKey equipmentOwner, bool isAuto, IReadOnlyList<ProcessCandidateRow> candidates, ProcessEndpoint endpoint, int moduleSlotCount, bool allowQualityModule, IReadOnlyList<Guid> moduleItemGuids, IReadOnlyList<Guid> autoFittedModules, double autoMachineCount)
         {
             Material = material;
             EquipmentOwner = equipmentOwner;

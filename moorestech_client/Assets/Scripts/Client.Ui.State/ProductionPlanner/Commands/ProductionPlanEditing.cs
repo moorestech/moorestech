@@ -18,7 +18,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     {
         public static ProductionPlanSnapshot CreateEmpty(Guid planGuid, string name)
         {
-            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
+            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
         }
 
         public static bool TryAddTarget(ProductionCatalog catalog, ProductionPlanSnapshot plan, Guid itemGuid, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
@@ -47,18 +47,18 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return With(plan, plan.Targets.Where(t => t.ItemGuid != itemGuid).ToList());
         }
 
-        public static ProductionPlanSnapshot SetProcessSetting(ProductionPlanSnapshot plan, PlanProcessSetting setting)
+        public static ProductionPlanSnapshot SetStandardProcessSetting(ProductionPlanSnapshot plan, PlanStandardProcessSetting setting)
         {
             // 既定に戻した工程は持たない（自動は保存しない）
             // A process returned to default is dropped (auto is never pinned)
-            var processes = plan.Processes.Where(p => !p.Material.Equals(setting.Material)).ToList();
+            var processes = plan.StandardProcesses.Where(p => !p.Material.Equals(setting.Material)).ToList();
             if (!setting.IsDefault) processes.Add(setting);
             return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.RegenerationSettings, plan.NodePositions);
         }
 
         internal static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.Processes, plan.RegenerationSettings, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
 
         // モジュールは持ち主の工程の型で保存先を分ける（通常は素材の設定、再生は再生の設定）
@@ -68,13 +68,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             switch (owner)
             {
                 case StandardProcessKey standard:
-                    var current = plan.GetProcessSetting(standard.Material);
-                    return SetProcessSetting(plan, new PlanProcessSetting(standard.Material, current.Machine, modules, current.Endpoint));
+                    var current = plan.GetStandardProcessSetting(standard.Material);
+                    return SetStandardProcessSetting(plan, new PlanStandardProcessSetting(standard.Material, current.Machine, modules, current.Endpoint));
                 case RegenerationProcessKey regeneration:
                     var settings = plan.RegenerationSettings.Where(setting => !setting.Key.Equals(regeneration)).ToList();
                     var updated = new PlanRegenerationSetting(regeneration, modules);
                     if (!updated.IsDefault) settings.Add(updated);
-                    return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, settings, plan.NodePositions);
+                    return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, settings, plan.NodePositions);
                 default:
                     throw new ArgumentException($"Unknown process key {owner}", nameof(owner));
             }
@@ -101,19 +101,19 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 nodes.RemoveAt(stale);
             }
 
-            edited = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings, nodes);
+            edited = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, nodes);
             reason = default;
             return true;
         }
 
         internal static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.Processes, plan.RegenerationSettings, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
 
         private static ProductionPlanSnapshot With(ProductionPlanSnapshot plan, IReadOnlyList<PlanTarget> targets)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.Processes, plan.RegenerationSettings, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
     }
 }

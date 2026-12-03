@@ -96,7 +96,7 @@ namespace Game.ProductionPlan
                 Debug.LogWarning($"[ProductionPlanDatastore] plan {copy.PlanGuid} discarded blockGuid from automatic belt choice");
                 copy.Belt.BlockGuidStr = null;
             }
-            foreach (var process in copy.Processes)
+            foreach (var process in copy.StandardProcesses)
             {
                 if (process.MachineMode != PlanMachineModeJson.Auto || process.ChoiceGuidStr == null) continue;
                 Debug.LogWarning($"[ProductionPlanDatastore] plan {copy.PlanGuid} discarded choiceGuid for automatic process {process.MaterialGuidStr}");

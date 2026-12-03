@@ -9,6 +9,7 @@ using Client.Tests.Ui.TestDoubles;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layers;
 using Client.Ui.Foundation.Stage;
+using Client.Ui.Foundation.Text;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Graph;
 using Client.Ui.Screens.ProductionPlanner.Side;
@@ -94,7 +95,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
                 _moduleGuid = speed.ItemGuid;
                 var modules = new[] { new ProductionModule(MasterHolder.ItemMaster.GetItemId(_moduleGuid), speed, 1) };
                 _catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50, 0), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, modules, 1, new HashSet<Guid>(items));
-                _plan = new ProductionPlanSnapshot(ProductionPlannerScreenTestKit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
+                _plan = new ProductionPlanSnapshot(ProductionPlannerScreenTestKit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
 
                 ProductionMachine Machine(Guid blockGuid, double watts, int slots) => new(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
             }
@@ -170,22 +171,21 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             _view.Render(ViewModel(null, tab));
             simulate.FrameUpdate();
             var rows = _view.Query(className: rowClass).ToList();
-            var recycled = rows.Single(row => Rates(row).Any(label => label.text == "Recycled"));
+            var recycled = rows.Single(row => Rates(row).Any(label => label.WordsText == "Recycled"));
             // 合算では同素材の通常行、ツリーでは再生の枝の流量を確認する
             // Check the standard material row in the merged list and the regeneration branch in the tree.
             var rateRow = tab == ProductionPlannerTab.MergedList
                 ? rows.Single(row => row != recycled && MaterialName(row) == MaterialName(recycled))
                 : recycled;
-            Assert.IsTrue(Rates(rateRow).Any(label => label.text == "60/min"));
-            simulate.Click(Rates(recycled).Single(label => label.text == "Recycled").worldBound.center);
+            Assert.IsTrue(Rates(rateRow).Any(label => label.WordsText == "60/min"));
+            simulate.Click(Rates(recycled).Single(label => label.WordsText == "Recycled").worldBound.center);
             Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected));
             Assert.AreEqual(_regenKey, selected);
 
             #region Internal
 
-            static string MaterialName(VisualElement row) => row.Q<Label>(className: "plan-table__name").text;
-
-            static List<Label> Rates(VisualElement row) => row.Query<Label>(className: "plan-table__per-minute").ToList();
+            static string MaterialName(VisualElement row) => row.Q<LocalizedLabel>(className: "plan-table__name").WordsText;
+            static List<LocalizedLabel> Rates(VisualElement row) => row.Query<LocalizedLabel>(className: "plan-table__per-minute").ToList();
 
             #endregion
         }

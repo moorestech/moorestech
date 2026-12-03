@@ -19,18 +19,18 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             var recipe = source.RecipesProducing(Ingot).Single();
             var catalog = new ProductionCatalog(new[] { recipe }, source.SourcesFor(Water),
                 source.Belts, source.Modules, source.ModuleStackLimit, Array.Empty<Guid>());
-            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.NewGuid() }, ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.NewGuid() }, ProcessEndpoint.Produce);
             var plan = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, new[] { setting });
             var before = ProductionPlanCalculator.Calculate(catalog, plan);
             Assert.IsTrue(before.TryGetProcess(Slag, out var byproduct));
             Assert.AreEqual(ProcessKey.Standard(Ingot), byproduct.ModuleOwner);
 
             var candidate = chooseAuto ? null : ProcessResolver.ListCandidates(catalog, Slag).Single();
-            var edit = new ChooseMachineEdit(Slag, candidate, chooseAuto);
+            var edit = new ChooseStandardMachineEdit(Slag, candidate, chooseAuto);
             var after = edit.Apply(plan, new FixedCatalogLookup(catalog), out _);
             Assert.IsNotNull(after);
-            Assert.IsEmpty(after.GetProcessSetting(Ingot).ModuleItemGuids);
-            Assert.IsEmpty(after.GetProcessSetting(Slag).ModuleItemGuids);
+            Assert.IsEmpty(after.GetStandardProcessSetting(Ingot).ModuleItemGuids);
+            Assert.IsEmpty(after.GetStandardProcessSetting(Slag).ModuleItemGuids);
         }
 
         private sealed class FixedCatalogLookup : IProductionCatalogLookup

@@ -23,7 +23,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
             plan.RegenerationProcesses.Add(Process(RecipeB));
             plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, Material, RecipeA, 1f, 2f));
             plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, Material, RecipeB, 2f, 3f));
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 3f, 4f));
+            plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 3f, 4f));
             Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
 
             plan.RegenerationProcesses.Add(Process(RecipeA));
@@ -62,12 +62,12 @@ namespace Tests.UnitTest.Game.ProductionPlan
             }
             Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
 
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 0f, 0f));
+            plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, Material, 0f, 0f));
             Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out reason));
             StringAssert.Contains("nodePositions", reason);
 
-            plan.NodePositions.Clear();
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, Material, PlanMachineModeJson.Auto, null, new List<string>(), PlanEndpointJson.Produce));
+            plan.StandardNodePositions.Clear();
+            plan.StandardProcesses.Add(new ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson.Item, Material, PlanMachineModeJson.Auto, null, new List<string>(), PlanEndpointJson.Produce));
             Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out reason));
             StringAssert.Contains("processes", reason);
         }

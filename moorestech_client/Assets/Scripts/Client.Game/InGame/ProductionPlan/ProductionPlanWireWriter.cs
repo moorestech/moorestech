@@ -16,11 +16,11 @@ namespace Client.Game.InGame.ProductionPlan
         {
             var targets = plan.Targets.Select(t => new ProductionPlanTargetJsonObject(t.ItemGuid, t.PerMinute)).ToList();
             var belt = plan.Belt is FixedBeltChoice fixedBelt ? ProductionPlanBeltJsonObject.Fixed(fixedBelt.BlockGuid) : ProductionPlanBeltJsonObject.Auto();
-            var processes = plan.Processes.Where(p => !p.IsDefault).Select(ToJson).ToList();
+            var processes = plan.StandardProcesses.Where(p => !p.IsDefault).Select(ToJson).ToList();
             // 通常と再生の位置をそれぞれの保存欄へ戻す
             // Write standard and regeneration positions to their own save sections.
             var nodes = plan.NodePositions.Where(n => n.Process is StandardProcessKey)
-                .Select(n => new ProductionPlanNodePositionJsonObject(Kind(n.Process.Material), n.Process.Material.Guid, n.Position.x, n.Position.y)).ToList();
+                .Select(n => new ProductionPlanStandardNodePositionJsonObject(Kind(n.Process.Material), n.Process.Material.Guid, n.Position.x, n.Position.y)).ToList();
             var regenerationNodes = new List<ProductionPlanRegenerationNodePositionJsonObject>();
             foreach (var node in plan.NodePositions)
             {
@@ -32,7 +32,7 @@ namespace Client.Game.InGame.ProductionPlan
 
             #region Internal
 
-            ProductionPlanProcessJsonObject ToJson(PlanProcessSetting process)
+            ProductionPlanStandardProcessJsonObject ToJson(PlanStandardProcessSetting process)
             {
                 var (mode, choice) = process.Machine switch
                 {
@@ -41,7 +41,7 @@ namespace Client.Game.InGame.ProductionPlan
                     _ => (PlanMachineModeJson.Auto, (string)null),
                 };
                 var endpoint = process.Endpoint == ProcessEndpoint.Supply ? PlanEndpointJson.Supply : PlanEndpointJson.Produce;
-                return new ProductionPlanProcessJsonObject(Kind(process.Material), process.Material.Guid, mode, choice, process.ModuleItemGuids.Select(g => g.ToString()).ToList(), endpoint);
+                return new ProductionPlanStandardProcessJsonObject(Kind(process.Material), process.Material.Guid, mode, choice, process.ModuleItemGuids.Select(g => g.ToString()).ToList(), endpoint);
             }
 
             #endregion

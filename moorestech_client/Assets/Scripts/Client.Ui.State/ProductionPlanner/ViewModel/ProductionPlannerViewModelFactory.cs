@@ -40,7 +40,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             static bool HasSameInputs(ProductionPlanSnapshot plan, ProductionPlanSnapshot previous)
             {
                 if (ReferenceEquals(plan, previous)) return true;
-                if (previous == null || plan.Targets.Count != previous.Targets.Count || plan.Processes.Count != previous.Processes.Count || plan.RegenerationSettings.Count != previous.RegenerationSettings.Count) return false;
+                if (previous == null || plan.Targets.Count != previous.Targets.Count || plan.StandardProcesses.Count != previous.StandardProcesses.Count || plan.RegenerationSettings.Count != previous.RegenerationSettings.Count) return false;
                 if (plan.Belt.GetType() != previous.Belt.GetType() ||
                     plan.Belt is FixedBeltChoice belt && belt.BlockGuid != ((FixedBeltChoice)previous.Belt).BlockGuid) return false;
 
@@ -55,10 +55,10 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
 
                 // 放送で複製された設定は中身で照合する
                 // Match settings copied by a broadcast by their actual values.
-                for (var i = 0; i < plan.Processes.Count; i++)
+                for (var i = 0; i < plan.StandardProcesses.Count; i++)
                 {
-                    var current = plan.Processes[i];
-                    var old = previous.Processes[i];
+                    var current = plan.StandardProcesses[i];
+                    var old = previous.StandardProcesses[i];
                     if (!current.Material.Equals(old.Material) || current.Endpoint != old.Endpoint || !current.ModuleItemGuids.SequenceEqual(old.ModuleItemGuids)) return false;
                     if (current.Machine.GetType() != old.Machine.GetType()) return false;
                     if (current.Machine is ManualRecipeChoice recipe && recipe.RecipeGuid != ((ManualRecipeChoice)old.Machine).RecipeGuid) return false;

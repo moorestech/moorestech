@@ -109,6 +109,6 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
         }
 
         private static ProductionPlanSnapshot Plan(MaterialKey target, double perMinute)
-            => new(Guid.NewGuid(), "v8", new[] { new PlanTarget(target.Guid, perMinute) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
+            => new(Guid.NewGuid(), "v8", new[] { new PlanTarget(target.Guid, perMinute) }, AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
     }
 }

@@ -110,7 +110,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var recipe = BuildRecipe(SmeltRecipe, Furnace, 0.6d, new[] { Amount(Ore, 1) }, new[] { Amount(Ingot, 3) });
             var sources = new[] { new ProductionSource(Miner, Ore, 60) };
             var catalog = new ProductionCatalog(new[] { recipe }, sources, Array.Empty<ProductionBelt>(), new[] { _speed }, 1, Array.Empty<Guid>());
-            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
             var demand = above ? BitConverter.Int64BitsToDouble(BitConverter.DoubleToInt64Bits(400d) + 1) : 400d;
             var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, demand) }, new[] { setting }));
 
@@ -133,12 +133,12 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 枠より多いモジュールは枠の数に切り詰め全部空なら既定の空の列にする()
         {
-            // 炉は 2 枠。3 つ渡すと 2 つに切り、空の枠だけなら空の列（PlanProcessSetting.IsDefault になる）
-            // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanProcessSetting.IsDefault)
+            // 炉は 2 枠。3 つ渡すと 2 つに切り、空の枠だけなら空の列（PlanStandardProcessSetting.IsDefault になる）
+            // The furnace has 2 slots; three become two, and empty-only becomes the empty list (PlanStandardProcessSetting.IsDefault)
             var catalog = CatalogWith(_speed);
             Assert.AreEqual(2, ProcessMachineMath.FitModules(new[] { _speed.ItemGuid, _speed.ItemGuid, _speed.ItemGuid }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog).Count);
             CollectionAssert.IsEmpty(ProcessMachineMath.FitModules(new[] { Guid.NewGuid(), Guid.Empty }, Furnace.ModuleSlotCount, Furnace.AllowQualityModule, catalog));
-            Assert.IsTrue(new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
+            Assert.IsTrue(new PlanStandardProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { Guid.Empty, Guid.Empty }, ProcessEndpoint.Produce).IsDefault);
         }
 
         [Test]
@@ -148,7 +148,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var recipes = source.RecipesProducing(Dust).Concat(source.RecipesProducing(Ingot)).ToList();
             var catalog = new ProductionCatalog(recipes, source.SourcesFor(Ore), source.Belts, new[] { _speed, _quality }, 9, Array.Empty<Guid>());
             var modules = new[] { _speed.ItemGuid, _quality.ItemGuid, _speed.ItemGuid };
-            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), modules, ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), modules, ProcessEndpoint.Produce);
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
             var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(plan, result, catalog, ProcessKey.Standard(Ingot), false);
@@ -167,11 +167,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var source = WetSmeltWithSlag();
             var catalog = new ProductionCatalog(source.RecipesProducing(Ingot), source.SourcesFor(Water), source.Belts,
                 new[] { _speed }, 1, Array.Empty<Guid>());
-            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, AutoMachineChoice.Instance, new[] { _speed.ItemGuid }, ProcessEndpoint.Produce);
             var before = Plan(new[] { Target(Ingot, 30), Target(Slag, 20) }, new[] { setting });
             var edited = ProductionPlanMachineEdit.TransferRecipeModules(catalog, before, ProductionPlanEditing.RemoveTarget(before, Ingot.Guid));
-            Assert.AreEqual(_speed.ItemGuid, edited.GetProcessSetting(Slag).ModuleItemGuids.First());
-            Assert.IsEmpty(edited.GetProcessSetting(Ingot).ModuleItemGuids);
+            Assert.AreEqual(_speed.ItemGuid, edited.GetStandardProcessSetting(Slag).ModuleItemGuids.First());
+            Assert.IsEmpty(edited.GetStandardProcessSetting(Ingot).ModuleItemGuids);
         }
 
         private ProductionPlanResult Calculate(ProductionModule module) => Calculate(module, new[] { module.ItemGuid });
@@ -179,7 +179,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         private ProductionPlanResult Calculate(ProductionModule module, Guid[] slots)
         {
             var catalog = CatalogWith(module);
-            var setting = new PlanProcessSetting(Ingot, AutoMachineChoice.Instance, slots, ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, AutoMachineChoice.Instance, slots, ProcessEndpoint.Produce);
             return ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, 30) }, new[] { setting }));
         }
 
