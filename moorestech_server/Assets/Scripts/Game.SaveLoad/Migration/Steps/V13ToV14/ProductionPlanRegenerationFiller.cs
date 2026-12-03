@@ -34,9 +34,10 @@ namespace Game.SaveLoad.Migration.Steps.V13ToV14
                     // Fill only absence and explicit null; preserve existing arrays.
                     foreach (var key in RegenerationKeys)
                     {
-                        var existing = plan[key];
-                        if (MigrationSaveJson.IsAbsentOrNull(existing)) _fillTargets.Add((plan, key));
-                        else if (existing is not JArray) return MigrationSaveJson.Reject($"{plan.Path}.{key} が配列ではありません。 type={existing.Type}", out failureReason);
+                        var existing = plan.Property(key, StringComparison.OrdinalIgnoreCase);
+                        if (existing == null || MigrationSaveJson.IsAbsentOrNull(existing.Value)) _fillTargets.Add((plan, existing?.Name ?? key));
+                        // 既存の破損値は計画のデコーダーが当該計画だけ隔離し、理由を報告する
+                        // Leave malformed values for the plan decoder to quarantine and report the affected entry.
                     }
                 }
             }

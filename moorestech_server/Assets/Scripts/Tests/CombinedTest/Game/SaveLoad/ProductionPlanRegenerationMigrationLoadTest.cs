@@ -34,9 +34,11 @@ namespace Tests.CombinedTest.Game.SaveLoad
             if (Directory.Exists(_archiveRoot)) Directory.Delete(_archiveRoot, true);
         }
 
-        [TestCase("productionPlans")]
-        [TestCase("ProductionPlans")]
-        public void 版13の計画は再生の空欄を足してロードされる(string sectionName)
+        [TestCase("productionPlans", null)]
+        [TestCase("productionPlans", "regenerationNodePositions")]
+        [TestCase("productionPlans", "RegenerationProcesses")]
+        [TestCase("ProductionPlans", null)]
+        public void 版13の計画は再生の空欄を足してロードされる(string sectionName, string invalidField)
         {
             var original = BuildVersion13Save().ToString();
 
@@ -92,6 +94,13 @@ namespace Tests.CombinedTest.Game.SaveLoad
                 var entry = (JObject)plans.Single();
                 entry.Remove("regenerationProcesses");
                 entry.Remove("regenerationNodePositions");
+                if (invalidField != null)
+                {
+                    var invalid = (JObject)entry.DeepClone();
+                    invalid["planGuid"] = Guid.NewGuid().ToString();
+                    invalid[invalidField] = new JObject();
+                    plans.Insert(0, invalid);
+                }
                 save.Remove("productionPlans");
                 save[sectionName] = plans;
                 save["worldVersion"] = 13;

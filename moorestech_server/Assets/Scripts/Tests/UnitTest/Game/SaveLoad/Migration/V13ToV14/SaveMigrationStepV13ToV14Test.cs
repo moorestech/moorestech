@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Game.ProductionPlan;
 using Game.SaveLoad.Migration;
@@ -47,18 +49,28 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V13ToV14
             Assert.AreEqual(1, ((JArray)twice.Save["productionPlans"][0]["regenerationProcesses"]).Count);
         }
 
-        [Test]
-        public void 配列でない欄は変換を拒むTest()
+        [TestCase("regenerationNodePositions")]
+        [TestCase("RegenerationNodePositions")]
+        public void 旧版の未知の不正値は計画単位の検証に渡すTest(string key)
         {
             var plan = JObject.Parse(Plan);
-            plan["regenerationNodePositions"] = 5;
+            plan[key] = 5;
             var save = new JObject { ["worldVersion"] = 13, ["productionPlans"] = new JArray(plan) };
-            var original = save.DeepClone();
+            var result = new SaveMigrationStepV13ToV14().Migrate(save);
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            var migrated = (JObject)result.Save["productionPlans"][0];
+            Assert.AreEqual(5, migrated[key].Value<int>());
+            Assert.AreEqual(1, migrated.Properties().Count(field => string.Equals(field.Name, key, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [Test]
+        public void 計画一覧そのものが配列でない場合は移行を拒否する()
+        {
+            var save = new JObject { ["worldVersion"] = 13, ["productionPlans"] = new JObject() };
             LogAssert.Expect(LogType.Warning, new Regex("版13から版14へ変換できません"));
             var result = new SaveMigrationStepV13ToV14().Migrate(save);
             Assert.IsFalse(result.IsConverted);
-            StringAssert.Contains("regenerationNodePositions", result.FailureReason);
-            Assert.IsTrue(JToken.DeepEquals(original, save));
+            StringAssert.Contains("productionPlans", result.FailureReason);
         }
 
         [Test]
