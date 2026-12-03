@@ -126,7 +126,7 @@
 - Consumes: なし
 - Produces: `public static UiText ProductionNumberText.MachineCount(double exact, double ceiling)`（シグネチャ不変。括弧の中の文字列だけが変わる）
 
-- [ ] **Step 1: テストを書き換える**
+- [x] **Step 1: テストを書き換える**
 
 `ProductionNumberTextTest.cs` の `MachineCount` の `TestCase` 群（10〜16 行目）を次に置き換える（巨大値 2 件と 2・0.125 は今のまま残る）:
 
@@ -147,12 +147,12 @@
 
 `PlanGraphTabViewTest.cs:68` の `"3 machines (2.0125)"` を `"3 machines (2.01)"` に直す（同じ値が新しい規則で 2 桁になる）。
 
-- [ ] **Step 2: テストが落ちることを確かめる**
+- [x] **Step 2: テストが落ちることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionNumberTextTest"`
 Expected: 2.0125・2.0100000000000002・2.0000001・0.001・1.0033… の件が FAIL（今は全桁を出す）
 
-- [ ] **Step 3: 実装する**
+- [x] **Step 3: 実装する**
 
 `ProductionNumberText.MachineCount` を次に置き換える:
 
@@ -189,12 +189,12 @@ Expected: 2.0125・2.0100000000000002・2.0000001・0.001・1.0033… の件が 
         }
 ```
 
-- [ ] **Step 4: コンパイルしテストを通す**
+- [x] **Step 4: コンパイルしテストを通す**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionNumberTextTest|PlanGraphTabViewTest"`
 Expected: ErrorCount 0 / PASS
 
-- [ ] **Step 5: コミットする**
+- [x] **Step 5: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionNumberText.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/ViewModel/ProductionNumberTextTest.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/PlanGraphTabViewTest.cs
