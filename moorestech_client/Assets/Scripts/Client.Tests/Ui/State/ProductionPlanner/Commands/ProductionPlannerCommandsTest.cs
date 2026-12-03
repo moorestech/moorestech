@@ -128,7 +128,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             _commands.SetStandardEndpoint(Dust, ProcessEndpoint.Supply);
             _commands.MoveNode(ProcessKey.Standard(Dust), Vector2.one);
             Apply(_sender.Updates[0]);
-            for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
+            for (var i = 0; i < 2; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
+            LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("RecipeInvalid"));
             Apply(_sender.Updates[1]);
 
             Assert.IsFalse(missingRate.GetAwaiter().GetResult());

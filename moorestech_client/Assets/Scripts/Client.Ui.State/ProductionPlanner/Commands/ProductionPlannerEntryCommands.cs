@@ -31,7 +31,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private readonly IUiCommandResultToaster _toaster;
 
         private Guid _unconfirmedCreateGuid;
-        private Guid _lastItem;
+        private Guid? _lastItem;
         private CancellationToken _lastLifetime;
         private ulong _lastOperation;
         private bool _hasPendingOperation;
@@ -51,14 +51,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             var itemGuid = MasterHolder.ItemMaster.GetItemGuid(itemId);
             // 同じ入口の連打だけをまとめる。別品目は順に受け、最後の操作だけが遷移を行う
             // Coalesce repeated clicks on the same item. Queue distinct items and let only the last open the planner.
-            if (_hasPendingOperation && _lastItem == itemGuid && _lastLifetime == lifetime)
-            {
-                Debug.Log($"[{CommandName}] entry edit already pending for {itemGuid}");
-                return;
-            }
-            _lastItem = itemGuid;
-            _lastLifetime = lifetime;
-            _hasPendingOperation = true;
+            if (!BeginEntry(itemGuid, lifetime)) return;
             Run().Forget();
 
             #region Internal
@@ -96,7 +89,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     plan = exists ? plan : EmptyPlan(planGuid);
                     var canOpen = await TryAddTargetOrOpenFullPlan(plan, itemGuid, exists);
                     if (!StillAtOrigin() || !canOpen) return; // silent-ok: 失敗は通知済み・入口を離れた / トーストか現在の画面
-                    if (operation == _lastOperation) Open(planGuid);
+                    if (operation == _lastOperation && RequestPlannerTransition()) _session.SelectPlan(planGuid);
                 }
                 finally
                 {
@@ -106,31 +99,47 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                 bool StillAtOrigin() => !lifetime.IsCancellationRequested && selection == _session.SelectionVersion;
             }
 
-            void Open(Guid planGuid)
-            {
-                if (RequestPlannerTransition()) _session.SelectPlan(planGuid);
-            }
-
             #endregion
         }
 
         public void OpenPlanner(CancellationToken lifetime)
         {
+            if (!BeginEntry(null, lifetime)) return;
             Run().Forget();
 
             #region Internal
 
             async UniTaskVoid Run()
             {
-                // 一覧が未取得のまま開くと「取得失敗」の画面になるので、既存の EnsureList で先に取り寄せる
-                // Opening before the list arrives shows the request-failed screen, so fetch it first via EnsureList
-                if (!await EnsureList(lifetime)) return; // silent-ok: 入口を離れたか取得失敗 / 現在の画面か EnsureList のトースト
-                // 計画の選び方は画面側（ProductionPlannerSelection）が決めるので、遷移だけを頼む
-                // The screen resolves which plan to show (ProductionPlannerSelection), so only request the transition
-                RequestPlannerTransition();
+                var operation = ++_lastOperation;
+                try
+                {
+                    // 追加を含む先行操作が終わるまで遷移しない。後続があれば最後の入口が遷移する
+                    // Wait for earlier edits and let only the latest entry perform the transition.
+                    using var turn = await _store.EnterEdit(Guid.Empty);
+                    if (operation == _lastOperation && !lifetime.IsCancellationRequested && await EnsureList(lifetime) && operation == _lastOperation)
+                        RequestPlannerTransition();
+                }
+                finally
+                {
+                    if (operation == _lastOperation) _hasPendingOperation = false;
+                }
             }
 
             #endregion
+        }
+
+        private bool BeginEntry(Guid? item, CancellationToken lifetime)
+        {
+            if (_hasPendingOperation && _lastItem == item && _lastLifetime == lifetime)
+            {
+                Debug.Log($"[{CommandName}] entry already pending for {item}");
+                return false;
+            }
+            _lastItem = item;
+            _lastLifetime = lifetime;
+            _hasPendingOperation = true;
+            return true;
         }
 
         private Guid PendingCreateGuid()

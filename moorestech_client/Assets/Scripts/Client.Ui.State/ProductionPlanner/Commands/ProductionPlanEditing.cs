@@ -83,7 +83,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public static bool TryMoveNode(ProductionCatalog catalog, ProductionPlanSnapshot plan, ProcessKey process, Vector2 position, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
         {
             edited = plan;
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
+            reason = UiCommandRejectReason.RecipeInvalid;
             var graph = ProductionPlanCalculator.Calculate(catalog, plan);
             // silent-ok: 工程が消えた / Edit が拒否理由をログとトーストに出す
             if (!graph.TryGetProcess(process, out _)) return false;

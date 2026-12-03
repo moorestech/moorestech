@@ -31,12 +31,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         internal static bool TryCycleModule(ProductionCatalog catalog, ProductionPlanSnapshot plan, ProcessKey processKey, int index, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
         {
             edited = plan;
-            reason = UiCommandRejectReason.BlockSlotUnavailable;
+            reason = UiCommandRejectReason.RecipeInvalid;
             // 待機後の計画で枠を検証し、装着は現在の設備の持ち主へ書く
             // Validate against the latest queued state and write to the current equipment owner.
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
-            // silent-ok: 工程または機械が消えた / Edit が枠の拒否をログとトーストに出す
+            // silent-ok: 工程または機械が消えた / Edit が工程の拒否をログとトーストに出す
             if (!result.TryGetProcess(processKey, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return false;
+            reason = UiCommandRejectReason.BlockSlotUnavailable;
             var slots = CappedSlots(machine);
             if (index < 0 || slots <= index) return false; // silent-ok: 枠が無い / Edit が拒否をログとトーストに出す
 

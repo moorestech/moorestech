@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Core.Master;
 using System.Threading;
 using System.Text.RegularExpressions;
 using Client.Game.InGame.ProductionPlan;
@@ -34,6 +36,44 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             _sender = new FakeProductionPlanEditSender();
             _lists = new PendingListSource();
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void 閲覧と追加が同じ入口で待つと追加の反映後に一度だけ開く(bool viewFirst)
+        {
+            var itemGuid = Guid.Parse("00000000-0000-0000-1234-000000000001");
+            var item = MasterHolder.ItemMaster.GetItemId(itemGuid);
+            var unlock = new FakeGameUnlockStateData();
+            foreach (var block in MasterHolder.BlockMaster.Blocks.Data) unlock.SetBlock(block.BlockGuid, true);
+            unlock.SetItem(item, true);
+            var requester = new RecordingTransitionRequester();
+            var store = new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10));
+            store.Apply(Array.Empty<ProductionPlanMessagePack>());
+            var commands = new ProductionPlannerEntryCommands(store, new ProductionPlannerSession(), _sender, new EntryTestProductionCatalog(unlock), requester, Toaster);
+            using (store.EnterEdit(Guid.Empty).GetAwaiter().GetResult())
+            {
+                if (viewFirst) commands.OpenPlanner(CancellationToken.None);
+                commands.AddTargetAndOpen(item, CancellationToken.None);
+                if (!viewFirst) commands.OpenPlanner(CancellationToken.None);
+                Assert.IsEmpty(requester.Requested);
+            }
+            Assert.AreEqual(1, _sender.Creates.Count);
+            Assert.IsEmpty(requester.Requested);
+            store.Apply(new[] { ProductionPlanWireWriter.ToWire(_sender.Creates.Single()) });
+            Assert.AreEqual(1, requester.Requested.Count);
+            Assert.AreEqual(itemGuid, _sender.Creates.Single().Targets.Single().ItemGuid);
+        }
+
+        [Test]
+        public void 閲覧を連打しても一覧への応答の後に一度だけ開く()
+        {
+            var requester = new RecordingTransitionRequester();
+            var commands = Build(new ClientProductionPlanStore(_lists, TimeSpan.FromSeconds(10)), requester);
+            commands.OpenPlanner(CancellationToken.None);
+            commands.OpenPlanner(CancellationToken.None);
+            _lists.Complete(new List<ProductionPlanMessagePack>());
+            Assert.AreEqual(1, requester.Requested.Count);
         }
 
         [Test]
@@ -76,6 +116,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
             Assert.IsEmpty(requester.Requested);
             Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual("The production plan request could not be completed", ShownToasts[0].Text);
         }
 
         [Test]
@@ -87,6 +128,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
             Build(store, new RefusingTransitionRequester()).OpenPlanner(CancellationToken.None);
 
             Assert.AreEqual(1, ShownToasts.Count);
+            Assert.AreEqual("The production plan request could not be completed", ShownToasts[0].Text);
             Assert.IsEmpty(_sender.Creates);
         }
 
