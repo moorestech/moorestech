@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
+using Client.Ui.State.Commands;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
+using Client.Ui.State.ProductionPlanner.ViewModel.Side;
 using Game.ProductionPlan;
 using UnityEngine;
 
@@ -24,6 +26,25 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             if (machine.ModuleSlotCount <= ProductionPlanValidator.MaxModulesPerProcess) return machine.ModuleSlotCount;
             Debug.LogWarning($"[ProductionPlanner] machine {machine.BlockGuid} has {machine.ModuleSlotCount} module slots; capped at {ProductionPlanValidator.MaxModulesPerProcess}");
             return ProductionPlanValidator.MaxModulesPerProcess;
+        }
+
+        internal static bool TryCycleModule(ProductionCatalog catalog, ProductionPlanSnapshot plan, ProcessKey processKey, int index, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
+        {
+            edited = plan;
+            reason = UiCommandRejectReason.BlockSlotUnavailable;
+            // 待機後の計画で枠を検証し、装着は現在の設備の持ち主へ書く
+            // Validate against the latest queued state and write to the current equipment owner.
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            // silent-ok: 工程または機械が消えた / Edit が枠の拒否をログとトーストに出す
+            if (!result.TryGetProcess(processKey, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return false;
+            var slots = CappedSlots(machine);
+            if (index < 0 || slots <= index) return false; // silent-ok: 枠が無い / Edit が拒否をログとトーストに出す
+
+            var owner = process.ModuleOwner;
+            var modules = ModuleSlotCycle.Next(plan.ModulesOf(owner), index, slots, machine.AllowQualityModule, catalog.Modules);
+            edited = ProductionPlanEditing.SetModules(plan, owner, modules);
+            reason = default;
+            return true;
         }
 
         internal static ProductionPlanSnapshot Apply(ProductionCatalog catalog, ProductionPlanSnapshot plan, MaterialKey material, ProcessResult current, ResolvedProcess candidate, PlanMachineChoice choice)

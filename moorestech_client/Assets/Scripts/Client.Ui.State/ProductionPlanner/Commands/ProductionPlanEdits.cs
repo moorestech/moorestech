@@ -4,7 +4,6 @@ using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.Commands;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
-using Client.Ui.State.ProductionPlanner.ViewModel.Side;
 using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Commands
@@ -133,21 +132,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             _index = index;
         }
 
-        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalogLookup, out UiCommandRejectReason reason)
-        {
-            var catalog = catalogLookup.GetCurrent();
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
-            // 編集の順番が来た時点で工程と機械の枠を確認する
-            // Resolve the process and its machine slots when the queued edit runs.
-            var result = ProductionPlanCalculator.Calculate(catalog, plan);
-            // silent-ok: 工程か機械が消えた / Edit が拒否理由をログとトーストに出す
-            if (!result.TryGetProcess(_processKey, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
-            var slots = ProductionPlanMachineEdit.CappedSlots(machine);
-            if (_index < 0 || slots <= _index) return null; // silent-ok: 枠が無い / Edit が拒否理由をログとトーストに出す
-            var owner = process.ModuleOwner;
-            var modules = ModuleSlotCycle.Next(plan.ModulesOf(owner), _index, slots, machine.AllowQualityModule, catalog.Modules);
-            return ProductionPlanEditing.SetModules(plan, owner, modules);
-        }
+        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason) =>
+            ProductionPlanMachineEdit.TryCycleModule(catalog.GetCurrent(), plan, _processKey, _index, out var edited, out reason) ? edited : null;
     }
 
     internal sealed class SetBeltEdit : PlanEdit
@@ -177,17 +163,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             _position = position;
         }
 
-        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
-        {
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
-            // 通常と再生とも、現在のグラフにある箱の位置だけを保存する
-            // Save positions only for standard or regeneration nodes still in the current graph.
-            var graph = ProductionPlanCalculator.Calculate(catalog.GetCurrent(), plan);
-            if (!graph.TryGetProcess(_processKey, out _)) return null; // silent-ok: 工程が消えた / Edit が拒否理由をログとトーストに出す
-            var edited = ProductionPlanEditing.SetNodePosition(plan, _processKey, _position);
-            if (edited.NodePositions.Count <= global::Game.ProductionPlan.ProductionPlanValidator.MaxProcesses) return edited;
-            reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
-            return ProductionPlanEditing.RemoveUnusedPosition(edited, graph);
-        }
+        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason) =>
+            ProductionPlanEditing.TryMoveNode(catalog.GetCurrent(), plan, _processKey, _position, out var edited, out reason) ? edited : null;
     }
 }

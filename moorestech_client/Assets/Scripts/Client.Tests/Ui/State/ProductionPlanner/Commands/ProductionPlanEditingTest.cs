@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Commands;
 using NUnit.Framework;
 using UnityEngine;
@@ -42,13 +43,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         [Test]
         public void 箱の位置は同じ素材なら上書きする()
         {
-            var material = ProcessKey.Standard(MaterialKey.Item(ItemA));
-            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
-            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(1, 2));
-            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(3, 4));
-            Assert.IsTrue(plan.TryGetNodePosition(material, out var position));
+            var catalog = ProductionCatalogFixture.OreChain();
+            var material = ProcessKey.Standard(ProductionCatalogFixture.Ingot);
+            var plan = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(ProductionCatalogFixture.Ingot, 10) }, Array.Empty<PlanProcessSetting>());
+            Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, plan, material, new Vector2(1, 2), out var moved, out _));
+            Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, moved, material, new Vector2(3, 4), out var updated, out _));
+            Assert.IsTrue(updated.TryGetNodePosition(material, out var position));
             Assert.AreEqual(new Vector2(3, 4), position);
-            Assert.AreEqual(1, plan.NodePositions.Count);
+            Assert.AreEqual(1, updated.NodePositions.Count);
         }
     }
 }
