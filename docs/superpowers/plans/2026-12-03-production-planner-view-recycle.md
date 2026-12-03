@@ -253,7 +253,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: Task 2 の `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`
-- Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）、`public const string ProductionPlannerEntryCommands.OpenCommandName = "productionPlanner.open"`、testid `recipe-viewer-open-plan`（Task 6 の録画が押す）
+- Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）（既存の私有 `EnsureList` と、`Open` から切り出した `RequestPlannerTransition` を使う。トーストのコマンド名は既存の `CommandName`）、testid `recipe-viewer-open-plan`（Task 6 の録画が押す）
 
 - [ ] **Step 1: テストの差し替え部品を足す**
 
@@ -449,11 +449,27 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
         void OpenPlanner(System.Threading.CancellationToken lifetime);
 ```
 
-`ProductionPlannerEntryCommands.cs` の `CommandName` の下に定数を、`AddTargetAndOpen` の直後にメソッドを足す:
+`ProductionPlannerEntryCommands.cs` は、既存の私有関数 `EnsureList`（一覧の取り寄せと失敗トースト）と `Open`（遷移と失敗トースト）を使い回す。`Open(Guid)` は遷移の後に計画を選ぶので、遷移とその失敗トーストだけを `RequestPlannerTransition()` に切り出し、`Open` と `OpenPlanner` の両方がそれを呼ぶ（遷移の処理を 2 か所に書かない）。
+
+既存の `Open` を置き換える:
 
 ```csharp
-        public const string OpenCommandName = "productionPlanner.open";
+        private void Open(Guid planGuid)
+        {
+            if (RequestPlannerTransition()) _session.SelectPlan(planGuid);
+        }
+
+        // 生産計画の画面へ遷移し、拒まれたらトーストを出す（Open と OpenPlanner が共有）
+        // Transition to the planner and toast on refusal (shared by Open and OpenPlanner)
+        private bool RequestPlannerTransition()
+        {
+            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return true;
+            _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            return false;
+        }
 ```
+
+`AddTargetAndOpen` の直後に足す:
 
 ```csharp
         public void OpenPlanner(CancellationToken lifetime)
@@ -464,26 +480,19 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
 
             async UniTaskVoid Run()
             {
-                // 一覧が未取得のまま開くと「取得失敗」の画面になるので、先に取り寄せる（前例: AddTargetAndOpen の EnsureList）
-                // Opening before the list arrives shows the request-failed screen, so fetch it first (precedent: AddTargetAndOpen's EnsureList)
-                var (cancelled, complete) = await _store.EnsureComplete(lifetime).SuppressCancellationThrow();
-                if (cancelled || lifetime.IsCancellationRequested) return; // silent-ok: 取得中に入口の画面を閉じた / 現在の画面を保つ
-                if (!complete)
-                {
-                    ProductionPlanEditReporter.Report(_toaster, OpenCommandName, ProductionPlanEditOutcome.RequestFailed);
-                    return;
-                }
+                // 一覧が未取得のまま開くと「取得失敗」の画面になるので、既存の EnsureList で先に取り寄せる
+                // Opening before the list arrives shows the request-failed screen, so fetch it first via EnsureList
+                if (!await EnsureList(lifetime)) return; // silent-ok: 入口を離れたか取得失敗 / 現在の画面か EnsureList のトースト
                 // 計画の選び方は画面側（ProductionPlannerSelection）が決めるので、遷移だけを頼む
                 // The screen resolves which plan to show (ProductionPlannerSelection), so only request the transition
-                if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return;
-                _toaster.Report(OpenCommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+                RequestPlannerTransition();
             }
 
             #endregion
         }
 ```
 
-（取得失敗は `ClientProductionPlanStore` が `Debug.LogError` を出し、プレイヤーにはトーストで届く。遷移の拒否は `UiStateControlTransitionRequester` が自分でログに出す。ファイルは 180 行前後で 200 行未満に収まる。）
+（トーストのコマンド名は入口共通の既存 `CommandName` のまま。新しい定数は足さない。取得失敗は `ClientProductionPlanStore` が `Debug.LogError` を出し、プレイヤーには `EnsureList` のトーストで届く。遷移の拒否は `UiStateControlTransitionRequester` が自分でログに出す。ファイルは 175 行前後で 200 行未満に収まる。）
 
 - [ ] **Step 6: ビューアにボタンを足す**
 
