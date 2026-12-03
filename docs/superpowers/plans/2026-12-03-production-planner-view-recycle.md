@@ -1598,16 +1598,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.V8
 }
 ```
 
-- [ ] **Step 13: コミットする（Task 5 と合わせてコンパイルが通った後に 1 回でもよい）**
+- [ ] **Step 13: コミットは Task 5 の Step 9 で行う**
 
-Task 4 単独ではビュー側（Task 5）が旧名を使っていてコンパイルが通らない。Task 5 の Step 8 まで進めてからコンパイル・テストし、Task 4 と Task 5 を別々のコミットに分けて入れる（`git add` は各タスクの Files 節のパス＋Unity が作った `.meta`）。
-
-```bash
-git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Calculation moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerTablesTest.cs
-git commit -m "生産計画の計算で、計画内で出る使用済み品を再生工程に回し不足分だけ新規で作る
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-```
+Task 4 単独ではビュー側（Task 5）が旧名 `From`/`To`・`EdgesTo` を使っていてコンパイルが通らない。Task 4 と Task 5 は同じ実装者が続けて行い、Task 5 の Step 8 でまとめてコンパイル・テストし、Task 5 の Step 9 で Task 4 の分と Task 5 の分を別々のコミットに入れる。
 
 ### Task 5: グラフ・合算一覧・ツリーに再生工程を出す
 
@@ -2375,3 +2368,215 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 （Unity が作った新規ファイル・フォルダの `.meta` も同じコミットに入れる。`git status --short` で未追跡が残っていないことを確かめる。）
+
+### Task 6: unityプレイ録画テスト（見るだけの入口・ゼオライトの再生・台数の小数・文言）
+
+L1 では、実入力でレシピビューアから開く通し・実マスタ（v8）の再生の数値・画面上の札と文言が確かめられない。プレイテスト DSL で通す。
+
+**Files:**
+- Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`
+
+**Interfaces:**
+- Consumes: `PlaytestRunner.Run`・`PlaytestDriver`（`PressKey`・`ClickUi`・`UntilUiElement`・`WaitUiState`・`Until`・`Screenshot`・`Note`・`Assert`・`RunOnServer`）、`PlaytestItemOps.ResolveItemId(string)`、`PlaytestUiElementOps.FindUi(string)`、`ClientProductionPlanStore`、Task 3 の testid `recipe-viewer-open-plan`、Task 4 の `ProcessKey.Regeneration`、Task 5 の札のクラス `plan-node-card__recycled`
+- Produces: 録画・スクショ 6 枚・`result.json`
+
+- [ ] **Step 1: シナリオを書く**
+
+```csharp
+// 生産計画: 0件で「生産計画を開く」→酸素タンクを目標に足す→ゼオライトの再生の箱と台数の小数→合算一覧・ツリー→開き直しても目標は増えない
+// Production planner: "Open production plan" with no plans -> add oxygen tanks -> zeolite regeneration box and short decimals -> merged list and tree -> reopening adds no target
+// run-scenario.sh ./moorestech_client <このファイル> で流す
+// Run with run-scenario.sh ./moorestech_client <this file>
+using System;
+using System.Linq;
+using Client.Game.InGame.Context;
+using Client.Game.InGame.ProductionPlan;
+using Client.Game.InGame.ProductionPlan.Model;
+using Client.Game.InGame.UI.UIState;
+using Client.Playtest;
+using Client.Playtest.Input;
+using Client.Playtest.Operations;
+using Client.Playtest.Operations.Ui;
+using Client.Ui.State.ProductionPlanner.Calculation;
+using Core.Master;
+using Game.Context;
+using Game.UnlockState;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+// v8（ピン 9d349f90）の品目と機械レシピ。酸素は空気タンク＋ゼオライト2→酸素タンク＋使用済み2、再生（石炭版）は使用済み5＋石炭→ゼオライト5
+// v8 (pin 9d349f90) items and machine recipes: oxygen uses air tank + 2 zeolite -> oxygen tank + 2 spent; coal regen turns 5 spent + coal into 5 zeolite
+var oxygenTank = Guid.Parse("019e06db-bdad-745a-af33-fc1a063a2c5c");
+var airTank = Guid.Parse("019e06db-dbb8-7524-a83d-5b895be8d70b");
+var zeolite = Guid.Parse("019e06dc-7e71-755a-b346-7a6d8089d28b");
+var spentZeolite = Guid.Parse("019e06dc-a179-750d-963a-222a9ca449c0");
+var coal = Guid.Parse("f882df45-5651-4aec-b871-a9f885a5f75f");
+var oxygenRecipe = Guid.Parse("019e06ff-d6cf-73d7-b749-3e037468b165");
+var newZeoliteRecipe = Guid.Parse("019e0717-40fb-73fc-abbf-570b8e5e5995");
+var regenRecipe = Guid.Parse("019e071b-b53c-747b-af55-da721506c90f");
+
+var options = new PlaytestRunOptions { Record = true };
+return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async p =>
+{
+    // 背景Editorでも注入入力が届くよう焦点無視へ切り替える（前例 uitk-production-planner）
+    // Ignore focus so injected input reaches a background Editor (precedent uitk-production-planner)
+    InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+    InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+    SemanticInput.EnsureDevices();
+    InputSystem.EnableDevice(Keyboard.current);
+    InputSystem.EnableDevice(Mouse.current);
+    PlaytestGameViewOps.BringToFront();
+    await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
+    await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
+    await p.SkipOpeningSkitUntilLeftStory();
+    await p.ExitToGameScreen();
+    var store = ClientDIContext.DIContainer.DIContainerResolver.Resolve<ClientProductionPlanStore>();
+
+    // 酸素とゼオライトの機械・レシピ・品目を解放する（解放はクライアントへイベントで届く）
+    // Unlock the oxygen and zeolite machines, recipes and items (unlocks reach the client as events)
+    await p.RunOnServer("酸素とゼオライトの系列を解放する", () =>
+    {
+        var unlock = ServerContext.GetService<IGameUnlockStateDataController>();
+        foreach (var recipe in new[] { oxygenRecipe, newZeoliteRecipe, regenRecipe })
+        {
+            unlock.UnlockMachineRecipe(recipe);
+            unlock.UnlockBlock(MasterHolder.MachineRecipesMaster.MachineRecipes.Data.First(r => r.MachineRecipeGuid == recipe).BlockGuid);
+        }
+        foreach (var item in new[] { oxygenTank, airTank, zeolite, spentZeolite, coal }) unlock.UnlockItem(MasterHolder.ItemMaster.GetItemId(item));
+        unlock.UnlockItem(PlaytestItemOps.ResolveItemId("砕いた石材"));
+    });
+    var clientUnlock = ClientDIContext.DIContainer.DIContainerResolver.Resolve<IGameUnlockStateData>();
+    await p.Until(() => clientUnlock.MachineRecipeUnlockStateInfos.TryGetValue(regenRecipe, out var info) && info.IsUnlocked, 10f, "再生レシピの解放がクライアントへ届く");
+
+    // 1. 品目を選ばずに「生産計画を開く」→ 0 件の案内
+    // 1. "Open production plan" without picking an item -> the empty-state hint
+    p.Note("品目を選ばずに生産計画を開く（0件）");
+    await p.PressKey(Key.Tab);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 15f);
+    await p.ClickUi("recipe-viewer-open-plan");
+    await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
+    await p.UntilUiElement("production-planner-no-plan", 10f);
+    p.Assert(store.Plans.Value.Count == 0, "開いただけでは計画を作らない");
+    await p.Screenshot("01-empty");
+    await p.PressKey(Key.Escape);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
+
+    // 2. 酸素タンクを目標に足す（毎分10）→ ゼオライトの再生の箱
+    // 2. Add oxygen tanks as a target (10/min) -> the zeolite regeneration box
+    p.Note("酸素タンクを目標に足し、ゼオライトの再生の箱を見る");
+    var oxygenItem = MasterHolder.ItemMaster.GetItemId(oxygenTank);
+    await p.ClickUi($"item-list-cell-{oxygenItem.AsPrimitive()}");
+    await p.ClickUi("recipe-viewer-add-to-plan");
+    await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
+    await p.Until(() => store.Plans.Value.Count == 1 && store.Plans.Value[0].Targets.Count == 1, 10f, "サーバーから計画が 1 件戻る");
+    var regenKey = ProcessKey.Regeneration(MaterialKey.Item(zeolite), regenRecipe).ToNodeKey();
+    await p.UntilUiElement($"plan-node-{regenKey}", 10f);
+    var regenCard = Root().Q($"plan-node-{regenKey}");
+    p.Assert(regenCard.Q<Label>(className: "plan-node-card__recycled") != null, "再生の箱に「再生」の札が出る");
+    var count = regenCard.Q<Label>(className: "plan-node-card__count").text;
+    p.Assert(count.Contains("1.01"), $"再生 4 回/分 × 301 ティック ÷ 1200 = 1.0033… は「2台（1.01）」と出る（実際: {count}）");
+    p.Assert(Root().Q($"plan-node-{MaterialKey.Item(zeolite).ToNodeKey()}") != null, "ゼオライトの通常の箱も残る（新規 0）");
+    await p.Screenshot("02-graph-regeneration");
+
+    // 3. ゼオライトの通常の箱を押す → 候補ボタン「自動」
+    // 3. Tap the standard zeolite box -> the "Auto" candidate button
+    p.Note("ゼオライトの工程の設定（自動の文言）");
+    await p.ClickUi($"plan-node-{MaterialKey.Item(zeolite).ToNodeKey()}");
+    await p.UntilUiElement("production-planner-candidate-auto", 10f);
+    await p.Screenshot("03-process-settings");
+
+    // 4. 合算一覧とツリーにも再生の行
+    // 4. The merged list and tree also show the regeneration row
+    p.Note("合算一覧とツリー");
+    await p.ClickUi("production-planner-tab-merged");
+    await p.UntilUiElement("production-planner-merged-total", 5f);
+    await p.Screenshot("04-merged");
+    await p.ClickUi("production-planner-tab-tree");
+    await p.UntilUiElement("production-planner-tree-rows", 5f);
+    await p.Screenshot("05-tree");
+
+    // 5. 閉じて「生産計画を開く」で開き直しても目標は増えない
+    // 5. Close and reopen with "Open production plan"; the target count stays the same
+    p.Note("開き直しても目標は増えない");
+    await p.PressKey(Key.Escape);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
+    await p.ClickUi("recipe-viewer-open-plan");
+    await p.WaitUiState(UIStateEnum.ProductionPlanner, 10f);
+    await p.WaitSeconds(0.5f);
+    p.Assert(store.Plans.Value.Count == 1 && store.Plans.Value[0].Targets.Count == 1, "見るだけの入口は目標を足さない");
+    await p.Screenshot("06-reopen");
+    await p.PressKey(Key.Escape);
+    await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
+
+    #region Internal
+
+    VisualElement Root() => Client.Ui.Foundation.Root.GameUiRoot.Instance.GetRootElement();
+
+    #endregion
+});
+```
+
+使う機械・レシピ・品目は Step 1 の冒頭の GUID（ピン 9d349f90 の `moorestechAlphaMod_8` で確かめた）。開始時の解放状態に依らないよう、3 レシピとその機械（`MachineRecipes` の `BlockGuid`）と 6 品目をサーバーで解放する。空気タンク・砕いた石材・石炭を作る系列は解放しないので、それらは未解放か採掘の箱で止まる（再生の確認には足りる）。`MaterialKey`・`ProcessKey` の `using` がシナリオのコンパイル範囲で見えないときは、完全修飾名（`Client.Game.InGame.ProductionPlan.Model.MaterialKey`・`Client.Ui.State.ProductionPlanner.Calculation.ProcessKey`）に置き換える。
+
+- [ ] **Step 2: マスタのピン worktree を用意して流す**
+
+Run:
+
+```bash
+ls /Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-9d349f90 >/dev/null || git -C /Users/sakastudio/hermes-agent/data/repos/moorestech_master worktree add /Users/sakastudio/hermes-agent/data/worktrees/moorestech_master/pin-9d349f90 9d349f901b529f321085e9b037349c29c8634927
+SKILL=.agents/skills/unity-playmode-recorded-playtest
+SCRATCH="$PWD/moorestech_client/PlaytestResults/scratch"
+mkdir -p "$SCRATCH" && cp "$SKILL/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs" "$SCRATCH/"
+uloop control-play-mode --project-path ./moorestech_client --action stop
+"$SKILL/scripts/run-scenario.sh" ./moorestech_client "$SCRATCH/uitk-production-planner-view-recycle.cs"
+```
+
+Expected: `result.json` が成功、スクショ 6 枚と録画ができる。録画とスクショを見て、① 01 でパネル上部に「生産計画を開く」があり 0 件の案内が「計画がありません。…」、② 02 でゼオライトの左に「再生」の札つきの箱があり台数が「2台（1.01）」、ゼオライトの箱の毎分が 20、使用済みゼオライトに余剰が出ていない、③ 03 で候補ボタンが「自動」だけ・見出しが「工程の設定」、④ 04・05 に再生の行と札、⑤ 06 で計画が 1 件のまま、を目で確かめる。言語が英語で出たら同じ箇所を英語の文言（Open production plan・Recycled・Auto・Process settings）で確かめる。mac mini の Editor が埋まっていれば `~/bin/winunity play feat/planner-view-recycle .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs`（push 済みであること）。作ったワールドは作業の終わりに `list-work-saves.sh` で探して消す。
+
+- [ ] **Step 3: 既存の生産計画の録画も流し直す**
+
+Run: `cp "$SKILL/scenarios/uitk/production-planner/uitk-production-planner.cs" "$SCRATCH/" && "$SKILL/scripts/run-scenario.sh" ./moorestech_client "$SCRATCH/uitk-production-planner.cs"`
+Expected: 成功（既存の流れ〈追加・ドラッグ・計算しない・4 タブ・右短押しと Esc〉が工程キーの導入で壊れていない）。このシナリオが使うマスタのピンが今のピンと違って起動できないときは、その旨を報告に書き、Step 2 の新しいシナリオの成功で代える。
+
+- [ ] **Step 4: コミットする**
+
+```bash
+git add .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner-view-recycle.cs
+git commit -m "生産計画の見るだけの入口とゼオライトの再生のunityプレイ録画テストを足す
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+```
+
+### Task 7: 全ブランチレビュー
+
+- [ ] 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）
+- [ ] レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 6 の unityプレイ録画テストを反映後のバイナリで再実施してから完了とする（ユニットテスト通過・ログ無音は代替にならない）
+
+### Task 8: PR 作成
+
+- [ ] セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。全実装タスク完了＝完了ではない。PR未作成のまま終わるのはplan未完了である。
+- [ ] PR 本文の先頭行は報告ページ `https://review.moores.tech/pr/<PR番号>/report/` の h1 見出しだけにし、Task 6 の録画とスクショは `~/hermes-agent/data/services/pr-review/publish/README.md` の手順でそこへ載せる（この環境の pr-create の規約。委譲プロンプトにも引き継ぐ）
+- [ ] PR の向き先は master だけ（プレイテスト用リリースブランチには出さない。ADR 0108 追補「届け先」）
+
+---
+
+## 判断記録（ADR）
+
+設計 ADR: `docs/adr/0108-production-planner-screen.md`「## 追補 2026-12-03」／ユーザー裁定: `.decisions/2026-12-03-生産計画は目標を足さずに開く入口を持ち台数の括弧の小数は長い桁を出さない.md`・`.decisions/2026-12-03-生産計画は計画内で出る使用済み品を自動で再生レシピに回し足りない分だけ通常の作り方で補う.md`・`.decisions/2026-12-03-生産計画の文言を見直し機械の自動選択の表示は自動だけにする.md`
+
+planning 中に決めたこと（agent前提）:
+- **再生は既存ソルバーの外側の割当ループで決める。** ソルバー（`DemandSolver`・`CyclicRecipeBalance`・`DemandEquipment`）には「再生の入力＝追加需要、戻す量＝充当」を符号付きで渡すだけにする。棄却: 再生レシピを連立方程式の列に足す案（`NonnegativeMaterialBalance` は目的関数のない実行可能解探索で、「再生を優先し不足だけ新規」を表せず、列順次第で結果が変わるため）。割当は最大 8 回で打ち切り、超えたら警告ログと未収束の帯。
+- **再生レシピの判定は既存の `RecyclingRecipeFilter` の「その素材を食わずには得られない入力」を流用する（`LoopingInputs`）。** マスタに印は足さない。v8 では使用済みゼオライト・使用済み銅板・失敗ウェハ・失敗ダイの再生が当たる（`ProductionPlanV8RegenerationTest` と録画で確かめる）。
+- **使用済み品の余りは「副産物の充当（再生分を除く）−需要（再生分を除く）」、素材の不足は「需要−副産物の充当」。** 主産物として作った分は余りに数えない（ADR の「計画内で副産物として出る使用済み品」に合わせる）。
+- **1 素材に使用済み源が複数あるとき（金属シリコン ← 失敗ウェハ／失敗ダイ）は、自動選定の候補順に先頭から割り当てる。** ADR の「既存の自動選定規則で 1 つ選ぶ」を、余りが尽きたら次の候補へ進む形に広げた（1 つだけにすると失敗ダイが常に余剰になるため）。テスト: `RegenerationCalculatorTest.再生レシピが複数あれば候補順に割り当て需要を超えない`。
+- **二重計上を避ける条件:** 素材が供給（計算しない）・循環レシピで代用（`IsAutoCycleFallback`）なら再生しない。通常工程と同じ再生レシピ（`BaseRecipeGuid` が同じ）は再生に重ねない。手動で再生レシピを選んだときの未収束は従来どおり。
+- **工程の識別は `ProcessKey`（素材＋役割＋再生レシピ）にし、`PlanEdge.From/To` は `FromProcess/ToProcess` に改名する。** 旧名を `ProcessKey` 型で残すと `edge.From.Equals(MaterialKey)` が object.Equals で黙って常に偽になるため、改名で全使用箇所をコンパイルエラーにする。通常工程の `ToNodeKey()` は素材のキーのまま（保存位置・既存 testid・既存録画が変わらない）。
+- **セーブ形式を変えないので、再生工程の箱は押しても設定が開かず、位置も保存しない（ログに出して無視）。** サーバーの validator が工程設定・箱の位置を素材ごとに一意で要求するため。帰結: 再生の箱を動かしても次の再計算で自動配置へ戻る。再生にモジュールは付かない。保存したくなったらセーブ版上げ一式の別 PR。
+- **新規が 0 の通常工程の箱も消さずに出す。** 副産物で賄われる素材の箱と同じ扱い（「0台」の箱が残る）。ツリーでは「素材の行 → 子に再生の行 → 孫に使用済み品と燃料」と並べる。
+- **再生工程の札は文言キー `recycled`（再生）、コードの語は `Regeneration`。** ツリーの既存の `IsRecycled`（自工程への再投入）と紛れないよう、コード側は別の語にする。
+- **台数の括弧は「1 桁 → 2 桁 → 整数＋0.01」。** 2 桁にするのは 1 桁で切り上げ台数と食い違うときだけ。1e15 以上の巨大値は従来どおり全桁。
+- **文言の英語・ドイツ語・韓国語も ADR の日本語と同じ意味に揃える。** `stopHere` は ADR では英語のみの直しだが、ドイツ語・韓国語も旧英語の意味（「別ラインから供給」）だったので同じ意味に直す。CSV は引用符なしなので値にカンマを入れない（`beltLockedFixed` の英語は「locked; calculated with auto」）。
+- **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移す（Task 3 Step 7）。
+- **0 件の画面は既存の案内文のままにし、「＋目標を追加」は出さない。** ADR の「計画が 1 件も無ければ空の画面と「＋目標を追加」」とずれるが、0 件では足す先の計画が無く、案内文が「新しい計画」へ誘導するため。
+- **録画テストは必要（ランタイムの UI と実マスタの計算に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
