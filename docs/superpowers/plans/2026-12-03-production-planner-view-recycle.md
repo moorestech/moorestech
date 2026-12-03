@@ -2015,11 +2015,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
 using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
-using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
-using Client.Ui.State.ProductionPlanner.Commands;
-using Client.Ui.State.ProductionPlanner.ViewModel;
 using Core.Master;
 using NUnit.Framework;
 using Server.Boot;
@@ -2093,13 +2090,15 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             // 工場は入力が同じなら前の結果を使い回すので、再生の設定も入力として比べることを確かめる
             // The factory reuses the previous result for equal inputs, so check regeneration settings count as inputs
             var catalog = ZeoliteLineWith(new[] { _speed });
-            var factory = new ProductionPlannerViewModelFactory();
-            var session = new ProductionPlannerSession();
+            // 名前の衝突を避けて完全修飾で書く（前例: ProductionPlanModuleTest の PlanContext）
+            // Fully qualified to avoid name clashes (precedent: PlanContext in ProductionPlanModuleTest)
+            var factory = new Client.Ui.State.ProductionPlanner.ViewModel.ProductionPlannerViewModelFactory();
+            var session = new Client.Ui.State.ProductionPlanner.ProductionPlannerSession();
             var before = PlanWith(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanRegenerationSetting>());
-            var after = ProductionPlanEditing.SetModules(before, RegenKey, new[] { _speed.ItemGuid });
+            var after = Client.Ui.State.ProductionPlanner.Commands.ProductionPlanEditing.SetModules(before, RegenKey, new[] { _speed.ItemGuid });
 
-            var first = (PlanContext)factory.Build(new[] { before }, catalog, session).Plan;
-            var second = (PlanContext)factory.Build(new[] { after }, catalog, session).Plan;
+            var first = (Client.Ui.State.ProductionPlanner.ViewModel.PlanContext)factory.Build(new[] { before }, catalog, session).Plan;
+            var second = (Client.Ui.State.ProductionPlanner.ViewModel.PlanContext)factory.Build(new[] { after }, catalog, session).Plan;
 
             Assert.IsTrue(first.Result.TryGetProcess(RegenKey, out var plain));
             Assert.IsTrue(second.Result.TryGetProcess(RegenKey, out var fitted));
@@ -3595,7 +3594,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 選択・モジュール・箱の移動のコマンドを工程キーにし、再生の箱・行を押すと右の列に「素材名・再生の札・モジュールの枠」だけの設定を出す。グラフの箱を動かすと通常・再生とも工程キーで位置を保存する。毎分の表示は Task 5 の `AvailablePerMinute`（VM の 1 か所）を出すだけにする。
 
 **Files:**
-- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerSession.cs:63-74`
+- Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ProductionPlannerSession.cs:27-28,48,63-74`
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionPlannerViewModel.cs:65-87`（`PlanContext`）
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/ProductionPlannerViewModelFactory.cs:28-35`
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphBuilder.cs`（選択）
@@ -4484,7 +4483,7 @@ planning 中に決めたこと（agent前提）:
 - **5-E は現状維持: 再生のキーの `Guid.Empty` の検査は受け側の validator だけで行う。** クライアントの型は計算から作るので Empty にならず、外から来る値の門は validator 1 つで足りるため。
 - **5-G は現状維持: `ProcessKey`・`PlanRegenerationSetting` は `Client.Game` に置く。** 既存の保存される計画モデルの型（`PlanProcessSetting`・`PlanNodePosition`）と同じ層にするため。
 - **セーブと画面で区切りが違う（新しいパターン）。** セーブ・転送は通常の欄と再生の欄の 2 つの一覧、クライアントのモデルは箱の位置を 1 つの一覧（`PlanNodePosition.Process` が工程キー）で持ち、`ProductionPlanSnapshotConverter`・`ProductionPlanWireWriter` の 2 か所だけで相互に写す。セーブの形は通常の欄の意味を変えずに足すため、画面は通常と再生を同じ箱として扱うため。
-- **使われなくなった再生の設定が上限 512 の枠を食う件は、今回は掃除しない。** 上限に届いたときの拒否は既存の validator のログ（と既存のトースト）に出る。位置だけは既存どおり上限で `RemoveUnusedPosition` が消す。
+- **使われなくなった再生の設定が上限 512 の枠を食う件は、今回は掃除しない。** 上限に届いたときの拒否は既存の validator のログに出る。位置だけは既存どおり上限で `RemoveUnusedPosition` が消す。
 - **`load_test.cs` を共有セーブに当てず CombinedTest（`ProductionPlanRegenerationMigrationLoadTest`）で代える件は、配置の検査で問題なしと確認済み。**
 - **200 行を超えたらファイルを分ける分岐（`ProductionPlanEdits.cs`・`ProductionPlanValidator.cs`）は、実装時に `wc -l` の行数で決める。**
 - **「生産計画を開く」は既存の `EnsureList` と `Open` を使い回す（C）。** `Open(Guid)` から遷移と失敗トーストを `RequestPlannerTransition()` に切り出し、`Open` と `OpenPlanner` の両方がそれを呼ぶ（遷移の処理を 2 か所に書かない）。
@@ -4495,6 +4494,6 @@ planning 中に決めたこと（agent前提）:
 - **「生産計画を開く」は、計画の一覧が未取得なら取り寄せてから遷移する。** 画面のモデルは一覧が揃わず 0 件のとき「取得失敗」の画面を出すため（前例: `AddTargetAndOpen` の `EnsureList`）。取得失敗はトースト＋ストアのエラーログ。
 - **Task の切り方: 保存されるモデルとセーブ（Task 4）→ 計算と型で依存する VM・モジュール引き継ぎ・グラフの型追従（Task 5）→ 選択とコマンドの工程キー化・右の列の再生の設定・札と毎分・用語集（Task 6）。** 計算が再生の設定（モジュール）を読むので、モデルを先に入れる。各タスクの終わりでコンパイル・テスト・コミットして緑にする（`PlanEdge`・`EquipmentOwner` の改名はビュー側まで直さないとコンパイルが通らないので Task 5 に含める。Task 4 の間は箱の位置は通常工程にだけ当て、`TryGetProcess(ProcessKey)` は通常工程にだけ当たる）。
 - **v8 の実マスタの 2 件（`Calculation.V8`）は Task 5 で必ず流す。** 負の需要を通した全品目の未収束 0 件の確認はそこにしか無いため、未実行での完了は不可。
-- **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移す（Task 3 Step 7）。
+- **「生産計画を開く」はレシピビューアのパネル上部（パネル内の流れの先頭）に置く。** 既存の寸法の L1 が落ちたら、期待値を変えずにパネルの外の上部へ移し、新しい `RecipeViewerOpenPlanTest` の「パネル内にある」Assert も「パネルの上端より上にある」に替える（Task 3 Step 7・検査 7-3）。
 - **0 件の画面は ADR 追補どおり既存の案内文（「新しい計画」かレシピビューアの「生産計画に追加」で作れる）を出し、「＋目標を追加」は出さない。** 0 件では目標を足す先の計画が無いため（検査 7-1）。
 - **録画テストは必要（ランタイムの UI と実マスタの計算・セーブを往復する再生の設定と位置に触れる）。** 新しいシナリオ 1 本と既存の生産計画のシナリオの流し直し。
