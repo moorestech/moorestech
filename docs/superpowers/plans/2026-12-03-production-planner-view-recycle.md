@@ -288,7 +288,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Consumes: Task 2 の `LocalizationKeys.Ui.ProductionPlanner.OpenPlan`
 - Produces: `void IProductionPlannerEntryCommands.OpenPlanner(System.Threading.CancellationToken lifetime)`（一覧が未取得なら取り寄せてから遷移する）（既存の私有 `EnsureList` と、`Open` から切り出した `RequestPlannerTransition` を使う。トーストのコマンド名は既存の `CommandName`）、testid `recipe-viewer-open-plan`（Task 7 の録画が押す）
 
-- [ ] **Step 1: テストの差し替え部品を足す**
+- [x] **Step 1: テストの差し替え部品を足す**
 
 `RecipeScreenFixtures.cs` の `RecordingEntryCommands` を次にする:
 
@@ -313,7 +313,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
         }
 ```
 
-- [ ] **Step 2: コマンドのテストを書く**
+- [x] **Step 2: コマンドのテストを書く**
 
 `ProductionPlannerOpenEntryTest.cs`:
 
@@ -412,7 +412,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
 （`FakeProductionPlanEditSender`・`ListSource`・`EntryTestProductionCatalog` は `ProductionPlannerEntryCommandsTest` と同じものを使う。`IUiStateTransitionRequester` の名前空間が違えばコンパイルエラーの指す実際の名前空間に合わせる。）
 
-- [ ] **Step 3: ビューアのテストを書く**
+- [x] **Step 3: ビューアのテストを書く**
 
 `RecipeViewerOpenPlanTest.cs`:
 
@@ -467,12 +467,12 @@ namespace Client.Tests.Ui.Screens.Recipe.Viewer
 
 （`RecordingEntryCommands.Issued` は `CommandRecorder<T>`〈`Client.Tests/Ui/TestDoubles/CommandRecorder.cs:22`〉の記録一覧。`Selected`・`CraftVm`・`Material`・`Context` は `RecipeViewerViewTest` と同じ `RecipeScreenFixtures` の静的関数。）
 
-- [ ] **Step 4: テストが落ちることを確かめる**
+- [x] **Step 4: テストが落ちることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPlannerEntryCommands` に無い）
 
-- [ ] **Step 5: インターフェイスとコマンドを実装する**
+- [x] **Step 5: インターフェイスとコマンドを実装する**
 
 `IProductionPlannerEntryCommands.cs` の `AddTargetAndOpen` の下に足す:
 
@@ -527,7 +527,7 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
 
 （トーストのコマンド名は入口共通の既存 `CommandName` のまま。新しい定数は足さない。取得失敗は `ClientProductionPlanStore` が `Debug.LogError` を出し、プレイヤーには `EnsureList` のトーストで届く。遷移の拒否は `UiStateControlTransitionRequester` が自分でログに出す。ファイルは 175 行前後で 200 行未満に収まる。）
 
-- [ ] **Step 6: ビューアにボタンを足す**
+- [x] **Step 6: ビューアにボタンを足す**
 
 `RecipeViewerView.cs` のコンストラクタで、`panel.Add(_hint);` の直前に足す:
 
@@ -552,12 +552,12 @@ Expected: `OpenPlanner` が無いのでコンパイルエラー（`IProductionPl
 }
 ```
 
-- [ ] **Step 7: コンパイルし、新旧のテストを通す**
+- [x] **Step 7: コンパイルし、新旧のテストを通す**
 
 Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "ProductionPlannerOpenEntryTest|ProductionPlannerEntryCommandsTest|RecipeViewerOpenPlanTest|RecipeViewerViewTest|RecipeViewerRelayoutHoldTest|ProductionPlannerScreenOpenCloseTest"`
 Expected: ErrorCount 0 / PASS。`RecipeViewerViewTest` の寸法の件（パネルの高さ 300・432.983、1 件ならスクロールバーが出ない、追加ボタンと項目の間 17px）は、ボタンがパネル内の流れに入るので落ちる恐れがある。落ちたら期待値を書き換えず、ボタンをパネルの外（`RecipeViewerView` のルートで `Add(panel)` の直前、`Insert(0, openPlan)`）へ移し、USS の `margin-bottom` を残したまま再実行する。その場合は新しい `RecipeViewerOpenPlanTest` の `Assert.IsTrue(view.Q<GamePanel>("recipe-viewer").worldBound.Contains(button.worldBound.center));` を `Assert.LessOrEqual(button.worldBound.yMax, view.Q<GamePanel>("recipe-viewer").worldBound.yMin + 0.5f, "パネルの外の上部にある");` に替え（案内文・見出しより上の 2 つの Assert はそのまま）、判断記録に「パネルの外の上部へ置いた。理由: 既存寸法の検証を保つため」と 1 行足す。
 
-- [ ] **Step 8: コミットする**
+- [x] **Step 8: コミットする**
 
 ```bash
 git add moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/IProductionPlannerEntryCommands.cs moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Commands/ProductionPlannerEntryCommands.cs moorestech_client/Assets/Scripts/Client.Ui/Screens/Recipe/RecipeViewerView.cs moorestech_client/Assets/Scripts/Client.Ui/Screens/Recipe/RecipeViewer.uss moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/Recipe/RecipeScreenFixtures.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlannerEntryTestDoubles.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/State/ProductionPlanner/Commands/ProductionPlannerOpenEntryTest.cs moorestech_client/Assets/Scripts/Client.Tests/Ui/Screens/Recipe/Viewer/RecipeViewerOpenPlanTest.cs
