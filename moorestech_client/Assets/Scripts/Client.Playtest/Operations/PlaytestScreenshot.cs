@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using Client.Playtest.Overlay;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -16,22 +17,17 @@ namespace Client.Playtest.Operations
         // Suspend the action overlay for the still capture so game UI remains visible
         public static async UniTask ScreenshotWithoutOverlay(this PlaytestDriver driver, string name)
         {
-            var overlay = UnityEngine.Object.FindFirstObjectByType<PlaytestOverlayView>();
-            var wasEnabled = overlay.enabled;
-            overlay.enabled = false;
-            try
-            {
-                await UniTask.DelayFrame(1);
-                await driver.Screenshot(name);
-            }
-            finally
-            {
-                overlay.enabled = wasEnabled;
-            }
+            var token = driver.CancellationToken;
+            token.ThrowIfCancellationRequested();
+            using var hidden = PlaytestOverlay.HideForScreenshot();
+            using var cancellation = token.Register(hidden.Dispose);
+            await UniTask.DelayFrame(1, cancellationToken: token);
+            await driver.Screenshot(name);
         }
 
-        public static async UniTask<string> Capture(string runDirectory, string name)
+        public static async UniTask<string> Capture(string runDirectory, string name, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var path = Path.Combine(runDirectory, $"{name}.png");
             if (File.Exists(path)) File.Delete(path);
 
@@ -48,7 +44,7 @@ namespace Client.Playtest.Operations
                 {
                     throw new TimeoutException($"screenshot '{name}' was not written within 10s");
                 }
-                await UniTask.Yield();
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
             }
             return path;
         }

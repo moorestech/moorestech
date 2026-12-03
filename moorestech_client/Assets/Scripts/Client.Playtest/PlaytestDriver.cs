@@ -184,7 +184,7 @@ namespace Client.Playtest
         public async UniTask<string> Screenshot(string name)
         {
             _reporter.Step($"スクリーンショット: {name}");
-            var path = await PlaytestScreenshot.Capture(_runDirectory, name);
+            var path = await PlaytestScreenshot.Capture(_runDirectory, name, CancellationToken);
             _result.Screenshots.Add(path);
             return path;
         }
