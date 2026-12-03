@@ -114,8 +114,7 @@ namespace Client.Game.InGame.Train.Unit
                 while (true)
                 {
                     id = _tickState.GetAppliedTickUnifiedId();
-                    bool isComplete;
-                    using (TrainUnitClientSimulatorProfilerMarkers.FlushEvents.Auto()) isComplete = _futureMessageBuffer.TryFlushEvent(id + 1);
+                    bool isComplete; using (TrainUnitClientSimulatorProfilerMarkers.FlushEvents.Auto()) isComplete = _futureMessageBuffer.TryFlushEvent(id + 1);
                     if (!isComplete)
                     {
                         break;
@@ -153,15 +152,12 @@ namespace Client.Game.InGame.Train.Unit
             // simulator が推定した render tick を、TrainUnit 全体の描画更新 system に渡す
             // Pass the simulator-estimated render tick to the visual update system for all TrainUnits
             using (TrainUnitClientSimulatorProfilerMarkers.TrainVisuals.Auto()) _visualUpdateSystem.UpdateAll(_estimatedClientTick, _tickState.GetTick());
-
             // ベルト上のアイテムの表示は列車の描画更新の後に同じ順で更新する(複製が進んだ回だけ作り直す)
             // Belt item display updates after the train visuals in this same fixed order (rebuilt only when the replica advanced)
             using (TrainUnitClientSimulatorProfilerMarkers.BeltItems.Auto()) _beltItemObjectPresenter.UpdateAll();
-
             // 合流マスの覆いはアイテム表示の後に同じ順で更新する(複製が進んだ回に合流マスを取り直す)
             // Merge-cell covers update after the item display in this same fixed order (merge cells re-read when the replica advanced)
             using (TrainUnitClientSimulatorProfilerMarkers.BeltMergeCellCovers.Auto()) _beltMergeCellCoverPresenter.UpdateAll();
-
             // パイプの水位は流体の複製が進んだ回だけ、同じ順で押し込む
             // Pipe water levels are pushed in this same fixed order, only when the fluid replica advanced
             using (TrainUnitClientSimulatorProfilerMarkers.FluidPipeWaterLevels.Auto()) _fluidPipeWaterLevelPresenter.UpdateAll();

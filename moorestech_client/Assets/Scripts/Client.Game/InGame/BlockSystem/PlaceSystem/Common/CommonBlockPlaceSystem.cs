@@ -125,14 +125,13 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
                 wirePlaceable = false;
                 if (isSelectionChanged) _dragState.DiscardForBlockChange(target.BlockGuid);
 
-                //基本はプレビュー非表示
-                _previewBlockController.SetActive(false);
-
                 // ブロック設置用のrayが当たっているか、当たっていたら設置位置を取得する
                 var holdingBlockMaster = MasterHolder.BlockMaster.GetBlockMaster(target.BlockId);
                 bool isRayHit; Vector3Int cursorCell; PreviewObject.PreviewSurfaceType? hitSurfaceType;
                 using (CommonBlockPlaceProfilerMarkers.RayHit.Auto()) isRayHit = TryGetRayHitBlockPosition(_mainCamera, _dragState.HeightOffset, _currentBlockDirection, holdingBlockMaster, out cursorCell, out hitSurfaceType);
-                if (!isRayHit) { HideConnectPreviews(); return false; }
+                // 毎フレーム非表示→表示と切り替えると全プレビューの無効化・有効化が走るため、出さない時だけ隠す（プレビューのColliderは無効なので照準には影響しない）
+                // Toggling off then on every frame re-disables and re-enables every preview, so hide only when nothing is shown (preview colliders are off, so the aim is unaffected)
+                if (!isRayHit) { _previewBlockController.SetActive(false); HideConnectPreviews(); return false; }
 
                 // ドラッグ中は押下時の面種別で通す
                 // A drag keeps the surface kind from its press
@@ -160,7 +159,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
 
                 // 距離外なら理由のみ出しプレビュー無し
                 // Beyond range, show only the reason and no preview
-                if (!IsPlaceableFromPlayer(placePoint)) { HideConnectPreviews(); feedback.AddTooFar(); return false; }
+                if (!IsPlaceableFromPlayer(placePoint)) { _previewBlockController.SetActive(false); HideConnectPreviews(); feedback.AddTooFar(); return false; }
 
                 _previewBlockController.SetActive(true);
 
