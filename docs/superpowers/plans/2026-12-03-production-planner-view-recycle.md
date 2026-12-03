@@ -616,7 +616,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
   - セーブ・転送の欄 `regenerationProcesses`（`materialKind`・`materialGuid`・`recipeGuid`・`moduleItemGuids`）と `regenerationNodePositions`（`materialKind`・`materialGuid`・`recipeGuid`・`x`・`y`）、MessagePack の `Key(6)`・`Key(7)`
   - `WorldSaveAllInfo.CurrentVersion = 14`、`SaveMigrationStepV13ToV14`
 
-- [ ] **Step 1: サーバーのテストを書く**
+- [x] **Step 1: サーバーのテストを書く**
 
 `Tests/UnitTest/Game/SaveLoad/Migration/V13ToV14/SaveMigrationStepV13ToV14Test.cs`（雛形は同じ階層の `V12ToV13/SaveMigrationStepV12ToV13Test.cs`）:
 
@@ -874,12 +874,12 @@ namespace Tests.UnitTest.Game.ProductionPlan
             plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, recipeGuid, -40f, 8f));
 ```
 
-- [ ] **Step 2: テストが落ちることを確かめる**
+- [x] **Step 2: テストが落ちることを確かめる**
 
 Run: `uloop compile --project-path ./moorestech_client`
 Expected: `SaveMigrationStepV13ToV14`・`RegenerationProcesses`・`ProductionPlanRegenerationProcessJsonObject` が無いのでコンパイルエラー
 
-- [ ] **Step 3: セーブ形と検証を書く**
+- [x] **Step 3: セーブ形と検証を書く**
 
 `Game.ProductionPlan/ProductionPlanRegenerationJsonObject.cs`:
 
@@ -1051,7 +1051,7 @@ namespace Game.ProductionPlan
 
 （ファイルは 170 行前後。200 行を超えたら `CheckRegenerationProcesses`・`CheckRegenerationNodes`・`TryRegenerationKey` を同じフォルダの `ProductionPlanRegenerationValidator`〈`internal static`〉へ出す。`ProductionPlanDatastore` は再生の欄を触らないので変えない。）
 
-- [ ] **Step 4: 転送形を書く**
+- [x] **Step 4: 転送形を書く**
 
 `Server.Event/EventReceive/ProductionPlan/ProductionPlanRegenerationMessagePack.cs`:
 
@@ -1127,7 +1127,7 @@ namespace Server.Event.EventReceive.ProductionPlan
 - `FromJson` の `NodePositions = ...` の下に `RegenerationProcesses = plan.RegenerationProcesses.Select(ProductionPlanRegenerationProcessMessagePack.FromJson).ToList(),` と `RegenerationNodePositions = plan.RegenerationNodePositions.Select(ProductionPlanRegenerationNodePositionMessagePack.FromJson).ToList(),` を足す。
 - `ToJson` の最後の引数 `NodePositions?.Select(n => n?.ToJson()).ToList());` を `NodePositions?.Select(n => n?.ToJson()).ToList(),` にし、続けて `RegenerationProcesses?.Select(p => p?.ToJson()).ToList(),` と `RegenerationNodePositions?.Select(n => n?.ToJson()).ToList());` を足す（欠けた欄は null のまま渡し、`ProductionPlanDatastore` の検証が「must be 0..」で拒む）。
 
-- [ ] **Step 5: 版を上げて移行ステップを書き、連鎖に登録する**
+- [x] **Step 5: 版を上げて移行ステップを書き、連鎖に登録する**
 
 `WorldSaveAllInfo.cs:27` を `public const int CurrentVersion = 14;` にする。
 
@@ -1216,7 +1216,7 @@ Expected: 5 行すべてに `new SaveMigrationStepV13ToV14()` が入っている
 
 `ProductionPlanDatastoreTest.Plan`（140 行目〜）の `new ProductionPlanJsonObject(` の最後の 2 引数（`processes`・`nodePositions` の空リスト）の後に `new List<ProductionPlanRegenerationProcessJsonObject>(), new List<ProductionPlanRegenerationNodePositionJsonObject>()` を足す（`using System.Collections.Generic;` が無ければ足す）。
 
-- [ ] **Step 6: クライアントの計画モデルを書く**
+- [x] **Step 6: クライアントの計画モデルを書く**
 
 `Client.Game/InGame/ProductionPlan/Model/ProcessKey.cs`:
 
@@ -1408,7 +1408,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
 
 （`TryGetNodePosition(MaterialKey, …)` の呼び出しが残っていればコンパイルエラーになるので、`ProcessKey.Standard(素材)` を渡す形に直す。録画のシナリオ `uitk-production-planner.cs` の 93・95 行目の `store.Plans.Value[0].TryGetNodePosition(target, …)` も `TryGetNodePosition(ProcessKey.Standard(target), …)` にする〈`using Client.Game.InGame.ProductionPlan.Model;` は既にある。コンパイルの網に掛からないので `git grep -n "TryGetNodePosition(" -- .agents/skills` で残りが無いことを確かめる〉。）
 
-- [ ] **Step 7: 受信・送信の変換を書く**
+- [x] **Step 7: 受信・送信の変換を書く**
 
 `ProductionPlanSnapshotConverter.cs` の `TryConvert` の `var nodes = ...` 以下を次にする（`snapshot = new ...` の行まで）:
 
@@ -1532,7 +1532,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
 Run: `git grep -n -e "new ProductionPlanSnapshot(" -e "new PlanNodePosition(" -e "SetNodePosition(" -e "TryGetNodePosition(" -- 'moorestech_client/Assets/Scripts/*.cs' '.agents/skills/*.cs'`
 Expected: `new ProductionPlanSnapshot(` は全行が 7 引数、`new PlanNodePosition(`・`SetNodePosition(`・`TryGetNodePosition(` は全行が工程キー（`ProcessKey.Standard(…)`・`ProcessKey.Regeneration(…)`・工程キーの変数）を渡している（`Client.Ui.State/ProductionPlanner/Calculation` 以下の新規ファイルはまだ無い）。
 
-- [ ] **Step 8: クライアントの往復テストを書く**
+- [x] **Step 8: クライアントの往復テストを書く**
 
 `Client.Tests/ProductionPlan/ProductionPlanRegenerationWireTest.cs`:
 
@@ -1590,7 +1590,7 @@ namespace Client.Tests.ProductionPlan
 }
 ```
 
-- [ ] **Step 9: コンパイルし、テストを通す**
+- [x] **Step 9: コンパイルし、テストを通す**
 
 Run: `uloop launch ./moorestech_client --restart`（サーバーに新しい `.cs` を足したため。スキルの注意）→ `uloop compile --project-path ./moorestech_client`
 Expected: ErrorCount 0
@@ -1598,7 +1598,7 @@ Expected: ErrorCount 0
 Run: `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "SaveMigration|SaveLoadPreparer|ProductionPlan|PlanGraph|ProductionPlanner|MigrationLoad"`
 Expected: PASS（`SaveMigrationChainTest`・`SaveLoadPreparerTestFixture` を使う全件・`ProductionPlanSaveLoadTest`・`ProductionPlanProtocolTest`・`ProductionPlanDatastoreTest`・新規 4 件・クライアントの生産計画の既存テスト）。`WorldSaveAllInfo.CurrentVersion` を比べる既存の移行ロード（`BlueprintMigrationLoadTest`・`Tier9GoldenSaveMigrationTest` など）も `SaveMigration|MigrationLoad` に入るので同時に確かめる。
 
-- [ ] **Step 10: コミットする**
+- [x] **Step 10: コミットする**
 
 ```bash
 git add moorestech_server/Assets/Scripts/Game.ProductionPlan moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan moorestech_server/Assets/Scripts/Game.SaveLoad moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs moorestech_server/Assets/Scripts/Tests moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs
