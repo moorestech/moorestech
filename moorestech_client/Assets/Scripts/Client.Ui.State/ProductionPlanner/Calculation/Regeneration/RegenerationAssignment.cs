@@ -96,7 +96,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     var shortage = need[material];
                     if (retainCurrentOnly && 0 < shortage.CompareTo(limits[key].Returned)) shortage = limits[key].Returned;
                     if (!candidate.Spent.Overlaps(assignedSpent) && 0 < shortage.Sign &&
-                        inputs.TryAssign(key, recipe, modifiers, shortage, candidate.Spent, constrained, out var run))
+                        inputs.TryAssign(key, recipe, modifiers, shortage, retainCurrentOnly ? limits[key].Runs : default, candidate.Spent, constrained, out var run))
                     {
                         runs.Add(run);
                         used.Add(key);

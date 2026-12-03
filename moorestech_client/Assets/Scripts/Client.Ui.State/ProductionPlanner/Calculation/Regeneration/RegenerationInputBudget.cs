@@ -61,7 +61,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         }
 
         internal bool TryAssign(RegenerationProcessKey key, RecipeProcess recipe, ProcessModifiers modifiers, MaterialRunRatio shortage,
-            IReadOnlyCollection<MaterialKey> spent, IReadOnlyCollection<MaterialKey> constrainedAuxiliaries, out RegenerationRun run)
+            MaterialRunRatio minimumRuns, IReadOnlyCollection<MaterialKey> spent, IReadOnlyCollection<MaterialKey> constrainedAuxiliaries, out RegenerationRun run)
         {
             run = null;
             var returnedPerRun = RegenerationRun.OutputPerRun(recipe, modifiers, key.Material);
@@ -98,7 +98,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 if (0 < amount.CompareTo(limit)) amount = limit;
             }
             // silent-ok: 在庫が無いため割り当てない / 通常の工程と余剰の表示から確認できる
-            if (!(0 < amount.Sign)) return false;
+            if (!(0 < amount.Sign) || amount.CompareTo(minimumRuns) < 0) return false;
 
             // 再投入量を入出力の記帳から同じだけ引く。計算と表示へは実際の入出力を渡す
             // Deduct the same reused amount from both stock entries; keep physical flows for calculation and display.
