@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Calculation;
@@ -25,14 +26,17 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.AreEqual(machines * 30d, regen.Power.ElectricWatts);
         }
 
+        [TestCase(false, null)]
+        [TestCase(true, null)]
         [TestCase(false, false)]
         [TestCase(true, false)]
         [TestCase(false, true)]
         [TestCase(true, true)]
-        public void 工程から戻る回収原料を再投入に含めず通常の供給元から全量を取得する(bool mineUnlocked, bool twoInputs)
+        public void 工程から戻る回収原料を再投入に含めず通常の供給元から全量を取得する(bool zeoliteMineUnlocked, bool? waferMineUnlocked)
         {
             // 酸素から使用済み品2個と、二原料の場合はウェハ1個が出る。どちらも再生は2個使い1個返す
             // Oxygen supplies two spent items and, for the second input, one wafer. Regeneration consumes two and returns one of each.
+            var twoInputs = waferMineUnlocked.HasValue;
             var spentMaterials = twoInputs ? new[] { SpentZeolite, RejectedWafer } : new[] { SpentZeolite };
             var outputs = spentMaterials.Select(material => Amount(material, material.Equals(SpentZeolite) ? 2 : 1)).Prepend(Amount(OxygenTank, 1)).ToArray();
             var recipes = new[]
@@ -42,7 +46,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
                 BuildRecipe(ZeoliteRegenRecipe, Furnace, 5, spentMaterials.Select(material => Amount(material, 2)).ToArray(),
                     spentMaterials.Select(material => Amount(material, 1)).Prepend(Amount(Zeolite, 1)).ToArray()),
             };
-            var minedMaterials = mineUnlocked ? spentMaterials.Prepend(Stone).ToArray() : new[] { Stone };
+            var minedMaterials = new List<MaterialKey> { Stone };
+            if (zeoliteMineUnlocked) minedMaterials.Add(SpentZeolite);
+            if (waferMineUnlocked == true) minedMaterials.Add(RejectedWafer);
             var catalog = BuildCatalog(recipes, minedMaterials.Select(material => new ProductionSource(Miner, material, 60)).ToArray());
             var plan = Plan(new[] { Target(OxygenTank, 1) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
@@ -51,17 +57,20 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
             Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
             Assert.IsTrue(result.TryGetProcess(Zeolite, out var standard));
             var returned = result.Processes.Where(row => row.IsRegeneration).Sum(row => row.ProducedPerMinute);
-            Assert.AreEqual((expected, 1d - expected, 2d - expected, 0d),
-                (returned, standard.ProducedPerMinute, spent.SurplusPerMinute, spent.ProducedPerMinute));
+            double waferSurplus = 0, waferProduced = 0;
             if (twoInputs)
             {
                 Assert.IsTrue(result.TryGetProcess(RejectedWafer, out var wafer));
-                Assert.AreEqual((0.5d, 0d), (wafer.SurplusPerMinute, wafer.ProducedPerMinute));
+                waferSurplus = wafer.SurplusPerMinute;
+                waferProduced = wafer.ProducedPerMinute;
             }
+            var rows = PlanTreeBuilder.Build(result, plan.Targets, out _).ToList();
+            var reused = rows.Where(row => row.IsRecycled).Sum(row => row.PerMinute);
+            Assert.AreEqual((expected, 1d - expected, 2d - expected, twoInputs ? 0.5d : 0d, 0d, 0d, 0d),
+                (returned, standard.ProducedPerMinute, spent.SurplusPerMinute, waferSurplus, spent.ProducedPerMinute, waferProduced, reused));
 
             // 再生枝の各原料が通常由来で全量流れ、再投入の札は出ない
             // Each spent input enters the regeneration branch in full from ordinary supply, without an internal-reuse row.
-            var rows = PlanTreeBuilder.Build(result, plan.Targets, out _).ToList();
             var run = rows.Single(row => row.Process.IsRegeneration);
             var inputs = rows.Skip(rows.IndexOf(run) + 1).TakeWhile(row => run.Depth < row.Depth).Where(row => row.Depth == run.Depth + 1).ToArray();
             CollectionAssert.AreEquivalent(spentMaterials, inputs.Select(row => row.Material));

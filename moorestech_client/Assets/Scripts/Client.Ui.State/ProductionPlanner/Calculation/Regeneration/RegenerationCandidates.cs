@@ -37,9 +37,9 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                     if (!spent.Contains(input.Material) && recipe.OutputPerCraft(input.Material) <= 0 && ordinary.IsCoproductFromConsuming(input.Material, material))
                         spent.Add(input.Material);
                 }
-                // 他に回収原料がない場合は、同じ加工から一部戻る品も通常の併産分から全量を回収する
-                // Without another spent input, collect even partially returned ingredients in full from ordinary co-production.
-                if (spent.Count == 0)
+                // 戻らない回収原料がなければ、加工から戻る原料をすべて通常の併産分から回収する
+                // Without a non-returned spent input, collect all returned ingredients from ordinary co-production.
+                if (spent.All(input => 0 < recipe.OutputPerCraft(input)))
                 {
                     foreach (var input in recipe.Inputs)
                     {
