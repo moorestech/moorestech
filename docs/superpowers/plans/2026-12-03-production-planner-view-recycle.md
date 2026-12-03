@@ -600,6 +600,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/Calculation/ProductionPlanResult.cs:49-53`（工程キーで引く版を足す）
 - Modify: `moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner/ViewModel/Graph/PlanGraphAutoLayout.cs:61`（保存位置の型の追従のみ）
 - Modify（`new ProductionPlanSnapshot(`・`new PlanNodePosition(` の追従のみ）: `Client.Tests/EditModeInPlayingTest/Ui/ProductionPlanner/ProductionPlannerScreenOpenCloseTest.cs:78`、`Client.Tests/ProductionPlan/ClientProductionPlanStoreTest.cs`、`Client.Tests/ProductionPlan/ProductionPlanSnapshotConverterTest.cs`、`Client.Tests/Ui/Screens/ProductionPlanner/PlanGraphTabViewTest.cs`、`Client.Tests/Ui/Screens/ProductionPlanner/ProductionPlannerScreenTestKit.cs`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionCatalogFixture.cs`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/ProductionPlanCalculatorTest.cs:137`、`Client.Tests/Ui/State/ProductionPlanner/Calculation/V8/ProductionPlanV8ConvergenceTest.cs`、`Client.Tests/Ui/State/ProductionPlanner/Catalog/ProductionCatalogFromMasterTest.cs`、`Client.Tests/Ui/State/ProductionPlanner/ViewModel/PlanGraphBuilderTest.cs:32,40`（いずれも `moorestech_client/Assets/Scripts/` の下）
+- Modify（`TryGetNodePosition` の追従のみ）: `.agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs:93,95`（録画のシナリオは asmdef の外で実行時にコンパイルされ、`uloop compile` では壊れたことが分からないため、ここで直す）
 - Create: `moorestech_client/Assets/Scripts/Client.Tests/ProductionPlan/ProductionPlanRegenerationWireTest.cs`
 
 **Interfaces:**
@@ -1394,7 +1395,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
 }
 ```
 
-（`TryGetNodePosition(MaterialKey, …)` の呼び出しが残っていればコンパイルエラーになるので、`ProcessKey.Standard(素材)` を渡す形に直す。）
+（`TryGetNodePosition(MaterialKey, …)` の呼び出しが残っていればコンパイルエラーになるので、`ProcessKey.Standard(素材)` を渡す形に直す。録画のシナリオ `uitk-production-planner.cs` の 93・95 行目の `store.Plans.Value[0].TryGetNodePosition(target, …)` も `TryGetNodePosition(ProcessKey.Standard(target), …)` にする〈`using Client.Game.InGame.ProductionPlan.Model;` は既にある。コンパイルの網に掛からないので `git grep -n "TryGetNodePosition(" -- .agents/skills` で残りが無いことを確かめる〉。）
 
 - [ ] **Step 7: 受信・送信の変換を書く**
 
@@ -1587,7 +1588,7 @@ Expected: PASS（`SaveMigrationChainTest`・`SaveLoadPreparerTestFixture` を使
 - [ ] **Step 10: コミットする**
 
 ```bash
-git add moorestech_server/Assets/Scripts/Game.ProductionPlan moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan moorestech_server/Assets/Scripts/Game.SaveLoad moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs moorestech_server/Assets/Scripts/Tests moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests
+git add moorestech_server/Assets/Scripts/Game.ProductionPlan moorestech_server/Assets/Scripts/Server.Event/EventReceive/ProductionPlan moorestech_server/Assets/Scripts/Game.SaveLoad moorestech_server/Assets/Scripts/Server.Boot/Composition/SaveAndEventServiceRegistration.cs moorestech_server/Assets/Scripts/Tests moorestech_client/Assets/Scripts/Client.Game/InGame/ProductionPlan moorestech_client/Assets/Scripts/Client.Ui.State/ProductionPlanner moorestech_client/Assets/Scripts/Client.Tests .agents/skills/unity-playmode-recorded-playtest/scenarios/uitk/production-planner/uitk-production-planner.cs
 git commit -m "生産計画のセーブ形式を版14にし、再生工程のモジュールと箱の位置の欄を足す
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
@@ -3614,7 +3615,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var standard = _view.Q($"plan-node-{_material.ToNodeKey()}");
             Assert.IsNull(standard.Q<Label>(className: "plan-node-card__recycled"));
             var rates = standard.Query<Label>(className: "plan-node-card__per-minute").ToList().Select(l => l.text).ToList();
-            CollectionAssert.Contains(rates, "60/min", "掘る 0 ＋ 再生 60");
+            Assert.IsTrue(rates.Any(t => t.EndsWith("60/min")), "掘る 0 ＋ 再生 60（前例: ProductionPlannerTablesTest の EndsWith）");
         }
 
         [Test]
@@ -3842,7 +3843,7 @@ Expected: `TryGetSelectedProcessKey` が無いのでコンパイルエラー
     }
 ```
 
-（`null` を返す 2 か所は既存どおり呼び出し側の `ProductionPlanEditReporter` が理由つきでログとトーストに出す。）
+（`null` を返す 2 か所は既存どおり呼び出し側の `ProductionPlanEditReporter` が理由つきでログとトーストに出す。`ProductionPlanEdits.cs` は今 188 行あり、この変更で 200 行を超えたら `CycleModuleEdit`・`MoveNodeEdit` を同じフォルダの `ProductionPlanLayoutEdits.cs`〈`internal sealed class` 2 つ〉へ移す。`wc -l` で確かめる。）
 
 `ProcessSettingsBuilder.cs`（通常工程を選んだときだけ組む）:
 - 24 行目の条件を `context.TryGetSelectedProcessKey(out var selected) && ProcessKey.Standard(_settings.Material).Equals(selected)` にする。
@@ -4076,7 +4077,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
 テストの追従:
 - `RecordingProductionPlannerCommands.cs`: `SelectProcess(ProcessKey process) => Record($"selectProcess:{process.ToNodeKey()}")`、`CycleModule(ProcessKey process, int index) => Record($"modules:{process.ToNodeKey()}:{index}")`、`MoveNode(ProcessKey process, Vector2 treePosition) => Record($"move:{process.ToNodeKey()}:{treePosition}")`（通常工程の `ToNodeKey()` は素材と同じなので、記録の文字列を比べる既存テストは変わらない）。
-- `PlanGraphTabViewTest.cs:109-110`・`136-137`: `Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected)); Assert.AreEqual(ProcessKey.Standard(target.Material), selected);`。`:134` の `sent.TryGetNodePosition(target.Material, …)` は `sent.TryGetNodePosition(target.ProcessKey, …)`。
+- `PlanGraphTabViewTest.cs:109-110`・`136-137`: `Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected)); Assert.AreEqual(ProcessKey.Standard(target.Material), selected);`。`:134` は Task 4 で `ProcessKey.Standard(target.Material)` になっているので変えない。
 - `ProductionPlannerCommandsTest.cs:129`: `_commands.MoveNode(ProcessKey.Standard(Dust), Vector2.one);`
 - `new PlanContext(…, 素材, …)` の 5 番目の引数が素材のものは `ProcessKey.Standard(素材)` にする（`default` はそのまま）。
 
@@ -4193,6 +4194,9 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     });
     var clientUnlock = ClientDIContext.DIContainer.DIContainerResolver.Resolve<IGameUnlockStateData>();
     await p.Until(() => clientUnlock.MachineRecipeUnlockStateInfos.TryGetValue(regenRecipe, out var info) && info.IsUnlocked, 10f, "再生レシピの解放がクライアントへ届く");
+    // モジュールは解放済みの品目だけが工程の候補に入る（ProductionCatalogFromMaster.BuildModules）
+    // Only unlocked module items enter the catalog (ProductionCatalogFromMaster.BuildModules)
+    await p.Until(() => clientUnlock.ItemUnlockStateInfos.TryGetValue(MasterHolder.ItemMaster.GetItemId(speedModule), out var info) && info.IsUnlocked, 10f, "速度モジュールの解放がクライアントへ届く");
 
     // 1. 品目を選ばずに「生産計画を開く」→ 0 件の案内
     // 1. "Open production plan" without picking an item -> the empty-state hint
@@ -4249,7 +4253,12 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     SemanticInput.MouseButtonUp(0);
     await p.Until(() => store.Plans.Value[0].TryGetNodePosition(regenProcess, out _), 10f, "再生の箱の位置が計画に保存される");
     p.Assert(!store.Plans.Value[0].TryGetNodePosition(ProcessKey.Standard(MaterialKey.Item(zeolite)), out _), "ゼオライトの通常の箱の位置には書かない");
-    p.Note($"再生の箱: {regenStart} → {Root().Q($"plan-node-{regenKey}").worldBound.center}");
+    var regenMoved = Root().Q($"plan-node-{regenKey}").worldBound.center;
+    p.Assert(regenMoved.y > regenStart.y + 40f, "再描画後も再生の箱が下へ動いた位置に残る");
+    // 開き直しで視点が戻っても比べられるよう、ゼオライトの通常の箱からの相対位置を控える
+    // Keep the offset from the standard zeolite box so it compares even if reopening resets the view
+    var regenOffset = regenMoved - Root().Q($"plan-node-{MaterialKey.Item(zeolite).ToNodeKey()}").worldBound.center;
+    p.Note($"再生の箱: {regenStart} → {regenMoved}");
     await p.Screenshot("03b-regeneration-settings");
 
     // 4. 合算一覧とツリーにも再生の行
@@ -4274,6 +4283,8 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", options, async
     await p.ClickUi("production-planner-tab-graph");
     await p.UntilUiElement($"plan-node-{regenKey}", 10f);
     p.Assert(store.Plans.Value[0].TryGetNodePosition(regenProcess, out _) && 0 < store.Plans.Value[0].ModulesOf(regenProcess).Count, "開き直しても再生の位置とモジュールが残る");
+    var reopenedOffset = Root().Q($"plan-node-{regenKey}").worldBound.center - Root().Q($"plan-node-{MaterialKey.Item(zeolite).ToNodeKey()}").worldBound.center;
+    p.Assert(Vector2.Distance(reopenedOffset, regenOffset) < 2f, $"開き直しても再生の箱は動かした位置に出る（相対 {regenOffset} → {reopenedOffset}）");
     await p.Screenshot("06-reopen");
     await p.PressKey(Key.Escape);
     await p.WaitUiState(UIStateEnum.PlayerInventory, 10f);
@@ -4351,7 +4362,7 @@ planning 中に決めたこと（agent前提）:
 - **再生工程の `ProcessResult` は専用のコンストラクタで `RegenerationRun` から作る（5-B）。** 呼び出し側に「需要＝作った量・余剰 0・目標でない」の固定値を並べない。
 - **画面の再生の判定は工程キーの型（`is RegenerationProcessKey`）だけで行う（5-I）。** ノードキーの文字列を見ない。
 - **流量の導出と毎分の足し算はそれぞれ 1 か所にする（検査 6）。** 再生 1 回あたりの入出力（モジュールの生産性込み）は `RegenerationRun`（`InputPerRun`・`OutputPerRun`・`Inputs()`・`Outputs()`・`Returned`）だけが出し、割当・グラフの矢印・`ProcessResult` はそれを使う。箱と合算一覧の毎分（作った量＋受け取った副産物＋再生で戻った量）は `ProductionByproductFlow.AvailablePerMinute` だけが足す。
-- **型レビュー 5-C は現状維持。** ツリーの行の `IsByproductSource`（複数条件を畳んだ bool）と、`PlanGraphTabView.TryGetProcess` の 2 つの失敗理由（描いた計画に無い／押した後に描き直された）を 1 つの警告に畳む形は変えない。どちらも分けても呼び出し側の分岐が増えるだけで、ログには節点のキーが残るため。
+- **型レビュー 5-C の 2 件は現状維持。** ツリーの行の `IsByproductSource`（複数条件を畳んだ bool）と、`PlanGraphTabView` の節点キーを引けないときの失敗理由を分けない警告（旧 `TryGetMaterial`、本計画で `TryGetProcess` に改名）は変えない。分けても呼び出し側の分岐が増えるだけで、ログには節点のキーが残るため。
 - **「生産計画を開く」は既存の `EnsureList` と `Open` を使い回す（C）。** `Open(Guid)` から遷移と失敗トーストを `RequestPlannerTransition()` に切り出し、`Open` と `OpenPlanner` の両方がそれを呼ぶ（遷移の処理を 2 か所に書かない）。
 - **新規が 0 の通常工程の箱も消さずに出す。** 副産物で賄われる素材の箱と同じ扱い（「0台」の箱が残る）。ツリーでは「素材の行 → 子に再生の行 → 孫に使用済み品と燃料」と並べる。
 - **再生工程の札は文言キー `recycled`（再生）、コードの語は `Regeneration`。** ツリーの既存の `IsRecycled`（自工程への再投入）と紛れないよう、コード側は別の語にする。
