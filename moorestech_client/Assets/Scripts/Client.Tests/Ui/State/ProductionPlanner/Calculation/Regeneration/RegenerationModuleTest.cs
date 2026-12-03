@@ -73,23 +73,57 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration
         [Test]
         public void 再生のモジュールだけを替えても画面の工場は計算し直す()
         {
-            // 工場は入力が同じなら前の結果を使い回すので、再生の設定も入力として比べることを確かめる
-            // The factory reuses the previous result for equal inputs, so check regeneration settings count as inputs
-            var catalog = ZeoliteLineWith(new[] { _speed });
-            // 名前の衝突を避けて完全修飾で書く（前例: ProductionPlanModuleTest の PlanContext）
-            // Fully qualified to avoid name clashes (precedent: PlanContext in ProductionPlanModuleTest)
+            // 同じ工場で、設定件数を固定して装着内容と工程キーを一つずつ変える
+            // Reuse one factory and change the module and its process key separately, keeping the setting count fixed.
+            var otherRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b301");
+            var otherKey = ProcessKey.Regeneration(PolySilicon, otherRecipe);
+            var catalog = BuildTwoLines(otherRecipe);
             var factory = new Client.Ui.State.ProductionPlanner.ViewModel.ProductionPlannerViewModelFactory();
             var session = new Client.Ui.State.ProductionPlanner.ProductionPlannerSession();
-            var before = PlanWith(new[] { Target(OxygenTank, 6) }, Array.Empty<PlanRegenerationSetting>());
-            var after = Client.Ui.State.ProductionPlanner.Commands.ProductionPlanEditing.SetModules(before, RegenKey, new[] { _speed.ItemGuid });
+            var targets = new[] { Target(OxygenTank, 6), Target(BlankWafer, 6) };
 
-            var first = (Client.Ui.State.ProductionPlanner.ViewModel.PlanContext)factory.Build(new[] { before }, catalog, session).Plan;
-            var second = (Client.Ui.State.ProductionPlanner.ViewModel.PlanContext)factory.Build(new[] { after }, catalog, session).Plan;
+            var speed = ResultWith(RegenKey, _speed.ItemGuid);
+            var productivity = ResultWith(RegenKey, _productivity.ItemGuid);
+            var moved = ResultWith(otherKey, _productivity.ItemGuid);
+            AssertZeolite(speed, 2.4d * 201d / 1200d, 0d);
+            AssertZeolite(productivity, 1.2d * 451d / 1200d, 6d);
+            AssertZeolite(moved, 2.4d * 301d / 1200d, 0d);
+            Assert.IsTrue(moved.TryGetProcess(otherKey, out var other));
+            Assert.AreEqual(1.2d * 451d / 1200d, other.MachineCount, 1e-9);
 
-            Assert.IsTrue(first.Result.TryGetProcess(RegenKey, out var plain));
-            Assert.IsTrue(second.Result.TryGetProcess(RegenKey, out var fitted));
-            Assert.AreEqual(2.4d * 301d / 1200d, plain.MachineCount, 1e-9);
-            Assert.AreEqual(2.4d * 201d / 1200d, fitted.MachineCount, 1e-9, "再生のモジュールの変更で計算し直す");
+            #region Internal
+
+            ProductionPlanResult ResultWith(RegenerationProcessKey key, Guid module)
+            {
+                var plan = PlanWith(targets, new[] { new PlanRegenerationSetting(key, new[] { module }) });
+                return ((Client.Ui.State.ProductionPlanner.ViewModel.PlanContext)factory.Build(new[] { plan }, catalog, session).Plan).Result;
+            }
+
+            static void AssertZeolite(ProductionPlanResult result, double machineCount, double spentSurplus)
+            {
+                Assert.IsTrue(result.TryGetProcess(RegenKey, out var regen));
+                Assert.AreEqual(machineCount, regen.MachineCount, 1e-9);
+                Assert.IsTrue(result.TryGetProcess(SpentZeolite, out var spent));
+                Assert.AreEqual(spentSurplus, spent.SurplusPerMinute, 1e-9);
+            }
+
+            ProductionCatalog BuildTwoLines(Guid regenerationRecipe)
+            {
+                // 独立した再生工程を追加し、付け替え先の装着結果も確認する
+                // Add an independent regeneration process so the destination's module effect is observable.
+                var zeolite = ZeoliteLine();
+                var recipes = zeolite.RecipesProducing(OxygenTank).Concat(zeolite.RecipesProducing(Zeolite)).Concat(new[]
+                {
+                    BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b302"), NewFurnace, 10,
+                        new[] { Amount(PolySilicon, 2) }, new[] { Amount(BlankWafer, 1), Amount(RejectedWafer, 2) }),
+                    BuildRecipe(regenerationRecipe, Furnace, 15, new[] { Amount(RejectedWafer, 5) }, new[] { Amount(PolySilicon, 5) }),
+                }).ToArray();
+                var sources = zeolite.SourcesFor(AirTank).Concat(zeolite.SourcesFor(Stone)).Concat(zeolite.SourcesFor(Coal))
+                    .Append(new ProductionSource(Miner, PolySilicon, 60)).ToArray();
+                return new ProductionCatalog(recipes, sources, zeolite.Belts, new[] { _speed, _productivity }, 1, new System.Collections.Generic.HashSet<Guid>());
+            }
+
+            #endregion
         }
 
         [Test]

@@ -96,5 +96,16 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             #endregion
         }
 
+        internal sealed class FixedCatalogLookup : IProductionCatalogLookup
+        {
+            private readonly ProductionCatalog _catalog;
+
+            public FixedCatalogLookup(ProductionCatalog catalog)
+            {
+                _catalog = catalog;
+            }
+
+            public ProductionCatalog GetCurrent() => _catalog;
+        }
     }
 }

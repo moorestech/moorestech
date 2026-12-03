@@ -45,7 +45,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
             // 同じ素材の通常工程と見分けられるよう札を付ける
             // Distinguish a regeneration process from the standard process for the same material.
-            if (node.IsRegeneration) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-node-card__recycled"));
+            if (node.Result.IsRegeneration) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-node-card__recycled"));
 
             // 素材は大きく、毎分量と余剰は下段
             // Emphasize material and show rate and surplus below.

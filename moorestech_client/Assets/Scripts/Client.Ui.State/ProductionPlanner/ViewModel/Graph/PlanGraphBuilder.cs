@@ -35,7 +35,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
                 var key = process.Key;
                 var previous = incoming[key].Distinct().ToList();
                 var isSelected = key.Equals(selected);
-                nodes.Add(new PlanGraphNodeViewModel(process, positions[key], previous, isSelected, byproducts.ReceivedPerMinute(process), byproducts.RegeneratedPerMinute(process), byproducts.AvailablePerMinute(process)));
+                var supply = byproducts.Summarize(process);
+                nodes.Add(new PlanGraphNodeViewModel(process, positions[key], previous, isSelected, supply.ReceivedByproduct, supply.Available));
             }
             var edges = result.Edges.Select(e => new PlanGraphEdgeViewModel(e.FromProcess.ToNodeKey(), e.ToProcess.ToNodeKey(), e.PerMinute, e.Belt)).ToList();
             return new PlanGraphViewModel(nodes, edges, result.Status);

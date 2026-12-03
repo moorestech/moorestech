@@ -66,9 +66,9 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 var item = new VisualElement { pickingMode = PickingMode.Ignore };
                 item.AddToClassList("plan-tree__item");
                 item.Add(ProcessMachineCell.MaterialCell(row.Material, _materials));
-                if (!row.IsRecycled) item.Add(ProcessMachineCell.Create(row.Process, row.MachineCount, _materials));
+                if (!row.IsRecycled && !row.IsAncestorReference) item.Add(ProcessMachineCell.Create(row.Process, row.MachineCount, _materials));
                 item.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.PerMinute), "plan-table__per-minute"));
-                if (row.IsRegeneration) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
+                if (row.Process.IsRegeneration) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
                 if (row.IsByproductSource) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.ByproductSource), "plan-table__per-minute"));
                 if (row.IsCycle) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Cycle), "plan-table__per-minute"));
                 element.Add(item);

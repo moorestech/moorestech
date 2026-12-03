@@ -25,14 +25,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
             {
-                AddRow(ProcessKey.Standard(MaterialKey.Item(targets[i].ItemGuid)), Ratio.FromDouble(targets[i].PerMinute), null, false, Array.Empty<bool>(), i < targets.Count - 1);
+                AddRow(ProcessKey.Standard(MaterialKey.Item(targets[i].ItemGuid)), Ratio.FromDouble(targets[i].PerMinute), null, false, false, Array.Empty<bool>(), i < targets.Count - 1);
             }
             truncated = atLimit;
             return rows;
 
             #region Internal
 
-            void AddRow(ProcessKey key, Ratio perMinute, MaterialKey? suppliedMaterial, bool isRecycled, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
+            void AddRow(ProcessKey key, Ratio perMinute, MaterialKey? suppliedMaterial, bool isByproductSource, bool isRecycled, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
             {
                 // 上限に達した後で次の行があれば、末尾の案内を表示する
                 // Report truncation to the view only if there is a row past the limit.
@@ -48,7 +48,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 // Internally recycled output doesn't require additional supply equipment.
                 if (isRecycled)
                 {
-                    rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, perMinute.Runs, 0d, true, false, true));
+                    rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, perMinute.Runs, 0d, true, false, true, false));
                     return;
                 }
 
@@ -60,7 +60,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 {
                     var produced = edge.ExactPerMinute;
                     var recycled = RecycledFlow(edge.FromProcess, material, produced);
-                    return (from: edge.FromProcess, recycled, available: Positive(produced - recycled));
+                    return (from: edge.FromProcess, edge.Kind, recycled, available: Positive(produced - recycled));
                 }).ToArray();
                 var externalDemand = Positive(process.ExactDemandPerMinute - primaryRecycled
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
@@ -69,20 +69,21 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 var branchDemand = Minimum(perMinute, externalDemand);
                 var branchDirect = suppliedMaterial.HasValue ? perMinute : Portion(branchDemand, direct, externalDemand);
                 var byproductAmount = suppliedMaterial.HasValue ? default : Portion(branchDemand, Minimum(externalDemand, available), externalDemand);
-                var suppliers = supplies.Where(supply => byproductAmount.Sign > 0 && supply.available.Sign > 0).ToArray();
+                var suppliers = supplies.Where(supply => 0 < byproductAmount.Sign && 0 < supply.available.Sign).ToArray();
 
                 // 画面用に丸めるのは行を作る時だけ。子には換算前の比を保って渡す
                 // Round for display at the row boundary only; keep the exact conversion in each child branch.
                 var output = suppliedMaterial ?? material;
                 var recipe = process.Process as RecipeProcess;
                 var units = recipe == null ? Ratio.FromDouble(1d) : OutputUnits(process, recipe, output) - Ratio.FromDouble(recipe.Recipe.InputPerCraft(output));
-                var hasDirectShare = branchDirect.Sign > 0 && units.Sign > 0;
-                var isCycle = path.Contains(key) || (!hasDirectShare && suppliers.Length > 0 && suppliers.All(supply => path.Contains(supply.from)));
-                var count = hasDirectShare ? MachineCount(process, branchDirect, units) : 0d;
+                var hasDirectShare = 0 < branchDirect.Sign && 0 < units.Sign;
+                var isAncestorReference = path.Contains(key);
+                var isCycle = isAncestorReference || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(supply => path.Contains(supply.from)));
+                var count = hasDirectShare && !isAncestorReference ? MachineCount(process, branchDirect, units) : 0d;
                 var displayed = suppliedMaterial.HasValue ? Portion(branchDirect, OutputUnits(process, recipe, material), units) : perMinute;
-                // 再生工程は供給元でも「副産物の供給元」とは書かない（札は「再生」）
-                // A regeneration supplier is not labelled as a by-product source (its badge says "Recycled")
-                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, displayed.Runs, count, isCycle, suppliedMaterial.HasValue && !process.IsRegeneration, false));
+                // 供給の札は入ってきた辺で決め、再生の札とは独立させる
+                // The incoming edge determines the supplier badge independently of the regeneration badge.
+                rows.Add(new PlanTreeRow(ancestorHasNext, hasNext, process, displayed.Runs, count, isCycle, isByproductSource, false, isAncestorReference));
                 // silent-ok: 循環を見つけた枝はここで終える / プレイヤーに該当行の循環表示が出る
                 if (isCycle) return;
 
@@ -92,12 +93,12 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 for (var i = 0; i < suppliers.Length && !atLimit; i++)
                 {
                     var amount = Portion(byproductAmount, suppliers[i].available, available);
-                    AddRow(suppliers[i].from, amount, material, false, childAncestors, i < suppliers.Length - 1 || inputs.Count > 0);
+                    AddRow(suppliers[i].from, amount, material, suppliers[i].Kind == PlanEdgeKind.Byproduct, false, childAncestors, i < suppliers.Length - 1 || 0 < inputs.Count);
                 }
                 for (var i = 0; i < inputs.Count && !atLimit; i++)
                 {
                     var input = inputs[i];
-                    AddRow(ProcessKey.Standard(input.material), Portion(branchDirect, input.units, units), null, input.recycled, childAncestors, i < inputs.Count - 1);
+                    AddRow(ProcessKey.Standard(input.material), Portion(branchDirect, input.units, units), null, false, input.recycled, childAncestors, i < inputs.Count - 1);
                 }
                 path.Remove(key);
             }
@@ -119,10 +120,21 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     var inputMaterial = edge.FromProcess.Material;
                     var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(inputMaterial));
                     var reused = Minimum(input, OutputUnits(process, recipe, inputMaterial));
-                    if (reused.Sign > 0) branches.Add((inputMaterial, reused, true));
-                    if (reused.Sign == 0 || input.CompareTo(reused) > 0) branches.Add((inputMaterial, input - reused, false));
+                    if (0 < reused.Sign) branches.Add((inputMaterial, reused, true));
+                    if (reused.Sign == 0 || 0 < input.CompareTo(reused)) branches.Add((inputMaterial, input - reused, false));
                 }
                 return branches;
+            }
+
+            double MachineCount(ProcessResult process, Ratio amount, Ratio units)
+            {
+                var runs = amount / units;
+                return process.Process switch
+                {
+                    RecipeProcess recipe => runs.MachineCount(recipe.Recipe.CycleTicks(process.Modifiers.TimeMultiplier), amount, units),
+                    SourceProcess source => runs.EquipmentCountForCapacity(source.Source.CapacityNumerator, source.Source.CapacityDivisor),
+                    _ => 0d,
+                };
             }
 
             #endregion
@@ -136,16 +148,5 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         private static Ratio Positive(Ratio amount) => amount.Sign > 0 ? amount : default;
 
         private static Ratio Portion(Ratio amount, Ratio part, Ratio total) => total.Sign <= 0 ? default : amount * part / total;
-
-        private static double MachineCount(ProcessResult process, Ratio amount, Ratio units)
-        {
-            var runs = amount / units;
-            return process.Process switch
-            {
-                RecipeProcess recipe => runs.MachineCount(recipe.Recipe.CycleTicks(process.Modifiers.TimeMultiplier), amount, units),
-                SourceProcess source => runs.EquipmentCountForCapacity(source.Source.CapacityNumerator, source.Source.CapacityDivisor),
-                _ => 0d,
-            };
-        }
     }
 }

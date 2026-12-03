@@ -92,7 +92,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             foreach (var node in graph.Nodes)
             {
                 var key = Key(node.Key);
-                _processesByNodeKey.Add(key, node.ProcessKey);
+                _processesByNodeKey.Add(key, node.Result.Key);
                 var card = PlanNodeCard.Create(node, _materials);
                 nodes.Add(new NodeGraphNode(key, node.TreePosition, node.PreviousKeys.Select(Key).ToArray(), card));
             }
@@ -140,11 +140,11 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             {
                 var node = _shownContent.Nodes[i];
                 var model = _shownGraph.Nodes[i];
-                node.Card.EnableInClassList("plan-node-card--selected", model.ProcessKey.Equals(selected));
+                node.Card.EnableInClassList("plan-node-card--selected", model.Result.Key.Equals(selected));
 
                 // 位置確定では自動配置と経路を共有し、変わった箱だけを新しい座標へ置く
                 // Reuse auto layout and routes on position confirmations and replace only moved nodes
-                var position = positions[model.ProcessKey];
+                var position = positions[model.Result.Key];
                 if (node.TreePosition == position) continue;
                 moved ??= _shownContent.Nodes.ToArray();
                 moved[i] = new NodeGraphNode(node.Key, position, node.PreviousKeys, node.Card);

@@ -24,7 +24,6 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
 using Fixture = Client.Tests.Ui.State.ProductionPlanner.Calculation.ProductionCatalogFixture;
-using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTestKit;
 
 namespace Client.Tests.Ui.Screens.ProductionPlanner
 {
@@ -44,7 +43,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void SetUp()
         {
             _texture = new Texture2D(4, 4) { hideFlags = HideFlags.DontSave };
-            var materials = new ProductionMaterialPresenter(Kit.LoadMasterAndContent(_texture));
+            var materials = new ProductionMaterialPresenter(ProductionPlannerScreenTestKit.LoadMasterAndContent(_texture));
             var cursor = new UiOsCursorRequestStack(new FakeUiOsCursorApplier(), new FakeUiScreenPointer(1f));
             BuildPlan();
             _session = new ProductionPlannerSession();
@@ -53,7 +52,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var store = new ClientProductionPlanStore();
             store.Apply(new[] { ProductionPlanWireWriter.ToWire(_plan) });
             var list = new ProductionPlannerPlanListCommands(store, _session, _sender, new ModalRequestService(), Toaster);
-            var commands = new ProductionPlannerCommands(store, _session, _sender, list, new FixedCatalogLookup(_catalog), Toaster);
+            var commands = new ProductionPlannerCommands(store, _session, _sender, list, new ProductionPlannerScreenTestKit.FixedCatalogLookup(_catalog), Toaster);
             _view = new ProductionPlannerView(commands, materials, cursor);
             _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
             _view.AddSection(new MergedListTabView(_view.TabContent(ProductionPlannerTab.MergedList), commands, materials));
@@ -72,6 +71,35 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             simulate.FrameUpdate();
             var center = _view.Q($"plan-node-{_regenKey.ToNodeKey()}").worldBound.center;
             Assert.IsTrue(viewport.worldBound.Contains(center), $"再生の箱 {center} はビューポート {viewport.worldBound} の内側にある");
+
+            #region Internal
+
+            void BuildPlan()
+            {
+                // 先頭3品目: 使用済み・素材・目標。目標1回で素材2個を使用済みにし、再生は使用済み2個→素材2個。素材は採掘もできる
+                // First three items: spent, material, target; one target craft spends 2 material, regen turns 2 spent into 2 material, the material is also mined
+                var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
+                var blocks = MasterHolder.BlockMaster.Blocks.Data.Take(3).Select(b => b.BlockGuid).ToArray();
+                var spent = MaterialKey.Item(items[0]);
+                _material = MaterialKey.Item(items[1]);
+                var target = MaterialKey.Item(items[2]);
+                var regenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b201");
+                _regenKey = ProcessKey.Regeneration(_material, regenRecipe);
+                var recipes = new[]
+                {
+                    Fixture.BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b202"), Machine(blocks[2], 30, 0), 2, new[] { Fixture.Amount(_material, 2) }, new[] { Fixture.Amount(target, 1), Fixture.Amount(spent, 2) }),
+                    Fixture.BuildRecipe(regenRecipe, Machine(blocks[1], 40, 2), 2, new[] { Fixture.Amount(spent, 2) }, new[] { Fixture.Amount(_material, 2) }),
+                };
+                var speed = MasterHolder.ItemMaster.Items.Modules.Single(module => module.Name == "TestSpeedModule");
+                _moduleGuid = speed.ItemGuid;
+                var modules = new[] { new ProductionModule(MasterHolder.ItemMaster.GetItemId(_moduleGuid), speed, 1) };
+                _catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50, 0), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, modules, 1, new HashSet<Guid>(items));
+                _plan = new ProductionPlanSnapshot(ProductionPlannerScreenTestKit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
+
+                ProductionMachine Machine(Guid blockGuid, double watts, int slots) => new(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
+            }
+
+            #endregion
         }
 
         [TearDown]
@@ -142,37 +170,22 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             _view.Render(ViewModel(null, tab));
             simulate.FrameUpdate();
             var rows = _view.Query(className: rowClass).ToList();
-            var label = rows.SelectMany(row => row.Query<Label>(className: "plan-table__per-minute").ToList()).First(item => item.text.EndsWith("Recycled"));
-            simulate.Click(label.worldBound.center);
+            var recycled = rows.Single(row => Rates(row).Any(label => label.text == "Recycled"));
+            // 合算では同素材の通常行、ツリーでは再生の枝の流量を確認する
+            // Check the standard material row in the merged list and the regeneration branch in the tree.
+            var rateRow = tab == ProductionPlannerTab.MergedList
+                ? rows.Single(row => row != recycled && MaterialName(row) == MaterialName(recycled))
+                : recycled;
+            Assert.IsTrue(Rates(rateRow).Any(label => label.text == "60/min"));
+            simulate.Click(Rates(recycled).Single(label => label.text == "Recycled").worldBound.center);
             Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected));
             Assert.AreEqual(_regenKey, selected);
-        }
-
-        private void BuildPlan()
-        {
-            // 先頭3品目: 使用済み・素材・目標。目標1回で素材2個を使用済みにし、再生は使用済み2個→素材2個。素材は採掘もできる
-            // First three items: spent, material, target; one target craft spends 2 material, regen turns 2 spent into 2 material, the material is also mined
-            var items = MasterHolder.ItemMaster.GetItemAllIds().Take(3).Select(MasterHolder.ItemMaster.GetItemGuid).ToArray();
-            var blocks = MasterHolder.BlockMaster.Blocks.Data.Take(3).Select(b => b.BlockGuid).ToArray();
-            var spent = MaterialKey.Item(items[0]);
-            _material = MaterialKey.Item(items[1]);
-            var target = MaterialKey.Item(items[2]);
-            var regenRecipe = Guid.Parse("00000000-0000-0000-0000-00000000b201");
-            _regenKey = ProcessKey.Regeneration(_material, regenRecipe);
-            var recipes = new[]
-            {
-                Fixture.BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b202"), Machine(blocks[2], 30, 0), 2, new[] { Fixture.Amount(_material, 2) }, new[] { Fixture.Amount(target, 1), Fixture.Amount(spent, 2) }),
-                Fixture.BuildRecipe(regenRecipe, Machine(blocks[1], 40, 2), 2, new[] { Fixture.Amount(spent, 2) }, new[] { Fixture.Amount(_material, 2) }),
-            };
-            var speed = MasterHolder.ItemMaster.Items.Modules.Single(module => module.Name == "TestSpeedModule");
-            _moduleGuid = speed.ItemGuid;
-            var modules = new[] { new ProductionModule(MasterHolder.ItemMaster.GetItemId(_moduleGuid), speed, 1) };
-            _catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50, 0), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, modules, 1, new HashSet<Guid>(items));
-            _plan = new ProductionPlanSnapshot(Kit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
 
             #region Internal
 
-            ProductionMachine Machine(Guid blockGuid, double watts, int slots) => new(blockGuid, MasterHolder.BlockMaster.GetBlockId(blockGuid), 0, new ElectricPowerSpec(watts), slots, false);
+            static string MaterialName(VisualElement row) => row.Q<Label>(className: "plan-table__name").text;
+
+            static List<Label> Rates(VisualElement row) => row.Query<Label>(className: "plan-table__per-minute").ToList();
 
             #endregion
         }
@@ -180,19 +193,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         private ProductionPlannerViewModel ViewModel(ProcessKey selected, ProductionPlannerTab tab)
         {
             var context = new PlanContext(_plan, ProductionPlanCalculator.Calculate(_catalog, _plan), _catalog, selected, false);
-            return new ProductionPlannerViewModel(new[] { new PlanListEntry(Kit.PlanGuid, "Regen", true) }, context, tab);
-        }
-
-        private sealed class FixedCatalogLookup : IProductionCatalogLookup
-        {
-            private readonly ProductionCatalog _catalog;
-
-            public FixedCatalogLookup(ProductionCatalog catalog)
-            {
-                _catalog = catalog;
-            }
-
-            public ProductionCatalog GetCurrent() => _catalog;
+            return new ProductionPlannerViewModel(new[] { new PlanListEntry(ProductionPlannerScreenTestKit.PlanGuid, "Regen", true) }, context, tab);
         }
     }
 }

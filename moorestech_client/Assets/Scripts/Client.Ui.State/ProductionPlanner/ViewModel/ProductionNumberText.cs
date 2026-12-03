@@ -31,7 +31,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             // BigInteger は double が保持する整数の全桁を十進表記にする
             // BigInteger preserves every represented integer digit in decimal notation
             var count = double.IsFinite(ceiling) ? new BigInteger(ceiling).ToString(culture) : ceiling.ToString(culture);
-            var detail = 1e15 <= exact ? (exact == ceiling ? count : exact.ToString("G17", culture)) : ShortDetail();
+            var detail = !double.IsFinite(exact) ? exact.ToString(culture) : 1e15 <= exact ? (exact == ceiling ? count : exact.ToString("G17", culture)) : ShortDetail();
             var parameters = new[] { new LocalizationTextParam("count", count), new LocalizationTextParam("exact", detail) };
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
 
@@ -44,12 +44,12 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
                 foreach (var format in new[] { "0.0", "0.00" })
                 {
                     var text = exact.ToString(format, culture);
-                    if (Math.Ceiling(double.Parse(text, culture)) == ceiling) return text;
+                    if (decimal.Ceiling(decimal.Parse(text, culture)) == (decimal)ceiling) return text;
                 }
 
                 // 2桁でも整数に丸まるわずかな超過は「整数＋0.01」と出す
                 // A tiny excess that still rounds to an integer at 2 decimals reads as integer + 0.01
-                return (Math.Floor(exact) + 0.01d).ToString("0.00", culture);
+                return new BigInteger(Math.Floor(exact)).ToString(culture) + ".01";
             }
 
             #endregion
