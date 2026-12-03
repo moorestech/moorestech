@@ -21,7 +21,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         {
             // 同じ計算結果と選択素材ならタブを替えても試算は変わらない
             // Tab changes keep previews valid for the same result and selected material.
-            if (_result == context.Result && _settings != null && context.TryGetSelectedProcess(out var selected) && _settings.Material.Equals(selected))
+            if (_result == context.Result && _settings != null && context.TryGetSelectedProcessKey(out var selected) && selected is StandardProcessKey standard && _settings.Material.Equals(standard.Material))
             {
                 settings = _settings;
                 return true;
@@ -35,8 +35,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
         private static bool TryBuildSettings(PlanContext context, out ProcessSettingsViewModel settings)
         {
             settings = null;
-            // silent-ok: 工程を押していない・計画の再計算で消えた / 右の列は設定の区画を隠すだけ
-            if (!context.TryGetSelectedProcess(out var material) || !context.Result.TryGetProcess(material, out var current)) return false;
+            // silent-ok: 通常工程を押していない・再計算で消えた / 右の列は再生の設定を出すか区画を隠す
+            if (!context.TryGetSelectedProcessKey(out var selected) || selected is not StandardProcessKey standard || !context.Result.TryGetProcess(standard, out var current)) return false;
+            var material = standard.Material;
 
             // 自動の印は ResolveAuto と同じ選択に付ける（循環する候補は先頭でも付かない）
             // The auto mark goes to the same choice as ResolveAuto (a looping candidate never gets it, even when first)

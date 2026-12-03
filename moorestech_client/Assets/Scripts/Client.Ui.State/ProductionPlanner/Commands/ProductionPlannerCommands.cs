@@ -44,9 +44,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public void DeleteSelectedPlan() => _planList.Delete().Forget();
         public void SelectTab(ProductionPlannerTab tab) => _session.SelectTab(tab);
         public void SetShowPower(bool showPower) => _session.SetShowPower(showPower);
-        public void SelectProcess(MaterialKey material)
+        public void SelectProcess(ProcessKey processKey)
         {
-            if (TryGetSelected(out _)) _session.SelectProcess(material);
+            if (TryGetSelected(out _)) _session.SelectProcess(processKey);
         }
 
         public async UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute)
@@ -71,9 +71,9 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Edit(new ChooseMachineEdit(material, candidate, false)).Forget();
         public void ChooseAuto(MaterialKey material) => Edit(new ChooseMachineEdit(material, null, true)).Forget();
         public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Edit(new SetEndpointEdit(material, endpoint)).Forget();
-        public void CycleModule(MaterialKey material, int index) => Edit(new CycleModuleEdit(material, index)).Forget();
+        public void CycleModule(ProcessKey processKey, int index) => Edit(new CycleModuleEdit(processKey, index)).Forget();
         public void SetBelt(PlanBeltChoice belt) => Edit(new SetBeltEdit(belt)).Forget();
-        public void MoveNode(MaterialKey material, Vector2 treePosition) => Edit(new MoveNodeEdit(material, treePosition)).Forget();
+        public void MoveNode(ProcessKey processKey, Vector2 treePosition) => Edit(new MoveNodeEdit(processKey, treePosition)).Forget();
 
         private async UniTask<bool> Edit(PlanEdit edit)
         {

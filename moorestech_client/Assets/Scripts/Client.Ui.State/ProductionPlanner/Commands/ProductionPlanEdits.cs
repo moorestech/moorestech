@@ -124,12 +124,12 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
     internal sealed class CycleModuleEdit : PlanEdit
     {
-        private readonly MaterialKey _material;
+        private readonly ProcessKey _processKey;
         private readonly int _index;
 
-        internal CycleModuleEdit(MaterialKey material, int index)
+        internal CycleModuleEdit(ProcessKey processKey, int index)
         {
-            _material = material;
+            _processKey = processKey;
             _index = index;
         }
 
@@ -137,9 +137,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         {
             var catalog = catalogLookup.GetCurrent();
             reason = UiCommandRejectReason.ProductionPlanInvalid;
-            if (!TryGetProcess(plan, catalog, _material, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
+            // 編集の順番が来た時点で工程と機械の枠を確認する
+            // Resolve the process and its machine slots when the queued edit runs.
+            var result = ProductionPlanCalculator.Calculate(catalog, plan);
+            // silent-ok: 工程か機械が消えた / Edit が拒否理由をログとトーストに出す
+            if (!result.TryGetProcess(_processKey, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
             var slots = ProductionPlanMachineEdit.CappedSlots(machine);
-            if (_index < 0 || slots <= _index) return null;
+            if (_index < 0 || slots <= _index) return null; // silent-ok: 枠が無い / Edit が拒否理由をログとトーストに出す
             var owner = process.ModuleOwner;
             var modules = ModuleSlotCycle.Next(plan.ModulesOf(owner), _index, slots, machine.AllowQualityModule, catalog.Modules);
             return ProductionPlanEditing.SetModules(plan, owner, modules);
@@ -164,21 +168,23 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
     internal sealed class MoveNodeEdit : PlanEdit
     {
-        private readonly MaterialKey _material;
+        private readonly ProcessKey _processKey;
         private readonly Vector2 _position;
 
-        internal MoveNodeEdit(MaterialKey material, Vector2 position)
+        internal MoveNodeEdit(ProcessKey processKey, Vector2 position)
         {
-            _material = material;
+            _processKey = processKey;
             _position = position;
         }
 
         internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
         {
             reason = UiCommandRejectReason.ProductionPlanInvalid;
+            // 通常と再生とも、現在のグラフにある箱の位置だけを保存する
+            // Save positions only for standard or regeneration nodes still in the current graph.
             var graph = ProductionPlanCalculator.Calculate(catalog.GetCurrent(), plan);
-            if (!graph.TryGetProcess(_material, out _)) return null;
-            var edited = ProductionPlanEditing.SetNodePosition(plan, ProcessKey.Standard(_material), _position);
+            if (!graph.TryGetProcess(_processKey, out _)) return null; // silent-ok: 工程が消えた / Edit が拒否理由をログとトーストに出す
+            var edited = ProductionPlanEditing.SetNodePosition(plan, _processKey, _position);
             if (edited.NodePositions.Count <= global::Game.ProductionPlan.ProductionPlanValidator.MaxProcesses) return edited;
             reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
             return ProductionPlanEditing.RemoveUnusedPosition(edited, graph);

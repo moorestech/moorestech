@@ -46,7 +46,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var plan = Plan(new[] { Target(Oxygen, 10) }, Array.Empty<PlanProcessSetting>());
             var catalog = TankCycle();
-            var graph = PlanGraphBuilder.Build(new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, default, false));
+            var graph = PlanGraphBuilder.Build(new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, null, false));
             Assert.IsTrue(graph.Nodes.All(n => -PlanGraphAutoLayout.ColumnWidth * graph.Nodes.Count <= n.TreePosition.x));
         }
 
@@ -55,7 +55,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var catalog = OreChain();
             var basePlan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
             var plan = new ProductionPlanSnapshot(basePlan.PlanGuid, basePlan.Name, basePlan.Targets, basePlan.Belt, basePlan.Processes, basePlan.RegenerationSettings, nodes);
-            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, false, default, false);
+            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, null, false);
         }
     }
 }

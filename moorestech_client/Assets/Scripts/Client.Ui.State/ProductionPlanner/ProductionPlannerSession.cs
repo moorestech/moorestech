@@ -24,8 +24,7 @@ namespace Client.Ui.State.ProductionPlanner
 
         private bool _hasPlan;
         private Guid _planGuid;
-        private bool _hasProcess;
-        private MaterialKey _process;
+        private ProcessKey _selectedProcessKey;
 
         internal ProductionPlannerTab Tab { get; private set; } = ProductionPlannerTab.Graph;
         internal bool ShowPower { get; private set; }
@@ -45,7 +44,7 @@ namespace Client.Ui.State.ProductionPlanner
             if (_hasPlan && _planGuid == planGuid) return; // silent-ok: 同じ計画の再描画 / 工程選択を保持する
             _hasPlan = true;
             _planGuid = planGuid;
-            _hasProcess = false;
+            _selectedProcessKey = null;
         }
 
         public bool TryGetSelectedPlanGuid(out Guid planGuid)
@@ -60,17 +59,16 @@ namespace Client.Ui.State.ProductionPlanner
             _onChanged.OnNext(Unit.Default);
         }
 
-        internal void SelectProcess(MaterialKey material)
+        internal void SelectProcess(ProcessKey processKey)
         {
-            _hasProcess = true;
-            _process = material;
+            _selectedProcessKey = processKey;
             _onChanged.OnNext(Unit.Default);
         }
 
-        public bool TryGetSelectedProcess(out MaterialKey material)
+        public bool TryGetSelectedProcessKey(out ProcessKey processKey)
         {
-            material = _process;
-            return _hasProcess;
+            processKey = _selectedProcessKey;
+            return processKey != null;
         }
 
         internal void SetShowPower(bool showPower)

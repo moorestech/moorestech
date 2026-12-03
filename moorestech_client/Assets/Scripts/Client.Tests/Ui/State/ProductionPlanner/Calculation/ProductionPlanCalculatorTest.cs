@@ -140,7 +140,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
 
             var locked = WithBelts(baseCatalog, RecipesOf(), baseCatalog.SourcesFor(Ore).ToList(), new[] { slow });
             var fallback = ProductionPlanCalculator.Calculate(locked, fixedPlan);
-            var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(fixedPlan, fallback, locked, false, default, false);
+            var context = new Client.Ui.State.ProductionPlanner.ViewModel.PlanContext(fixedPlan, fallback, locked, null, false);
             var rows = Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceRowsBuilder.Build(context);
             Assert.AreEqual(fast.BlockGuid, rows.Single(row => row.IsSelected && row.Kind == Client.Ui.State.ProductionPlanner.ViewModel.Side.BeltChoiceKind.LockedFixed).BlockGuid);
             Assert.AreEqual(3, ((ItemBeltLoad)fallback.Edges.Single(edge => edge.ToProcess.Material.Equals(Ingot)).Belt).Belts);

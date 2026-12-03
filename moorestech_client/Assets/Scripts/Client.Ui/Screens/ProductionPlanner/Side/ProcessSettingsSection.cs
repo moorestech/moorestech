@@ -1,7 +1,5 @@
-using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.Components.Controls;
-using Client.Ui.Components.Slots;
 using Client.Ui.Foundation.Input.OsCursor;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
@@ -48,7 +46,22 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             _subscriptions.Clear();
             _body.Clear();
             var shown = _settings.TryBuild(context, out var settings);
-            UiDisplay.SetShown(_root, shown);
+            var regenerationShown = RegenerationSettingsBuilder.TryBuild(context, out var regeneration);
+            UiDisplay.SetShown(_root, shown || regenerationShown);
+
+            // 再生レシピが作り方を決めるので、素材名と札の下でモジュールだけ選べる
+            // The recycling recipe fixes the route, so only modules are editable under the material and badge.
+            if (regenerationShown)
+            {
+                _body.Add(Label(_materials.Name(MaterialRefResolver.Resolve(regeneration.Key.Material)), "plan-side__process-title"));
+                var badge = Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-side__process-title");
+                badge.name = "production-planner-process-recycled";
+                _body.Add(badge);
+                if (0 < regeneration.ModuleSlotCount)
+                    _body.Add(ProcessModuleSlots.Create(regeneration.Key, regeneration.ModuleSlotCount, regeneration.AllowQualityModule, regeneration.ModuleItemGuids, context.Catalog, _materials, _commands, _subscriptions));
+                return;
+            }
+
             // silent-ok: 工程を押していない / 区画を隠したのが見えている
             if (!shown) return;
 
@@ -91,40 +104,14 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
 
             // 押すたび空と各モジュールを巡回
             // Cycle through empty and eligible modules on each press.
-            if (0 < settings.ModuleSlotCount) _body.Add(ModuleSlots());
+            if (0 < settings.ModuleSlotCount)
+                _body.Add(ProcessModuleSlots.Create(ProcessKey.Standard(material), settings.ModuleSlotCount, settings.AllowQualityModule, settings.ModuleItemGuids, context.Catalog, _materials, _commands, _subscriptions));
 
             #region Internal
 
-            VisualElement ModuleSlots()
-            {
-                var slots = new VisualElement();
-                slots.AddToClassList("plan-side__module-slots");
-                for (var slot = 0; slot < settings.ModuleSlotCount; slot++)
-                {
-                    var guid = slot < settings.ModuleItemGuids.Count ? settings.ModuleItemGuids[slot] : System.Guid.Empty;
-                    var button = new FormButton($"production-planner-module-{slot}", UiText.Empty, FormButtonVariant.Subtle);
-                    button.AddToClassList("plan-side__module-slot");
-                    if (context.Catalog.TryGetModule(guid, out var module) && module.WorksOn(settings.AllowQualityModule))
-                    {
-                        var icon = new GameIcon { pickingMode = PickingMode.Ignore };
-                        icon.AddToClassList("plan-side__icon");
-                        icon.SetIcon(_materials.ItemIcon(module.ItemId), GameIconFallback.IdText);
-                        button.Add(icon);
-                    }
-                    else if (guid != System.Guid.Empty)
-                    {
-                        button.SetLabel(UiText.FromVerbatim($"⚠ {guid}"));
-                    }
-                    var index = slot;
-                    _subscriptions.Add(button.OnClicked.Subscribe(_ => _commands.CycleModule(material, index)));
-                    slots.Add(button);
-                }
-                return slots;
-            }
-
             LocalizedLabel Label(UiText text, string className)
             {
-                var label = new LocalizedLabel(text);
+                var label = new LocalizedLabel(text) { pickingMode = PickingMode.Ignore };
                 label.AddToClassList(className);
                 label.AddToClassList(UiTypographyClass.TextBold);
                 return label;

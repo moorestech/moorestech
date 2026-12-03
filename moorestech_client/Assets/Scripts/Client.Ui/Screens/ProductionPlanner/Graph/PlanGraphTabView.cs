@@ -21,8 +21,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Graph
 {
     /// <summary>
-    /// 素材ごとに箱を表示／矢印に毎分量・ベルト数／未収束を通知
-    /// One box per material / Rates and belt counts on arrows / Flag non-convergence.
+    /// 工程ごとに箱を表示／矢印に毎分量・ベルト数／未収束を通知
+    /// One box per process / Rates and belt counts on arrows / Flag non-convergence.
     /// </summary>
     public sealed class PlanGraphTabView : IProductionPlannerSection
     {
@@ -32,7 +32,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
         private PlanGraphViewModel _shownGraph;
         private NodeGraphContent _shownContent;
         private readonly ProductionMaterialPresenter _materials;
-        private readonly Dictionary<string, MaterialKey> _materialsByNodeKey = new();
+        private readonly Dictionary<string, ProcessKey> _processesByNodeKey = new();
 
         public PlanGraphTabView(VisualElement host, IProductionPlannerCommands commands, ProductionMaterialPresenter materials, IUiOsCursor osCursor)
         {
@@ -45,11 +45,11 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             // Tap to select a process, move to save its position.
             _graph.OnNodeTapped.Subscribe(key =>
             {
-                if (TryGetMaterial(key, out var material)) commands.SelectProcess(material);
+                if (TryGetProcessKey(key, out var processKey)) commands.SelectProcess(processKey);
             });
             _graph.OnNodeMoved.Subscribe(move =>
             {
-                if (TryGetMaterial(move.Key, out var material)) commands.MoveNode(material, move.TreePosition);
+                if (TryGetProcessKey(move.Key, out var processKey)) commands.MoveNode(processKey, move.TreePosition);
             });
             // 下の帯（GraphFooter）より前に入れる
             // Insert before the footer (GraphFooter)
@@ -57,9 +57,9 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
             #region Internal
 
-            bool TryGetMaterial(string key, out MaterialKey material)
+            bool TryGetProcessKey(string key, out ProcessKey processKey)
             {
-                if (_materialsByNodeKey.TryGetValue(key, out material)) return true;
+                if (_processesByNodeKey.TryGetValue(key, out processKey)) return true;
                 Debug.LogWarning($"[ProductionPlanner] node '{key}' is not in the rendered plan");
                 return false;
             }
@@ -87,12 +87,12 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             // 計画が切り替わったら、同素材でも以前の押下は新しい計画へ引き継がない
             // A press from a previous plan must never act on the same material in the new plan
             var prefix = context.Plan.PlanGuid.ToString("N");
-            _materialsByNodeKey.Clear();
+            _processesByNodeKey.Clear();
             var nodes = new List<NodeGraphNode>();
             foreach (var node in graph.Nodes)
             {
                 var key = Key(node.Key);
-                _materialsByNodeKey.Add(key, node.Material);
+                _processesByNodeKey.Add(key, node.ProcessKey);
                 var card = PlanNodeCard.Create(node, _materials);
                 nodes.Add(new NodeGraphNode(key, node.TreePosition, node.PreviousKeys.Select(Key).ToArray(), card));
             }
@@ -106,7 +106,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
             #region Internal
 
-            string Key(string materialKey) => $"{prefix}/{materialKey}";
+            string Key(string nodeKey) => $"{prefix}/{nodeKey}";
 
             LocalizedLabel Line(UiText text)
             {
@@ -133,14 +133,14 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
 
         private void UpdateRetainedNodes(PlanContext context)
         {
-            var selected = PlanGraphBuilder.SelectedMaterial(context);
+            var selected = PlanGraphBuilder.SelectedProcess(context);
             var positions = PlanGraphBuilder.Positions(context);
             NodeGraphNode[] moved = null;
             for (var i = 0; i < _shownContent.Nodes.Count; i++)
             {
                 var node = _shownContent.Nodes[i];
                 var model = _shownGraph.Nodes[i];
-                node.Card.EnableInClassList("plan-node-card--selected", selected.HasValue && model.ProcessKey.Equals(ProcessKey.Standard(selected.Value)));
+                node.Card.EnableInClassList("plan-node-card--selected", model.ProcessKey.Equals(selected));
 
                 // 位置確定では自動配置と経路を共有し、変わった箱だけを新しい座標へ置く
                 // Reuse auto layout and routes on position confirmations and replace only moved nodes

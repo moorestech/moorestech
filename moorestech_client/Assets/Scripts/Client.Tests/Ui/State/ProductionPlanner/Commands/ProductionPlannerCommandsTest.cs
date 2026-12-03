@@ -126,7 +126,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 
             var missingRate = _commands.TrySetTargetPerMinute(_plan.PlanGuid, Dust.Guid, 42);
             _commands.SetEndpoint(Dust, ProcessEndpoint.Supply);
-            _commands.MoveNode(Dust, Vector2.one);
+            _commands.MoveNode(ProcessKey.Standard(Dust), Vector2.one);
             Apply(_sender.Updates[0]);
             for (var i = 0; i < 3; i++) LogAssert.Expect(LogType.Warning, new System.Text.RegularExpressions.Regex("ProductionPlanInvalid"));
             Apply(_sender.Updates[1]);

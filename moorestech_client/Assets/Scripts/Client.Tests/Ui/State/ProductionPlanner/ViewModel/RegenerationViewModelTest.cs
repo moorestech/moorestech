@@ -36,6 +36,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             Assert.IsFalse(regen.IsSelected, "素材を選んでも再生の箱は強調しない");
             CollectionAssert.Contains(standard.PreviousKeys, regen.Key);
             Assert.IsTrue(graph.Edges.Any(e => e.FromKey == regen.Key && e.ToKey == standard.Key));
+
+            // 再生の工程キーを選ぶと再生の箱だけが強調される
+            // Selecting the regeneration key highlights only the regeneration box
+            var context = Context(false, Array.Empty<PlanNodePosition>());
+            var regenSelected = new PlanContext(context.Plan, context.Result, context.Catalog, regen.ProcessKey, false);
+            var nodes = PlanGraphBuilder.Build(regenSelected).Nodes;
+            Assert.IsTrue(nodes.Single(n => n.IsRegeneration).IsSelected);
+            Assert.IsFalse(nodes.Single(n => n.ProcessKey.Equals(ProcessKey.Standard(Zeolite))).IsSelected);
         }
 
         [Test]
@@ -78,7 +86,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var catalog = ZeoliteLine();
             var plan = new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d101"), "zeolite", new[] { Target(OxygenTank, 6) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), positions);
-            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectZeolite, Zeolite, false);
+            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectZeolite ? ProcessKey.Standard(Zeolite) : null, false);
         }
     }
 }

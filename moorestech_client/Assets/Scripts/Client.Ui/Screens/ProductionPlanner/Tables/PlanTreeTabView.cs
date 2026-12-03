@@ -56,8 +56,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
             {
                 var element = new VisualElement();
                 element.AddToClassList("plan-tree__row");
-                var material = row.Material;
-                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(material));
+                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(row.Process.Key));
 
                 // 祖先ごとの縦線と、自分の枝（├ か └）
                 // A vertical line per ancestor, then this row's branch (├ or └)
@@ -69,6 +68,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
                 item.Add(ProcessMachineCell.MaterialCell(row.Material, _materials));
                 if (!row.IsRecycled) item.Add(ProcessMachineCell.Create(row.Process, row.MachineCount, _materials));
                 item.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.PerMinute), "plan-table__per-minute"));
+                if (row.IsRegeneration) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
                 if (row.IsByproductSource) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.ByproductSource), "plan-table__per-minute"));
                 if (row.IsCycle) item.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Cycle), "plan-table__per-minute"));
                 element.Add(item);

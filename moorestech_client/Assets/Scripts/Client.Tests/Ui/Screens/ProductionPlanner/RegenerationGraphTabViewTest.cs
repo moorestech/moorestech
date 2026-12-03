@@ -12,6 +12,7 @@ using Client.Ui.Foundation.Stage;
 using Client.Ui.Screens.ProductionPlanner;
 using Client.Ui.Screens.ProductionPlanner.Graph;
 using Client.Ui.Screens.ProductionPlanner.Side;
+using Client.Ui.Screens.ProductionPlanner.Tables;
 using Client.Ui.State.Modal;
 using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Calculation;
@@ -27,10 +28,6 @@ using Kit = Client.Tests.Ui.Screens.ProductionPlanner.ProductionPlannerScreenTes
 
 namespace Client.Tests.Ui.Screens.ProductionPlanner
 {
-    /// <summary>
-    /// グラフの再生の箱に「再生」の札が出て、素材の箱の毎分に再生分が入り、再生の箱を押すとモジュールだけの設定が開き、動かすと位置を送ることを確かめる（L1）
-    /// Verifies the regeneration box shows the "Recycled" badge, the material box includes it in its rate, tapping it opens module-only settings and dragging sends its position (L1)
-    /// </summary>
     public class RegenerationGraphTabViewTest : ScreenTestHost
     {
         private Texture2D _texture;
@@ -41,6 +38,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         private ProductionPlanSnapshot _plan;
         private MaterialKey _material;
         private RegenerationProcessKey _regenKey;
+        private Guid _moduleGuid;
 
         [SetUp]
         public void SetUp()
@@ -58,12 +56,22 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var commands = new ProductionPlannerCommands(store, _session, _sender, list, new FixedCatalogLookup(_catalog), Toaster);
             _view = new ProductionPlannerView(commands, materials, cursor);
             _view.AddSection(new PlanGraphTabView(_view.TabContent(ProductionPlannerTab.Graph), commands, materials, cursor));
+            _view.AddSection(new MergedListTabView(_view.TabContent(ProductionPlannerTab.MergedList), commands, materials));
+            _view.AddSection(new PlanTreeTabView(_view.TabContent(ProductionPlannerTab.Tree), commands, materials));
             _view.AddSection(new ProcessSettingsSection(_view.SideColumn, commands, materials, cursor));
-            _view.Render(ViewModel(null));
+            _view.Render(ViewModel(null, ProductionPlannerTab.Graph));
             _view.SetShown(true);
             UiLayerStack.Build(rootVisualElement).GetLayer(UiLayer.OverlayPanel, UiFamily.Stage).Add(_view);
             simulate.FrameUpdate();
             simulate.FrameUpdate();
+
+            // 目標の周りに並ぶ依存工程も画面内に収める
+            // Zoom out to include the dependency processes around the target.
+            var viewport = _view.Q("production-planner-viewport");
+            simulate.ScrollWheel(new Vector2(0f, 12f * WheelEvent.scrollDeltaPerTick), viewport.worldBound.center);
+            simulate.FrameUpdate();
+            var center = _view.Q($"plan-node-{_regenKey.ToNodeKey()}").worldBound.center;
+            Assert.IsTrue(viewport.worldBound.Contains(center), $"再生の箱 {center} はビューポート {viewport.worldBound} の内側にある");
         }
 
         [TearDown]
@@ -81,7 +89,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var standard = _view.Q($"plan-node-{_material.ToNodeKey()}");
             Assert.IsNull(standard.Q<Label>(className: "plan-node-card__recycled"));
             var rates = standard.Query<Label>(className: "plan-node-card__per-minute").ToList().Select(l => l.text).ToList();
-            Assert.IsTrue(rates.Any(t => t.EndsWith("60/min")), "掘る 0 ＋ 再生 60（前例: ProductionPlannerTablesTest の EndsWith）");
+            Assert.IsTrue(rates.Any(t => t.EndsWith("60/min")), "掘る 0 ＋ 再生 60");
         }
 
         [Test]
@@ -94,9 +102,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected));
             Assert.AreEqual(_regenKey, selected);
 
-            // 画面の VM は工場が作るので、同じ選択で描き直す（前例: PlanGraphTabViewTest）
-            // The factory builds the screen VM, so re-render with the same selection (precedent: PlanGraphTabViewTest)
-            _view.Render(ViewModel(selected));
+            _view.Render(ViewModel(selected, ProductionPlannerTab.Graph));
             simulate.FrameUpdate();
             var process = _view.Q("production-planner-process");
             Assert.AreEqual(DisplayStyle.Flex, process.resolvedStyle.display);
@@ -105,6 +111,13 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.IsNull(process.Q("production-planner-stop-here"), "再生では「計算しない」を出さない");
             Assert.IsNull(process.Q("production-planner-candidate-auto"), "再生では作り方を選ばない");
             Assert.IsTrue(_view.Q($"plan-node-{_regenKey.ToNodeKey()}").ClassListContains("plan-node-card--selected"));
+
+            // 枠の操作は通常の素材設定と別に保存する
+            // Slot changes are saved separately from standard material settings.
+            simulate.Click(process.Q("production-planner-module-0").worldBound.center);
+            var updated = _sender.Updates.Single();
+            Assert.AreEqual(_moduleGuid, updated.ModulesOf(_regenKey)[0]);
+            Assert.IsEmpty(updated.ModulesOf(ProcessKey.Standard(_material)));
         }
 
         [Test]
@@ -120,6 +133,19 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.AreEqual(1, _sender.Updates.Count);
             Assert.IsTrue(_sender.Updates.Single().TryGetNodePosition(_regenKey, out _), "再生の箱の位置は再生の工程キーで保存する");
             Assert.IsFalse(_sender.Updates.Single().TryGetNodePosition(ProcessKey.Standard(_material), out _), "素材の通常の箱の位置には書かない");
+        }
+
+        [TestCase(ProductionPlannerTab.MergedList, "plan-table__row")]
+        [TestCase(ProductionPlannerTab.Tree, "plan-tree__row")]
+        public void 一覧とツリーの再生の札を押すと再生工程を選ぶ(ProductionPlannerTab tab, string rowClass)
+        {
+            _view.Render(ViewModel(null, tab));
+            simulate.FrameUpdate();
+            var rows = _view.Query(className: rowClass).ToList();
+            var label = rows.SelectMany(row => row.Query<Label>(className: "plan-table__per-minute").ToList()).First(item => item.text.EndsWith("Recycled"));
+            simulate.Click(label.worldBound.center);
+            Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected));
+            Assert.AreEqual(_regenKey, selected);
         }
 
         private void BuildPlan()
@@ -138,7 +164,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
                 Fixture.BuildRecipe(Guid.Parse("00000000-0000-0000-0000-00000000b202"), Machine(blocks[2], 30, 0), 2, new[] { Fixture.Amount(_material, 2) }, new[] { Fixture.Amount(target, 1), Fixture.Amount(spent, 2) }),
                 Fixture.BuildRecipe(regenRecipe, Machine(blocks[1], 40, 2), 2, new[] { Fixture.Amount(spent, 2) }, new[] { Fixture.Amount(_material, 2) }),
             };
-            _catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50, 0), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, Array.Empty<ProductionModule>(), 1, new HashSet<Guid>(items));
+            var speed = MasterHolder.ItemMaster.Items.Modules.Single(module => module.Name == "TestSpeedModule");
+            _moduleGuid = speed.ItemGuid;
+            var modules = new[] { new ProductionModule(MasterHolder.ItemMaster.GetItemId(_moduleGuid), speed, 1) };
+            _catalog = new ProductionCatalog(recipes, new[] { new ProductionSource(Machine(blocks[0], 50, 0), _material, 60) }, new[] { new ProductionBelt(blocks[0], 0, 120) }, modules, 1, new HashSet<Guid>(items));
             _plan = new ProductionPlanSnapshot(Kit.PlanGuid, "Regen", new[] { new PlanTarget(target.Guid, 30) }, AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
 
             #region Internal
@@ -148,10 +177,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             #endregion
         }
 
-        private ProductionPlannerViewModel ViewModel(ProcessKey selected)
+        private ProductionPlannerViewModel ViewModel(ProcessKey selected, ProductionPlannerTab tab)
         {
             var context = new PlanContext(_plan, ProductionPlanCalculator.Calculate(_catalog, _plan), _catalog, selected, false);
-            return new ProductionPlannerViewModel(new[] { new PlanListEntry(Kit.PlanGuid, "Regen", true) }, context, ProductionPlannerTab.Graph);
+            return new ProductionPlannerViewModel(new[] { new PlanListEntry(Kit.PlanGuid, "Regen", true) }, context, tab);
         }
 
         private sealed class FixedCatalogLookup : IProductionCatalogLookup

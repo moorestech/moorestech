@@ -63,7 +63,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             // The regen recipe ranks first but auto never takes it (ruling "do not adopt it if it loops")
             var catalog = RegenCycle();
             var plan = Plan(new[] { Target(Ingot, 10) }, Array.Empty<PlanProcessSetting>());
-            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, true, Ingot, false);
+            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, ProcessKey.Standard(Ingot), false);
             Assert.IsTrue(_builder.TryBuild(context, out var settings));
             Assert.IsFalse(settings.Candidates[0].IsAutoPick);
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)settings.Candidates.Single(c => c.IsAutoPick).Candidate).Recipe.RecipeGuid);
@@ -91,7 +91,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             }, Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
             var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(recycle), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { setting });
-            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, true, Ingot, false);
+            var context = new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, ProcessKey.Standard(Ingot), false);
 
             Assert.IsTrue(_builder.TryBuild(context, out var settings));
             Assert.IsTrue(context.Result.TryGetProcess(Ingot, out var current));
@@ -119,7 +119,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
             var catalog = Splitter();
             var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, Array.Empty<PlanProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
-            var context = new PlanContext(plan, result, catalog, true, Slag, false);
+            var context = new PlanContext(plan, result, catalog, ProcessKey.Standard(Slag), false);
             Assert.IsTrue(_builder.TryBuild(context, out var settings));
             Assert.AreEqual(Dust, settings.EquipmentOwner);
             Assert.AreEqual(0d, settings.AutoMachineCount);
@@ -131,7 +131,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var context = Context(Array.Empty<PlanProcessSetting>(), true);
             Assert.IsTrue(_builder.TryBuild(context, out var first));
-            var otherTab = new PlanContext(context.Plan, context.Result, context.Catalog, true, Ingot, true);
+            var otherTab = new PlanContext(context.Plan, context.Result, context.Catalog, ProcessKey.Standard(Ingot), true);
             Assert.IsTrue(_builder.TryBuild(otherTab, out var next));
             Assert.AreSame(first, next);
             Assert.IsTrue(_builder.TryBuild(Context(Array.Empty<PlanProcessSetting>(), true), out var newResult));
@@ -142,7 +142,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             var catalog = OreChainWithNewFurnace();
             var plan = Plan(new[] { Target(Ingot, 30) }, processes);
-            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectIngot, Ingot, false);
+            return new PlanContext(plan, ProductionPlanCalculator.Calculate(catalog, plan), catalog, selectIngot ? ProcessKey.Standard(Ingot) : null, false);
         }
     }
 }

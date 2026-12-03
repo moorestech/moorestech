@@ -25,14 +25,14 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             foreach (var plan in plans) entries.Add(new PlanListEntry(plan.PlanGuid, plan.Name, plan == selected));
             if (!hasSelected) return new ProductionPlannerViewModel(entries, NoPlanState.Instance, session.Tab);
 
-            var hasProcess = session.TryGetSelectedProcess(out var process);
+            session.TryGetSelectedProcessKey(out var selectedProcessKey);
             if (catalog != _catalog || !HasSameInputs(selected, _plan))
             {
                 _result = ProductionPlanCalculator.Calculate(catalog, selected);
                 _plan = selected;
                 _catalog = catalog;
             }
-            var context = new PlanContext(selected, _result, catalog, hasProcess, process, session.ShowPower);
+            var context = new PlanContext(selected, _result, catalog, selectedProcessKey, session.ShowPower);
             return new ProductionPlannerViewModel(entries, context, session.Tab);
         }
 

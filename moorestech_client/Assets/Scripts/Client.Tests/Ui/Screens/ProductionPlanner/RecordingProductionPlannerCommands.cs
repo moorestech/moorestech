@@ -17,7 +17,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void DeleteSelectedPlan() => Record("deletePlan");
         public void SelectTab(ProductionPlannerTab tab) => Record($"selectTab:{tab}");
         public void SetShowPower(bool showPower) => Record($"setShowPower:{showPower}");
-        public void SelectProcess(MaterialKey material) => Record($"selectProcess:{material.ToNodeKey()}");
+        public void SelectProcess(ProcessKey processKey) => Record($"selectProcess:{processKey.ToNodeKey()}");
         private UniTaskCompletionSource<bool> _targetResponse;
 
         public UniTaskCompletionSource<bool> HoldTargetResponse()
@@ -37,8 +37,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void ChooseCandidate(MaterialKey material, ResolvedProcess candidate) => Record($"choose:{material.ToNodeKey()}:{candidate.GetType().Name}");
         public void ChooseAuto(MaterialKey material) => Record($"chooseAuto:{material.ToNodeKey()}");
         public void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint) => Record($"endpoint:{material.ToNodeKey()}:{endpoint}");
-        public void CycleModule(MaterialKey material, int index) => Record($"modules:{material.ToNodeKey()}:{index}");
+        public void CycleModule(ProcessKey processKey, int index) => Record($"modules:{processKey.ToNodeKey()}:{index}");
         public void SetBelt(PlanBeltChoice belt) => Record($"belt:{belt.GetType().Name}");
-        public void MoveNode(MaterialKey material, Vector2 treePosition) => Record($"move:{material.ToNodeKey()}:{treePosition}");
+        public void MoveNode(ProcessKey processKey, Vector2 treePosition) => Record($"move:{processKey.ToNodeKey()}:{treePosition}");
     }
 }

@@ -105,7 +105,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var loop = new PlanEdge(edge.ToProcess, edge.FromProcess, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
             var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power);
-            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, null, false);
             LogAssert.Expect(LogType.Warning, $"[ProductionPlanner] tree truncated at {PlanTreeBuilder.MaxRows} rows");
 
             _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
@@ -129,7 +129,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var byproductEdge = new PlanEdge(producer.Key, target.Key, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
             var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power);
-            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, null, false);
 
             _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
             simulate.FrameUpdate();

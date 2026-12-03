@@ -16,7 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         // View switches (not saved)
         void SelectTab(ProductionPlannerTab tab);
         void SetShowPower(bool showPower);
-        void SelectProcess(MaterialKey material);
+        void SelectProcess(ProcessKey processKey);
 
         Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute);
         void RemoveTarget(Guid itemGuid);
@@ -27,8 +27,8 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         void ChooseCandidate(MaterialKey material, ResolvedProcess candidate);
         void ChooseAuto(MaterialKey material);
         void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint);
-        void CycleModule(MaterialKey material, int index);
+        void CycleModule(ProcessKey processKey, int index);
         void SetBelt(PlanBeltChoice belt);
-        void MoveNode(MaterialKey material, Vector2 treePosition);
+        void MoveNode(ProcessKey processKey, Vector2 treePosition);
     }
 }
