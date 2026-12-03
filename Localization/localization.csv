@@ -552,21 +552,22 @@ ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
 ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
 ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
 ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
-ui.productionPlanner.closeHint,Esc or right-click to close,Esc or right-click to close,Esc または右短押しで閉じる,Esc oder Rechtsklick zum Schließen,Esc 또는 짧은 우클릭으로 닫기
+ui.productionPlanner.closeHint,Esc / right-click to close,Esc / right-click to close,Esc / 右クリックで閉じる,Esc / Rechtsklick zum Schließen,Esc / 우클릭으로 닫기
 ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
-ui.productionPlanner.rename,Rename,Rename,名前を変える,Umbenennen,이름 변경
+ui.productionPlanner.rename,Rename,Rename,名前を変更,Umbenennen,이름 변경
 ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제
 ui.productionPlanner.newPlanTitle,Name the new plan,Name the new plan,新しい計画の名前,Name des neuen Plans,새 계획 이름
-ui.productionPlanner.renamePlanTitle,Rename the plan,Rename the plan,計画の名前を変える,Plan umbenennen,계획 이름 변경
+ui.productionPlanner.renamePlanTitle,Rename the plan,Rename the plan,計画の名前を変更,Plan umbenennen,계획 이름 변경
 ui.productionPlanner.nameConfirm,OK,OK,決定,OK,확인
 ui.productionPlanner.deletePlanTitle,Delete this plan?,Delete this plan?,この計画を削除しますか？,Diesen Plan löschen?,이 계획을 삭제할까요?
 ui.productionPlanner.deletePlanConfirm,Delete,Delete,削除する,Löschen,삭제
 ui.productionPlanner.defaultPlanName,Plan {number},Plan {number},計画 {number},Plan {number},계획 {number}
-ui.productionPlanner.noPlan,Press 'New plan' or 'Add to production plan' in the inventory's recipe viewer,Press 'New plan' or 'Add to production plan' in the inventory's recipe viewer,「新しい計画」を押すか、インベントリのレシピビューアで「生産計画に追加」を押すと計画ができます,Drücke „Neuer Plan“ oder „Zum Produktionsplan hinzufügen“ in der Rezeptansicht des Inventars,'새 계획'을 누르거나 인벤토리의 레시피 뷰어에서 '생산 계획에 추가'를 누르세요
+ui.productionPlanner.noPlan,No plans yet. Create one with 'New plan' or 'Add to production plan' in the recipe viewer,No plans yet. Create one with 'New plan' or 'Add to production plan' in the recipe viewer,計画がありません。「新しい計画」か、レシピビューアの「生産計画に追加」で作れます,Noch keine Pläne. Erstelle einen mit „Neuer Plan“ oder „Zum Produktionsplan hinzufügen“ in der Rezeptansicht,계획이 없습니다. '새 계획' 또는 레시피 뷰어의 '생산 계획에 추가'로 만들 수 있습니다
 ui.productionPlanner.addToPlan,Add to production plan,Add to production plan,生産計画に追加,Zum Produktionsplan hinzufügen,생산 계획에 추가
+ui.productionPlanner.openPlan,Open production plan,Open production plan,生産計画を開く,Produktionsplan öffnen,생산 계획 열기
 ui.productionPlanner.perMinute,{value}/min,{value}/min,{value}/分,{value}/min,{value}/분
 ui.productionPlanner.machineCount,{count} machines ({exact}),{count} machines ({exact}),{count}台（{exact}）,{count} Maschinen ({exact}),{count}대 ({exact})
-ui.productionPlanner.unresolvedMaterial,Unknown material {id},Unknown material {id},解決できない素材 {id},Unbekanntes Material {id},알 수 없는 재료 {id}
+ui.productionPlanner.unresolvedMaterial,Unknown material {id},Unknown material {id},不明な素材 {id},Unbekanntes Material {id},알 수 없는 재료 {id}
 ui.commandRejected.productionPlanInvalid,The plan could not be saved,The plan could not be saved,計画を保存できませんでした,Der Plan konnte nicht gespeichert werden,계획을 저장할 수 없습니다
 ui.commandRejected.productionPlanNotFound,The plan was already deleted,The plan was already deleted,計画はすでに削除されています,Der Plan wurde bereits gelöscht,계획이 이미 삭제되었습니다
 ui.commandRejected.productionPlanProcessesFull,The plan has reached its process settings limit,The plan has reached its process settings limit,工程設定の件数が上限に達しています,Das Limit für Prozesseinstellungen ist erreicht,공정 설정 수가 한도에 도달했습니다
@@ -583,7 +584,7 @@ ui.productionPlanner.locked,Not unlocked,Not unlocked,未解放,Nicht freigescha
 ui.productionPlanner.surplus,Surplus {value}/min,Surplus {value}/min,余剰 {value}/分,Überschuss {value}/min,잉여 {value}/분
 ui.productionPlanner.beltCount,{count} belts,{count} belts,ベルト {count}本,{count} Bänder,벨트 {count}개
 ui.productionPlanner.noBelt,No belt unlocked,No belt unlocked,ベルト未解放,Kein Band freigeschaltet,벨트 미해금
-ui.productionPlanner.notConverged,The chain loops and could not be solved; numbers are approximate,The chain loops and could not be solved; numbers are approximate,レシピが循環して計算が収まりません（数は途中の値）,Die Kette ist zyklisch und nicht lösbar; Werte sind Näherungen,레시피가 순환해 계산이 수렴하지 않습니다(값은 근사치)
+ui.productionPlanner.notConverged,Recipes loop and could not be fully calculated (numbers are estimates),Recipes loop and could not be fully calculated (numbers are estimates),レシピが循環していて計算しきれません（数値は目安）,Rezepte sind zyklisch und nicht vollständig berechenbar (Werte sind Schätzungen),레시피가 순환해 끝까지 계산할 수 없습니다(수치는 참고값)
 ui.productionPlanner.electricPower,Power {value} W,Power {value} W,必要電力 {value} W,Strom {value} W,필요 전력 {value} W
 ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})
 ui.productionPlanner.noGearPower,Gear power: none,Gear power: none,歯車動力なし,Keine Zahnradleistung,기어 동력 없음
@@ -600,11 +601,12 @@ ui.productionPlanner.targets,Targets (per minute),Targets (per minute),目標（
 ui.productionPlanner.addTarget,+ Add target,+ Add target,＋目標を追加,+ Ziel hinzufügen,+ 목표 추가
 ui.productionPlanner.beltType,Belt type,Belt type,ベルトの種類,Bandtyp,벨트 종류
 ui.productionPlanner.beltAuto,Auto ({name}),Auto ({name}),自動（{name}）,Automatisch ({name}),자동({name})
-ui.productionPlanner.processSettings,Selected process,Selected process,押した工程の設定,Ausgewählter Prozess,선택한 공정
-ui.productionPlanner.stopHere,Stop here (supplied by another line),Stop here (supplied by another line),このアイテムを計算しない,Hier stoppen (von anderer Linie geliefert),여기서 멈춤(다른 라인에서 공급)
-ui.productionPlanner.autoBadge,Auto pick,Auto pick,自動で選ばれる,Automatische Wahl,자동 선택
-ui.productionPlanner.autoChoice,Auto (newest unlocked),Auto (newest unlocked),自動（解放済みで最新）,Automatisch (neueste freigeschaltete),자동(해금된 최신)
+ui.productionPlanner.processSettings,Process settings,Process settings,工程の設定,Prozesseinstellungen,공정 설정
+ui.productionPlanner.stopHere,Don't calculate this item,Don't calculate this item,このアイテムを計算しない,Diesen Gegenstand nicht berechnen,이 아이템은 계산하지 않음
+ui.productionPlanner.autoBadge,Auto,Auto,自動,Automatisch,자동
+ui.productionPlanner.autoChoice,Auto,Auto,自動,Automatisch,자동
+ui.productionPlanner.recycled,Recycled,Recycled,再生,Recycelt,재생
 ui.productionPlanner.targetSearchPlaceholder,Search items,Search items,品目を検索,Gegenstände suchen,아이템 검색
 ui.productionPlanner.targetPickerEmpty,No items can be added,No items can be added,追加できる品目はありません,Keine Gegenstände hinzufügbar,추가할 수 있는 아이템이 없습니다
-ui.productionPlanner.beltLockedFixed,{name} (locked; calculating with auto),{name} (locked; calculating with auto),{name}（未解放・自動で計算中）,{name} (gesperrt; automatisch berechnet),{name}(미해금·자동으로 계산 중)
-ui.productionPlanner.automaticCycleFallback,Auto used a looping recipe,Auto used a looping recipe,自動選択で循環するレシピを使用,Automatik nutzt zyklisches Rezept,자동 선택이 순환 레시피를 사용함
+ui.productionPlanner.beltLockedFixed,{name} (locked; calculated with auto),{name} (locked; calculated with auto),{name}（未解放のため自動で計算）,{name} (gesperrt; automatisch berechnet),{name}(미해금이라 자동으로 계산)
+ui.productionPlanner.automaticCycleFallback,No non-looping recipe; calculated with a looping one,No non-looping recipe; calculated with a looping one,循環しないレシピが無いため、循環するレシピで計算,Kein nicht-zyklisches Rezept; mit zyklischem Rezept berechnet,순환하지 않는 레시피가 없어 순환 레시피로 계산

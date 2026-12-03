@@ -9,7 +9,7 @@ using Client.Ui.State.ProductionPlanner.Catalog;
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 {
     /// <summary>
-    /// 押した工程の設定の VM を組む
+    /// 工程の設定の VM を組む
     /// Builds the VM for the selected process's settings
     /// </summary>
     public sealed class ProcessSettingsBuilder

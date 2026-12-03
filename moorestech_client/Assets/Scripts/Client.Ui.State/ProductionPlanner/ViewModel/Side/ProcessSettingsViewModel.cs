@@ -40,7 +40,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
     }
 
     /// <summary>
-    /// 押した工程の設定（候補・自動か・終点・モジュールの枠）
+    /// 工程の設定（候補・自動か・終点・モジュールの枠）
     /// Settings of the selected process (candidates, auto or not, endpoint, module slots)
     /// </summary>
     public sealed class ProcessSettingsViewModel

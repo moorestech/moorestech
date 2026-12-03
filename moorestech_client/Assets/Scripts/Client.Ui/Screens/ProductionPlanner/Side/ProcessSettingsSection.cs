@@ -17,7 +17,7 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Side
 {
     /// <summary>
-    /// 右の列の「押した工程の設定」
+    /// 右の列の「工程の設定」
     /// Side column "settings of the selected process"
     /// </summary>
     public sealed class ProcessSettingsSection : IProductionPlannerSection
