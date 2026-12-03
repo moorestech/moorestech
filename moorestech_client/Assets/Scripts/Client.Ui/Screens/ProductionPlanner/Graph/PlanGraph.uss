@@ -58,6 +58,7 @@
 }
 
 .plan-node-card__cycle {
+    white-space: normal;
     color: var(--mantine-color-red-text);
     font-size: var(--mantine-font-size-xs);
 }

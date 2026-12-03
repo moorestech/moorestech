@@ -58,7 +58,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
                 badge.name = "production-planner-process-recycled";
                 _body.Add(badge);
                 if (0 < regeneration.ModuleSlotCount)
-                    _body.Add(ProcessModuleSlots.Create(regeneration.Key, regeneration.ModuleSlotCount, regeneration.AllowQualityModule, regeneration.ModuleItemGuids, context.Catalog, _materials, _commands, _subscriptions));
+                    _body.Add(ProcessModuleSlots.Create(regeneration.Key, regeneration.ModuleSlotCount, regeneration.AllowQualityModule, regeneration.ModuleItemGuids, context.Catalog, _materials, _commands));
                 return;
             }
 
@@ -105,7 +105,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             // 押すたび空と各モジュールを巡回
             // Cycle through empty and eligible modules on each press.
             if (0 < settings.ModuleSlotCount)
-                _body.Add(ProcessModuleSlots.Create(ProcessKey.Standard(material), settings.ModuleSlotCount, settings.AllowQualityModule, settings.ModuleItemGuids, context.Catalog, _materials, _commands, _subscriptions));
+                _body.Add(ProcessModuleSlots.Create(ProcessKey.Standard(material), settings.ModuleSlotCount, settings.AllowQualityModule, settings.ModuleItemGuids, context.Catalog, _materials, _commands));
 
             #region Internal
 

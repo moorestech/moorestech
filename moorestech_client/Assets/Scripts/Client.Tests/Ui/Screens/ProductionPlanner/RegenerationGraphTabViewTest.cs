@@ -107,7 +107,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var process = _view.Q("production-planner-process");
             Assert.AreEqual(DisplayStyle.Flex, process.resolvedStyle.display);
             Assert.IsNotNull(process.Q("production-planner-process-recycled"));
-            Assert.AreEqual(2, process.Query(className: "plan-side__module-slot").ToList().Count);
+            Assert.AreEqual(2, process.Query<Client.Ui.Components.Slots.SlotFrame>(className: "plan-side__module-slot").ToList().Count);
             Assert.IsNull(process.Q("production-planner-stop-here"), "再生では「計算しない」を出さない");
             Assert.IsNull(process.Q("production-planner-candidate-auto"), "再生では作り方を選ばない");
             Assert.IsTrue(_view.Q($"plan-node-{_regenKey.ToNodeKey()}").ClassListContains("plan-node-card--selected"));

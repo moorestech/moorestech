@@ -14,7 +14,9 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
     public static class PlanGraphAutoLayout
     {
         public const float ColumnWidth = 280f;
-        private const float RowHeight = 150f;
+        // 副産物の行と折り返した循環の説明まで含むカードの高さを確保する
+        // Leave room for cards that show both a by-product rate and a wrapped cycle warning.
+        private const float RowHeight = 280f;
 
         internal static IReadOnlyDictionary<ProcessKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanNodePosition> saved)
         {
