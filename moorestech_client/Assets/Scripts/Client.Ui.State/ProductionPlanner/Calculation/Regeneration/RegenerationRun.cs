@@ -12,19 +12,23 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         private readonly IReadOnlyDictionary<MaterialKey, MaterialRunRatio> _reusedInputsPerRun;
 
+        private readonly IReadOnlyCollection<MaterialKey> _spent;
+        private readonly Dictionary<MaterialKey, MaterialRunRatio> _regeneratedInputs = new();
+
         public RegenerationProcessKey Key { get; }
         public RecipeProcess Process { get; }
         public ProcessModifiers Modifiers { get; }
         public MaterialRunRatio Runs { get; }
 
         public RegenerationRun(RegenerationProcessKey key, RecipeProcess process, ProcessModifiers modifiers, MaterialRunRatio runs,
-            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> reusedInputsPerRun)
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> reusedInputsPerRun, IReadOnlyCollection<MaterialKey> spent)
         {
             Key = key;
             Process = process;
             Modifiers = modifiers;
             Runs = runs;
             _reusedInputsPerRun = reusedInputsPerRun;
+            _spent = spent;
         }
 
         // 1 回の加工で食う量（モジュールは入力を変えない）
@@ -47,6 +51,26 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
         internal MaterialRunRatio ReusedInputOf(MaterialKey material)
             => _reusedInputsPerRun.TryGetValue(material, out var perRun) ? perRun * Runs : default;
+
+        // 全工程が確定した時点の共有在庫を、回収原料以外の外部入力へ順に充てる
+        // Draw external auxiliary inputs from the final shared regeneration supply in assignment order.
+        internal void AllocateInputs(Dictionary<MaterialKey, MaterialRunRatio> available)
+        {
+            _regeneratedInputs.Clear();
+            foreach (var (material, demand) in Inputs())
+            {
+                if (_spent.Contains(material) || !available.TryGetValue(material, out var supply)) continue;
+                var external = demand - ReusedInputOf(material);
+                var assigned = supply.CompareTo(external) < 0 ? supply : external;
+                _regeneratedInputs[material] = assigned;
+                available[material] -= assigned;
+            }
+        }
+
+        internal MaterialRunRatio RegeneratedInputOf(MaterialKey material)
+            => _regeneratedInputs.TryGetValue(material, out var amount) ? amount : default;
+
+        internal RegenerationRun WithRuns(MaterialRunRatio amount) => new(Key, Process, Modifiers, amount, _reusedInputsPerRun, _spent);
 
         // 素材へ戻した量（毎分）
         // Amount returned to the material per minute

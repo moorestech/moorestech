@@ -16,6 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             var table = new ProcessTable(catalog, plan);
             var (solution, regeneration) = RegenerationBalance.Solve(catalog, plan.Targets, table);
+            regeneration.AllocateInputs(table);
             var hasBelt = table.TryGetBelt(out var belt);
             var targets = new HashSet<MaterialKey>(plan.Targets.Select(t => MaterialKey.Item(t.ItemGuid)));
 
@@ -53,7 +54,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             {
                 // 台数と動力は再生の設定のモジュールで数える（量は RegenerationRun の導出）
                 // Count machines and drive with the regeneration settings' modules (amounts come from RegenerationRun)
-                var count = run.Runs.MachineCount(run.Process.Recipe.CycleTicks(run.Modifiers.TimeMultiplier));
+                var count = run.Runs.MachineCount(run.Process.Recipe.CycleTicks(run.Modifiers.TimeMultiplier), run.Returned, RegenerationRun.OutputPerRun(run.Process, run.Modifiers, run.Key.Material));
                 return new ProcessResult(run, count, Power(run.Process, count, run.Modifiers));
             }
 

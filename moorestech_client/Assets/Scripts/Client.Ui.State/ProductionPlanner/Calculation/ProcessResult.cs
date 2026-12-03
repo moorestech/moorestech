@@ -31,6 +31,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     /// </summary>
     public sealed class ProcessResult
     {
+        internal RegenerationRun Regeneration { get; }
         public ResolvedProcess Process { get; }
         public ProcessKey Key { get; }
         public bool IsRegeneration => Key is RegenerationProcessKey;
@@ -76,6 +77,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             : this(run.Process, run.Key, run.Returned, run.Returned, 0d, machineCount, run.Modifiers, power, false)
         {
             Key = run.Key;
+            Regeneration = run;
         }
 
         // 切り上げは ProcessMachineMath の 1 か所（表・右の列・電力と同じ式）

@@ -15,7 +15,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         private readonly Dictionary<MaterialKey, Stock> _stocks = new();
         internal bool HasOrdinarySurplus { get; }
 
-        internal RegenerationInputBudget(DemandSolution solution, RegenerationRuns previous, ProcessTable table)
+        internal RegenerationInputBudget(DemandSolution solution, RegenerationRuns previous, ProcessTable table, RegenerationOrdinarySupply ordinary)
         {
             _table = table;
             // 通常工程の正味量はこの回の間は固定。前回の再生の供給は、各素材の順番が来たときに入れ替える
@@ -23,7 +23,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             foreach (var material in solution.Materials)
             {
                 var stock = StockOf(material);
-                solution.ExactCredit.TryGetValue(material, out var credit);
+                var credit = ordinary.CreditOf(material);
                 solution.ExactDemand.TryGetValue(material, out var demand);
                 var creditedSupply = previous.Flows.CreditedSupplyOf(material, table);
                 stock.OrdinaryBalance = credit - creditedSupply - (demand - previous.Flows.DemandOf(material));
@@ -86,7 +86,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 // Charge the full spent input to ordinary stock and deduct same-craft returns from auxiliary use.
                 var isSpent = spent.Contains(input);
                 var constrained = constrainedAuxiliaries.Contains(input);
-                if (constrained && _table.IsAutoChoice(input))
+                if (!isSpent && _table.IsAutoChoice(input))
                 {
                     var reused = RegenerationRun.OutputPerRun(recipe, modifiers, input);
                     if (0 < reused.CompareTo(consumed)) reused = consumed;
@@ -102,7 +102,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
 
             // 再投入量を入出力の記帳から同じだけ引く。計算と表示へは実際の入出力を渡す
             // Deduct the same reused amount from both stock entries; keep physical flows for calculation and display.
-            run = new RegenerationRun(key, recipe, modifiers, amount, auxiliaryReturns);
+            run = new RegenerationRun(key, recipe, modifiers, amount, auxiliaryReturns, spent);
             foreach (var (material, perMinute) in run.Inputs())
             {
                 var stock = StockOf(material);

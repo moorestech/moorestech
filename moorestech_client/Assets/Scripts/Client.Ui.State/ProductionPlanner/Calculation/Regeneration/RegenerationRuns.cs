@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 
 namespace Client.Ui.State.ProductionPlanner.Calculation
@@ -35,6 +36,31 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 => amounts[material] = (amounts.TryGetValue(material, out var current) ? current : default) + addition;
 
             #endregion
+        }
+
+        internal void AllocateInputs(ProcessTable table)
+        {
+            var supply = new Dictionary<MaterialKey, MaterialRunRatio>();
+            foreach (var run in Runs)
+            foreach (var (material, amount) in run.CreditedOutputs(table))
+            {
+                supply.TryGetValue(material, out var total);
+                supply[material] = total + amount - run.ReusedInputOf(material);
+            }
+            foreach (var run in Runs) run.AllocateInputs(supply);
+        }
+
+        internal RegenerationRuns Midpoint(RegenerationRuns other)
+        {
+            var midpoint = new List<RegenerationRun>();
+            foreach (var group in Runs.Concat(other.Runs).GroupBy(run => run.Key))
+            {
+                var model = group.First();
+                if (group.Any(run => run.Process.Recipe != model.Process.Recipe)) return null;
+                var total = group.Aggregate(default(MaterialRunRatio), (sum, run) => sum + run.Runs);
+                midpoint.Add(model.WithRuns(total / MaterialRunRatio.FromDouble(2d)));
+            }
+            return new RegenerationRuns(midpoint);
         }
 
         public bool SameAs(RegenerationRuns other)

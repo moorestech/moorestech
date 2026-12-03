@@ -21,20 +21,22 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             var path = new HashSet<ProcessKey>();
             var processes = result.Processes.ToDictionary(p => p.Key);
             var inputsByConsumer = result.Edges.Where(edge => edge.Kind == PlanEdgeKind.Input).ToLookup(edge => edge.ToProcess);
-            var regenerationOutputs = result.Edges.Where(edge => edge.FromProcess is RegenerationProcessKey && edge.Kind != PlanEdgeKind.Input)
-                .ToLookup(edge => edge.FromProcess);
+            var allocated = result.Processes.Where(process => process.IsRegeneration)
+                .SelectMany(process => process.Regeneration.Inputs().Select(input => (input.Material,
+                    external: input.PerMinute - process.Regeneration.ReusedInputOf(input.Material), regen: process.Regeneration.RegeneratedInputOf(input.Material))))
+                .ToLookup(input => input.Material);
             var byproducts = new ProductionByproductFlow(result);
             var atLimit = false;
             for (var i = 0; i < targets.Count && !atLimit; i++)
             {
-                AddRow(ProcessKey.Standard(MaterialKey.Item(targets[i].ItemGuid)), Ratio.FromDouble(targets[i].PerMinute), null, false, false, Array.Empty<bool>(), i < targets.Count - 1);
+                AddRow(ProcessKey.Standard(MaterialKey.Item(targets[i].ItemGuid)), Ratio.FromDouble(targets[i].PerMinute), null, false, false, null, Array.Empty<bool>(), i < targets.Count - 1);
             }
             truncated = atLimit;
             return rows;
 
             #region Internal
 
-            void AddRow(ProcessKey key, Ratio perMinute, MaterialKey? suppliedMaterial, bool isByproductSource, bool isRecycled, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
+            void AddRow(ProcessKey key, Ratio perMinute, MaterialKey? suppliedMaterial, bool isByproductSource, bool isRecycled, RegenerationRun consumer, IReadOnlyList<bool> ancestorHasNext, bool hasNext)
             {
                 // 上限に達した後で次の行があれば、末尾の案内を表示する
                 // Report truncation to the view only if there is a row past the limit.
@@ -66,18 +68,33 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 }).ToArray();
                 var externalDemand = Positive(process.ExactDemandPerMinute - primaryRecycled
                     - supplies.Aggregate(default(Ratio), (total, supply) => total + supply.recycled));
-                var available = supplies.Aggregate(default(Ratio), (total, supply) => total + supply.available);
-                var direct = Minimum(netOutput, Positive(externalDemand - available));
+                var regenSupply = supplies.Where(edge => edge.from is RegenerationProcessKey).Aggregate(default(Ratio), (sum, edge) => sum + edge.available);
+                var ordinarySupply = supplies.Where(edge => edge.from is StandardProcessKey).Aggregate(default(Ratio), (sum, edge) => sum + edge.available);
                 var branchDemand = Minimum(perMinute, externalDemand);
-                var branchDirect = suppliedMaterial.HasValue ? perMinute : Portion(branchDemand, direct, externalDemand);
-                var byproductAmount = suppliedMaterial.HasValue ? default : Portion(branchDemand, Minimum(externalDemand, available), externalDemand);
-                var suppliers = supplies.Where(supply => 0 < byproductAmount.Sign && 0 < supply.available.Sign).ToArray();
+                var regenAmount = Portion(branchDemand, Minimum(externalDemand, regenSupply + ordinarySupply), externalDemand);
+                regenAmount = Portion(regenAmount, regenSupply, regenSupply + ordinarySupply);
+                var ordinaryAmount = Portion(branchDemand, Minimum(externalDemand, regenSupply + ordinarySupply), externalDemand) - regenAmount;
+                if (allocated.Contains(material) && !suppliedMaterial.HasValue)
+                {
+                    // 回収・補助原料は確定した由来を使い、残りの需要に未割当の供給を配る
+                    // Honor assigned input origins and distribute only the remaining supply across other consumers.
+                    var reserved = allocated[material].Aggregate(default(Ratio), (sum, input) => sum + input.regen);
+                    var totalInputs = allocated[material].Aggregate(default(Ratio), (sum, input) => sum + input.external);
+                    regenAmount = consumer == null
+                        ? Portion(branchDemand, Minimum(Positive(externalDemand - totalInputs), Positive(regenSupply - reserved)), externalDemand - totalInputs)
+                        : Portion(branchDemand, consumer.RegeneratedInputOf(material), consumer.Runs * RegenerationRun.InputPerRun(consumer.Process, material) - consumer.ReusedInputOf(material));
+                    var ordinaryDemand = Positive(externalDemand - reserved - Minimum(Positive(externalDemand - totalInputs), Positive(regenSupply - reserved)));
+                    ordinaryAmount = Portion(branchDemand - regenAmount, Minimum(ordinaryDemand, ordinarySupply), ordinaryDemand);
+                }
+                var branchDirect = suppliedMaterial.HasValue ? perMinute : Minimum(netOutput, Positive(branchDemand - regenAmount - ordinaryAmount));
+                var suppliers = supplies.Select(edge => (edge.from, edge.Kind, amount: suppliedMaterial.HasValue ? default : edge.from is RegenerationProcessKey
+                    ? Portion(regenAmount, edge.available, regenSupply) : Portion(ordinaryAmount, edge.available, ordinarySupply))).Where(edge => 0 < edge.amount.Sign).ToArray();
 
                 // 画面用に丸めるのは行を作る時だけ。子には換算前の比を保って渡す
                 // Round for display at the row boundary only; keep the exact conversion in each child branch.
                 var output = suppliedMaterial ?? material;
                 var recipe = process.Process as RecipeProcess;
-                var units = recipe == null ? Ratio.FromDouble(1d) : OutputUnits(process, recipe, output) - Ratio.FromDouble(recipe.Recipe.InputPerCraft(output));
+                var units = recipe == null ? Ratio.FromDouble(1d) : OutputUnits(process, recipe, output) - (process.IsRegeneration ? process.Regeneration.ReusedInputOf(output) / process.Regeneration.Runs : Ratio.FromDouble(recipe.Recipe.InputPerCraft(output)));
                 var hasDirectShare = 0 < branchDirect.Sign && 0 < units.Sign;
                 var isAncestorReference = path.Contains(key);
                 var isCycle = isAncestorReference || (!hasDirectShare && 0 < suppliers.Length && suppliers.All(supply => path.Contains(supply.from)));
@@ -94,19 +111,20 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                 var childAncestors = ancestorHasNext.Append(hasNext).ToArray();
                 for (var i = 0; i < suppliers.Length && !atLimit; i++)
                 {
-                    var amount = Portion(byproductAmount, suppliers[i].available, available);
-                    AddRow(suppliers[i].from, amount, material, suppliers[i].Kind == PlanEdgeKind.Byproduct, false, childAncestors, i < suppliers.Length - 1 || 0 < inputs.Count);
+                    var amount = suppliers[i].amount;
+                    AddRow(suppliers[i].from, amount, material, suppliers[i].Kind == PlanEdgeKind.Byproduct, false, null, childAncestors, i < suppliers.Length - 1 || 0 < inputs.Count);
                 }
                 for (var i = 0; i < inputs.Count && !atLimit; i++)
                 {
                     var input = inputs[i];
-                    AddRow(ProcessKey.Standard(input.material), Portion(branchDirect, input.units, units), null, false, input.recycled, childAncestors, i < inputs.Count - 1);
+                    AddRow(ProcessKey.Standard(input.material), Portion(branchDirect, input.units, units), null, false, input.recycled, process.Regeneration, childAncestors, i < inputs.Count - 1);
                 }
                 path.Remove(key);
             }
 
             Ratio RecycledFlow(ProcessKey producer, MaterialKey material, Ratio output)
             {
+                if (processes[producer].IsRegeneration) return processes[producer].Regeneration.ReusedInputOf(material);
                 var input = inputsByConsumer[producer].Where(edge => edge.FromProcess.Material.Equals(material))
                     .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
                 return Minimum(input, output);
@@ -122,17 +140,13 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
                     var inputMaterial = edge.FromProcess.Material;
                     var input = Ratio.FromDouble(recipe.Recipe.InputPerCraft(inputMaterial));
                     var reused = process.IsRegeneration
-                        ? Portion(input, Minimum(edge.ExactPerMinute, RegenerationOutput(process.Key, inputMaterial)), edge.ExactPerMinute)
+                        ? Portion(input, process.Regeneration.ReusedInputOf(inputMaterial), edge.ExactPerMinute)
                         : Minimum(input, OutputUnits(process, recipe, inputMaterial));
                     if (0 < reused.Sign) branches.Add((inputMaterial, reused, true));
                     if (reused.Sign == 0 || 0 < input.CompareTo(reused)) branches.Add((inputMaterial, input - reused, false));
                 }
                 return branches;
             }
-
-            Ratio RegenerationOutput(ProcessKey producer, MaterialKey material)
-                => regenerationOutputs[producer].Where(edge => edge.ToProcess.Material.Equals(material))
-                    .Aggregate(default(Ratio), (total, edge) => total + edge.ExactPerMinute);
 
             double MachineCount(ProcessResult process, Ratio amount, Ratio units)
             {
@@ -149,7 +163,7 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
         }
 
         private static Ratio OutputUnits(ProcessResult process, RecipeProcess recipe, MaterialKey material)
-            => Ratio.FromDouble(recipe.Recipe.OutputPerCraft(material) * process.Modifiers.YieldOf(material));
+            => process.IsRegeneration ? RegenerationRun.OutputPerRun(recipe, process.Modifiers, material) : Ratio.FromDouble(recipe.Recipe.OutputPerCraft(material) * process.Modifiers.YieldOf(material));
 
         private static Ratio Minimum(Ratio first, Ratio second) => first.CompareTo(second) <= 0 ? first : second;
 
