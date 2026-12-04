@@ -4,6 +4,7 @@ using Game.Block.Interface;
 using Game.Block.Interface.Component;
 using Game.EnergySystem;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.GearConsumptionModule;
 using UniRx;
 using UnityEngine;
@@ -25,16 +26,19 @@ namespace Game.Block.Blocks.Gear
 
         public bool IsDestroy { get; private set; }
 
-        private readonly GearConsumption _consumption;
-        private readonly SimpleGearService _simpleGearService;
+        public GearSimConsumption SimConsumption { get; }
 
         // 具体コンポーネントから変更要求される要求トルク倍率
         // Torque request rate pushed by concrete components
-        private float _torqueRequestRate = 1f;
+        public float TorqueRequestRate { get; private set; } = 1f;
+
+        private readonly GearConsumption _consumption;
+        private readonly SimpleGearService _simpleGearService;
 
         public GearEnergyTransformer(GearConsumption consumption, BlockInstanceId blockInstanceId, IBlockConnectorComponent<IGearEnergyTransformer> connectorComponent)
         {
             _consumption = consumption;
+            SimConsumption = GearSimConsumption.FromMaster(consumption);
             BlockInstanceId = blockInstanceId;
             _simpleGearService = new SimpleGearService(this, connectorComponent);
 
@@ -45,8 +49,8 @@ namespace Game.Block.Blocks.Gear
         {
             // 倍率が変わったときのみ所属networkへ需要変化を通知し再計算をスケジュールする
             // Notify the owning network of the demand change only when the rate actually changes, scheduling recalculation
-            if (Mathf.Approximately(_torqueRequestRate, rate)) return;
-            _torqueRequestRate = rate;
+            if (Mathf.Approximately(TorqueRequestRate, rate)) return;
+            TorqueRequestRate = rate;
             ServerContext.GetService<IGearNetworkDatastore>().NotifyConsumerDemandChanged(this);
         }
 
@@ -55,19 +59,18 @@ namespace Game.Block.Blocks.Gear
             return new[] { _simpleGearService.GetBlockStateDetail() };
         }
 
-        public virtual Torque GetRequiredTorque(RPM rpm, bool isClockwise)
+        // 歯車網の計算と同じ式・同じ係数・同じ倍率で要求トルクを出す(overrideさせない。網の計算と食い違うため)
+        // The required torque from the same formula, coefficients and rate as the gear simulation (not overridable, or it would disagree with the simulation)
+        public Torque GetRequiredTorque(RPM rpm, bool isClockwise)
         {
-            // 生成側はConsumption=nullで常にトルク消費0
-            // Generators pass null Consumption and always consume zero torque
-            if (_consumption == null) return new Torque(0);
-            return GearConsumptionCalculator.CalcRequiredTorque(_consumption, rpm) * _torqueRequestRate;
+            return new Torque(GearSimTorqueFormula.CalcConsumerTorque(SimConsumption, rpm.AsPrimitive(), TorqueRequestRate));
         }
 
         // 現在のRPMとトルクに対する出力倍率を計算する
         // Calculate output scaling for the current RPM and torque
         public virtual float GetCurrentOperatingRate()
         {
-            return _consumption == null ? 0f : GearConsumptionCalculator.CalcOperatingRate(_consumption, CurrentRpm, CurrentTorque, _torqueRequestRate);
+            return _consumption == null ? 0f : GearConsumptionCalculator.CalcOperatingRate(_consumption, CurrentRpm, CurrentTorque, TorqueRequestRate);
         }
 
         // 基準電力に稼働率を乗じた現在供給電力を返す

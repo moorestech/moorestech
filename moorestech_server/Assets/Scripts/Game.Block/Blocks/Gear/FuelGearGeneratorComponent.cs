@@ -78,12 +78,13 @@ namespace Game.Block.Blocks.Gear
             BlockException.CheckDestroy(this);
 
             var changed = _stateService.TryUpdate(networkLoadRate, out var newRpm, out var newTorque);
+
+            // 出力の値が実際に動いたtickは必ず網へ知らせる。網は知らされた値だけで計算するので、閾値未満の変化も落とさない
+            // Every tick the output value actually moves is reported to the network; the network computes only from reported values, so sub-threshold moves are not dropped
+            var outputMoved = newRpm.AsPrimitive() != GenerateRpm.AsPrimitive() || newTorque.AsPrimitive() != GenerateTorque.AsPrimitive();
             GenerateRpm = newRpm;
             GenerateTorque = newTorque;
-
-            // 出力が実際に変化したtickだけ所属networkへ再配分を要求する
-            // Request redistribution for the owning network only on ticks where output actually changed
-            if (changed) ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
+            if (outputMoved) ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
 
             if (changed || newRpm.AsPrimitive() > 0f)
             {
