@@ -6,6 +6,7 @@ using Game.Paths;
 using Game.ProductionPlan;
 using Game.SaveLoad.Interface;
 using Game.SaveLoad.Json;
+using Game.SaveLoad.Json.WorldVersions;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -73,7 +74,7 @@ namespace Tests.CombinedTest.Game.SaveLoad
             // Archive the v13 original and re-save at the current version.
             Assert.AreEqual(original, File.ReadAllText(configuredDirectory.BackupSaveJsonPath(13)));
             var resaved = JObject.Parse(loadProvider.GetRequiredService<AssembleSaveJsonText>().AssembleSaveJson());
-            Assert.AreEqual(14, resaved["worldVersion"].Value<int>());
+            Assert.AreEqual(WorldSaveAllInfo.CurrentVersion, resaved["worldVersion"].Value<int>());
             var resavedPlan = resaved["productionPlans"][0];
             Assert.IsEmpty((JArray)resavedPlan["regenerationProcesses"]);
             Assert.IsEmpty((JArray)resavedPlan["regenerationNodePositions"]);

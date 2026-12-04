@@ -19,7 +19,14 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
     {
         public static RocketLaunchPadSaveJsonObject Capture(RocketLaunchPadStage stage, RocketLaunchPadSlotLayout layout, OpenableInventoryItemDataStoreService slots)
         {
-            var cargo = stage is LoadedRocketStage loaded ? loaded.Cargo : new RocketCargo(ServerContext.ItemStackFactory.CreatEmpty(), new List<IItemStack>());
+            // 打ち上げ前は積荷と資材、上昇中は積荷だけを保存する
+            // Save payload and materials before launch, and only the payload during ascent
+            var cargo = stage switch
+            {
+                LoadedRocketStage loaded => loaded.Cargo,
+                LaunchingStage launching => new RocketCargo(launching.Payload, new List<IItemStack>()),
+                _ => new RocketCargo(ServerContext.ItemStackFactory.CreatEmpty(), new List<IItemStack>()),
+            };
             var items = slots.InventoryItems;
             return new RocketLaunchPadSaveJsonObject
             {
@@ -100,13 +107,6 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
             }
 
             #endregion
-        }
-
-        // 実在の積荷を持つ段階の集合。検証と復元がこの1か所を見る
-        // The set of phases that hold real cargo; validation and restore both read this one place
-        internal static bool HoldsCargo(RocketLaunchPadPhase phase)
-        {
-            return phase is RocketLaunchPadPhase.Building or RocketLaunchPadPhase.AwaitingLaunchCommand or RocketLaunchPadPhase.ReadyToLaunch;
         }
 
         // 保持するスタックだけが現在の上限内で生成可能かを調べる

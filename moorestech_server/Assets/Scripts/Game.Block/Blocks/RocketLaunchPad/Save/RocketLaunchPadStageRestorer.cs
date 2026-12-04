@@ -20,11 +20,11 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
             if (saveData.CargoMaterials == null) return FallBackToIdle("cargoMaterialsが欠損しています");
             if (saveData.CargoMaterials.Any(item => item == null)) return FallBackToIdle("cargoMaterialsのnull要素が欠損しています");
             var phase = (RocketLaunchPadPhase)saveData.Phase.Value;
-            var holdsCargo = RocketLaunchPadSaveConverter.HoldsCargo(phase);
+            var shape = RocketLaunchPadCargoShapes.Of(phase);
 
             // 段階に合わない積荷も回収欄へ戻して保持する
             // Preserve cargo inconsistent with its phase by returning it to take-out slots
-            if (!holdsCargo)
+            if (shape == RocketLaunchPadCargoShape.None)
             {
                 if (0 < saveData.CargoPayload.Count || saveData.CargoMaterials.Any(item => 0 < item.Count))
                 {
@@ -40,7 +40,11 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
             }
             if (!RocketLaunchPadRetainedItemValidator.IsRetainableCargo(saveData, layout))
                 return FallBackToIdle($"積荷が今の1便ぶんと合わず打ち上げられないためスロットへ戻します 段階:{phase}");
-            var cargo = new RocketCargo(saveData.CargoPayload.ToItemStack(), saveData.CargoMaterials.Select(item => item.ToItemStack()).ToList());
+            var payload = saveData.CargoPayload.ToItemStack();
+            // 上昇中は積荷だけ、打ち上げ前は積荷と資材で段階を作る
+            // Build ascent stages from payload only and pre-launch stages from payload and materials
+            if (shape == RocketLaunchPadCargoShape.PayloadOnly) return new LaunchingStage(payload, RestoreRemainingTicks());
+            var cargo = new RocketCargo(payload, saveData.CargoMaterials.Select(item => item.ToItemStack()).ToList());
             return phase switch
             {
                 RocketLaunchPadPhase.Building => new BuildingStage(cargo, RestoreRemainingTicks()),

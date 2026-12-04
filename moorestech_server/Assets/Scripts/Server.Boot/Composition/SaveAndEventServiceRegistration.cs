@@ -56,6 +56,7 @@ using Game.SaveLoad.Migration.Steps.V10ToV11;
 using Game.SaveLoad.Migration.Steps.V11ToV12;
 using Game.SaveLoad.Migration.Steps.V12ToV13;
 using Game.SaveLoad.Migration.Steps.V13ToV14;
+using Game.SaveLoad.Migration.Steps.V14ToV15;
 using Game.SaveLoad.Pruning;
 using Game.SaveLoad.Snapshot;
 using Game.SaveLoad.Writer;
@@ -127,7 +128,7 @@ namespace Server.Boot.Composition
             // 退避先はワールドのセーブファイルの隣。登録時に解決すると実セーブ領域をテストからも掴んでしまう
             // The archives sit beside that world's save file; resolving at registration time would grab the real save area even from tests
             services.AddSingleton<SaveArchiveWriter>();
-            services.AddSingleton(SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13(), new SaveMigrationStepV13ToV14() }));
+            services.AddSingleton(SaveMigrationChain.ForCurrentVersion(new ISaveMigrationStep[] { new SaveMigrationStepV1ToV2(), new SaveMigrationStepV2ToV3(), new SaveMigrationStepV3ToV4(), new SaveMigrationStepV4ToV5(), new SaveMigrationStepV5ToV6(), new SaveMigrationStepV6ToV7(), new SaveMigrationStepV7ToV8(), new SaveMigrationStepV8ToV9(), new SaveMigrationStepV9ToV10(), new SaveMigrationStepV10ToV11(), new SaveMigrationStepV11ToV12(), new SaveMigrationStepV12ToV13(), new SaveMigrationStepV13ToV14(), new SaveMigrationStepV14ToV15() }));
             services.AddSingleton<MissingMasterPruner>();
             services.AddSingleton<MissingMasterPruneReportStore>();
             services.AddSingleton<IMissingMasterPruneReportLookup>(provider => provider.GetRequiredService<MissingMasterPruneReportStore>());
