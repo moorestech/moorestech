@@ -66,8 +66,8 @@ namespace Client.Tests.BeltTransport
             // A re-assembly without one item: only its object is destroyed and the surviving instance keeps its object
             cache.ApplyFullState(new BeltTransportFullState(new[] { Line(Running(2, 0)) }));
             presenter.UpdateAll();
-            Assert.IsTrue(factory.Created[1].IsDestroyed, "vanished item destroyed");
-            Assert.IsFalse(factory.Created[2].IsDestroyed, "surviving item kept");
+            Assert.IsTrue(factory.Created[1].IsRemoved, "vanished item destroyed");
+            Assert.IsFalse(factory.Created[2].IsRemoved, "surviving item kept");
             Assert.AreEqual(2, factory.Created.Count, "no re-creation across a re-assembly");
         }
 
@@ -121,14 +121,14 @@ namespace Client.Tests.BeltTransport
             viewpoint.Position = new Vector3(0.5f, 0f, 1.5f + 49f);
             cache.ApplyTickDiff(BeltTickDiff.Empty);
             presenter.UpdateAll();
-            Assert.IsFalse(factory.Created[1].IsDestroyed, "kept between the enter and leave distances");
+            Assert.IsFalse(factory.Created[1].IsRemoved, "kept between the enter and leave distances");
 
             // 出る側(50 m)の外へ: 即破棄
             // Beyond the leave distance (50 m): destroyed at once
             viewpoint.Position = new Vector3(0.5f, 0f, 1.5f + 60f);
             cache.ApplyTickDiff(BeltTickDiff.Empty);
             presenter.UpdateAll();
-            Assert.IsTrue(factory.Created[1].IsDestroyed && factory.Created[2].IsDestroyed, "destroyed once beyond the leave distance");
+            Assert.IsTrue(factory.Created[1].IsRemoved && factory.Created[2].IsRemoved, "destroyed once beyond the leave distance");
 
             // 戻ると別の表示物として作り直される(プールなし)
             // Coming back re-creates them as new objects (no pool)

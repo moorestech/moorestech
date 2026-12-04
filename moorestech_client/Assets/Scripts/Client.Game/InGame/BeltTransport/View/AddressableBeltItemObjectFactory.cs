@@ -30,12 +30,16 @@ namespace Client.Game.InGame.BeltTransport.View
         // Thousands under one parent make each instantiate cost ms in hierarchy rebuilds, so split into separate roots per 32m chunk
         private const int ParentChunkSize = 32;
         private readonly Dictionary<Vector2Int, Transform> _parents = new();
+        // アイテムは流れ続けて毎秒生成と破棄を繰り返すため、外した表示物はprefabごとに隠して取っておき使い回す
+        // Items flow constantly and were created and destroyed every second, so removed objects are kept hidden per prefab and reused
+        private readonly Dictionary<GameObject, Stack<GameObject>> _freeObjectsByPrefab = new();
+        private readonly Stack<GameObject> _freePlaceholders = new();
         private bool _isActive = true;
 
         public IBeltItemObject Create(ItemId itemId, Vector3 position)
         {
             var modelPrefab = ResolveModelPrefab();
-            if (modelPrefab != null) return new GameObjectBeltItemObject(Place(modelPrefab));
+            if (modelPrefab != null) return new GameObjectBeltItemObject(Place(modelPrefab), FreeObjectsOf(modelPrefab));
             return CreateTextured();
 
             #region Internal
@@ -59,20 +63,32 @@ namespace Client.Game.InGame.BeltTransport.View
                 // Without the default prefab keep only an empty placeholder (the reason was logged once at load)
                 if (defaultItemPrefab == null)
                 {
-                    var placeholder = new GameObject(MissingItemObjectName);
-                    placeholder.transform.SetParent(Parent(position), false);
+                    if (!_freePlaceholders.TryPop(out var placeholder))
+                    {
+                        placeholder = new GameObject(MissingItemObjectName);
+                        placeholder.transform.SetParent(Parent(position), false);
+                    }
                     placeholder.transform.position = position;
-                    return new GameObjectBeltItemObject(placeholder);
+                    placeholder.SetActive(true);
+                    return new GameObjectBeltItemObject(placeholder, _freePlaceholders);
                 }
 
                 var itemObject = Place(defaultItemPrefab);
                 var viewData = ClientContext.ItemImageContainer.GetItemView(itemId);
                 itemObject.GetComponent<BeltItemTexturedObject>().SetTexture(viewData?.ItemTexture, itemId);
-                return new GameObjectBeltItemObject(itemObject);
+                return new GameObjectBeltItemObject(itemObject, FreeObjectsOf(defaultItemPrefab));
             }
 
             GameObject Place(GameObject prefab)
             {
+                // 隠して取っておいた同じprefabの表示物があれば位置を移して出し直す。親の区画は整理用なので付け替えない
+                // Reuse a hidden object of the same prefab by moving and showing it; its chunk parent is only for grouping, so keep it
+                if (FreeObjectsOf(prefab).TryPop(out var reused))
+                {
+                    reused.transform.position = position;
+                    reused.SetActive(true);
+                    return reused;
+                }
                 var placed = Object.Instantiate(prefab, position, Quaternion.identity, Parent(position));
                 placed.transform.localScale = prefab.transform.localScale * DisplayScale;
                 return placed;
@@ -90,6 +106,14 @@ namespace Client.Game.InGame.BeltTransport.View
             }
 
             #endregion
+        }
+
+        private Stack<GameObject> FreeObjectsOf(GameObject prefab)
+        {
+            if (_freeObjectsByPrefab.TryGetValue(prefab, out var freeObjects)) return freeObjects;
+            freeObjects = new Stack<GameObject>();
+            _freeObjectsByPrefab.Add(prefab, freeObjects);
+            return freeObjects;
         }
 
         public void SetActive(bool enable)

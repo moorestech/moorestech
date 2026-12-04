@@ -42,16 +42,16 @@ namespace Client.Tests.BeltTransport
     internal sealed class FakeBeltItemObject : IBeltItemObject
     {
         public Vector3 Position;
-        public bool IsDestroyed;
+        public bool IsRemoved;
 
         public void SetPosition(Vector3 position)
         {
             Position = position;
         }
 
-        public void Destroy()
+        public void Remove()
         {
-            IsDestroyed = true;
+            IsRemoved = true;
         }
     }
 }
