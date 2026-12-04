@@ -27,14 +27,13 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             return equipment;
         }
 
-        internal static (Dictionary<MaterialKey, MaterialRunRatio> Rates, Dictionary<MaterialKey, MaterialRunRatio> Demand, Dictionary<MaterialKey, double> Credits) BalanceFlows(
-            IReadOnlyList<PlanTarget> targets, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
+        internal static (Dictionary<MaterialKey, MaterialRunRatio> Rates, Dictionary<MaterialKey, MaterialRunRatio> Demand, Dictionary<MaterialKey, double> Credits, Dictionary<MaterialKey, MaterialRunRatio> ExactCredits) BalanceFlows(
+            IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedDemand, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> seedCredit, ProcessTable table, IReadOnlyDictionary<MaterialKey, MaterialRunRatio> exactRates)
         {
-            // 群をまたぐ変換比を保持したまま総需要と副産物を集計
-            // Preserve conversion ratios across components while summing gross demand and by-products.
-            var demands = new Dictionary<MaterialKey, MaterialRunRatio>();
-            var credits = new Dictionary<MaterialKey, MaterialRunRatio>();
-            foreach (var target in targets) Add(demands, MaterialKey.Item(target.ItemGuid), MaterialRunRatio.FromDouble(target.PerMinute));
+            // 群をまたぐ変換比を保持したまま総需要と副産物を集計（起点の目標・再生は RegenerationFlows の 1 か所）
+            // Preserve conversion ratios across components while summing gross demand and by-products (targets and regeneration seeded in RegenerationFlows)
+            var demands = new Dictionary<MaterialKey, MaterialRunRatio>(seedDemand);
+            var credits = new Dictionary<MaterialKey, MaterialRunRatio>(seedCredit);
             foreach (var (material, rate) in exactRates)
             {
                 var recipe = (RecipeProcess)table.Get(material);
@@ -54,7 +53,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
                 var remainder = demand - (credits.TryGetValue(material, out var credit) ? credit : default);
                 if (remainder.Sign > 0) rates.Add(material, remainder);
             }
-            return (rates, demands, credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs));
+            return (rates, demands, credits.ToDictionary(pair => pair.Key, pair => pair.Value.Runs), credits);
 
             #region Internal
 

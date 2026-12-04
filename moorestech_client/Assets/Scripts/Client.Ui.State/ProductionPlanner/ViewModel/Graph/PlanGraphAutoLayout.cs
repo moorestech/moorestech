@@ -14,40 +14,42 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
     public static class PlanGraphAutoLayout
     {
         public const float ColumnWidth = 280f;
-        private const float RowHeight = 150f;
+        // 副産物と循環警告の折返し分を確保
+        // Reserve space for the by-product row and the wrapped cycle warning.
+        private const float RowHeight = 280f;
 
-        internal static IReadOnlyDictionary<MaterialKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanNodePosition> saved)
+        internal static IReadOnlyDictionary<ProcessKey, Vector2> Layout(ProductionPlanResult result, IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanNodePosition> saved)
         {
             // 依存グラフの強連結成分を同じ列に畳み、循環を跨ぐ辺だけで深さを求める
             // Collapse strongly connected components to a single column before applying inter-component constraints.
-            var materials = result.Processes.Select(p => p.Process.Material).ToList();
-            var upstream = materials.ToDictionary(m => m, _ => new List<MaterialKey>());
-            var downstream = materials.ToDictionary(m => m, _ => new List<MaterialKey>());
+            var keys = result.Processes.Select(p => p.Key).ToList();
+            var upstream = keys.ToDictionary(k => k, _ => new List<ProcessKey>());
+            var downstream = keys.ToDictionary(k => k, _ => new List<ProcessKey>());
             foreach (var edge in result.Edges)
             {
-                if (!upstream.ContainsKey(edge.From) || !upstream.ContainsKey(edge.To))
-                    throw new InvalidOperationException($"Missing production process on edge {edge.From} → {edge.To}");
-                var (left, right) = edge.Kind == PlanEdgeKind.Input ? (edge.From, edge.To) : (edge.To, edge.From);
+                if (!upstream.ContainsKey(edge.FromProcess) || !upstream.ContainsKey(edge.ToProcess))
+                    throw new InvalidOperationException($"Missing production process on edge {edge.FromProcess} → {edge.ToProcess}");
+                var (left, right) = FlowsRight(edge) ? (edge.FromProcess, edge.ToProcess) : (edge.ToProcess, edge.FromProcess);
                 upstream[right].Add(left);
                 downstream[left].Add(right);
             }
-            var visited = new HashSet<MaterialKey>();
-            var finish = new List<MaterialKey>();
-            foreach (var material in materials) Visit(material);
-            var component = new Dictionary<MaterialKey, int>();
+            var visited = new HashSet<ProcessKey>();
+            var finish = new List<ProcessKey>();
+            foreach (var key in keys) Visit(key);
+            var component = new Dictionary<ProcessKey, int>();
             var count = 0;
             for (var i = finish.Count - 1; 0 <= i; i--)
                 if (!component.ContainsKey(finish[i])) Assign(finish[i], count++);
 
             var depth = new int[count];
-            var targetGroups = new HashSet<int>(targets.Select(t => component[MaterialKey.Item(t.ItemGuid)]));
+            var targetGroups = new HashSet<int>(targets.Select(t => component[ProcessKey.Standard(MaterialKey.Item(t.ItemGuid))]));
             for (var pass = 0; pass < count; pass++)
             {
                 var changed = false;
                 foreach (var edge in result.Edges)
                 {
-                    var input = edge.Kind == PlanEdgeKind.Input;
-                    var (left, right) = input ? (component[edge.From], component[edge.To]) : (component[edge.To], component[edge.From]);
+                    var input = FlowsRight(edge);
+                    var (left, right) = input ? (component[edge.FromProcess], component[edge.ToProcess]) : (component[edge.ToProcess], component[edge.FromProcess]);
                     var wanted = depth[right] + (input ? 1 : -1);
                     if (left == right || targetGroups.Contains(left) || wanted <= depth[left]) continue;
                     depth[left] = wanted;
@@ -56,37 +58,41 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Graph
                 if (!changed) break;
             }
 
-            // 列ごとに見つかった順で上から置く（Y 上向きなので下へ行くほど負）
-            // Place top-down within each column in discovery order (Y up, so lower rows are negative)
-            var positions = saved.Where(node => component.ContainsKey(node.Material)).ToDictionary(node => node.Material, node => node.Position);
+            // 保存位置は通常・再生のどちらの工程にもそのまま当てる。残りは列ごとに見つかった順で上から置く（Y 上向きなので下へ行くほど負）
+            // Saved positions apply to standard and regeneration processes alike; the rest go top-down per column in discovery order (Y up, so lower rows are negative)
+            var positions = saved.Where(node => component.ContainsKey(node.Process)).ToDictionary(node => node.Process, node => node.Position);
             var reserved = positions.Values.ToArray();
-            foreach (var column in materials.GroupBy(m => depth[component[m]]))
+            foreach (var column in keys.GroupBy(k => depth[component[k]]))
             {
                 var row = 0;
-                foreach (var material in column)
+                foreach (var key in column)
                 {
-                    if (positions.ContainsKey(material)) continue;
+                    if (positions.ContainsKey(key)) continue;
                     Vector2 candidate;
                     do candidate = new Vector2(-column.Key * ColumnWidth, -row++ * RowHeight);
                     while (reserved.Any(point => Mathf.Abs(point.x - candidate.x) < ColumnWidth && Mathf.Abs(point.y - candidate.y) < RowHeight));
-                    positions.Add(material, candidate);
+                    positions.Add(key, candidate);
                 }
             }
             return positions;
 
             #region Internal
 
-            void Visit(MaterialKey material)
+            // 入力と再生は出どころが左、副産物は作る側が左
+            // Inputs and regeneration put the source on the left; by-products put the producer on the left
+            static bool FlowsRight(PlanEdge edge) => edge.Kind != PlanEdgeKind.Byproduct;
+
+            void Visit(ProcessKey key)
             {
-                if (!visited.Add(material)) return;
-                foreach (var next in upstream[material]) Visit(next);
-                finish.Add(material);
+                if (!visited.Add(key)) return;
+                foreach (var next in upstream[key]) Visit(next);
+                finish.Add(key);
             }
 
-            void Assign(MaterialKey material, int id)
+            void Assign(ProcessKey key, int id)
             {
-                if (!component.TryAdd(material, id)) return;
-                foreach (var next in downstream[material]) Assign(next, id);
+                if (!component.TryAdd(key, id)) return;
+                foreach (var next in downstream[key]) Assign(next, id);
             }
 
             #endregion

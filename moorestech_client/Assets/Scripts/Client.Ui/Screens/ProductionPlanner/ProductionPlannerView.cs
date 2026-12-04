@@ -8,6 +8,7 @@ using Client.Ui.State.ProductionPlanner;
 using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.State.ProductionPlanner.ViewModel;
 using Client.Ui.State.Text;
+using Client.Ui.State.ProductionPlanner.Calculation;
 using Mooresmaster.Localization.Generated;
 using UnityEngine.UIElements;
 
@@ -91,7 +92,10 @@ namespace Client.Ui.Screens.ProductionPlanner
             if (ready == null) _noPlan.SetText(new UiText(vm.Plan is UnavailablePlanState ? LocalizationKeys.Ui.CommandRejected.ProductionPlanRequestFailed : LocalizationKeys.Ui.ProductionPlanner.NoPlan));
             UiDisplay.SetShown(_noPlan, ready == null);
             UiDisplay.SetShown(_body, ready != null);
-            UiDisplay.SetShown(_notConverged, ready?.Result.Status == Client.Ui.State.ProductionPlanner.Calculation.DemandSolveStatus.NotConverged);
+            var status = ready?.Result.Status;
+            _notConverged.SetText(new UiText(status == DemandSolveStatus.RegenerationRoundLimitReached
+                ? LocalizationKeys.Ui.ProductionPlanner.RegenerationRoundLimit : LocalizationKeys.Ui.ProductionPlanner.NotConverged));
+            UiDisplay.SetShown(_notConverged, status.HasValue && status != DemandSolveStatus.Converged);
             foreach (var (tab, content) in _tabContents) UiDisplay.SetShown(content, tab == vm.Tab);
             // silent-ok: 計画が無ければ中身は描かない / _noPlan の案内が見えている
             if (ready == null) return;

@@ -8,12 +8,12 @@ namespace Client.Game.InGame.ProductionPlan.Model
     /// </summary>
     public sealed class PlanNodePosition
     {
-        public MaterialKey Material { get; }
+        public ProcessKey Process { get; }
         public Vector2 Position { get; }
 
-        public PlanNodePosition(MaterialKey material, Vector2 position)
+        public PlanNodePosition(ProcessKey process, Vector2 position)
         {
-            Material = material;
+            Process = process;
             Position = position;
         }
     }

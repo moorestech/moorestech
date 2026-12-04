@@ -88,7 +88,7 @@ namespace Tests.UnitTest.Game.ProductionPlan
             var datastore = new ProductionPlanDatastore();
             var plan = Plan(PlanA, "鉄", 30);
             var empty = Guid.Empty.ToString();
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, ItemA, PlanMachineModeJson.Auto, null, new List<string> { ItemA.ToString(), empty, empty, empty }, PlanEndpointJson.Produce));
+            plan.StandardProcesses.Add(new ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson.Item, ItemA, PlanMachineModeJson.Auto, null, new List<string> { ItemA.ToString(), empty, empty, empty }, PlanEndpointJson.Produce));
             Assert.AreEqual(ProductionPlanEditResult.Success, datastore.Create(plan));
             Assert.IsTrue(ProductionPlanValidator.TryValidate(plan, out var reason), reason);
         }
@@ -118,8 +118,8 @@ namespace Tests.UnitTest.Game.ProductionPlan
         public void 同一素材の箱位置を二重に設定できない()
         {
             var plan = Plan(PlanA, "鉄", 30);
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 1f, 2f));
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 3f, 4f));
+            plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 1f, 2f));
+            plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, ItemA, 3f, 4f));
 
             Assert.IsFalse(ProductionPlanValidator.TryValidate(plan, out var reason));
             StringAssert.Contains("duplicated", reason);
@@ -142,8 +142,10 @@ namespace Tests.UnitTest.Game.ProductionPlan
             return new ProductionPlanJsonObject(planGuid, name,
                 new List<ProductionPlanTargetJsonObject> { new(ItemA, perMinute) },
                 ProductionPlanBeltJsonObject.Auto(),
-                new List<ProductionPlanProcessJsonObject>(),
-                new List<ProductionPlanNodePositionJsonObject>());
+                new List<ProductionPlanStandardProcessJsonObject>(),
+                new List<ProductionPlanStandardNodePositionJsonObject>(),
+                new List<ProductionPlanRegenerationProcessJsonObject>(),
+                new List<ProductionPlanRegenerationNodePositionJsonObject>());
         }
     }
 }

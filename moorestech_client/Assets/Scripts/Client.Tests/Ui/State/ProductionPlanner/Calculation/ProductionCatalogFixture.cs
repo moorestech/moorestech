@@ -170,9 +170,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             return new ProductionCatalog(recipes, sources, new[] { Belt(1, 0, 120) }, Array.Empty<ProductionModule>(), 1, new HashSet<Guid>());
         }
 
-        public static ProductionPlanSnapshot Plan(IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanProcessSetting> processes)
+        public static ProductionPlanSnapshot Plan(IReadOnlyList<PlanTarget> targets, IReadOnlyList<PlanStandardProcessSetting> processes)
         {
-            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d001"), "test", targets, AutoBeltChoice.Instance, processes, Array.Empty<PlanNodePosition>());
+            return new ProductionPlanSnapshot(Guid.Parse("00000000-0000-0000-0000-00000000d001"), "test", targets, AutoBeltChoice.Instance, processes, Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
         }
 
         public static PlanTarget Target(MaterialKey item, double perMinute) => new(item.Guid, perMinute);

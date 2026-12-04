@@ -12,7 +12,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 自動はsortPriorityの大きい機械の中で毎分出力の多いレシピを選ぶ()
         {
-            var process = ProcessResolver.Resolve(OreChainWithNewFurnace(), PlanProcessSetting.Default(Ingot));
+            var process = ProcessResolver.Resolve(OreChainWithNewFurnace(), PlanStandardProcessSetting.Default(Ingot));
             var recipe = (RecipeProcess)process;
             Assert.AreEqual(NewSmeltFastRecipe, recipe.Recipe.RecipeGuid);
         }
@@ -36,13 +36,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 BuildRecipe(tieB, Furnace, 8, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 2) }),
                 BuildRecipe(tieA, Furnace, 8, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 2) }),
             }, System.Array.Empty<Client.Ui.State.ProductionPlanner.Catalog.ProductionSource>());
-            Assert.AreEqual(tieA, ((RecipeProcess)ProcessResolver.Resolve(catalog, PlanProcessSetting.Default(Ingot))).Recipe.RecipeGuid);
+            Assert.AreEqual(tieA, ((RecipeProcess)ProcessResolver.Resolve(catalog, PlanStandardProcessSetting.Default(Ingot))).Recipe.RecipeGuid);
         }
 
         [Test]
         public void 手動のレシピは新しい機械があっても維持される()
         {
-            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var process = ProcessResolver.Resolve(OreChainWithNewFurnace(), setting);
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)process).Recipe.RecipeGuid);
         }
@@ -50,14 +50,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 取り方は採掘機で作り方も取り方も無ければ未解放()
         {
-            Assert.IsInstanceOf<SourceProcess>(ProcessResolver.Resolve(OreChain(), PlanProcessSetting.Default(Ore)));
-            Assert.IsInstanceOf<LockedProcess>(ProcessResolver.Resolve(OreChain(), PlanProcessSetting.Default(Slag)));
+            Assert.IsInstanceOf<SourceProcess>(ProcessResolver.Resolve(OreChain(), PlanStandardProcessSetting.Default(Ore)));
+            Assert.IsInstanceOf<LockedProcess>(ProcessResolver.Resolve(OreChain(), PlanStandardProcessSetting.Default(Slag)));
         }
 
         [Test]
         public void ここで止めると供給になり手動の機械より優先する()
         {
-            var setting = new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Supply);
+            var setting = new PlanStandardProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Supply);
             Assert.IsInstanceOf<SuppliedProcess>(ProcessResolver.Resolve(OreChain(), setting));
         }
 
@@ -66,7 +66,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             // 再生（使用済み→インゴット）は新しい炉で順位が上だが、使用済みはインゴットを食う工程からしか出ない
             // Regen ranks higher on the newer furnace, but spent ingots only come from a process that eats ingots
-            var process = ProcessResolver.Resolve(RegenCycle(), PlanProcessSetting.Default(Ingot));
+            var process = ProcessResolver.Resolve(RegenCycle(), PlanStandardProcessSetting.Default(Ingot));
             Assert.AreEqual(SmeltRecipe, ((RecipeProcess)process).Recipe.RecipeGuid);
             Assert.AreEqual(RegenRecipe, ((RecipeProcess)ProcessResolver.ListCandidates(RegenCycle(), Ingot)[0]).Recipe.RecipeGuid, "候補の並びは順位どおりで、再生は先頭に残る");
         }
@@ -76,8 +76,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         {
             // 失敗ウェハは未解放の 2 層ウェハからも作れるが、作り方の無い素材は得られると数えないので再生は飛ばす
             // Failed wafers could come from the locked layered wafer, but a material with no way is not obtainable, so regen is skipped
-            Assert.AreEqual(SiliconFromDieRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanProcessSetting.Default(Silicon))).Recipe.RecipeGuid);
-            Assert.AreEqual(FailedFromWaferRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanProcessSetting.Default(FailedWafer))).Recipe.RecipeGuid, "シリコンを食う経路でも、シリコンが外から得られるので順位どおり先頭を採る");
+            Assert.AreEqual(SiliconFromDieRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanStandardProcessSetting.Default(Silicon))).Recipe.RecipeGuid);
+            Assert.AreEqual(FailedFromWaferRecipe, ((RecipeProcess)ProcessResolver.Resolve(PartialRegen(), PlanStandardProcessSetting.Default(FailedWafer))).Recipe.RecipeGuid, "シリコンを食う経路でも、シリコンが外から得られるので順位どおり先頭を採る");
         }
 
         [Test]
@@ -92,13 +92,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
                 BuildRecipe(SmeltRecipe, Furnace, 8, new[] { Amount(Dust, 1) }, new[] { Amount(Ingot, 2) }),
                 BuildRecipe(fromSlag, NewFurnace, 4, new[] { Amount(Slag, 1) }, new[] { Amount(Ingot, 2) }),
             }, new[] { new ProductionSource(Miner, Ore, 60) });
-            Assert.AreEqual(fromSlag, ((RecipeProcess)ProcessResolver.Resolve(catalog, PlanProcessSetting.Default(Ingot))).Recipe.RecipeGuid);
+            Assert.AreEqual(fromSlag, ((RecipeProcess)ProcessResolver.Resolve(catalog, PlanStandardProcessSetting.Default(Ingot))).Recipe.RecipeGuid);
         }
 
         [Test]
         public void 再生レシピも手動なら選べる()
         {
-            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(RegenRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
             Assert.AreEqual(RegenRecipe, ((RecipeProcess)ProcessResolver.Resolve(RegenCycle(), setting)).Recipe.RecipeGuid);
         }
 
@@ -108,14 +108,14 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             // TankCycle は外からタンクを得る道が無く、空タンクの作り方は満タンを食う工程だけ
             // TankCycle has no outside source of tanks; the only way to an empty tank eats a full one
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProcessResolver.*loops"));
-            Assert.IsInstanceOf<RecipeProcess>(ProcessResolver.Resolve(TankCycle(), PlanProcessSetting.Default(EmptyTank)));
+            Assert.IsInstanceOf<RecipeProcess>(ProcessResolver.Resolve(TankCycle(), PlanStandardProcessSetting.Default(EmptyTank)));
         }
 
         [Test]
         public void 手動のレシピがカタログに無ければ未解放として出す()
         {
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("ProcessResolver"));
-            var setting = new PlanProcessSetting(Ingot, new ManualRecipeChoice(NewSmeltRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var setting = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(NewSmeltRecipe), System.Array.Empty<Guid>(), ProcessEndpoint.Produce);
             Assert.IsInstanceOf<LockedProcess>(ProcessResolver.Resolve(OreChain(), setting));
         }
     }

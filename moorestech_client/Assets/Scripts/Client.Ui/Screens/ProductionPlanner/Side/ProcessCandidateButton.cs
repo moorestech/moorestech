@@ -44,7 +44,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Side
             if (row.ShowRecipe)
             {
                 var formula = UiText.Join(" → ", new[] { Side(row.RecipeInputs), Side(row.RecipeOutputs) });
-                content.Add(Text(formula, "plan-side__candidate-line"));
+                content.Add(Text(formula, "plan-side__candidate-formula"));
             }
             return content;
 

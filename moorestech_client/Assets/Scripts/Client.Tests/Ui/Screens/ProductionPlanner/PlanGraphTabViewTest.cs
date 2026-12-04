@@ -65,7 +65,7 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
         public void 箱に台数と素材名が出て矢印に毎分とベルト本数が出る()
         {
             var counts = _view.Query<Label>(className: "plan-node-card__count").ToList().Select(l => l.text).ToList();
-            CollectionAssert.Contains(counts, "3 machines (2.0125)");
+            CollectionAssert.Contains(counts, "3 machines (2.01)");
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__name").ToList().Count);
             Assert.AreEqual(3, _view.Query<Label>(className: "plan-node-card__machine-name").ToList().Count);
             var edgeTexts = _view.Query<Label>(className: "plan-graph__edge-label-text").ToList().Select(l => l.text).ToList();
@@ -106,8 +106,8 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             simulate.MouseDown(center, MouseButton.LeftMouse);
             simulate.MouseUp(center, MouseButton.LeftMouse);
             simulate.FrameUpdate();
-            Assert.IsTrue(_session.TryGetSelectedProcess(out var material));
-            Assert.AreEqual(target.Material, material);
+            Assert.IsTrue(_session.TryGetSelectedProcessKey(out var processKey));
+            Assert.AreEqual(ProcessKey.Standard(target.Material), processKey);
         }
 
         [Test]
@@ -131,10 +131,10 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Assert.AreEqual(1, _sender.Updates.Count, "解放時に移動を一度だけ送る");
             var sent = _sender.Updates.Single();
             Assert.AreEqual(_context.Plan.PlanGuid, sent.PlanGuid);
-            Assert.IsTrue(sent.TryGetNodePosition(target.Material, out var position));
+            Assert.IsTrue(sent.TryGetNodePosition(ProcessKey.Standard(target.Material), out var position));
             Assert.AreEqual(target.TreePosition + new Vector2(delta.x, -delta.y), position);
-            Assert.IsTrue(_session.TryGetSelectedProcess(out var selected));
-            Assert.AreEqual(target.Material, selected);
+            Assert.IsTrue(_session.TryGetSelectedProcessKey(out var selected));
+            Assert.AreEqual(ProcessKey.Standard(target.Material), selected);
         }
 
         [Test]
@@ -146,9 +146,9 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var edge = viewport.Q(className: "plan-graph__edge-label");
             var before = card.worldBound.center;
             var plan = _context.Plan;
-            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes,
-                new[] { new PlanNodePosition(target.Material, target.TreePosition + new Vector2(-20f, 0f)) });
-            var context = new PlanContext(saved, _context.Result, _context.Catalog, false, default, false);
+            var saved = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings,
+                new[] { new PlanNodePosition(ProcessKey.Standard(target.Material), target.TreePosition + new Vector2(-20f, 0f)) });
+            var context = new PlanContext(saved, _context.Result, _context.Catalog, null, false);
 
             _view.Render(new ProductionPlannerViewModel(new[] { new PlanListEntry(plan.PlanGuid, plan.Name, true) }, context, ProductionPlannerTab.Graph));
             simulate.FrameUpdate();

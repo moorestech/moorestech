@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using Client.Ui.Components.Controls;
 using Client.Ui.Foundation.Text;
 using Client.Ui.Foundation.Layout;
@@ -15,8 +16,8 @@ using UnityEngine.UIElements;
 namespace Client.Ui.Screens.ProductionPlanner.Tables
 {
     /// <summary>
-    /// 素材ごとに一行／右上で電力切替／末尾に合計台数
-    /// One row per material / Power toggle at top right / Total machine count at end.
+    /// 工程ごとに一行／右上で電力切替／末尾に合計台数
+    /// One row per process / Power toggle at top right / Total machine count at end.
     /// </summary>
     public sealed class MergedListTabView : IProductionPlannerSection
     {
@@ -60,12 +61,19 @@ namespace Client.Ui.Screens.ProductionPlanner.Tables
             {
                 var element = new VisualElement();
                 element.AddToClassList("plan-table__row");
-                var material = row.Material;
-                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(material));
-                element.Add(ProcessMachineCell.MaterialCell(material, _materials));
+                element.RegisterCallback<ClickEvent>(_ => _commands.SelectProcess(row.Process.Key));
+                element.Add(ProcessMachineCell.MaterialCell(row.Material, _materials));
                 element.Add(ProcessMachineCell.Create(row.Process, row.Process.MachineCount, _materials));
                 var rates = new VisualElement { pickingMode = PickingMode.Ignore };
-                rates.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.Process.ProducedPerMinute + row.ReceivedByproductPerMinute), "plan-table__per-minute"));
+                rates.Add(ProcessMachineCell.Label(ProductionNumberText.PerMinute(row.AvailablePerMinute), "plan-table__per-minute"));
+                if (row.Process.IsRegeneration)
+                {
+                    // 回収原料名で、同じ素材に戻す複数の再生行を見分ける
+                    // Identify regeneration rows for the same output by their spent inputs.
+                    rates.Add(ProcessMachineCell.Label(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-table__per-minute"));
+                    var inputs = UiText.Join(" + ", row.SpentInputs.Select(input => _materials.Name(MaterialRefResolver.Resolve(input))).ToArray());
+                    rates.Add(ProcessMachineCell.Label(inputs, "plan-table__per-minute"));
+                }
                 if (0d < row.ReceivedByproductPerMinute)
                 {
                     rates.Add(ProcessMachineCell.Label(ProductionNumberText.ReceivedByproductPerMinute(row.ReceivedByproductPerMinute), "plan-table__per-minute"));

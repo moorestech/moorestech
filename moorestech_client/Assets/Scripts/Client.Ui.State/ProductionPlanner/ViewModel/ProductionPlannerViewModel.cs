@@ -62,28 +62,26 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
     /// </summary>
     public sealed class PlanContext : PlannerPlanState
     {
-        private readonly bool _hasSelectedProcess;
-        private readonly MaterialKey _selectedProcess;
+        private readonly ProcessKey _selectedProcessKey;
 
         public ProductionPlanSnapshot Plan { get; }
         public ProductionPlanResult Result { get; }
         public ProductionCatalog Catalog { get; }
         public bool ShowPower { get; }
 
-        public PlanContext(ProductionPlanSnapshot plan, ProductionPlanResult result, ProductionCatalog catalog, bool hasSelectedProcess, MaterialKey selectedProcess, bool showPower)
+        public PlanContext(ProductionPlanSnapshot plan, ProductionPlanResult result, ProductionCatalog catalog, ProcessKey selectedProcessKey, bool showPower)
         {
             Plan = plan;
             Result = result;
             Catalog = catalog;
-            _hasSelectedProcess = hasSelectedProcess;
-            _selectedProcess = selectedProcess;
+            _selectedProcessKey = selectedProcessKey;
             ShowPower = showPower;
         }
 
-        internal bool TryGetSelectedProcess(out MaterialKey material)
+        internal bool TryGetSelectedProcessKey(out ProcessKey processKey)
         {
-            material = _selectedProcess;
-            return _hasSelectedProcess;
+            processKey = _selectedProcessKey;
+            return processKey != null;
         }
     }
 }

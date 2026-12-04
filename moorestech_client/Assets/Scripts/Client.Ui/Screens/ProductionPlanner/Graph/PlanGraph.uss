@@ -58,7 +58,15 @@
 }
 
 .plan-node-card__cycle {
+    white-space: normal;
     color: var(--mantine-color-red-text);
+    font-size: var(--mantine-font-size-xs);
+}
+
+/* 使用済み品を素材へ戻す工程の札 */
+/* Badge for a process that turns spent items back into material. */
+.plan-node-card__recycled {
+    color: var(--mantine-color-green-text);
     font-size: var(--mantine-font-size-xs);
 }
 

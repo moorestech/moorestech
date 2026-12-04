@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.ProductionPlanner.Catalog;
-using Mooresmaster.Model.ItemsModule;
 
 namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
 {
@@ -23,8 +23,8 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Side
                 if (module.WorksOn(allowQualityModule)) insertable.Add(module);
             }
 
-            for (var i = 0; i < Math.Min(current.Count, slotCount); i++)
-                slots[i] = current[i];
+            for (var i = 0; i < slotCount; i++)
+                slots[i] = PlanModuleSlots.GetOrEmpty(current, i);
             var index = insertable.FindIndex(m => m.ItemGuid == slots[slotIndex]);
             slots[slotIndex] = index + 1 < insertable.Count ? insertable[index + 1].ItemGuid : Guid.Empty;
 

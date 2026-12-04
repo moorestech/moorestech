@@ -15,7 +15,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         {
             // インゴット 30/分: 炉 3 台・粉砕機 0.50625→1 台・採掘機 0.125→1 台
             // Ingot 30/min: 3 furnaces, crusher 0.50625→1, miner 0.125→1
-            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanStandardProcessSetting>()));
             var rows = MergedListRowsBuilder.Build(result);
             Assert.AreEqual(Ingot, rows[0].Material);
             CollectionAssert.AreEquivalent(new[] { Ingot, Dust, Ore }, rows.Select(r => r.Material));
@@ -25,7 +25,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [Test]
         public void 同じレシピの複数の出力は持ち主だけが台数と電力を持つ()
         {
-            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 20) }, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(Splitter(), plan);
             var rows = MergedListRowsBuilder.Build(result);
             var owner = rows.Single(row => row.Material.Equals(Dust)).Process;

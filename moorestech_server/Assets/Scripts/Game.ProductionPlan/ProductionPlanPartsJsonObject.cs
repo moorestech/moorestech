@@ -47,7 +47,7 @@ namespace Game.ProductionPlan
         public static ProductionPlanBeltJsonObject Fixed(Guid blockGuid) => new(PlanBeltModeJson.Fixed, blockGuid.ToString());
     }
 
-    public class ProductionPlanProcessJsonObject
+    public class ProductionPlanStandardProcessJsonObject
     {
         [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
         [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
@@ -58,19 +58,19 @@ namespace Game.ProductionPlan
         [JsonProperty("moduleItemGuids", Required = Required.Always)] public List<string> ModuleItemGuidStrs;
         [JsonProperty("endpoint", Required = Required.Always)] public PlanEndpointJson Endpoint;
 
-        internal ProductionPlanProcessJsonObject Copy()
+        internal ProductionPlanStandardProcessJsonObject Copy()
         {
-            var copy = (ProductionPlanProcessJsonObject)MemberwiseClone();
+            var copy = (ProductionPlanStandardProcessJsonObject)MemberwiseClone();
             copy.ModuleItemGuidStrs = new List<string>(ModuleItemGuidStrs);
             return copy;
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public ProductionPlanProcessJsonObject()
+        public ProductionPlanStandardProcessJsonObject()
         {
         }
 
-        public ProductionPlanProcessJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, PlanMachineModeJson machineMode, string choiceGuidStr, List<string> moduleItemGuidStrs, PlanEndpointJson endpoint)
+        public ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, PlanMachineModeJson machineMode, string choiceGuidStr, List<string> moduleItemGuidStrs, PlanEndpointJson endpoint)
         {
             MaterialKind = materialKind;
             MaterialGuidStr = materialGuid.ToString();
@@ -81,21 +81,21 @@ namespace Game.ProductionPlan
         }
     }
 
-    public class ProductionPlanNodePositionJsonObject
+    public class ProductionPlanStandardNodePositionJsonObject
     {
         [JsonProperty("materialKind", Required = Required.Always)] public PlanMaterialKindJson MaterialKind;
         [JsonProperty("materialGuid", Required = Required.Always)] public string MaterialGuidStr;
         [JsonProperty("x", Required = Required.Always)] public float X;
         [JsonProperty("y", Required = Required.Always)] public float Y;
 
-        internal ProductionPlanNodePositionJsonObject Copy() => (ProductionPlanNodePositionJsonObject)MemberwiseClone();
+        internal ProductionPlanStandardNodePositionJsonObject Copy() => (ProductionPlanStandardNodePositionJsonObject)MemberwiseClone();
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public ProductionPlanNodePositionJsonObject()
+        public ProductionPlanStandardNodePositionJsonObject()
         {
         }
 
-        public ProductionPlanNodePositionJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, float x, float y)
+        public ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson materialKind, Guid materialGuid, float x, float y)
         {
             MaterialKind = materialKind;
             MaterialGuidStr = materialGuid.ToString();

@@ -1,9 +1,11 @@
 using System;
 using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
+using Client.Tests.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Commands;
 using NUnit.Framework;
 using UnityEngine;
+using static Client.Tests.Ui.State.ProductionPlanner.Calculation.Regeneration.RegenerationCatalogFixture;
 
 namespace Client.Tests.Ui.State.ProductionPlanner.Commands
 {
@@ -33,22 +35,52 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Commands
         {
             var material = MaterialKey.Item(ItemA);
             var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
-            plan = ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply));
-            Assert.AreEqual(1, plan.Processes.Count);
-            plan = ProductionPlanEditing.SetProcessSetting(plan, PlanProcessSetting.Default(material));
-            Assert.AreEqual(0, plan.Processes.Count);
+            plan = ProductionPlanEditing.SetStandardProcessSetting(plan, new PlanStandardProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply));
+            Assert.AreEqual(1, plan.StandardProcesses.Count);
+            plan = ProductionPlanEditing.SetStandardProcessSetting(plan, PlanStandardProcessSetting.Default(material));
+            Assert.AreEqual(0, plan.StandardProcesses.Count);
         }
 
         [Test]
         public void 箱の位置は同じ素材なら上書きする()
         {
-            var material = MaterialKey.Item(ItemA);
-            var plan = ProductionPlanEditing.CreateEmpty(Guid.NewGuid(), "p");
-            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(1, 2));
-            plan = ProductionPlanEditing.SetNodePosition(plan, material, new Vector2(3, 4));
-            Assert.IsTrue(plan.TryGetNodePosition(material, out var position));
+            var catalog = ProductionCatalogFixture.OreChain();
+            var material = ProcessKey.Standard(ProductionCatalogFixture.Ingot);
+            var plan = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(ProductionCatalogFixture.Ingot, 10) }, Array.Empty<PlanStandardProcessSetting>());
+            Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, plan, material, new Vector2(1, 2), out var moved, out _));
+            Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, moved, material, new Vector2(3, 4), out var updated, out _));
+            Assert.IsTrue(updated.TryGetNodePosition(material, out var position));
             Assert.AreEqual(new Vector2(3, 4), position);
-            Assert.AreEqual(1, plan.NodePositions.Count);
+            Assert.AreEqual(1, updated.NodePositions.Count);
+        }
+
+        [Test]
+        public void 同じ素材の再生設定と位置はレシピごとに更新できる()
+        {
+            var coal = ProcessKey.Regeneration(Zeolite, ZeoliteRegenRecipe);
+            var charcoal = ProcessKey.Regeneration(Zeolite, ZeoliteCharcoalRegenRecipe);
+            var catalog = ZeoliteLineWithCharcoal();
+            var source = ProductionCatalogFixture.Plan(new[] { ProductionCatalogFixture.Target(OxygenTank, 60) }, Array.Empty<PlanStandardProcessSetting>());
+            var charcoalPosition = new Vector2(5, 6);
+            var plan = new ProductionPlanSnapshot(source.PlanGuid, source.Name, source.Targets, source.Belt, source.StandardProcesses, source.RegenerationSettings,
+                new[] { new PlanNodePosition(coal, new Vector2(1, 2)), new PlanNodePosition(charcoal, charcoalPosition) });
+
+            // 同素材の別レシピの座標は維持
+            // Preserve the position of the other recipe for the same material.
+            var coalPosition = new Vector2(3, 4);
+            Assert.IsTrue(ProductionPlanEditing.TryMoveNode(catalog, plan, coal, coalPosition, out var edited, out _));
+            Assert.AreEqual(2, edited.NodePositions.Count);
+            Assert.IsTrue(edited.TryGetNodePosition(coal, out var moved));
+            Assert.AreEqual(coalPosition, moved);
+            Assert.IsTrue(edited.TryGetNodePosition(charcoal, out var preserved));
+            Assert.AreEqual(charcoalPosition, preserved);
+
+            edited = ProductionPlanEditing.SetModules(edited, coal, new[] { ItemA });
+            edited = ProductionPlanEditing.SetModules(edited, charcoal, new[] { ItemB });
+            edited = ProductionPlanEditing.SetModules(edited, coal, new[] { Guid.Empty, ItemA });
+            Assert.AreEqual(2, edited.RegenerationSettings.Count);
+            CollectionAssert.AreEqual(new[] { Guid.Empty, ItemA }, edited.ModulesOf(coal));
+            CollectionAssert.AreEqual(new[] { ItemB }, edited.ModulesOf(charcoal));
         }
     }
 }

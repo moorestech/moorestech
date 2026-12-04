@@ -43,6 +43,10 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             card.Add(head);
             if (machine != null) card.Add(Text(materials.MachineName(machine), "plan-node-card__machine-name"));
 
+            // 同じ素材の通常工程と見分けられるよう札を付ける
+            // Distinguish a regeneration process from the standard process for the same material.
+            if (node.Result.IsRegeneration) card.Add(Text(new UiText(LocalizationKeys.Ui.ProductionPlanner.Recycled), "plan-node-card__recycled"));
+
             // 素材は大きく、毎分量と余剰は下段
             // Emphasize material and show rate and surplus below.
             var display = MaterialRefResolver.Resolve(node.Material);
@@ -50,7 +54,7 @@ namespace Client.Ui.Screens.ProductionPlanner.Graph
             if (materials.TryIcon(display, out var icon)) name.Add(Icon(icon));
             name.Add(Text(materials.Name(display), "plan-node-card__name"));
             card.Add(name);
-            card.Add(Text(ProductionNumberText.PerMinute(node.Result.ProducedPerMinute + node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));
+            card.Add(Text(ProductionNumberText.PerMinute(node.AvailablePerMinute), "plan-node-card__per-minute"));
             if (0d < node.ReceivedByproductPerMinute)
             {
                 card.Add(Text(ProductionNumberText.ReceivedByproductPerMinute(node.ReceivedByproductPerMinute), "plan-node-card__per-minute"));

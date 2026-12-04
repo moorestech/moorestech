@@ -46,10 +46,14 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
             Power = power;
         }
 
-        public bool TryGetProcess(MaterialKey material, out ProcessResult process)
+        public bool TryGetProcess(ProcessKey key, out ProcessResult process)
         {
-            process = Processes.FirstOrDefault(p => p.Process.Material.Equals(material));
+            process = Processes.FirstOrDefault(p => p.Key.Equals(key));
             return process != null;
         }
+
+        // 作り方の候補と「計算しない」は通常工程に属する
+        // Route candidates and the option to skip calculation belong to the standard process.
+        public bool TryGetProcess(MaterialKey material, out ProcessResult process) => TryGetProcess(ProcessKey.Standard(material), out process);
     }
 }

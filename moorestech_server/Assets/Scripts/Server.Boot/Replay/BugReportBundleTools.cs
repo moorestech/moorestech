@@ -52,6 +52,14 @@ namespace Server.Boot.Replay
             var snapshotFiles = WorldDataDirectory.EnumerateSnapshotFiles(snapshotDirectory);
             if (snapshotFiles.Count < 2) return Reject($"スナップショットが{snapshotFiles.Count}枚しかなく隣接区間を作れません dir:{snapshotDirectory}");
 
+            // 比較側も先に版を検査し、差分として報告する前に拒否する
+            // Validate every comparison snapshot before replaying any pair.
+            foreach (var snapshot in snapshotFiles)
+            {
+                var issue = SnapshotReplayer.FindSnapshotIssue(snapshot);
+                if (issue != null) return Reject(issue);
+            }
+
             var segments = WorldDataDirectory.EnumeratePacketLogFiles(snapshotDirectory);
             if (segments.Count == 0) Debug.LogWarning($"パケットログ区間が1件もありません。パケット0件の再生になります dir:{snapshotDirectory}");
 

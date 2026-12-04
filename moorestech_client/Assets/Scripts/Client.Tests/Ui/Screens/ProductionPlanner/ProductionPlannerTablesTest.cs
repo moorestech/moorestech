@@ -47,6 +47,20 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             Object.DestroyImmediate(_texture);
         }
 
+        [TestCase(DemandSolveStatus.NotConverged, "Recipes loop and could not be fully calculated (numbers are estimates)")]
+        [TestCase(DemandSolveStatus.RegenerationRoundLimitReached, "Recycling amounts did not settle (numbers are estimates)")]
+        public void 計算が止まった理由に応じた警告を表示する(DemandSolveStatus status, string message)
+        {
+            var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
+            var original = (PlanContext)vm.Plan;
+            var result = new ProductionPlanResult(status, original.Result.Processes, original.Result.Edges, original.Result.Power);
+            var context = new PlanContext(original.Plan, result, original.Catalog, null, false);
+            _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
+            var warning = _view.Q<Label>("production-planner-not-converged");
+            Assert.AreEqual(message, warning.text);
+            Assert.AreNotEqual(DisplayStyle.None, warning.style.display.value);
+        }
+
         [Test]
         public void 合算一覧は台数と素材名を大きく毎分を小さく機械はアイコンだけ()
         {
@@ -99,13 +113,13 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var vm = Kit.OreChainPlan(ProductionPlannerTab.Tree, false);
             var baseContext = (PlanContext)vm.Plan;
             var baseResult = baseContext.Result;
-            var edge = baseResult.Edges.Single(input => input.To.Equals(baseResult.Processes.Single(process => process.IsTarget).Process.Material));
+            var edge = baseResult.Edges.Single(input => input.ToProcess.Equals(baseResult.Processes.Single(process => process.IsTarget).Key));
             // 閉路と行数超過を同時に作る
             // Build a cycle and exceed the row limit together.
-            var loop = new PlanEdge(edge.To, edge.From, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
+            var loop = new PlanEdge(edge.ToProcess, edge.FromProcess, edge.PerMinute, PlanEdgeKind.Input, edge.Belt);
             var edges = baseResult.Edges.Append(loop).Concat(Enumerable.Repeat(edge, PlanTreeBuilder.MaxRows)).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, baseResult.Processes, edges, baseResult.Power);
-            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, null, false);
             LogAssert.Expect(LogType.Warning, $"[ProductionPlanner] tree truncated at {PlanTreeBuilder.MaxRows} rows");
 
             _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
@@ -125,11 +139,11 @@ namespace Client.Tests.Ui.Screens.ProductionPlanner
             var baseResult = baseContext.Result;
             var target = baseResult.Processes.Single(process => process.IsTarget);
             var producer = baseResult.Processes.First(process => !process.IsTarget);
-            var coproduct = new ProcessResult(target.Process, target.Process.Material, 0d, 30d, 10d, 0d, target.Modifiers, ProcessPower.None, true);
-            var byproductEdge = new PlanEdge(producer.Process.Material, target.Process.Material, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
+            var coproduct = new ProcessResult(target.Process, target.Key, 0d, 30d, 10d, 0d, target.Modifiers, ProcessPower.None, true);
+            var byproductEdge = new PlanEdge(producer.Key, target.Key, 40d, PlanEdgeKind.Byproduct, NoBeltLoad.Instance);
             var processes = baseResult.Processes.Select(process => process.IsTarget ? coproduct : process).ToArray();
             var result = new ProductionPlanResult(baseResult.Status, processes, new[] { byproductEdge }, baseResult.Power);
-            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, false, default, false);
+            var context = new PlanContext(baseContext.Plan, result, baseContext.Catalog, null, false);
 
             _view.Render(new ProductionPlannerViewModel(vm.Plans, context, vm.Tab));
             simulate.FrameUpdate();

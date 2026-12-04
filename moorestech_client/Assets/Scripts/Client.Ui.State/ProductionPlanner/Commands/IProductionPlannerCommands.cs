@@ -16,7 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         // View switches (not saved)
         void SelectTab(ProductionPlannerTab tab);
         void SetShowPower(bool showPower);
-        void SelectProcess(MaterialKey material);
+        void SelectProcess(ProcessKey processKey);
 
         Cysharp.Threading.Tasks.UniTask<bool> TrySetTargetPerMinute(Guid planGuid, Guid itemGuid, double perMinute);
         void RemoveTarget(Guid itemGuid);
@@ -24,11 +24,11 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
         // 工程・ベルト・箱の位置。装着列は機械を変更する時点で決める
         // Process, belt and box positions. Fit modules when applying the machine change.
-        void ChooseCandidate(MaterialKey material, ResolvedProcess candidate);
-        void ChooseAuto(MaterialKey material);
-        void SetEndpoint(MaterialKey material, ProcessEndpoint endpoint);
-        void CycleModule(MaterialKey material, int index);
+        void ChooseStandardCandidate(MaterialKey material, ResolvedProcess candidate);
+        void ChooseStandardAuto(MaterialKey material);
+        void SetStandardEndpoint(MaterialKey material, ProcessEndpoint endpoint);
+        void CycleModule(ProcessKey processKey, int index);
         void SetBelt(PlanBeltChoice belt);
-        void MoveNode(MaterialKey material, Vector2 treePosition);
+        void MoveNode(ProcessKey processKey, Vector2 treePosition);
     }
 }

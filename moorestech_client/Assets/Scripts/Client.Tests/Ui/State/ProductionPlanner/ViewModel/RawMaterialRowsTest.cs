@@ -13,7 +13,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [Test]
         public void 採掘と供給の素材だけを並べ加工の素材は出さない()
         {
-            var supplied = new PlanProcessSetting(Dust, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
+            var supplied = new PlanStandardProcessSetting(Dust, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Supply);
             var plan = Plan(new[] { Target(Ingot, 30) }, new[] { supplied });
             var rows = RawMaterialRowsBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan));
             // 粉を供給にしたので鉱石は計画から外れ、原料は粉だけ
@@ -26,7 +26,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.ViewModel
         [Test]
         public void 採掘機で取る素材は取り方つきで出る()
         {
-            var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(new[] { Target(Ingot, 30) }, Array.Empty<PlanStandardProcessSetting>());
             var rows = RawMaterialRowsBuilder.Build(ProductionPlanCalculator.Calculate(OreChain(), plan));
             Assert.AreEqual(Ore, rows.Single().Material);
             Assert.IsInstanceOf<SourceProcess>(rows.Single().Process.Process);

@@ -16,7 +16,11 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel.Tables
             // OrderBy is stable, so the calculation order is kept within targets and non-targets
             var byproducts = new ProductionByproductFlow(result);
             return result.Processes.OrderBy(p => p.IsTarget ? 0 : 1)
-                .Select(p => new MergedListRow(p, byproducts.ReceivedPerMinute(p))).ToList();
+                .Select(process =>
+                {
+                    var supply = byproducts.Summarize(process);
+                    return new MergedListRow(process, supply.ReceivedByproduct, supply.Available);
+                }).ToList();
         }
 
         public static double TotalMachines(IReadOnlyList<MergedListRow> rows) => rows.Sum(r => r.Process.MachineCountCeiling);

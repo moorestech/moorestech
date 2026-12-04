@@ -75,7 +75,7 @@ namespace Client.Tests.EditModeInPlayingTest.Ui.ProductionPlanner
                 // 新規参加時の全量取得と、接続済み画面の全量放送の両方で同じ2件を受ける
                 // Compare both plans through an initial fetch and through the live full-list broadcast
                 var first = store.Plans.Value.Single();
-                var second = new ProductionPlanSnapshot(System.Guid.NewGuid(), "別の計画", new[] { new PlanTarget(otherGuid, 23) }, first.Belt, first.Processes, first.NodePositions);
+                var second = new ProductionPlanSnapshot(System.Guid.NewGuid(), "別の計画", new[] { new PlanTarget(otherGuid, 23) }, first.Belt, first.StandardProcesses, first.RegenerationSettings, first.NodePositions);
                 var token = System.Threading.CancellationToken.None;
                 Assert.AreEqual(ProductionPlanEditOutcome.Success, await resolver.Resolve<IProductionPlanEditSender>().Create(second, token));
                 await UniTask.WaitUntil(() => store.Plans.Value.Count == 2).Timeout(System.TimeSpan.FromSeconds(10));

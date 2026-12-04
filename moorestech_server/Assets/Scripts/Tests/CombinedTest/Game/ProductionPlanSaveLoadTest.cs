@@ -92,7 +92,7 @@ namespace Tests.CombinedTest.Game
             var (_, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var plan = ProductionPlanDatastoreTest.Plan(id, "鉄", 30);
             plan.Belt.BlockGuidStr = "unused belt";
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, id, PlanMachineModeJson.Auto, "unused choice", new System.Collections.Generic.List<string> { Guid.Empty.ToString() }, PlanEndpointJson.Supply));
+            plan.StandardProcesses.Add(new ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson.Item, id, PlanMachineModeJson.Auto, "unused choice", new System.Collections.Generic.List<string> { Guid.Empty.ToString() }, PlanEndpointJson.Supply));
 
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("discarded blockGuid from automatic belt"));
             UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Warning, new System.Text.RegularExpressions.Regex("discarded choiceGuid for automatic process"));
@@ -109,11 +109,11 @@ namespace Tests.CombinedTest.Game
 
             var result = services.GetRequiredService<IProductionPlanLookup>().Plans.Single();
             Assert.IsNull(result.Belt.BlockGuidStr);
-            Assert.IsNull(result.Processes.Single().ChoiceGuidStr);
+            Assert.IsNull(result.StandardProcesses.Single().ChoiceGuidStr);
             Assert.AreEqual(30d, result.Targets.Single().PerMinute);
-            Assert.AreEqual(PlanEndpointJson.Supply, result.Processes.Single().Endpoint);
-            Assert.AreEqual(Guid.Empty.ToString(), result.Processes.Single().ModuleItemGuidStrs.Single());
-            Assert.AreEqual("unused choice", plan.Processes.Single().ChoiceGuidStr);
+            Assert.AreEqual(PlanEndpointJson.Supply, result.StandardProcesses.Single().Endpoint);
+            Assert.AreEqual(Guid.Empty.ToString(), result.StandardProcesses.Single().ModuleItemGuidStrs.Single());
+            Assert.AreEqual("unused choice", plan.StandardProcesses.Single().ChoiceGuidStr);
         }
 
         [TestCase(false)]
@@ -137,19 +137,50 @@ namespace Tests.CombinedTest.Game
             var planGuid = Guid.Parse("10000000-0000-4000-8000-000000000001");
             var (_, serviceProvider) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var plan = ProductionPlanDatastoreTest.Plan(planGuid, "鉄", 30);
-            plan.Processes.Add(new ProductionPlanProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Recipe, Guid.NewGuid().ToString(), new System.Collections.Generic.List<string> { Guid.NewGuid().ToString(), Guid.Empty.ToString() }, PlanEndpointJson.Supply));
+            plan.StandardProcesses.Add(new ProductionPlanStandardProcessJsonObject(PlanMaterialKindJson.Item, planGuid, PlanMachineModeJson.Recipe, Guid.NewGuid().ToString(), new System.Collections.Generic.List<string> { Guid.NewGuid().ToString(), Guid.Empty.ToString() }, PlanEndpointJson.Supply));
             plan.Belt = ProductionPlanBeltJsonObject.Fixed(Guid.NewGuid());
-            plan.NodePositions.Add(new ProductionPlanNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
-            serviceProvider.GetService<IProductionPlanMutation>().Create(plan);
+            plan.StandardNodePositions.Add(new ProductionPlanStandardNodePositionJsonObject(PlanMaterialKindJson.Item, planGuid, 12.5f, -3f));
+            var recipeGuid = Guid.Parse("10000000-0000-4000-8000-0000000000a1");
+            var moduleGuid = Guid.Parse("10000000-0000-4000-8000-0000000000c1");
+            plan.RegenerationProcesses.Add(new ProductionPlanRegenerationProcessJsonObject(PlanMaterialKindJson.Fluid, planGuid, recipeGuid, new System.Collections.Generic.List<string> { moduleGuid.ToString() }));
+            plan.RegenerationNodePositions.Add(new ProductionPlanRegenerationNodePositionJsonObject(PlanMaterialKindJson.Fluid, planGuid, recipeGuid, -40f, 8f));
+            Assert.AreEqual(ProductionPlanEditResult.Success, serviceProvider.GetService<IProductionPlanMutation>().Create(plan));
             var saveJson = serviceProvider.GetService<AssembleSaveJsonText>().AssembleSaveJson();
             StringAssert.Contains("\"productionPlans\"", saveJson);
+
+            // 座標とキーは保存JSONで直接検証
+            // Check keys and positions directly in the saved JSON.
+            var json = JObject.Parse(saveJson)["productionPlans"].Single();
+            var savedSetting = json["regenerationProcesses"].Single();
+            Assert.AreEqual((int)PlanMaterialKindJson.Fluid, savedSetting["materialKind"].Value<int>());
+            Assert.AreEqual(planGuid.ToString(), savedSetting["materialGuid"].Value<string>());
+            Assert.AreEqual(recipeGuid.ToString(), savedSetting["recipeGuid"].Value<string>());
+            Assert.AreEqual(moduleGuid.ToString(), savedSetting["moduleItemGuids"].Single().Value<string>());
+            var savedPosition = json["regenerationNodePositions"].Single();
+            Assert.AreEqual((int)PlanMaterialKindJson.Fluid, savedPosition["materialKind"].Value<int>());
+            Assert.AreEqual(planGuid.ToString(), savedPosition["materialGuid"].Value<string>());
+            Assert.AreEqual(recipeGuid.ToString(), savedPosition["recipeGuid"].Value<string>());
+            Assert.AreEqual(-40f, savedPosition["x"].Value<float>());
+            Assert.AreEqual(8f, savedPosition["y"].Value<float>());
 
             var (_, loaded) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             (loaded.GetService<IWorldSaveDataLoader>() as WorldLoaderFromJson).Load(saveJson);
 
             var restored = loaded.GetService<IProductionPlanLookup>().Plans;
             Assert.AreEqual(1, restored.Count);
-            Assert.IsTrue(JToken.DeepEquals(JToken.FromObject(plan), JToken.FromObject(restored.Single())));
+            var loadedPlan = restored.Single();
+            Assert.IsTrue(JToken.DeepEquals(JToken.FromObject(plan), JToken.FromObject(loadedPlan)));
+            var loadedSetting = loadedPlan.RegenerationProcesses.Single();
+            Assert.AreEqual(PlanMaterialKindJson.Fluid, loadedSetting.MaterialKind);
+            Assert.AreEqual(planGuid.ToString(), loadedSetting.MaterialGuidStr);
+            Assert.AreEqual(recipeGuid.ToString(), loadedSetting.RecipeGuidStr);
+            Assert.AreEqual(moduleGuid.ToString(), loadedSetting.ModuleItemGuidStrs.Single());
+            var loadedPosition = loadedPlan.RegenerationNodePositions.Single();
+            Assert.AreEqual(PlanMaterialKindJson.Fluid, loadedPosition.MaterialKind);
+            Assert.AreEqual(planGuid.ToString(), loadedPosition.MaterialGuidStr);
+            Assert.AreEqual(recipeGuid.ToString(), loadedPosition.RecipeGuidStr);
+            Assert.AreEqual(-40f, loadedPosition.X);
+            Assert.AreEqual(8f, loadedPosition.Y);
         }
     }
 }

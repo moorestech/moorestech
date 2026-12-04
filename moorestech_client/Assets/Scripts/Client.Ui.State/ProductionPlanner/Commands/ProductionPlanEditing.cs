@@ -4,7 +4,9 @@ using System.Linq;
 using Client.Game.InGame.ProductionPlan.Model;
 using UnityEngine;
 using Client.Ui.State.Commands;
+using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
+using Game.ProductionPlan;
 
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
@@ -16,7 +18,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
     {
         public static ProductionPlanSnapshot CreateEmpty(Guid planGuid, string name)
         {
-            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanProcessSetting>(), Array.Empty<PlanNodePosition>());
+            return new ProductionPlanSnapshot(planGuid, name, Array.Empty<PlanTarget>(), AutoBeltChoice.Instance, Array.Empty<PlanStandardProcessSetting>(), Array.Empty<PlanRegenerationSetting>(), Array.Empty<PlanNodePosition>());
         }
 
         public static bool TryAddTarget(ProductionCatalog catalog, ProductionPlanSnapshot plan, Guid itemGuid, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
@@ -45,45 +47,73 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return With(plan, plan.Targets.Where(t => t.ItemGuid != itemGuid).ToList());
         }
 
-        public static ProductionPlanSnapshot SetProcessSetting(ProductionPlanSnapshot plan, PlanProcessSetting setting)
+        public static ProductionPlanSnapshot SetStandardProcessSetting(ProductionPlanSnapshot plan, PlanStandardProcessSetting setting)
         {
             // 既定に戻した工程は持たない（自動は保存しない）
             // A process returned to default is dropped (auto is never pinned)
-            var processes = plan.Processes.Where(p => !p.Material.Equals(setting.Material)).ToList();
+            var processes = plan.StandardProcesses.Where(p => !p.Material.Equals(setting.Material)).ToList();
             if (!setting.IsDefault) processes.Add(setting);
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, processes, plan.RegenerationSettings, plan.NodePositions);
         }
 
         internal static ProductionPlanSnapshot SetBelt(ProductionPlanSnapshot plan, PlanBeltChoice belt)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.Processes, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
 
-        public static ProductionPlanSnapshot SetNodePosition(ProductionPlanSnapshot plan, MaterialKey material, Vector2 position)
+        // 通常は素材、再生は工程キーで保存
+        // Store modules by material for standard processes and by process key for regeneration.
+        public static ProductionPlanSnapshot SetModules(ProductionPlanSnapshot plan, ProcessKey owner, IReadOnlyList<Guid> modules)
         {
-            var nodes = plan.NodePositions.Where(n => !n.Material.Equals(material)).Append(new PlanNodePosition(material, position)).ToList();
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
+            switch (owner)
+            {
+                case StandardProcessKey standard:
+                    var current = plan.GetStandardProcessSetting(standard.Material);
+                    return SetStandardProcessSetting(plan, new PlanStandardProcessSetting(standard.Material, current.Machine, modules, current.Endpoint));
+                case RegenerationProcessKey regeneration:
+                    var settings = plan.RegenerationSettings.Where(setting => !setting.Key.Equals(regeneration)).ToList();
+                    var updated = new PlanRegenerationSetting(regeneration, modules);
+                    if (!updated.IsDefault) settings.Add(updated);
+                    return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, settings, plan.NodePositions);
+                default:
+                    throw new ArgumentException($"Unknown process key {owner}", nameof(owner));
+            }
         }
 
-        internal static ProductionPlanSnapshot RemoveUnusedPosition(ProductionPlanSnapshot plan, Calculation.ProductionPlanResult graph)
+        public static bool TryMoveNode(ProductionCatalog catalog, ProductionPlanSnapshot plan, ProcessKey process, Vector2 position, out ProductionPlanSnapshot edited, out UiCommandRejectReason reason)
         {
-            // 新しい箱の位置を保存する分だけ、表示中の工程から消えた位置を除く
-            // Free just the position needed by the new node, choosing an item absent from the graph.
-            var nodes = plan.NodePositions.ToList();
-            var stale = nodes.FindIndex(node => !graph.TryGetProcess(node.Material, out _));
-            if (stale < 0) return null; // silent-ok: 全位置が使用中 / 呼出元が件数超過を通知
-            nodes.RemoveAt(stale);
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.Processes, nodes);
+            edited = plan;
+            reason = UiCommandRejectReason.RecipeInvalid;
+            var graph = ProductionPlanCalculator.Calculate(catalog, plan);
+            // silent-ok: 工程が消えた / Edit が拒否理由をログとトーストに出す
+            if (!graph.TryGetProcess(process, out _)) return false;
+
+            var nodes = plan.NodePositions.Where(node => !node.Process.Equals(process)).ToList();
+            nodes.Add(new PlanNodePosition(process, position));
+            // 上限を超えるときだけ、現在のグラフから消えた位置を一件解放する
+            // Free one position absent from the current graph only when the limit is exceeded.
+            if (ProductionPlanValidator.MaxProcesses < nodes.Count)
+            {
+                var stale = nodes.FindIndex(node => !graph.TryGetProcess(node.Process, out _));
+                reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
+                // silent-ok: 全位置が使用中 / Edit が件数超過をログとトーストに出す
+                if (stale < 0) return false;
+                nodes.RemoveAt(stale);
+            }
+
+            edited = new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, nodes);
+            reason = default;
+            return true;
         }
 
         internal static ProductionPlanSnapshot Rename(ProductionPlanSnapshot plan, string name)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.Processes, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, name, plan.Targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
 
         private static ProductionPlanSnapshot With(ProductionPlanSnapshot plan, IReadOnlyList<PlanTarget> targets)
         {
-            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.Processes, plan.NodePositions);
+            return new ProductionPlanSnapshot(plan.PlanGuid, plan.Name, targets, plan.Belt, plan.StandardProcesses, plan.RegenerationSettings, plan.NodePositions);
         }
     }
 }

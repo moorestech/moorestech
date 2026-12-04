@@ -16,7 +16,7 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
     {
         private static readonly ConditionalWeakTable<ProductionCatalog, AutoProcessSelection> AutoSelections = new();
 
-        public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanProcessSetting setting)
+        public static ResolvedProcess Resolve(ProductionCatalog catalog, PlanStandardProcessSetting setting)
         {
             // 「ここで止める」は機械の選択より優先する
             // "Stop here" takes precedence over the machine choice
@@ -64,15 +64,18 @@ namespace Client.Ui.State.ProductionPlanner.Calculation
         {
             // 機械の sortPriority が大きい順 → 1 台あたり毎分出力の多い順 → Guid 順
             // Larger machine sortPriority first, then higher per-machine output, then Guid order
-            var candidates = new List<(ResolvedProcess process, int priority, double perMinute, string key)>();
-            foreach (var recipe in catalog.RecipesProducing(material)) candidates.Add((new RecipeProcess(material, recipe), recipe.Machine.SortPriority, recipe.PerMinutePerMachine(material), recipe.BaseRecipeGuid.ToString()));
-            foreach (var source in catalog.SourcesFor(material)) candidates.Add((new SourceProcess(source), source.Machine.SortPriority, source.PerMinutePerMachine, source.Machine.BlockGuid.ToString()));
-            return candidates
-                .OrderByDescending(c => c.priority)
-                .ThenByDescending(c => c.perMinute)
-                .ThenBy(c => c.key, StringComparer.Ordinal)
-                .Select(c => c.process)
-                .ToList();
+            var candidates = catalog.RecipesProducing(material).Select(recipe => (ResolvedProcess)new RecipeProcess(material, recipe))
+                .Concat(catalog.SourcesFor(material).Select(source => new SourceProcess(source)));
+            return candidates.OrderBy(CandidateRank).ToList();
+
         }
+        // 通常の候補表示と、同じ使用済み品を競う再生の選択で順位を共有する
+        // Share the same ranking for standard candidates and regeneration recipes competing for spent items.
+        internal static (long Priority, double Rate, Guid Id) CandidateRank(ResolvedProcess candidate) => candidate switch
+        {
+            RecipeProcess r => (-(long)r.Recipe.Machine.SortPriority, -r.Recipe.PerMinutePerMachine(r.Material), r.Recipe.BaseRecipeGuid),
+            SourceProcess s => (-(long)s.Source.Machine.SortPriority, -s.Source.PerMinutePerMachine, s.Source.Machine.BlockGuid),
+            _ => throw new ArgumentException("Only unlocked recipes and sources have a candidate rank.", nameof(candidate)),
+        };
     }
 }

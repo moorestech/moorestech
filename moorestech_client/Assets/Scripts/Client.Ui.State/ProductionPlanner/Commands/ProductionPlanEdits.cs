@@ -4,7 +4,6 @@ using Client.Game.InGame.ProductionPlan.Model;
 using Client.Ui.State.Commands;
 using Client.Ui.State.ProductionPlanner.Calculation;
 using Client.Ui.State.ProductionPlanner.Catalog;
-using Client.Ui.State.ProductionPlanner.ViewModel.Side;
 using UnityEngine;
 
 namespace Client.Ui.State.ProductionPlanner.Commands
@@ -70,13 +69,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             ProductionPlanEditing.TryAddTarget(catalog.GetCurrent(), plan, _itemGuid, out var edited, out reason) ? edited : null;
     }
 
-    internal sealed class ChooseMachineEdit : PlanEdit
+    internal sealed class ChooseStandardMachineEdit : PlanEdit
     {
         private readonly MaterialKey _material;
         private readonly ResolvedProcess _candidate;
         private readonly bool _isAuto;
 
-        internal ChooseMachineEdit(MaterialKey material, ResolvedProcess candidate, bool isAuto)
+        internal ChooseStandardMachineEdit(MaterialKey material, ResolvedProcess candidate, bool isAuto)
         {
             _material = material;
             _candidate = candidate;
@@ -92,20 +91,20 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             // 毎回現在の候補から引き、別素材・供給・未解放を手動にしない
             // Resolve against the latest candidates and reject different materials, supply, and locked choices.
             if (_isAuto)
-                return ProductionPlanMachineEdit.Apply(catalog, plan, _material, current, ProcessResolver.ResolveAuto(catalog, _material), AutoMachineChoice.Instance);
+                return ProductionPlanMachineEdit.ApplyStandardChoice(catalog, plan, _material, current, ProcessResolver.ResolveAuto(catalog, _material), AutoMachineChoice.Instance);
             if (_candidate is not (RecipeProcess or SourceProcess) || !_candidate.Material.Equals(_material)) return null;
             var candidate = ProcessResolver.ListCandidates(catalog, _material).FirstOrDefault(value => value.SameChoiceAs(_candidate));
             if (candidate == null) return null;
-            return ProductionPlanMachineEdit.Apply(catalog, plan, _material, current, candidate, ProductionPlanMachineEdit.ManualChoice(candidate));
+            return ProductionPlanMachineEdit.ApplyStandardChoice(catalog, plan, _material, current, candidate, ProductionPlanMachineEdit.StandardManualChoice(candidate));
         }
     }
 
-    internal sealed class SetEndpointEdit : PlanEdit
+    internal sealed class SetStandardEndpointEdit : PlanEdit
     {
         private readonly MaterialKey _material;
         private readonly ProcessEndpoint _endpoint;
 
-        internal SetEndpointEdit(MaterialKey material, ProcessEndpoint endpoint)
+        internal SetStandardEndpointEdit(MaterialKey material, ProcessEndpoint endpoint)
         {
             _material = material;
             _endpoint = endpoint;
@@ -116,35 +115,25 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             reason = UiCommandRejectReason.ProductionPlanInvalid;
             var currentCatalog = catalog.GetCurrent();
             if (!TryGetProcess(plan, currentCatalog, _material, out _)) return null;
-            var current = plan.GetProcessSetting(_material);
-            var edited = ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
+            var current = plan.GetStandardProcessSetting(_material);
+            var edited = ProductionPlanEditing.SetStandardProcessSetting(plan, new PlanStandardProcessSetting(_material, current.Machine, current.ModuleItemGuids, _endpoint));
             return ProductionPlanMachineEdit.TransferRecipeModules(currentCatalog, plan, edited);
         }
     }
 
     internal sealed class CycleModuleEdit : PlanEdit
     {
-        private readonly MaterialKey _material;
+        private readonly ProcessKey _processKey;
         private readonly int _index;
 
-        internal CycleModuleEdit(MaterialKey material, int index)
+        internal CycleModuleEdit(ProcessKey processKey, int index)
         {
-            _material = material;
+            _processKey = processKey;
             _index = index;
         }
 
-        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalogLookup, out UiCommandRejectReason reason)
-        {
-            var catalog = catalogLookup.GetCurrent();
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
-            if (!TryGetProcess(plan, catalog, _material, out var process) || !ProcessMachineMath.TryGetMachine(process.Process, out var machine)) return null;
-            var slots = ProductionPlanMachineEdit.CappedSlots(machine);
-            if (_index < 0 || slots <= _index) return null;
-            var owner = process.EquipmentOwner;
-            var current = plan.GetProcessSetting(owner);
-            var modules = ModuleSlotCycle.Next(current.ModuleItemGuids, _index, slots, machine.AllowQualityModule, catalog.Modules);
-            return ProductionPlanEditing.SetProcessSetting(plan, new PlanProcessSetting(owner, current.Machine, modules, current.Endpoint));
-        }
+        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason) =>
+            ProductionPlanMachineEdit.TryCycleModule(catalog.GetCurrent(), plan, _processKey, _index, out var edited, out reason) ? edited : null;
     }
 
     internal sealed class SetBeltEdit : PlanEdit
@@ -165,24 +154,16 @@ namespace Client.Ui.State.ProductionPlanner.Commands
 
     internal sealed class MoveNodeEdit : PlanEdit
     {
-        private readonly MaterialKey _material;
+        private readonly ProcessKey _processKey;
         private readonly Vector2 _position;
 
-        internal MoveNodeEdit(MaterialKey material, Vector2 position)
+        internal MoveNodeEdit(ProcessKey processKey, Vector2 position)
         {
-            _material = material;
+            _processKey = processKey;
             _position = position;
         }
 
-        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason)
-        {
-            reason = UiCommandRejectReason.ProductionPlanInvalid;
-            var graph = ProductionPlanCalculator.Calculate(catalog.GetCurrent(), plan);
-            if (!graph.TryGetProcess(_material, out _)) return null;
-            var edited = ProductionPlanEditing.SetNodePosition(plan, _material, _position);
-            if (edited.NodePositions.Count <= global::Game.ProductionPlan.ProductionPlanValidator.MaxProcesses) return edited;
-            reason = UiCommandRejectReason.ProductionPlanNodePositionsFull;
-            return ProductionPlanEditing.RemoveUnusedPosition(edited, graph);
-        }
+        internal override ProductionPlanSnapshot Apply(ProductionPlanSnapshot plan, IProductionCatalogLookup catalog, out UiCommandRejectReason reason) =>
+            ProductionPlanEditing.TryMoveNode(catalog.GetCurrent(), plan, _processKey, _position, out var edited, out reason) ? edited : null;
     }
 }

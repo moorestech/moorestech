@@ -31,12 +31,32 @@ namespace Client.Ui.State.ProductionPlanner.ViewModel
             // BigInteger は double が保持する整数の全桁を十進表記にする
             // BigInteger preserves every represented integer digit in decimal notation
             var count = double.IsFinite(ceiling) ? new BigInteger(ceiling).ToString(culture) : ceiling.ToString(culture);
-            var detail = exact.ToString(1e15 <= exact ? "G17" : "0.0", culture);
-            if (exact >= 1e15 && exact == ceiling) detail = count;
-            else if (Math.Ceiling(double.Parse(detail, culture)) != ceiling)
-                detail = exact.ToString("R", culture);
+            var detail = !double.IsFinite(exact) ? exact.ToString(culture) : 1e15 <= exact ? (exact == ceiling ? count : exact.ToString("G17", culture)) : ShortDetail();
             var parameters = new[] { new LocalizationTextParam("count", count), new LocalizationTextParam("exact", detail) };
             return new UiText(LocalizationKeys.Ui.ProductionPlanner.MachineCount, parameters);
+
+            #region Internal
+
+            string ShortDetail()
+            {
+                // 小数1桁→2桁の順に、切り上げ台数と食い違わない短い方を採る
+                // Take 1 then 2 decimals, whichever first agrees with the rounded-up count
+                var whole = (decimal)Math.Floor(exact);
+                var fraction = (decimal)(exact - (double)whole);
+                foreach (var format in new[] { "0.0", "0.00" })
+                {
+                    var roundedFraction = decimal.Parse(fraction.ToString(format, culture), culture);
+                    if (decimal.Ceiling(whole + roundedFraction) != (decimal)ceiling) continue;
+                    var integral = whole + decimal.Truncate(roundedFraction);
+                    return integral.ToString("0", culture) + (roundedFraction % 1m).ToString(format, culture).Substring(1);
+                }
+
+                // 2桁でも整数に丸まるわずかな超過は「整数＋0.01」と出す
+                // A tiny excess that still rounds to an integer at 2 decimals reads as integer + 0.01
+                return whole.ToString("0", culture) + ".01";
+            }
+
+            #endregion
         }
 
         // 整数は整数で、それ以外は小数2桁まで

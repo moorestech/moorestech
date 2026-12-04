@@ -86,6 +86,13 @@
     white-space: normal;
 }
 
+.plan-side__candidate-formula {
+    align-self: stretch;
+    min-width: 0;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
 .plan-side__auto-badge {
     margin-left: var(--mantine-spacing-xs);
     font-size: var(--mantine-font-size-xs);

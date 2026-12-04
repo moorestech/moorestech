@@ -14,8 +14,11 @@ namespace Game.ProductionPlan
         [JsonProperty("name", Required = Required.Always)] public string Name;
         [JsonProperty("targets", Required = Required.Always)] public List<ProductionPlanTargetJsonObject> Targets;
         [JsonProperty("belt", Required = Required.Always)] public ProductionPlanBeltJsonObject Belt;
-        [JsonProperty("processes", Required = Required.Always)] public List<ProductionPlanProcessJsonObject> Processes;
-        [JsonProperty("nodePositions", Required = Required.Always)] public List<ProductionPlanNodePositionJsonObject> NodePositions;
+        [JsonProperty("processes", Required = Required.Always)] public List<ProductionPlanStandardProcessJsonObject> StandardProcesses;
+        [JsonProperty("nodePositions", Required = Required.Always)] public List<ProductionPlanStandardNodePositionJsonObject> StandardNodePositions;
+
+        [JsonProperty("regenerationProcesses", Required = Required.Always)] public List<ProductionPlanRegenerationProcessJsonObject> RegenerationProcesses;
+        [JsonProperty("regenerationNodePositions", Required = Required.Always)] public List<ProductionPlanRegenerationNodePositionJsonObject> RegenerationNodePositions;
 
         // 検証済みの計画でだけ読む（検証は Guid の形を確かめる）
         // Read only on validated plans (validation checks the Guid shape)
@@ -28,8 +31,10 @@ namespace Game.ProductionPlan
             var copy = (ProductionPlanJsonObject)MemberwiseClone();
             copy.Targets = Targets.ConvertAll(target => target.Copy());
             copy.Belt = Belt.Copy();
-            copy.Processes = Processes.ConvertAll(process => process.Copy());
-            copy.NodePositions = NodePositions.ConvertAll(node => node.Copy());
+            copy.StandardProcesses = StandardProcesses.ConvertAll(process => process.Copy());
+            copy.StandardNodePositions = StandardNodePositions.ConvertAll(node => node.Copy());
+            copy.RegenerationProcesses = RegenerationProcesses.ConvertAll(process => process.Copy());
+            copy.RegenerationNodePositions = RegenerationNodePositions.ConvertAll(node => node.Copy());
             return copy;
         }
 
@@ -38,14 +43,18 @@ namespace Game.ProductionPlan
         {
         }
 
-        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt, List<ProductionPlanProcessJsonObject> processes, List<ProductionPlanNodePositionJsonObject> nodePositions)
+        public ProductionPlanJsonObject(Guid planGuid, string name, List<ProductionPlanTargetJsonObject> targets, ProductionPlanBeltJsonObject belt,
+            List<ProductionPlanStandardProcessJsonObject> standardProcesses, List<ProductionPlanStandardNodePositionJsonObject> standardNodePositions,
+            List<ProductionPlanRegenerationProcessJsonObject> regenerationProcesses, List<ProductionPlanRegenerationNodePositionJsonObject> regenerationNodePositions)
         {
             PlanGuidStr = planGuid.ToString();
             Name = name;
             Targets = targets;
             Belt = belt;
-            Processes = processes;
-            NodePositions = nodePositions;
+            StandardProcesses = standardProcesses;
+            StandardNodePositions = standardNodePositions;
+            RegenerationProcesses = regenerationProcesses;
+            RegenerationNodePositions = regenerationNodePositions;
         }
     }
 }

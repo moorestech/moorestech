@@ -14,7 +14,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
     /// 工程ごとの手動設定（機械・モジュール・ここで止める）。既定のままの工程は保存しない
     /// Per-process manual settings (machine, modules, stop here); processes left at default are not stored
     /// </summary>
-    public sealed class PlanProcessSetting
+    public sealed class PlanStandardProcessSetting
     {
         public MaterialKey Material { get; }
         public PlanMachineChoice Machine { get; }
@@ -23,7 +23,7 @@ namespace Client.Game.InGame.ProductionPlan.Model
         public IReadOnlyList<Guid> ModuleItemGuids { get; }
         public ProcessEndpoint Endpoint { get; }
 
-        public PlanProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)
+        public PlanStandardProcessSetting(MaterialKey material, PlanMachineChoice machine, IReadOnlyList<Guid> moduleItemGuids, ProcessEndpoint endpoint)
         {
             Material = material;
             Machine = machine;
@@ -31,9 +31,9 @@ namespace Client.Game.InGame.ProductionPlan.Model
             Endpoint = endpoint;
         }
 
-        public static PlanProcessSetting Default(MaterialKey material)
+        public static PlanStandardProcessSetting Default(MaterialKey material)
         {
-            return new PlanProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            return new PlanStandardProcessSetting(material, AutoMachineChoice.Instance, Array.Empty<Guid>(), ProcessEndpoint.Produce);
         }
 
         // 全部空の枠も既定に数える（枠を一巡して空へ戻した工程を保存から外すため）

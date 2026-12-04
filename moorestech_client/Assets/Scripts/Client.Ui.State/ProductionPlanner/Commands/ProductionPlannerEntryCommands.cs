@@ -16,8 +16,8 @@ using UnityEngine;
 namespace Client.Ui.State.ProductionPlanner.Commands
 {
     /// <summary>
-    /// 選択中または新規の計画が対象／毎分10の目標を追加して画面を開く
-    /// Use the selected plan or a new one / Add a target at 10 per minute and open the planner
+    /// 品目指定時は選択中または新規の計画に毎分10を追加
+    /// Add a target at 10 per minute to the selected or new plan when an item is specified.
     /// </summary>
     public sealed class ProductionPlannerEntryCommands : IProductionPlannerEntryCommands
     {
@@ -31,7 +31,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
         private readonly IUiCommandResultToaster _toaster;
 
         private Guid _unconfirmedCreateGuid;
-        private Guid _lastItem;
+        private Guid? _lastItem;
         private CancellationToken _lastLifetime;
         private ulong _lastOperation;
         private bool _hasPendingOperation;
@@ -51,14 +51,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             var itemGuid = MasterHolder.ItemMaster.GetItemGuid(itemId);
             // 同じ入口の連打だけをまとめる。別品目は順に受け、最後の操作だけが遷移を行う
             // Coalesce repeated clicks on the same item. Queue distinct items and let only the last open the planner.
-            if (_hasPendingOperation && _lastItem == itemGuid && _lastLifetime == lifetime)
-            {
-                Debug.Log($"[{CommandName}] entry edit already pending for {itemGuid}");
-                return;
-            }
-            _lastItem = itemGuid;
-            _lastLifetime = lifetime;
-            _hasPendingOperation = true;
+            if (!BeginEntry(itemGuid, lifetime)) return;
             Run().Forget();
 
             #region Internal
@@ -96,7 +89,7 @@ namespace Client.Ui.State.ProductionPlanner.Commands
                     plan = exists ? plan : EmptyPlan(planGuid);
                     var canOpen = await TryAddTargetOrOpenFullPlan(plan, itemGuid, exists);
                     if (!StillAtOrigin() || !canOpen) return; // silent-ok: 失敗は通知済み・入口を離れた / トーストか現在の画面
-                    if (operation == _lastOperation) Open(planGuid);
+                    if (operation == _lastOperation && RequestPlannerTransition()) _session.SelectPlan(planGuid);
                 }
                 finally
                 {
@@ -107,6 +100,46 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             }
 
             #endregion
+        }
+
+        public void OpenPlanner(CancellationToken lifetime)
+        {
+            if (!BeginEntry(null, lifetime)) return;
+            Run().Forget();
+
+            #region Internal
+
+            async UniTaskVoid Run()
+            {
+                var operation = ++_lastOperation;
+                try
+                {
+                    // 追加を含む先行操作が終わるまで遷移しない。後続があれば最後の入口が遷移する
+                    // Wait for earlier edits and let only the latest entry perform the transition.
+                    using var turn = await _store.EnterEdit(Guid.Empty);
+                    if (operation == _lastOperation && !lifetime.IsCancellationRequested && await EnsureList(lifetime) && operation == _lastOperation)
+                        RequestPlannerTransition();
+                }
+                finally
+                {
+                    if (operation == _lastOperation) _hasPendingOperation = false;
+                }
+            }
+
+            #endregion
+        }
+
+        private bool BeginEntry(Guid? item, CancellationToken lifetime)
+        {
+            if (_hasPendingOperation && _lastItem == item && _lastLifetime == lifetime)
+            {
+                Debug.Log($"[{CommandName}] entry already pending for {item}");
+                return false;
+            }
+            _lastItem = item;
+            _lastLifetime = lifetime;
+            _hasPendingOperation = true;
+            return true;
         }
 
         private Guid PendingCreateGuid()
@@ -152,10 +185,13 @@ namespace Client.Ui.State.ProductionPlanner.Commands
             return ProductionPlanEditing.CreateEmpty(planGuid, name);
         }
 
-        private void Open(Guid planGuid)
+        // 閲覧と目標追加で遷移拒否のトーストを共有
+        // Share the transition refusal toast between viewing and adding a target.
+        private bool RequestPlannerTransition()
         {
-            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) _session.SelectPlan(planGuid);
-            else _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            if (_requester.RequestTransition(UIStateEnum.ProductionPlanner)) return true;
+            _toaster.Report(CommandName, UiCommandRejected.Of(UiCommandRejectReason.ProductionPlanRequestFailed));
+            return false;
         }
     }
 }

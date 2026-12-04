@@ -21,10 +21,10 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Miner, Silicon, 60) });
             var plan = Plan(new[] { Target(Dust, 10), Target(Slag, 10) }, new[]
             {
-                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
-                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
             });
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationRuns.None.Flows);
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
 
             Assert.AreEqual(DemandSolveStatus.Converged, solution.Status);
@@ -44,11 +44,11 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var recipe = BuildRecipe(SmeltRecipe, Furnace, 1d, new[] { Amount(Ingot, 1) }, new[] { Amount(Ingot, 2) });
             var catalog = BuildCatalog(new[] { recipe }, Array.Empty<ProductionSource>());
             var targets = new[] { Target(Ingot, 10d) };
-            var automatic = ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanProcessSetting>()));
+            var automatic = ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, automatic.Status);
             Assert.IsTrue(automatic.Processes.Single().IsAutoCycleFallback);
 
-            var choice = new PlanProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
+            var choice = new PlanStandardProcessSetting(Ingot, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce);
             var manual = ProductionPlanCalculator.Calculate(catalog, Plan(targets, new[] { choice }));
             Assert.AreEqual(DemandSolveStatus.Converged, manual.Status);
             Assert.IsFalse(manual.Processes.Single().IsAutoCycleFallback);
@@ -57,7 +57,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
         [Test]
         public void 最小の正の目標で原料と設備とベルトが消えない()
         {
-            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, double.Epsilon) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(OreChain(), Plan(new[] { Target(Ingot, double.Epsilon) }, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.AreEqual(3, result.Processes.Count);
             foreach (var process in result.Processes)
@@ -87,9 +87,9 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var recipe = BuildRecipe(SmeltRecipe, Furnace, 0.4d, new[] { Amount(Ore, 1) }, outputs);
             var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, 60) });
             var targets = shared ? new[] { Target(Ingot, 1), Target(Slag, demand) } : new[] { Target(Ingot, demand) };
-            var plan = Plan(targets, Array.Empty<PlanProcessSetting>());
+            var plan = Plan(targets, Array.Empty<PlanStandardProcessSetting>());
             var result = ProductionPlanCalculator.Calculate(catalog, plan);
-            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan));
+            var solution = DemandSolver.Solve(plan.Targets, new ProcessTable(catalog, plan), RegenerationRuns.None.Flows);
 
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.AreEqual(400d / 3d, solution.RunRate[Ingot]);
@@ -99,7 +99,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             if (shared)
             {
                 Assert.IsTrue(result.TryGetProcess(Slag, out var byproduct));
-                Assert.AreEqual(Ingot, byproduct.EquipmentOwner);
+                Assert.AreEqual(ProcessKey.Standard(Ingot), byproduct.ModuleOwner);
                 Assert.AreEqual(0d, byproduct.MachineCountCeiling);
                 Assert.AreEqual(demand, solution.ByproductCredit[Slag]);
             }
@@ -116,7 +116,7 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var demand = above ? NextPositiveDouble(capacity) : capacity;
             var recipe = BuildRecipe(SmeltRecipe, Furnace, seconds, new[] { Amount(Ore, 1) }, new[] { Amount(Ingot, output) });
             var catalog = BuildCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, 60) });
-            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, demand) }, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ingot, demand) }, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(DemandSolveStatus.Converged, result.Status);
             Assert.IsTrue(result.TryGetProcess(Ingot, out var process));
             Assert.AreEqual(expected, process.MachineCountCeiling);
@@ -141,8 +141,8 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var catalog = BuildCatalog(recipes, new[] { new ProductionSource(Miner, Ore, 60), new ProductionSource(Miner, Silicon, 60) });
             var settings = new[]
             {
-                new PlanProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
-                new PlanProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Dust, new ManualRecipeChoice(CrushRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
+                new PlanStandardProcessSetting(Slag, new ManualRecipeChoice(SmeltRecipe), Array.Empty<Guid>(), ProcessEndpoint.Produce),
             };
             var demand = above ? NextPositiveDouble(capacity) : capacity;
             var plan = Plan(new[] { Target(Dust, 1), Target(Slag, 10), Target(Ingot, demand), Target(Graphene, 1) }, settings);
@@ -169,13 +169,13 @@ namespace Client.Tests.Ui.State.ProductionPlanner.Calculation
             var catalog = new ProductionCatalog(new[] { recipe }, new[] { new ProductionSource(Miner, Ore, extractionCapacity) },
                 new[] { Belt(1, 0, craftCapacity) }, Array.Empty<ProductionModule>(), 1, Array.Empty<Guid>());
             var targets = new[] { Target(Ingot, Demand(craftCapacity)) };
-            var result = ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanProcessSetting>()));
+            var result = ProductionPlanCalculator.Calculate(catalog, Plan(targets, Array.Empty<PlanStandardProcessSetting>()));
             Assert.IsTrue(result.TryGetProcess(Ingot, out var ingot));
             Assert.AreEqual(requiredCount, ingot.MachineCountCeiling);
             Assert.AreEqual(requiredCount * 30d, ingot.Power.ElectricWatts);
             Assert.AreEqual(requiredCount, ((ItemBeltLoad)result.Edges.Single().Belt).Belts);
 
-            var extraction = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ore, Demand(extractionCapacity)) }, Array.Empty<PlanProcessSetting>()));
+            var extraction = ProductionPlanCalculator.Calculate(catalog, Plan(new[] { Target(Ore, Demand(extractionCapacity)) }, Array.Empty<PlanStandardProcessSetting>()));
             Assert.AreEqual(requiredCount, extraction.Processes.Single().MachineCountCeiling);
 
             #region Internal
