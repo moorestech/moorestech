@@ -146,7 +146,7 @@ namespace Game.Block.Blocks.GearToElectric
             BlockException.CheckDestroy(this);
 
             var detail = new GearToElectricGeneratorBlockStateDetail(new ElectricPower(_generationTracker.SuppliedPower), _generationTracker.State);
-            return new[] { new BlockStateDetail(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
+            return new[] { new BlockStateDetail(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.Everyone) };
         }
 
         public object GetSaveState()

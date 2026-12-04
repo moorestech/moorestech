@@ -147,7 +147,7 @@ namespace Client.Game.InGame.Block
         // Overwrites the held state item by item with the arrived items, then passes the merged whole to every processor; exceptions are not isolated here (ADR 0091)
         internal void ApplyBlockState(BlockStateMessagePack state)
         {
-            _heldBlockState.Merge(state);
+            if (!_heldBlockState.TryMerge(state)) return;
 
             // 全項目を1回受け取るまでは状態処理を呼ばない(変わった項目だけが先に届いても、項目の欠けた状態を渡さない)
             // No state processor runs until one full state has arrived (items-only arrivals must not hand processors a state with items missing)
@@ -162,6 +162,8 @@ namespace Client.Game.InGame.Block
 
             _onBlockStateChanged.OnNext(_heldBlockState.State);
         }
+        public void BeginOpenScreenState() => _heldBlockState.BeginOpenScreen();
+        public void EndOpenScreenState() => _heldBlockState.EndOpenScreen();
         public TBlockState GetStateDetail<TBlockState>(string stateKey)
         {
             return _heldBlockState.State.GetStateDetail<TBlockState>(stateKey);

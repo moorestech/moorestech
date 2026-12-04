@@ -146,7 +146,7 @@ namespace Client.Tests.Block
 
         private static BlockStateMessagePack State<T>(string key, T detail)
         {
-            return new BlockStateMessagePack(new BlockState(new Dictionary<string, byte[]> { [key] = MessagePackSerializer.Serialize(detail) }), Vector3Int.zero);
+            return new BlockStateMessagePack(new BlockState(new Dictionary<string, byte[]> { [key] = MessagePackSerializer.Serialize(detail) }, new HashSet<string>()), Vector3Int.zero);
         }
     }
 }

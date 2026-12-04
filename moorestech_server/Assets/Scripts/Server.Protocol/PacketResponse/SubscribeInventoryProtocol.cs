@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Game.PlayerInventory.Interface.Subscription;
 using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
+using Server.Event.EventReceive;
 using Server.Util.MessagePack;
 
 namespace Server.Protocol.PacketResponse
@@ -15,10 +16,12 @@ namespace Server.Protocol.PacketResponse
     {
         public const string ProtocolTag = "va:invSubscribe";
         private readonly IInventorySubscriptionStore _inventorySubscriptionStore;
+        private readonly ChangeBlockStateEventPacket _changeBlockStateEventPacket;
         
         public SubscribeInventoryProtocol(ServiceProvider serviceProvider)
         {
             _inventorySubscriptionStore = serviceProvider.GetService<IInventorySubscriptionStore>();
+            _changeBlockStateEventPacket = serviceProvider.GetService<ChangeBlockStateEventPacket>();
         }
         
         public ProtocolMessagePackBase GetResponse(byte[] payload, int requesterPlayerId)
@@ -31,6 +34,10 @@ namespace Server.Protocol.PacketResponse
             if (data.IsSubscribe)
             {
                 _inventorySubscriptionStore.Subscribe(requesterPlayerId, identifier);
+
+                // ブロックの画面を開いた合図でもある。画面用のブロック状態の現在値を、このtickの末尾にこの人へ送る
+                // This is also the cue that a block screen opened; the current open-screen block state goes to this player at this tick's end
+                if (identifier is BlockInventorySubInventoryIdentifier blockIdentifier) _changeBlockStateEventPacket.QueueOpenScreenStateForPlayer(requesterPlayerId, blockIdentifier.Position);
             }
             else
             {

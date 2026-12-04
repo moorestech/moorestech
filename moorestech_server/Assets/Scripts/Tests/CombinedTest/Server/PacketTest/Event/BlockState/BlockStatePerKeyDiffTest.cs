@@ -39,7 +39,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
 
         private static BlockState State(byte a, byte b)
         {
-            return new BlockState(new Dictionary<string, byte[]> { ["ItemA"] = new[] { a }, ["ItemB"] = new[] { b } });
+            return new BlockState(new Dictionary<string, byte[]> { ["ItemA"] = new[] { a }, ["ItemB"] = new[] { b } }, new HashSet<string>());
         }
 
         [Test]
@@ -123,7 +123,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             packet.QueueChangedState((State(1, 1), blockData));
 
             LogAssert.Expect(LogType.Error, new Regex("stopped reporting state item 'ItemB'"));
-            packet.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["ItemA"] = new byte[] { 1 } }), blockData));
+            packet.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["ItemA"] = new byte[] { 1 } }, new HashSet<string>()), blockData));
             EventTestUtil.CommitBlockStates();
             sink.TakeAll();
         }

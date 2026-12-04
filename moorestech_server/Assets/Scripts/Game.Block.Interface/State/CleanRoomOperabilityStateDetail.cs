@@ -23,7 +23,7 @@ namespace Game.Block.Interface.State
 
         public static BlockStateDetail CreateState(CleanRoomOperability operability)
         {
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(new CleanRoomOperabilityStateDetail(operability)));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(new CleanRoomOperabilityStateDetail(operability)), BlockStateDelivery.Everyone);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

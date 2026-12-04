@@ -26,8 +26,12 @@ namespace Game.Block.Blocks
         private readonly Subject<BlockState> _onBlockStateChange = new();
         private readonly List<IUpdatableBlockComponent> _updatableComponents;
         private readonly List<IBlockStateDetail> _blockStateDetails;
-        
-        
+
+        // 画面を開いている人にだけ配る項目の名前。項目の集合はブロックの寿命中変わらないので1個だけ持ち、GetBlockState のたびに作らない(稼働中の機械の数だけ毎tick呼ばれる)
+        // Names of the items delivered only to open screens; the item set never changes during the block's life, so one instance is kept instead of one per GetBlockState (called every tick per running machine)
+        private readonly HashSet<string> _openScreenOnlyKeys = new();
+
+
         public BlockSystem(BlockInstanceId blockInstanceId, Guid blockGuid, List<IBlockComponent> blockComponents, BlockPositionInfo blockPositionInfo)
         {
             BlockInstanceId = blockInstanceId;
@@ -61,11 +65,13 @@ namespace Game.Block.Blocks
                     if (!detailStates.TryAdd(detail.Key, detail.Value))
                     {
                         Debug.LogError($"同一キーのステート詳細が既に存在します。重複キー:{detail.Key}, \nブロック:{BlockMasterElement.Name} Position:{BlockPositionInfo.OriginalPos} InstanceId:{BlockInstanceId}");
+                        continue;
                     }
+                    if (detail.Delivery == BlockStateDelivery.OpenScreenOnly) _openScreenOnlyKeys.Add(detail.Key);
                 }
             }
-            
-            return new BlockState(detailStates);
+
+            return new BlockState(detailStates, _openScreenOnlyKeys);
         }
         
         public Dictionary<string, object> GetSaveState()

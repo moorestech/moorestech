@@ -21,7 +21,7 @@ namespace Game.Block.Blocks.TrainRail
         public static BlockStateDetail CreateState(string stationName)
         {
             var detail = new TrainStationNameStateDetail(stationName);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(detail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.Everyone);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

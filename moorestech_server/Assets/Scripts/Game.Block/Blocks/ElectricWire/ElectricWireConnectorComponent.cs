@@ -144,7 +144,7 @@ namespace Game.Block.Blocks.ElectricWire
             // Serialize and return wire connection information
             var stateDetail = new ElectricWireStateDetail(ConnectionLinePartnerMessagePack.CreateArray(_wireConnections));
             var bytes = MessagePackSerializer.Serialize(stateDetail);
-            return new[] { new BlockStateDetail(ElectricWireStateDetail.BlockStateDetailKey, bytes) };
+            return new[] { new BlockStateDetail(ElectricWireStateDetail.BlockStateDetailKey, bytes, BlockStateDelivery.Everyone) };
         }
 
         #endregion

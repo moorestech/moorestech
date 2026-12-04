@@ -124,7 +124,7 @@ namespace Game.Block.Blocks.Pump
 
             return new[]
             {
-                new BlockStateDetail(CommonMachineBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(common)),
+                new BlockStateDetail(CommonMachineBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(common), BlockStateDelivery.OpenScreenOnly),
                 PumpStateDetailFactory.CreatePumpDetail(_entries),
             };
         }

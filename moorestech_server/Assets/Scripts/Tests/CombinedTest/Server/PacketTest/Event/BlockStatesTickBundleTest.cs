@@ -40,8 +40,8 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
 
             // 2ブロックへ同じtick内に状態を溜める
             // Queue states for two blocks within the same tick
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }), world.GetOriginPosBlock(firstPos)));
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }), world.GetOriginPosBlock(secondPos)));
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }, new HashSet<string>()), world.GetOriginPosBlock(firstPos)));
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }, new HashSet<string>()), world.GetOriginPosBlock(secondPos)));
             Assert.AreEqual(0, sink.Events.Count(e => e.Tag == ChangeBlockStateEventPacket.EventTag), "tick末尾まで送られないべき");
 
             GameUpdater.UpdateOneTick();
@@ -72,7 +72,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             // Change 1→2→1; the last equals the first, but the 2 in between makes all three queued
             foreach (var dummy in new byte[] { 1, 2, 1 })
             {
-                changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new[] { dummy } }), world.GetOriginPosBlock(pos)));
+                changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new[] { dummy } }, new HashSet<string>()), world.GetOriginPosBlock(pos)));
             }
             GameUpdater.UpdateOneTick();
 
@@ -114,7 +114,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             // Also carry the machine's real items (the item set changing during the block's life logs an error)
             var blockData = world.GetOriginPosBlock(pos);
             var details = new Dictionary<string, byte[]>(blockData.Block.GetBlockState().CurrentStateDetails) { ["dummy"] = new byte[] { 1 } };
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(details), blockData));
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(details, new HashSet<string>()), blockData));
             world.RemoveBlock(pos, BlockRemoveReason.ManualRemove);
             GameUpdater.UpdateOneTick();
 
@@ -139,8 +139,8 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             GameUpdater.UpdateOneTick();
             sink.TakeAll();
 
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 3 } }), world.GetOriginPosBlock(firstPos)));
-            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 4 } }), world.GetOriginPosBlock(secondPos)));
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 3 } }, new HashSet<string>()), world.GetOriginPosBlock(firstPos)));
+            changeBlockStateEventPacket.QueueChangedState((new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 4 } }, new HashSet<string>()), world.GetOriginPosBlock(secondPos)));
             GameUpdater.UpdateOneTick();
 
             // 受信側の型で読めて、中身が溜めた状態と一致する

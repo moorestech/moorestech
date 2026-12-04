@@ -138,7 +138,7 @@ namespace Game.Block.Blocks.Pump
             // A pump is output-only, so it publishes zero input tanks and its inner tank as the single output tank
             var outputTanks = new List<FluidMessagePack> { new(_tank.FluidId, _tank.Amount, _tank.Capacity) };
             var detail = new FluidMachineInventoryStateDetail(new List<FluidMessagePack>(), outputTanks);
-            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
+            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly) };
         }
 
         public bool IsDestroy { get; private set; }

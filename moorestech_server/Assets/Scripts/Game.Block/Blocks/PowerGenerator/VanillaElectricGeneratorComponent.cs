@@ -166,14 +166,14 @@ namespace Game.Block.Blocks.PowerGenerator
             // The operating rate is 1 while burning, and always 1 for infinite power
             var operatingRate = _isInfinityPower || _fuelService.IsBurning ? 1f : 0f;
             var power = new PowerGeneratorStateDetail(GameUpdater.TicksToSeconds(_fuelService.RemainingFuelTicks), GameUpdater.TicksToSeconds(_fuelService.CurrentFuelTotalTicks), operatingRate);
-            var details = new List<BlockStateDetail> { new(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(power)) };
+            var details = new List<BlockStateDetail> { new(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(power), BlockStateDelivery.OpenScreenOnly) };
 
             // 燃料タンクを共通液体詳細でUIへ表示
             // Display the fuel tank in the UI using the shared machine fluid detail
             if (_fuelService.TryGetFuelTank(out var tank))
             {
                 var fluid = new FluidMachineInventoryStateDetail(new List<FluidMessagePack> { tank }, new List<FluidMessagePack>());
-                details.Add(new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(fluid)));
+                details.Add(new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(fluid), BlockStateDelivery.OpenScreenOnly));
             }
             return details.ToArray();
         }

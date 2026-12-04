@@ -21,7 +21,7 @@ namespace Game.Block.Blocks.TrainRail
         public static BlockStateDetail CreateState(TrainPlatformTransferComponent.TransferMode mode)
         {
             var stateDetail = new TrainPlatformTransferStateDetail(mode);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.Everyone);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
