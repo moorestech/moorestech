@@ -1,9 +1,11 @@
+using Client.Game.InGame.BlockSystem.PlaceSystem.Common.ElectricWireAutoConnect;
 using Client.Game.InGame.ColliderStreaming;
 using Client.Game.InGame.ColliderStreaming.Block;
 using Client.Game.InGame.BlockSystem.StateProcessor;
 using Client.Game.InGame.BeltTransport.Network;
 using Client.Game.InGame.FluidNetwork.Network;
 using Client.Game.InGame.Block.GearRotation;
+using Client.Game.InGame.Block.RendererCulling;
 using Client.Game.InGame.GraphicsQuality.Appliers;
 using Client.Game.InGame.Block.Preview;
 using Client.Game.InGame.Block.Preview.PlacementFrame;
@@ -117,6 +119,7 @@ namespace Client.Starter.Registration
             // Holds no polling; it applies the handshake full state and subscribes to place/remove events on construction, so it is resolved once at startup
             builder.Register<WorldDataHandler>(Lifetime.Singleton);
             builder.RegisterEntryPoint<BlockStateEventHandler>();
+            builder.RegisterEntryPoint<ElectricWireBlockGridTracker>();
             builder.Register<ColliderDistanceCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
             builder.RegisterEntryPoint<BlockColliderCullingRegisterService>();
             builder.Register<BlockPreviewRadiusCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
@@ -124,6 +127,8 @@ namespace Client.Starter.Registration
             builder.Register<BlockPreviewEdgeFramePool>(Lifetime.Singleton);
             builder.Register<GearRotationCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
             builder.RegisterEntryPoint<GearRotationCullingRegisterService>();
+            builder.Register<BlockRendererCullingManager>(Lifetime.Singleton).AsSelf().As<ITickable>();
+            builder.RegisterEntryPoint<BlockRendererCullingRegisterService>();
             builder.RegisterEntryPoint<RenderPipelineQualityApplier>();
             builder.RegisterEntryPoint<EffectsQualityApplier>();
             builder.RegisterEntryPoint<PlayerPositionSender>().AsSelf();

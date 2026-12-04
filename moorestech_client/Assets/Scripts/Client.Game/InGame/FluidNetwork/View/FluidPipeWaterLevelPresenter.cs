@@ -18,6 +18,9 @@ namespace Client.Game.InGame.FluidNetwork.View
         // Node index → view; rebuilt per replica assembly, and an index whose object does not exist yet is looked up again until found
         private FluidNetworkReplica _boundReplica;
         private FluidPipeWaterLevelView[] _viewsByNode = Array.Empty<FluidPipeWaterLevelView>();
+        // 表示を探し終えたブロック。表示を持たないブロック(ポンプ・タンク等)へ毎tick子の全探索をしないため、同じブロックの間は引き直さない
+        // The block already searched for a view; blocks without one (pumps, tanks) are not re-searched every tick while the same block stays
+        private BlockGameObject[] _searchedBlockByNode = Array.Empty<BlockGameObject>();
         private int _shownReplicaVersion;
 
         public FluidPipeWaterLevelPresenter(FluidNetworkClientCache cache, BlockGameObjectDataStore blockGameObjectDataStore)
@@ -38,6 +41,7 @@ namespace Client.Game.InGame.FluidNetwork.View
             {
                 _boundReplica = replica;
                 _viewsByNode = new FluidPipeWaterLevelView[network.NodeCount];
+                _searchedBlockByNode = new BlockGameObject[network.NodeCount];
             }
 
             for (var i = 0; i < network.NodeCount; i++)
@@ -56,8 +60,10 @@ namespace Client.Game.InGame.FluidNetwork.View
                 var view = _viewsByNode[nodeIndex];
                 if (view != null) return view;
                 if (!_blockGameObjectDataStore.TryGetBlockGameObject(position, out var block)) return null;
+                if (_searchedBlockByNode[nodeIndex] == block) return null;
                 view = block.GetComponentInChildren<FluidPipeWaterLevelView>(true);
                 _viewsByNode[nodeIndex] = view;
+                _searchedBlockByNode[nodeIndex] = block;
                 return view;
             }
 

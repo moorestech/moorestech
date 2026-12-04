@@ -25,7 +25,7 @@ namespace Client.Game.InGame.BeltTransport.View
 
         public void Remove()
         {
-            _itemObject.Destroy();
+            _itemObject.Remove();
         }
     }
 }

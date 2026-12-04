@@ -105,7 +105,8 @@ namespace Client.Game.InGame.UI.UIState.State
 
             // キー/UI選択を共通3分岐へ
             // Route a digit-key or UI-originated tap into the shared 3-way branch (same slot / different slot / empty slot)
-            var hotbarTapOutcome = _hotbarInputService.ResolveBuildModeTap(out var hotbarTapTransit);
+            HotbarTapOutcome hotbarTapOutcome; UITransitContext hotbarTapTransit;
+            using (PlaceBlockStateProfilerMarkers.HotbarTap.Auto()) hotbarTapOutcome = _hotbarInputService.ResolveBuildModeTap(out hotbarTapTransit);
             switch (hotbarTapOutcome)
             {
                 case HotbarTapOutcome.ExitBuildMode: return hotbarTapTransit;
@@ -126,15 +127,16 @@ namespace Client.Game.InGame.UI.UIState.State
             // TPSのみ右ドラッグで設置照準回転
             // TPS rotates the placement aim only during right-drag
             _cameraPolicyService.UpdateRotationInput();
-            if (_placementTargetPickService.TryPickTargetUnderCursor(isPointerOverUi, out var pickedTarget)) _placeSystemStateController.SetTarget(pickedTarget, PlacementOrigin.NonHotbar);
-            _placeSystemStateController.ManualUpdate();
+            using (PlaceBlockStateProfilerMarkers.PickTarget.Auto())
+                if (_placementTargetPickService.TryPickTargetUnderCursor(isPointerOverUi, out var pickedTarget)) _placeSystemStateController.SetTarget(pickedTarget, PlacementOrigin.NonHotbar);
+            using (PlaceBlockStateProfilerMarkers.PlaceSystem.Auto()) _placeSystemStateController.ManualUpdate();
 
             // カメラ追従の距離カリングだけを駆動する。表示種別は設置対象の購読がプッシュ済み
             // Drive only the camera-following distance culling; the vein kind was already pushed by the target subscription
-            _mapVeinRangeView.ManualUpdate();
+            using (PlaceBlockStateProfilerMarkers.VeinRange.Auto()) _mapVeinRangeView.ManualUpdate();
             // Ctrl+Z判定はサービス内部
             // Ctrl+Z detection lives inside the service
-            _buildUndoService.ManualUpdate();
+            using (PlaceBlockStateProfilerMarkers.Undo.Auto()) _buildUndoService.ManualUpdate();
 
             return null;
         }

@@ -26,6 +26,7 @@ namespace Client.Game.InGame.Block
         // Dictionary for searching by BlockInstanceId
         public IReadOnlyDictionary<BlockInstanceId, BlockGameObject> BlockGameObjectByInstanceIdDictionary => _blockObjectsByInstanceIdDictionary;
         private readonly Dictionary<BlockInstanceId, BlockGameObject> _blockObjectsByInstanceIdDictionary = new();
+        private readonly BlockGameObjectChunkRoots _chunkRoots = new();
 
         public IObservable<BlockGameObject> OnBlockPlaced => _onBlockPlaced;
         private readonly Subject<BlockGameObject> _onBlockPlaced = new();
@@ -83,8 +84,8 @@ namespace Client.Game.InGame.Block
         public void SetActive(bool active)
         {
             gameObject.SetActive(active);
+            _chunkRoots.SetActive(active);
         }
-        
         public void PlaceBlock(Vector3Int blockPosition, BlockId blockId, BlockDirection blockDirection, BlockInstanceId blockInstanceId, bool playPlaceAnimation)
         {
             // すでにブロックがあり、IDが違う場合は新しいブロックに置き換えるために削除する
@@ -110,7 +111,7 @@ namespace Client.Game.InGame.Block
             var pos = SlopeBlockPlaceSystem.GetBlockPositionToPlacePosition(blockPosition, blockDirection, blockId);
             var rot = blockDirection.GetRotation();
 
-            var block = ClientContext.BlockGameObjectPrefabContainer.CreateBlock(blockId, pos, rot, transform, blockPosition, blockDirection, blockInstanceId);
+            var block = ClientContext.BlockGameObjectPrefabContainer.CreateBlock(blockId, pos, rot, _chunkRoots.GetRoot(blockPosition), blockPosition, blockDirection, blockInstanceId);
             if (playPlaceAnimation)
             {
                 // 単発の配置イベントだけ設置アニメーションを再生する
@@ -169,10 +170,9 @@ namespace Client.Game.InGame.Block
 
         public bool IsOverlapPositionInfo(BlockPositionInfo target)
         {
-            foreach (var block in _blockObjectsDictionary.Values)
-                if (block.BlockPosInfo.IsOverlap(target))
-                    return true;
-            return false;
+            // 設置プレビューから毎フレーム呼ばれるため、全ブロック走査でなく占有セル索引で対象範囲のセルだけ引く
+            // Called every frame by the placement preview, so look up only the target cells in the occupied-cell index instead of scanning all blocks
+            return OccupiedCells.IsAnyCellOccupied(target);
         }
 
         public BlockFootprintOccupancy GetOccupancy(Vector3Int origin, BlockDirection direction, BlockId blockId)

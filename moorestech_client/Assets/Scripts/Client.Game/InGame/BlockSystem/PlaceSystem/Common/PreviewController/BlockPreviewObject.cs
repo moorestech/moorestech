@@ -17,6 +17,8 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
         public BlockMasterElement BlockMasterElement { get; private set; }
         
         private RendererMaterialReplacerController _rendererMaterialReplacerController;
+        private bool _hasAppliedPlaceableColor;
+        private bool _appliedPlaceable;
         private IBlockPreviewStateProcessor[] _blockPreviewStateProcessors;
         
         public void Initialize(BlockId blockId)
@@ -56,6 +58,11 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
         
         public void SetPlaceableColor(bool isPlaceable)
         {
+            // 色は毎フレーム同じ値で届くため、変わった時だけ全レンダラーのマテリアルへ書く
+            // The color arrives every frame with the same value, so write to every renderer's material only on change
+            if (_hasAppliedPlaceableColor && _appliedPlaceable == isPlaceable) return;
+            _hasAppliedPlaceableColor = true;
+            _appliedPlaceable = isPlaceable;
             var color = isPlaceable ? MaterialConst.PlaceableColor : MaterialConst.NotPlaceableColor;
             _rendererMaterialReplacerController.SetColor(MaterialConst.PreviewColorPropertyName, color);
         }
@@ -67,8 +74,11 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
         
         public void SetTransform(Vector3 pos, Quaternion rotation)
         {
-            transform.position = pos;
-            transform.rotation = rotation;
+            // 毎フレーム同じ位置で届くため、変わった時だけ書く（書くと子の全Transformへ変更が伝わる）
+            // Arrives every frame at the same pose, so write only on change (a write propagates to every child transform)
+            transform.GetPositionAndRotation(out var currentPosition, out var currentRotation);
+            if (currentPosition == pos && currentRotation == rotation) return;
+            transform.SetPositionAndRotation(pos, rotation);
         }
         
         public void Destroy()

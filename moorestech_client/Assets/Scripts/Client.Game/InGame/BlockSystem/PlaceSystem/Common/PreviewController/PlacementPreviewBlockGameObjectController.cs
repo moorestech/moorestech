@@ -12,6 +12,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
         private BlockPlacePreviewObjectPool _blockPlacePreviewObjectPool;
         private readonly List<BlockPreviewObject> _activePreviewBlocks = new();
         
+        private static readonly Unity.Profiling.ProfilerMarker StateDetailMarker = new("Place.Preview.StateDetail");
         public bool IsActive => gameObject.activeSelf;
         
         
@@ -31,7 +32,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
                 _blockPlacePreviewObjectPool.AllDestroy();
             }
             
-            _blockPlacePreviewObjectPool.AllUnUse();
+            _blockPlacePreviewObjectPool.BeginReuse();
             _activePreviewBlocks.Clear();
 
             // プレビューブロックの位置を設定
@@ -47,8 +48,10 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
                 _activePreviewBlocks.Add(previewBlock);
                 previewBlock.SetTransform(pos,rot);
 
-                previewBlock.SetPreviewStateDetail(placeInfo);
+                using (StateDetailMarker.Auto()) previewBlock.SetPreviewStateDetail(placeInfo);
             }
+
+            _blockPlacePreviewObjectPool.EndReuse();
 
             // 可否色は一箇所で塗る
             // Placeable colors are painted in one place

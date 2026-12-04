@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Client.Game.InGame.Block;
 using Client.Game.InGame.BlockSystem.StateProcessor.ConnectionLine;
@@ -21,6 +22,7 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor.ElectricWire
         private readonly HashSet<BlockInstanceId> _currentPartnerIds = new();
 
         private ElectricWireLineView _wireLineView;
+        private byte[] _lastWireBytes;
 
         public void Initialize(BlockGameObject blockGameObject)
         {
@@ -32,9 +34,16 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor.ElectricWire
 
         public void OnChangeState(BlockStateMessagePack blockState)
         {
+            // 機械は毎tick別キーの状態で全体を再送するため、電線部分のバイト列が前回と同じなら復号も表示更新もしない
+            // Machines resend their whole state every tick for other keys, so skip decoding and redraw when the wire bytes are unchanged
+            if (!blockState.CurrentStateDetail.TryGetValue(ElectricWireStateDetail.BlockStateDetailKey, out var wireBytes)) return;
+            // silent-ok: 接続先が前回と同一で反映済み / 接続が変わればバイト列が変わり次のイベントで反映される
+            if (_lastWireBytes != null && wireBytes.AsSpan().SequenceEqual(_lastWireBytes)) return;
+            _lastWireBytes = wireBytes;
+
             // 電力ワイヤーのステートを取得する
             // Get the electric wire state
-            var state = blockState.GetStateDetail<ElectricWireStateDetail>(ElectricWireStateDetail.BlockStateDetailKey);
+            var state = MessagePack.MessagePackSerializer.Deserialize<ElectricWireStateDetail>(wireBytes);
             if (state == null) return;
 
             // 接続先と引いた種類を受け取る

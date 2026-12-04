@@ -125,12 +125,13 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
                 wirePlaceable = false;
                 if (isSelectionChanged) _dragState.DiscardForBlockChange(target.BlockGuid);
 
-                //基本はプレビュー非表示
-                _previewBlockController.SetActive(false);
-
                 // ブロック設置用のrayが当たっているか、当たっていたら設置位置を取得する
                 var holdingBlockMaster = MasterHolder.BlockMaster.GetBlockMaster(target.BlockId);
-                if (!TryGetRayHitBlockPosition(_mainCamera, _dragState.HeightOffset, _currentBlockDirection, holdingBlockMaster, out var cursorCell, out var hitSurfaceType)) { HideConnectPreviews(); return false; }
+                bool isRayHit; Vector3Int cursorCell; PreviewObject.PreviewSurfaceType? hitSurfaceType;
+                using (CommonBlockPlaceProfilerMarkers.RayHit.Auto()) isRayHit = TryGetRayHitBlockPosition(_mainCamera, _dragState.HeightOffset, _currentBlockDirection, holdingBlockMaster, out cursorCell, out hitSurfaceType);
+                // 毎フレーム非表示→表示と切り替えると全プレビューの無効化・有効化が走るため、出さない時だけ隠す（プレビューのColliderは無効なので照準には影響しない）
+                // Toggling off then on every frame re-disables and re-enables every preview, so hide only when nothing is shown (preview colliders are off, so the aim is unaffected)
+                if (!isRayHit) { _previewBlockController.SetActive(false); HideConnectPreviews(); return false; }
 
                 // ドラッグ中は押下時の面種別で通す
                 // A drag keeps the surface kind from its press
@@ -141,15 +142,16 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
 
                 // 列の骨格は地形を混ぜない生のグリッドで決める。地形由来のYを混ぜると水平ドラッグがY軸列と判定される
                 // The run skeleton is decided on the raw grid; a terrain-derived Y would make a horizontal drag look like a Y-axis run
-                var run = CommonBlockPlacePointCalculator.CalculateRun(_dragState.ResolveDragStartCell(cursorCell), cursorCell, _currentBlockDirection, holdingBlockMaster);
+                Run.PlacementRun run;
+                using (CommonBlockPlaceProfilerMarkers.CalculateRun.Auto()) run = CommonBlockPlacePointCalculator.CalculateRun(_dragState.ResolveDragStartCell(cursorCell), cursorCell, _currentBlockDirection, holdingBlockMaster);
 
                 // Yの確定はこの1箇所だけで行う
                 // This is the only place that finalizes Y
-                _groundFollower.FollowGround(run, surfaceKind, holdingBlockMaster.BlockSize, _dragState.HeightOffset);
+                using (CommonBlockPlaceProfilerMarkers.FollowGround.Auto()) _groundFollower.FollowGround(run, surfaceKind, holdingBlockMaster.BlockSize, _dragState.HeightOffset);
 
                 // 重なり判定はY確定後に1度だけ行う
                 // The overlap check runs exactly once, after Y is final
-                _blockPlacePointCalculator.EvaluateExistingBlockCauses(run);
+                using (CommonBlockPlaceProfilerMarkers.EvaluateExisting.Auto()) _blockPlacePointCalculator.EvaluateExistingBlockCauses(run);
 
                 _currentPlaceInfos = run.Cells;
                 var placeCauses = run.BlockCauses;
@@ -157,17 +159,18 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
 
                 // 距離外なら理由のみ出しプレビュー無し
                 // Beyond range, show only the reason and no preview
-                if (!IsPlaceableFromPlayer(placePoint)) { HideConnectPreviews(); feedback.AddTooFar(); return false; }
+                if (!IsPlaceableFromPlayer(placePoint)) { _previewBlockController.SetActive(false); HideConnectPreviews(); feedback.AddTooFar(); return false; }
 
                 _previewBlockController.SetActive(true);
 
                 // プレビュー投入と理由集約
                 // Submit the preview and report terrain sinks and cursor reasons (ADR 0081)
-                var cursorIndex = NormalPlacementPreviewStep.Apply(_previewBlockController, _currentPlaceInfos, placeCauses, placePoint, holdingBlockMaster, feedback);
+                int cursorIndex;
+                using (CommonBlockPlaceProfilerMarkers.PreviewApply.Auto()) cursorIndex = NormalPlacementPreviewStep.Apply(_previewBlockController, _currentPlaceInfos, placeCauses, placePoint, holdingBlockMaster, feedback);
 
                 // 設置可否の評価と色更新
                 // Evaluate placeability and update colors
-                wirePlaceable = _feedbackPipeline.Apply(_currentPlaceInfos, holdingBlockMaster, target.BlockId, _currentBlockDirection, cursorIndex, surfaceKind, _dragState.HeightOffset, feedback);
+                using (CommonBlockPlaceProfilerMarkers.FeedbackPipeline.Auto()) wirePlaceable = _feedbackPipeline.Apply(_currentPlaceInfos, holdingBlockMaster, target.BlockId, _currentBlockDirection, cursorIndex, surfaceKind, _dragState.HeightOffset, feedback);
 
                 return true;
             }

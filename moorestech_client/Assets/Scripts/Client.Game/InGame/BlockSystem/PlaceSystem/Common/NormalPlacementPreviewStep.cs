@@ -14,11 +14,16 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common
     /// </summary>
     public static class NormalPlacementPreviewStep
     {
+        private static readonly Unity.Profiling.ProfilerMarker SetPreviewMarker = new("Place.Preview.SetPreview");
+        private static readonly Unity.Profiling.ProfilerMarker TerrainSinkMarker = new("Place.Preview.TerrainSink");
+        private static readonly Unity.Profiling.ProfilerMarker ReasonMarker = new("Place.Preview.Reasons");
+
         public static int Apply(IPlacementPreviewBlockGameObjectController previewController, List<PlaceInfo> placeInfos, IReadOnlyList<PlacementBlockCause> cellCauses, Vector3Int cursorCell, BlockMasterElement holdingBlockMaster, PlacementFeedback feedback)
         {
-            previewController.SetPreview(placeInfos, holdingBlockMaster);
-            var terrainSinks = PlacementTerrainSinkQuery.DetectSunkCells(placeInfos);
-            return PlacementCellReasonReporter.ApplyTerrainSinksAndReport(placeInfos, cellCauses, cursorCell, terrainSinks, feedback);
+            using (SetPreviewMarker.Auto()) previewController.SetPreview(placeInfos, holdingBlockMaster);
+            List<bool> terrainSinks;
+            using (TerrainSinkMarker.Auto()) terrainSinks = PlacementTerrainSinkQuery.DetectSunkCells(placeInfos);
+            using (ReasonMarker.Auto()) return PlacementCellReasonReporter.ApplyTerrainSinksAndReport(placeInfos, cellCauses, cursorCell, terrainSinks, feedback);
         }
     }
 }

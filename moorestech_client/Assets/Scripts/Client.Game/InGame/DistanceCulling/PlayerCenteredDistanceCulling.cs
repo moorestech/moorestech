@@ -1,4 +1,5 @@
 using System;
+using Unity.Profiling;
 using Client.Game.InGame.Player;
 using UnityEngine;
 
@@ -16,12 +17,16 @@ namespace Client.Game.InGame.DistanceCulling
         private readonly DistanceCullingChunkTable _chunkTable;
         private readonly float _radius;
         private readonly float _reevalMoveDistance;
+        // 用途ごとの再評価コストをProfilerで見分ける
+        // Tells each use's re-evaluation cost apart in the Profiler
+        private readonly ProfilerMarker _reevaluateMarker;
 
         private Vector3 _lastEvalPosition;
         private bool _hasEvaluated;
 
-        internal PlayerCenteredDistanceCulling(PlayerSystemContainer playerSystemContainer, float chunkSize, float radius, float reevalMoveDistance)
+        internal PlayerCenteredDistanceCulling(string profilerName, PlayerSystemContainer playerSystemContainer, float chunkSize, float radius, float reevalMoveDistance)
         {
+            _reevaluateMarker = new ProfilerMarker($"DistanceCulling.{profilerName}");
             _playerSystemContainer = playerSystemContainer;
             _chunkTable = new DistanceCullingChunkTable(chunkSize);
             _radius = radius;
@@ -45,7 +50,7 @@ namespace Client.Game.InGame.DistanceCulling
             _hasEvaluated = true;
             _lastEvalPosition = center;
 
-            _chunkTable.UpdateForCenter(center, _radius);
+            using (_reevaluateMarker.Auto()) _chunkTable.UpdateForCenter(center, _radius);
         }
     }
 }

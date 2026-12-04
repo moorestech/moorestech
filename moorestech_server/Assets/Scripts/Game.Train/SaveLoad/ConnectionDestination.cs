@@ -6,7 +6,7 @@ namespace Game.Train.SaveLoad
     // Vector3Intをシリアライズ可能な構造体に変換する
     // Serialize Vector3Int with a plain struct
     [Serializable]
-    public struct SerializableVector3Int
+    public struct SerializableVector3Int : IEquatable<SerializableVector3Int>
     {
         public int x, y, z;
         public SerializableVector3Int(int x_, int y_, int z_)
@@ -21,6 +21,25 @@ namespace Game.Train.SaveLoad
 
         public static implicit operator Vector3Int(SerializableVector3Int s)
             => new Vector3Int(s.x, s.y, s.z);
+
+        // 型付きの比較を持たないとValueType.Equals(object)に落ち、辞書の照合のたびに箱詰めとリフレクションが走る
+        // Without a typed comparison, ValueType.Equals(object) boxes and uses reflection on every dictionary lookup
+        public bool Equals(SerializableVector3Int other)
+            => x == other.x && y == other.y && z == other.z;
+
+        public override bool Equals(object obj)
+            => obj is SerializableVector3Int other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                var hashCode = x;
+                hashCode = (hashCode * 397) ^ y;
+                hashCode = (hashCode * 397) ^ z;
+                return hashCode;
+            }
+        }
     }
 
     // レールノードを特定するための接続先情報
