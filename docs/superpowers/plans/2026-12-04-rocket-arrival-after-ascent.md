@@ -18,7 +18,7 @@
 6. 打ち上げ中に発射台を撤去すると、積荷（payload）だけが返る。成果は返らない（まだ出ていない）。受け入れ: 撤去テスト。
 7. 初打ち上げの記録（`RocketLaunchHistory.RecordLaunch`）は打ち上げを始めた tick のまま。
 8. セーブは打ち上げ中も `cargoPayload` に積荷を保存し、`cargoMaterials` は空。ロードで打ち上げ中の積荷を復元し、残り時間から上昇を続けて到着する。積荷が今の積荷表に合わない打ち上げ中セーブは、既存と同じく積荷をスロットへ戻して待機にする。
-9. `WorldSaveAllInfo.CurrentVersion` を 14→15 にし、`SaveMigrationStepV14ToV15` で版14の打ち上げ中（`phase`=5）の発射台 state を `phase`=0・`remainingSeconds`=0 に直す。積荷を持つ打ち上げ中 state（版15で書いたもの）には触れない（冪等）。受け入れ: 移行テスト。
+9. `WorldSaveAllInfo.CurrentVersion` を 14→15 にし、`SaveMigrationStepV14ToV15` で版14の打ち上げ中（`phase`=5）の発射台 state を `phase`=0・`remainingSeconds`=0 に直す。打ち上げ中以外の state には触れない（このステップは版14のセーブにだけ走る）。受け入れ: 移行テスト。
 10. クライアントの表示・通信は変えない（`Launching` の段階値5、`loaded` 表示は打ち上げ中 null のまま）。
 
 やらないこと:
@@ -40,8 +40,8 @@
 
 ## 設計検査記録
 
-- 配置検査（spec-architecture-review Phase 1〜2.5）: 未実施
-- Phase 2.6（型閉包・重複・ADR矛盾）: 未実施
+- 配置検査（spec-architecture-review Phase 1〜2.5）: 実施済み / 違反0件・修正0件（備考の silent-ok 欠落2行と古くなるコメント1か所は反映） / 前例は宇宙エレベーターの昇降機と V11ToV12 の移行部品。死活表で変わるのは打ち上げ中の撤去返却だけ（ADR の agent前提）
+- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強1・弱3・第3バケツ1 / 見える差の無い内部の形なので判断記録に agent前提で記録。重複式は `OfSave` に1本化、移行の積荷数条件は削除
 
 ---
 
@@ -73,11 +73,14 @@
 
 ### Task 1: 打ち上げ成果を上昇し終えたときに出す（段階・出力口・撤去返却）
 
+> Task 1 と Task 2 は1つの変更として実装する（Task 1 だけでは打ち上げ中のセーブ・ロードが壊れ、Capture が積荷を書かないため）。Task 1 の終わりはコンパイルとコミットまでで、テストの全 PASS は Task 2 Step 8 でまとめて確かめる。
+
 **Files:**
 - Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/RocketLaunchPadOutputSlots.cs`
 - Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/Stage/LaunchingStage.cs`
 - Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/Stage/ReadyToLaunchStage.cs`
 - Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/RocketLaunchPadProcessorComponent.cs`
+- Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/Stage/RocketLaunchPadStage.cs`（`LoadedRocketStage` 上のコメント「積荷は積載段階だけ…」を「積荷と資材は打ち上げ前の段階だけ、上昇中の積荷は `LaunchingStage` が持つ。残り時間は進行段階だけ」に直す。コードは変えない）
 - Modify: `moorestech_server/Assets/Scripts/Game.Block/Blocks/RocketLaunchPad/Save/RocketLaunchPadStageRestorer.cs`（コンストラクタ呼び出しのコンパイルを通す最小変更のみ。積荷つき復元は Task 2）
 - Test: `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/RocketLaunchPad/RocketLaunchPadStageTest.cs`
 - Test: `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/RocketLaunchPad/RocketLaunchPadLaunchFlowTest.cs`
@@ -293,7 +296,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
 
 （`RunUntilPhase` の上限はテスト用マスタの `launchSeconds` を tick に換算した値より大きくする。値は `RocketLaunchPadTestUtil` と ForUnitTest マスタの発射台 `launchSeconds` を読んで決め、足りなければ上げる。）
 
-さらに同ファイルへ到着時点を固定するテストを足す:
+到着時点を固定するテストは、`RocketLaunchPadLaunchFlowTest.cs` が200行を超えるので新しいファイル `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/RocketLaunchPad/RocketLaunchPadArrivalTimingTest.cs`（namespace・`[SetUp]` のサーバー生成・using は `RocketLaunchPadLaunchFlowTest.cs` と同じ形）に置く:
 
 ```csharp
         [Test]
@@ -377,14 +380,22 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
 - 容量不足の拒否は `ReadyToLaunch` で起きる点・警告ログ・保存と返却が変わらない点はそのまま通るはず。
 - 容量解放後の部分を次の期待へ変える: `Launching` へ移った時点で `processor.GetRefundItems()` は積荷1件（`TestElevatorCable` 50）、`RocketLaunchPadSaveTestUtil.Capture(pad).CargoPayload.Count` は 50、`arrivalCount` は 0、`pool.Amount` は `int.MaxValue - 100` のまま。到着の購読内の期待は `Phase == Launching` と `GetRefundItems().Count == 1`、`HasLaunchedOnce == true` に変える。`RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000)` の後に `arrivalCount == 1`、`pool.Amount == int.MaxValue - 50`。
 - `RemovalReturnsOnlyCargoNotYetAccepted(false)` は `processor.Update()` 後に `Launching` へ移るので、撤去で返るのは積荷のケーブル 50 だけ（資材は 0）。期待を `Count(TestElevatorCable) == 50`、資材 0 に変える。`reject == true` の期待は変えない。
-- 上昇し終えた時点で入りきらず待つテストを足す（要件4）: `Launching` に入った直後に `pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = int.MaxValue })` で容量を塞ぎ、`LogAssert.Expect(LogType.Warning, new Regex("ケーブルプールの容量不足"))` を置いて上昇時間ぶん進め、`Phase == Launching`・`WaitReason == OutputFull`・到着0件・返却が積荷1件を確かめる。続けて容量を戻し（既存テストの拠点接続の手順でプールを減らす）、出力口の再評価を起こすため `processor` の在庫変化（既存テストが使う `InventoryInvalidatedDuringArrivalSurvivesUntilNextAdvance` の手順）か拠点接続の後に数 tick 進め、`Phase == Idle`・到着1件を確かめる。再評価が起きない場合は「待機が解けない」バグとして報告し、ケーブルプールの変化でも再評価されるよう直すか判断記録へ上げる（既存の `ReadyToLaunchStage` の容量待ちと同じ再評価経路を使う）。
+- 上昇し終えた時点で入りきらず待つテスト（要件4）は、`RocketLaunchPadArrivalCommitTest.cs` が200行を超えるので新しいファイル `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/RocketLaunchPad/Regression/RocketLaunchPadArrivalWaitAfterAscentTest.cs`（`Prepare` 等のセットアップは `RocketLaunchPadArrivalCommitTest.cs` から写す）に置く: `Launching` に入った直後に `pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = int.MaxValue })` で容量を塞ぎ、`LogAssert.Expect(LogType.Warning, new Regex("ケーブルプールの容量不足"))` を置いて上昇時間ぶん進め、`Phase == Launching`・`WaitReason == OutputFull`・到着0件・返却が積荷1件を確かめる。続けて容量を戻し（既存テストの拠点接続の手順でプールを減らす）、出力口の再評価を起こすため `processor` の在庫変化（既存テストが使う `InventoryInvalidatedDuringArrivalSurvivesUntilNextAdvance` の手順）か拠点接続の後に数 tick 進め、`Phase == Idle`・到着1件を確かめる。再評価はケーブルプールの残量変化（`RocketLaunchPadProcessorComponent.cs:67` の `cablePool.OnAmountChanged` → `InvalidateWait`）で起きるので、拠点接続でプールが減れば数 tick で `Idle` になるはず。ならなければ「待機が解けない」バグとして報告する。
+- `InventoryInvalidatedDuringArrivalSurvivesUntilNextAdvance` は、2回の `Update()` では到着まで届かず検査が空になる。到着の購読が発火するよう、打ち上げ中に入った後 `RunUntilPhase(pad, Idle, 2000)` 相当まで進めてから元の期待（到着中の在庫変化が次の Advance まで残る）を確かめる形に書き換える。
 
-影響確認テスト（Files 節）を回し、落ちたものは「成果が打ち上げ開始時に出る」前提の期待だけを「上昇し終えた後に出る」へ直す。期待の書き換え以外（本番コードの迂回・待ち時間の水増しで隠す）はしない。
+次の既存テストは打ち上げ開始の時点で成果・到着・返却を読んでいるので、上昇し終えた後（`RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000)` の後）に読む形へ直す（反証検査でコードを追って特定。実行での確認は未）:
+- `Tests/CombinedTest/Game/RocketLaunchPad/RocketLaunchPadPowerAndCargoTest.cs:94-95`（打ち上げ中の `GetRefundItems()` は積荷1件になる。`IsEmpty` の期待は到着後へ移し、打ち上げ中は積荷1件を期待する）
+- `Tests/CombinedTest/Game/RocketLaunchPad/RocketLaunchPadOutputFullTest.cs:104-105`（`arrivals.Single()` は到着後に読む）
+- `Tests/CombinedTest/Game/OrbitalCargo/OrbitalCargoPadSelectionTest.cs:125-126`（同上）
+- `Tests/CombinedTest/Game/RocketLaunchPad/Regression/RocketLaunchPadDuplicateOutputTest.cs:147-150` と `:174-178`（出力の個数は到着後に読む）
+- `Tests/CombinedTest/Game/Tier9/Tier9ComputeLoopTestHelper.cs:49-66` の `LaunchFirst` / `LaunchNext` を `Launching` で戻らず `Idle` に戻るまで進める形にする（`Tier9ComputeLoopEndToEndTest.cs` の 82・101・114・116 行が成果とプールを読むため）
 
-- [ ] **Step 7: コンパイルしテストを実行する**
+その他の影響確認テスト（Files 節）を回し、落ちたものは「成果が打ち上げ開始時に出る」前提の期待だけを「上昇し終えた後に出る」へ直す。期待の書き換え以外（本番コードの迂回・待ち時間の水増しで隠す）はしない。
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RocketLaunchPad|OrbitalCargo|Tier9"`
-Expected: ErrorCount 0 / 全 PASS
+- [ ] **Step 7: コンパイルする（テストは Task 2 Step 8 でまとめて回す）**
+
+Run: `uloop compile --project-path ./moorestech_client`
+Expected: ErrorCount 0。打ち上げ中のセーブを読むテストは Task 2 まで落ちてよい（Task 2 で直す）
 
 - [ ] **Step 8: コミットする**
 
@@ -438,6 +449,13 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
     // The single place mapping phases to cargo shapes; validation, restore and recovery read only this
     internal static class RocketLaunchPadCargoShapes
     {
+        // 段階の値が無いセーブは積荷を持たない扱い。段階の欠損は復元側が警告して待機へ戻す
+        // A save without a phase holds no cargo; the restorer warns about the missing phase and falls back to idle
+        internal static RocketLaunchPadCargoShape OfSave(RocketLaunchPadSaveJsonObject save)
+        {
+            return save.Phase.HasValue ? Of((RocketLaunchPadPhase)save.Phase.Value) : RocketLaunchPadCargoShape.None;
+        }
+
         internal static RocketLaunchPadCargoShape Of(RocketLaunchPadPhase phase)
         {
             return phase switch
@@ -471,7 +489,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 `Validate` の `var holdsCargo = ...` 行を次にする:
 
 ```csharp
-            var holdsCargo = save.Phase.HasValue && RocketLaunchPadCargoShapes.Of((RocketLaunchPadPhase)save.Phase.Value) != RocketLaunchPadCargoShape.None;
+            var holdsCargo = RocketLaunchPadCargoShapes.OfSave(save) != RocketLaunchPadCargoShape.None;
 ```
 
 `IsRetainableCargo` を次にする:
@@ -486,7 +504,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 
             // 上昇中は資材を使い切っているので、資材が残っていれば壊れたセーブとして扱う
             // Materials are consumed during ascent, so any remaining material marks the save as broken
-            if (RocketLaunchPadCargoShapes.Of((RocketLaunchPadPhase)save.Phase.Value) == RocketLaunchPadCargoShape.PayloadOnly) return actual.Count == 0;
+            if (RocketLaunchPadCargoShapes.OfSave(save) == RocketLaunchPadCargoShape.PayloadOnly) return actual.Count == 0;
             return actual.Count == layout.Materials.Count && layout.Materials.All(required =>
                 actual.Count(item => IsPhysical(item, out var materialId) && materialId == required.ItemId && item.Count == required.Count) == 1);
         }
@@ -495,7 +513,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 - [ ] **Step 4: `RocketLaunchPadCargoRecovery.SlotCount` を形の判定へ置き換える**
 
 ```csharp
-            var hasValidPhase = save.Phase.HasValue && RocketLaunchPadCargoShapes.Of((RocketLaunchPadPhase)save.Phase.Value) != RocketLaunchPadCargoShape.None;
+            var hasValidPhase = RocketLaunchPadCargoShapes.OfSave(save) != RocketLaunchPadCargoShape.None;
 ```
 
 - [ ] **Step 5: `RocketLaunchPadStageRestorer.RestoreStage` で打ち上げ中を積荷つきで復元する**
@@ -541,7 +559,6 @@ namespace Game.SaveLoad.Migration.Steps.V14ToV15
         private const string LaunchPadSaveKey = "Game.Block.Blocks.RocketLaunchPad.RocketLaunchPadProcessorComponent";
         private const string PhaseKey = "phase";
         private const string RemainingSecondsKey = "remainingSeconds";
-        private const string CargoPayloadKey = "cargoPayload";
         private const int LaunchingPhase = 5;
         private const int IdlePhase = 0;
 
@@ -555,13 +572,12 @@ namespace Game.SaveLoad.Migration.Steps.V14ToV15
                 // 発射台以外と明示nullは対象外。nullはロード側の欠損検査が理由を出す
                 // Skip non-pads and explicit null; the loader's absence check reports null
                 var padToken = state[LaunchPadSaveKey];
-                if (MigrationSaveJson.IsAbsentOrNull(padToken)) continue;
+                if (MigrationSaveJson.IsAbsentOrNull(padToken)) continue; // silent-ok: 発射台でないブロックはキーが無い。明示nullはロードの欠損検査が拒否する / BlockComponentStateReader の例外
                 if (!(padToken is JObject padState)) return MigrationSaveJson.Reject($"{LaunchPadSaveKey} がオブジェクトではありません。 type={padToken.Type}", out failureReason);
 
-                // 打ち上げ中で積荷を持たないものだけ直す。積荷を持つものは版15の形なので触らない
-                // Fix only launching states without payload; those with payload are already version-15 shaped
-                if (padState[PhaseKey]?.Type != JTokenType.Integer || padState[PhaseKey].Value<int>() != LaunchingPhase) continue;
-                if (0 < (padState[CargoPayloadKey]?["count"]?.Value<int>() ?? 0)) continue; // silent-ok: 版15で書いた打ち上げ中は移行不要 / 復元側が積荷を検証する
+                // 版14の打ち上げ中は成果を出し終えているので全部待機へ直す。このステップは版14のセーブにだけ走る
+                // Version-14 launching pads already delivered outputs, so all become idle; this step runs only on version-14 saves
+                if (padState[PhaseKey]?.Type != JTokenType.Integer || padState[PhaseKey].Value<int>() != LaunchingPhase) continue; // silent-ok: 打ち上げ中以外は版15でも同じ意味 / 段階値の破損は復元側が警告して待機へ戻す
                 _targets.Add(padState);
             }
             return true;
@@ -580,7 +596,6 @@ namespace Game.SaveLoad.Migration.Steps.V14ToV15
 }
 ```
 
-（`cargoPayload` の個数キー名は `ItemStackSaveJsonObject` の `JsonProperty` を読んで合わせる。`"count"` でなければ置き換える。`?? 0` は版14で欠損した積荷を「持たない」と読むためのもので、`silent-ok` 行の対象外。キー名を確かめたら同じ行に `// silent-ok: 版14の打ち上げ中は積荷欄が空か欠損 / 移行の要約に台数が出る` を書く。）
 
 `Game.SaveLoad/Migration/Steps/V14ToV15/SaveMigrationStepV14ToV15.cs`:
 
@@ -609,7 +624,13 @@ namespace Game.SaveLoad.Migration.Steps.V14ToV15
 ```
 
 `WorldSaveAllInfo.cs`: `public const int CurrentVersion = 14;` → `15`。
-`SaveAndEventServiceRegistration.cs:130` の配列末尾に `, new SaveMigrationStepV14ToV15()` を足し、`using Game.SaveLoad.Migration.Steps.V14ToV15;` を足す。
+`SaveAndEventServiceRegistration.cs:130` の配列末尾に `, new SaveMigrationStepV14ToV15()` を足し、`using Game.SaveLoad.Migration.Steps.V14ToV15;` を足す。同じ配列を `ForCurrentVersion` に渡しているテスト4か所にも同じく足す（足さないと連鎖の欠番検査で `ArgumentException`。moorestech-save-migration スキルの手順どおり）:
+- `moorestech_server/Assets/Scripts/Tests/CombinedTest/Game/SaveLoadPreparerTestFixture.cs:49`
+- `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/SaveMigrationChainTest.cs:149`
+- `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV7ToV8Test.cs:135`
+- `moorestech_server/Assets/Scripts/Tests/UnitTest/Game/SaveLoad/Migration/SaveMigrationStepV8ToV9Test.cs:165`
+
+サーバー側に新しい `.cs` を足したので、コンパイル前に `uloop launch --restart --project-path ./moorestech_client` で Editor を再起動する（新規サーバー .cs が拾われないことがあるため。moorestech-save-migration スキルの落とし穴）。
 
 - [ ] **Step 7: テストを書く**
 
@@ -625,8 +646,8 @@ using UnityEngine.TestTools;
 
 namespace Tests.UnitTest.Game.SaveLoad.Migration.V14ToV15
 {
-    // 版14の打ち上げ中の発射台は待機へ直り、積荷を持つ打ち上げ中と他の段階は変わらないことを検証
-    // Verify version-14 launching pads become idle while launching pads with payload and other phases stay unchanged
+    // 版14の打ち上げ中の発射台は待機へ直り、他の段階は変わらないことを検証
+    // Verify version-14 launching pads become idle while other phases stay unchanged
     public class SaveMigrationStepV14ToV15Test
     {
         private const string LaunchPadSaveKey = "Game.Block.Blocks.RocketLaunchPad.RocketLaunchPadProcessorComponent";
@@ -651,10 +672,9 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V14ToV15
             Assert.IsTrue(JToken.DeepEquals(output, migrated["outputItems"]));
         }
 
-        [TestCase(5, 1)]
         [TestCase(2, 1)]
         [TestCase(0, 0)]
-        public void 積荷を持つ打ち上げ中と他の段階は変えないTest(int phase, int payloadCount)
+        public void 打ち上げ中以外の段階は変えないTest(int phase, int payloadCount)
         {
             var save = new JObject { ["worldVersion"] = 14, ["world"] = new JArray(WorldBlock(new JObject { [LaunchPadSaveKey] = PadState(phase, 3.0, payloadCount, new JArray()) })) };
             var expected = save.DeepClone();
@@ -664,6 +684,19 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V14ToV15
 
             Assert.IsTrue(result.IsConverted, result.FailureReason);
             Assert.IsTrue(JToken.DeepEquals(expected, result.Save));
+        }
+
+        [Test]
+        public void 発射台のstateがオブジェクトでなければ変換を失敗で返すTest()
+        {
+            // 変換できない形は例外でなく失敗理由で返す
+            // An unconvertible shape is returned as a failure reason, not an exception
+            var save = new JObject { ["worldVersion"] = 14, ["world"] = new JArray(WorldBlock(new JObject { [LaunchPadSaveKey] = "broken" })) };
+            LogAssert.Expect(LogType.Warning, new Regex("版14から版15へ変換できません"));
+
+            var result = new SaveMigrationStepV14ToV15().Migrate(save);
+
+            Assert.IsFalse(result.IsConverted);
         }
 
         [Test]
@@ -708,11 +741,13 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V14ToV15
 `RocketLaunchPadSaveCorruptionTest.cs` に次を足す:
 - 打ち上げ中の state に資材が残っている、または積荷が積荷表の個数と違うセーブは、警告ログ「発射台のセーブを待機として読み込みます」を出して `Idle` になり、積荷と資材がスロットへ戻る。
 
-既存の `RocketLaunchPadSaveLoadTest`・`RocketLaunchPadSaveCorruptionTest` で「打ち上げ中は積荷を持たない」前提の期待があれば、版15の形（積荷あり）へ直す。
+既存テストのうち次の2つは前提が逆になるので作り直す（期待の書き換えだけでは直らない）:
+- `RocketLaunchPadSaveLoadTest.cs:72-116`（`正常な打ち上げ中は残期間と成果を保存し到着を再通知しない`）: 版15では打ち上げ中に「積荷あり・出力0・到着0」で保存され、読み直して残り時間ぶん進めると「到着1・出力に成果」になる。上で足す往復テストと1本にまとめてよい。
+- `RocketLaunchPadSaveCorruptionTest.cs:125-142`（打ち上げ中の残り時間が0以下）: 準備の打ち上げ中 state に積荷表どおりの有効な積荷を入れる（空の積荷だと `IsRetainableCargo` が偽で待機へ戻り、期待する「1tickにします」ログが出ない）。
 
 - [ ] **Step 8: コンパイルしテストを実行する**
 
-Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RocketLaunchPad|OrbitalCargo|Tier9|SaveMigration|WorldSave"`
+Run: `uloop compile --project-path ./moorestech_client` → `uloop run-tests --project-path ./moorestech_client --filter-type regex --filter-value "RocketLaunchPad|OrbitalCargo|Tier9|SaveMigration|WorldSave|SaveLoad|SpaceElevator"`
 Expected: ErrorCount 0 / 全 PASS（`SaveMigrationChain` の連続性検査を含む）
 
 - [ ] **Step 9: コミットする**
@@ -725,7 +760,7 @@ git commit -m "打ち上げ中の積荷をセーブし、版14の打ち上げ中
 ### Task 3: unityプレイ録画テストで、計算データが上昇し終えてから出ることを確かめる
 
 **Files:**
-- Modify: `.agents/skills/unity-playmode-recorded-playtest/scenarios/tier9/tier9-4-rocket-launch.cs`（成果の時点を確かめる手順を足す。既存の手順が「打ち上げ開始直後に成果がある」を前提にしていれば直す）
+- Create: `.agents/skills/unity-playmode-recorded-playtest/scenarios/tier9/rocket/tier9-4d-rocket-arrival-after-ascent.cs`（`tier9-4-rocket-launch.cs` はちょうど200行なので足さず、同じ準備を写した新しいシナリオに成果の時点の判定を書く。既存の `tier9-4-rocket-launch.cs` と `tier9/rocket/tier9-4c-rocket-cargo-reselect.cs` は `LaunchSeconds+30` で待つので変えなくてよい）
 
 - [ ] **Step 1: シナリオを読み、打ち上げ開始直後と上昇し終えた後の出力口の個数を記録・判定する手順を足す**
 
@@ -738,7 +773,7 @@ Expected: 判定が PASS、録画でロケットが上昇し終えた後に出�
 - [ ] **Step 3: コミットする**
 
 ```bash
-git add .agents/skills/unity-playmode-recorded-playtest/scenarios/tier9/tier9-4-rocket-launch.cs
+git add .agents/skills/unity-playmode-recorded-playtest/scenarios/tier9/rocket/tier9-4d-rocket-arrival-after-ascent.cs
 git commit -m "ロケット打ち上げのプレイ録画シナリオで成果が上昇し終えてから出ることを確かめる"
 ```
 
@@ -761,3 +796,9 @@ git commit -m "ロケット打ち上げのプレイ録画シナリオで成果�
 - 上昇し終えた時点の待機の再評価は、既存 `ReadyToLaunchStage` と同じ待機世代（`RocketLaunchPadLaunchSequence.InvalidateWait`）を使う。出所: agent前提（前例踏襲）
 - 移行は版14の「打ち上げ中・積荷なし」だけを待機へ直す。出所: agent前提（AGENTS.md セーブ形式の規約。版14の打ち上げ中は成果を出し終えているので待機が正しい）
 - ランタイム挙動（成果が出るタイミング）に触れるので Task 3 にunityプレイ録画テストを置く
+- 【Phase 2.6 強 5-B】セーブ JSON の `phase` と `cargoPayload`/`cargoMaterials` を判別子＋形ごとの型へ分けることはしない。出所: agent前提（プレイヤーに見える差が無い内部の形。既存のセーブ形をそのまま使い、段階ごとの意味は `RocketLaunchPadCargoShapes` の1か所で決める）
+- 【Phase 2.6 弱 5-B】移行の「積荷数で版15の形を見分ける」条件は削除し、版14の打ち上げ中は全部待機へ直す。出所: agent前提（連鎖はこのステップを版14にしか掛けず、反証検査 W3 で条件が壊れたセーブの二重到着を固定すると判明）
+- 【Phase 2.6 弱 5-C】ケーブルプール不足と出力口満杯を同じ `OutputFull` で待たせる今の形を保つ。出所: agent前提（既存の待ち理由の踏襲。区別は警告ログで開発者に届く）
+- 【Phase 2.6 弱 6】`save.Phase` からの形の導出は `RocketLaunchPadCargoShapes.OfSave` に1本化した。`TrySimulate(PreviewArrivalOutputs…)` の2回は確認と確定で役割が違うので残す。出所: agent前提
+- 本PR外のリファクタ提案（PR本文の別節へ載せる・本PRでは触らない）: 既存 `Game.Block/Blocks/SpaceElevator/SpaceElevatorBaseInventoryComponent.cs:92` の入りきる確認 ／ 新設 `RocketLaunchPadOutputSlots.TryConfirmArrivalFits` ／ どちらも `PreviewArrivalOutputs` の成果を出力口の写しへ試し詰めする同じ役割
+- 反証検査（Critical 5・Warning 5）は全件反映した: 連鎖を写したテスト4か所への登録、Task 1・2 の一体化、200行超えの分割（新テスト2ファイル・新シナリオ1ファイル）、作り直しが要る既存テストと Tier9 ヘルパーの列挙、移行の失敗テスト、Editor 再起動、絞り込みへの SaveLoad・SpaceElevator 追加
