@@ -335,13 +335,15 @@ namespace Tests.CombinedTest.Core.Gear
             Assert.Greater(fluidComponent.SteamTank.Amount, 0d, "蒸気量が0より大きくありません");
             Assert.AreEqual(SteamFluidId, fluidComponent.SteamTank.FluidId, "蒸気IDが正しくありません");
             Assert.Greater(stateChangeCount, 0, "OnChangeBlockStateが発火していません");
-            var previousCount = stateChangeCount;
 
             // 定常: 最大回転数に達して回り続ける。回転数が動いても配る中身が動かなければ通知は来ない
             // Steady running: the rpm reaches the maximum and holds; rpm moves alone bring no notice unless the delivered contents move
             for (var i = 0; i < 600 && generator.GenerateRpm.AsPrimitive() < param.GenerateMaxRpm - 0.01f; i++) FeedSteamTick();
             Assert.AreEqual(param.GenerateMaxRpm, generator.GenerateRpm.AsPrimitive(), 0.01f, "最大回転数に達していません");
-            previousCount = stateChangeCount;
+            var steadyStartCount = stateChangeCount;
+            for (var i = 0; i < 30; i++) FeedSteamTick();
+            Assert.AreEqual(steadyStartCount, stateChangeCount, "定常の間は配る中身が動かず通知されないはず");
+            var previousCount = stateChangeCount;
 
             // 蒸気切れ: パイプを外すと減速が始まり、燃料が尽きたことが通知される
             // Steam loss: removing the pipes starts deceleration, and running out of fuel is announced

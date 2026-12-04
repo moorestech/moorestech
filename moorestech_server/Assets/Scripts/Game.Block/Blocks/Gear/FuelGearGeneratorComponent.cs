@@ -32,6 +32,12 @@ namespace Game.Block.Blocks.Gear
         private readonly FuelGearGeneratorStateService _stateService;
         private readonly Subject<Unit> _onChangeBlockState;
 
+        // 直前に状態の変化を告げたときの中身(燃料の残り・燃料の総量・負荷率)。配る中身が動いたtickだけ告げるために持つ
+        // The contents (fuel remaining, fuel total, load rate) as of the last state-change notice; kept so only ticks that move the delivered contents notify
+        private uint _notifiedRemainingFuelTicks;
+        private uint _notifiedCurrentFuelTicks;
+        private float _notifiedOperatingRate;
+
         // コンストラクタで依存コンポーネントを受け取り、初期状態を整える
         // Accept dependent components via constructor and set up the initial generator state
         public FuelGearGeneratorComponent(
@@ -103,12 +109,6 @@ namespace Game.Block.Blocks.Gear
             var saveData = new FuelGearGeneratorSaveData(_stateService, _fuelService);
             return saveData;
         }
-
-        // 直前に状態の変化を告げたときの中身(燃料の残り・燃料の総量・負荷率)。配る中身が動いたtickだけ告げるために持つ
-        // The contents (fuel remaining, fuel total, load rate) as of the last state-change notice; kept so only ticks that move the delivered contents notify
-        private uint _notifiedRemainingFuelTicks;
-        private uint _notifiedCurrentFuelTicks;
-        private float _notifiedOperatingRate;
 
         public BlockStateDetail[] GetBlockStateDetails()
         {

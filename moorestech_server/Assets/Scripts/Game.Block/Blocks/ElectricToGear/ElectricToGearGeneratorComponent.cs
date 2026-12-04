@@ -51,6 +51,11 @@ namespace Game.Block.Blocks.ElectricToGear
         private float _lastChargedPower;
         private bool _isOutputting;
 
+        // 最後に通知した時点の配る中身。動いた回だけ通知し、変化の無いtickは送らない(FuelGearGeneratorの_notified*と同じ形)
+        // What was published at the last notification; notify only when it moved so unchanged ticks send nothing (same shape as FuelGearGenerator's _notified*)
+        private float _notifiedLastChargedPower;
+        private float _notifiedBatteryRemaining;
+
         private OutputModesElement CurrentMode => _param.OutputModes[SelectedIndex];
 
         // バッテリー容量は選択モードのrequiredPower 1tick分。マスターデータから再構築されセーブには残量のみ保存する
@@ -96,7 +101,11 @@ namespace Game.Block.Blocks.ElectricToGear
             // Full charge is judged with a small tolerance for floating point charge error
             var isFull = BatteryCapacity - BatteryCapacity * FullChargeToleranceRate <= _batteryRemaining;
             SetOutputting(isFull);
-            if (0f < _lastChargedPower) _onChangeBlockState.OnNext(Unit.Default);
+
+            // 電源が落ちて充電が0になった回も、配る消費電力が動いたので通知する
+            // Also notify when charging drops to 0 after an outage, since the published consumed power moved
+            if (_lastChargedPower == _notifiedLastChargedPower && _batteryRemaining == _notifiedBatteryRemaining) return;
+            NotifyBlockStateChanged();
         }
 
         // 出力tick: 1tick分のバッテリーを全て消費して定格出力し、残量を0にする
@@ -123,7 +132,7 @@ namespace Game.Block.Blocks.ElectricToGear
             if (changed)
             {
                 ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
-                _onChangeBlockState.OnNext(Unit.Default);
+                NotifyBlockStateChanged();
             }
             return true;
         }
@@ -154,6 +163,15 @@ namespace Game.Block.Blocks.ElectricToGear
             if (_isOutputting == isOutputting) return;
             _isOutputting = isOutputting;
             ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
+            NotifyBlockStateChanged();
+        }
+
+        // どの経路の通知でも配った中身を覚え、次の変化判定の基準にする
+        // Every notification path records what it published as the baseline for the next change check
+        private void NotifyBlockStateChanged()
+        {
+            _notifiedLastChargedPower = _lastChargedPower;
+            _notifiedBatteryRemaining = _batteryRemaining;
             _onChangeBlockState.OnNext(Unit.Default);
         }
     }
