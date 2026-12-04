@@ -17,6 +17,8 @@ using Server.Event.EventReceive;
 using Server.Event.EventReceive.BeltTransportSync;
 using Server.Event.EventReceive.FluidNetworkSync;
 using Game.Fluid.Sync.Message;
+using Game.Gear.Sync.Message;
+using Server.Event.EventReceive.GearNetworkSync;
 using Server.Util.MessagePack;
 using Tests.Module.TestMod;
 using UnityEngine;
@@ -81,8 +83,8 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.BeltTransportSync
             return eventMessagePack.Tag == BeltTransportTickEventPacket.TickDiffEventTag || eventMessagePack.Tag == BeltTransportTickEventPacket.RebuiltFullStateEventTag;
         }
 
-        // 連番を消費したイベントから(tick, 連番)を集める。列車の束はhash(n-1)とdiff(n)の2つ、ベルトと流体のイベントは1つずつ
-        // Collect (tick, sequence id) from sequence-consuming events; a train bundle has two (hash n-1, diff n), each belt or fluid event one
+        // 連番を消費したイベントから(tick, 連番)を集める。列車の束はhash(n-1)とdiff(n)の2つ、ベルト・流体・歯車のイベントは1つずつ
+        // Collect (tick, sequence id) from sequence-consuming events; a train bundle has two (hash n-1, diff n), each belt, fluid or gear event one
         public static void CollectSequenceIds(IEnumerable<EventMessagePack> events, Dictionary<uint, List<uint>> sequenceIdsByTick)
         {
             foreach (var eventMessagePack in events)
@@ -113,6 +115,16 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.BeltTransportSync
                     var full = MessagePackSerializer.Deserialize<FluidNetworkFullStateMessagePack>(eventMessagePack.Payload);
                     Add(full.ServerTick, full.TickSequenceId);
                 }
+                else if (eventMessagePack.Tag == GearNetworkTickEventPacket.TickDiffEventTag)
+                {
+                    var diff = MessagePackSerializer.Deserialize<GearNetworkTickDiffMessagePack>(eventMessagePack.Payload);
+                    Add(diff.ServerTick, diff.TickSequenceId);
+                }
+                else if (eventMessagePack.Tag == GearNetworkTickEventPacket.RebuiltFullStateEventTag)
+                {
+                    var full = MessagePackSerializer.Deserialize<GearNetworkFullStateMessagePack>(eventMessagePack.Payload);
+                    Add(full.ServerTick, full.TickSequenceId);
+                }
             }
 
             #region Internal
@@ -126,9 +138,9 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.BeltTransportSync
             #endregion
         }
 
-        // 毎tickの連番は列車diff・ベルト差分・流体差分・列車hashの4つ。作り直したtickは作り直した系統の全量が1つずつ足される
-        // Every tick issues four ids (train diff, belt diff, fluid diff, train hash); a rebuilt tick adds one full state per rebuilt system
-        public const int SequenceIdsPerTick = 4;
+        // 毎tickの連番は列車diff・ベルト差分・流体差分・歯車差分・列車hashの5つ。作り直したtickは作り直した系統の全量が1つずつ足される
+        // Every tick issues five ids (train diff, belt diff, fluid diff, gear diff, train hash); a rebuilt tick adds one full state per rebuilt system
+        public const int SequenceIdsPerTick = 5;
 
         // 最初と最後のtickは一部しか観測していないので除き、残りの各tickの連番が欠番・重複なく1..maxを覆うか確かめる。返り値は検査したtick数
         // Skip the partially observed first and last ticks and check every other tick's ids cover 1..max with no gap or duplicate; returns the number of ticks checked

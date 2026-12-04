@@ -121,6 +121,10 @@ namespace Server.Boot
             // The fluid diff includes machine-to-pipe inflows made during block updates, so it is taken and published at the end of the body
             _fluidTickUpdater.PublishTickDiff();
 
+            // 歯車の差分は歯車tickで取り出し済み。流体の差分の後に送り、既存の連番(列車diff・ベルト・流体)の並びを動かさない
+            // The gear diff was already taken at the gear tick; it is sent after the fluid diff so the existing id order (train diff, belt, fluid) stays put
+            _gearTickUpdater.PublishTickDiff();
+
             // チャレンジ判定とクリーンルームは本体の結果を見る。世界は変えない
             // Challenge checks and the clean room read the body's results; neither mutates the world
             _challengeDatastore.Update();
@@ -136,8 +140,8 @@ namespace Server.Boot
             // Signal that this tick's block states, including those from input and rebuilds, are in; the subscriber sends them as one bundle (ADR 0091)
             _worldBlockUpdateEvent.OnTickEndStatesCommittedInvoke();
 
-            // 境界: 操作の適用と再構築まで終えた状態で列車・レール・ベルト・流体のハッシュを出し、tick番号を進める。再構築したベルト・流体の全量はハッシュより前に送られている
-            // Boundary: emit the train, rail, belt and fluid hashes from the state after input and rebuilds, and advance the tick; rebuilt belt and fluid full states were already sent before the hash
+            // 境界: 操作の適用と再構築まで終えた状態で列車・レール・ベルト・流体・歯車のハッシュを出し、tick番号を進める。再構築したベルト・流体・歯車の全量はハッシュより前に送られている
+            // Boundary: emit the train, rail, belt, fluid and gear hashes from the state after input and rebuilds, and advance the tick; rebuilt belt, fluid and gear full states were already sent before the hash
             _trainUpdateService.CompleteTick();
 
             // 全世界変更の確定後が唯一のセーブ可能な安定点（仕様2.1⑦）。常時記録のスナップショットも同じ安定点で取る（Startされるまで何もしない）

@@ -59,6 +59,7 @@ namespace Client.Game.InGame.Train.Network
                     bundleMessage.RailGraphHash,
                     bundleMessage.BeltTransportHash,
                     bundleMessage.FluidNetworkHash,
+                    bundleMessage.GearNetworkHash,
                     hashTick,
                     bundleMessage.HashTickSequenceId);
             }

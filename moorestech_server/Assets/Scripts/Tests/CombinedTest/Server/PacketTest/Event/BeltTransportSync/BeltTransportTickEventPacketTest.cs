@@ -95,7 +95,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.BeltTransportSync
             var sink = new CapturedEventSink();
             serviceProvider.GetService<EventProtocolProvider>().RegisterPlayer(PlayerId, sink);
             var initial = sink.TakeAll();
-            Assert.AreEqual(4, initial.Count, "initial pushes");
+            Assert.AreEqual(5, initial.Count, "initial pushes");
             Assert.AreEqual(BeltTransportFullSnapshotEventPacket.EventTag, initial[2].Tag);
             var snapshot = MessagePackSerializer.Deserialize<BeltTransportFullStateMessagePack>(initial[2].Payload);
             var replica = BeltTransportReplicaAssembler.Assemble(snapshot.ToFullState());

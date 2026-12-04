@@ -1,5 +1,6 @@
 using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.FluidNetwork;
+using Client.Game.InGame.GearNetwork;
 using Client.Game.InGame.Train.Network;
 using Client.Game.InGame.Train.Network.Diagnostics;
 using Client.Game.InGame.Train.RailGraph;
@@ -7,8 +8,8 @@ using Client.Game.InGame.Train.Unit;
 
 namespace Client.Game.InGame.Train.View
 {
-    // Train/Rail/Belt/Fluidのhash gate判定を担当する
-    // Handles train/rail/belt/fluid hash gate checks.
+    // Train/Rail/Belt/Fluid/Gearのhash gate判定を担当する
+    // Handles train/rail/belt/fluid/gear hash gate checks.
     public sealed class TrainUnitHashVerifier : ITrainUnitHashTickGate
     {
         private const uint HashMismatchTickGapThreshold = 200;
@@ -17,6 +18,7 @@ namespace Client.Game.InGame.Train.View
         private readonly RailGraphClientCache _railGraphCache;
         private readonly BeltTransportClientCache _beltTransportCache;
         private readonly FluidNetworkClientCache _fluidNetworkCache;
+        private readonly GearNetworkClientCache _gearNetworkCache;
         private readonly TrainUnitTickState _tickState;
         private readonly TrainSynchronizationDiagnostics _diagnostics;
         private (ulong AppliedId, ulong ExpectedId, TrainTickHashState Server, TrainSynchronizationHashComparison Comparison)? _lastMismatch;
@@ -27,6 +29,7 @@ namespace Client.Game.InGame.Train.View
             RailGraphClientCache railGraphCache,
             BeltTransportClientCache beltTransportCache,
             FluidNetworkClientCache fluidNetworkCache,
+            GearNetworkClientCache gearNetworkCache,
             TrainUnitTickState tickState,
             TrainSynchronizationDiagnostics diagnostics)
         {
@@ -35,6 +38,7 @@ namespace Client.Game.InGame.Train.View
             _railGraphCache = railGraphCache;
             _beltTransportCache = beltTransportCache;
             _fluidNetworkCache = fluidNetworkCache;
+            _gearNetworkCache = gearNetworkCache;
             _tickState = tickState;
             _diagnostics = diagnostics;
         }
@@ -70,8 +74,8 @@ namespace Client.Game.InGame.Train.View
                     return true;
                 }
 
-                // 同一tickでTrain/Rail/Belt/Fluidのローカルhashを照合する
-                // Compare local train/rail/belt/fluid hashes on the same tick
+                // 同一tickでTrain/Rail/Belt/Fluid/Gearのローカルhashを照合する
+                // Compare local train/rail/belt/fluid/gear hashes on the same tick
                 var appliedId = _tickState.GetAppliedTickUnifiedId();
                 var comparison = ResolveComparison(appliedId);
                 if (!comparison.HasMismatch)
@@ -101,12 +105,13 @@ namespace Client.Game.InGame.Train.View
                     _trainCache.ComputeCurrentHash(), message.UnitsHash,
                     _railGraphCache.ComputeCurrentHash(), message.RailGraphHash,
                     _beltTransportCache.ComputeCurrentHash(), message.BeltTransportHash,
-                    _fluidNetworkCache.CurrentHash, message.FluidNetworkHash);
+                    _fluidNetworkCache.CurrentHash, message.FluidNetworkHash,
+                    _gearNetworkCache.ComputeCurrentHash(), message.GearNetworkHash);
             }
 
             static bool IsSameServerHash(in TrainTickHashState a, in TrainTickHashState b)
             {
-                return a.UnitsHash == b.UnitsHash && a.RailGraphHash == b.RailGraphHash && a.BeltTransportHash == b.BeltTransportHash && a.FluidNetworkHash == b.FluidNetworkHash;
+                return a.UnitsHash == b.UnitsHash && a.RailGraphHash == b.RailGraphHash && a.BeltTransportHash == b.BeltTransportHash && a.FluidNetworkHash == b.FluidNetworkHash && a.GearNetworkHash == b.GearNetworkHash;
             }
 
             #endregion

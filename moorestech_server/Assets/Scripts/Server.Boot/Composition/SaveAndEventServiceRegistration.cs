@@ -84,6 +84,7 @@ using Server.Event.EventReceive;
 using Server.Event.EventReceive.ProductionPlan;
 using Server.Event.EventReceive.BeltTransportSync;
 using Server.Event.EventReceive.FluidNetworkSync;
+using Server.Event.EventReceive.GearNetworkSync;
 using Server.Event.Notification;
 using Server.Event.EventReceive.UnifiedInventoryEvent;
 using Server.Boot.Loop.PacketProcessing;
@@ -172,6 +173,8 @@ namespace Server.Boot.Composition
             services.AddSingleton<BeltTransportFullSnapshotEventPacket>();
             services.AddSingleton<FluidNetworkTickEventPacket>();
             services.AddSingleton<FluidNetworkFullSnapshotEventPacket>();
+            services.AddSingleton<GearNetworkTickEventPacket>();
+            services.AddSingleton<GearNetworkFullSnapshotEventPacket>();
             services.AddSingleton<RailNodeRemovedEventPacket>();
             services.AddSingleton<RailConnectionRemovedEventPacket>();
             services.AddSingleton<RidingStateEventPacket>();

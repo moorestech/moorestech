@@ -1,12 +1,5 @@
 using Client.Game.InGame.UI.UIState.State.DragDelete;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Undo.Removal;
-using Client.Game.InGame.BeltTransport;
-using Client.Game.InGame.BeltTransport.Cover;
-using Client.Game.InGame.BeltTransport.Statistics;
-using Client.Game.InGame.BeltTransport.View;
-using Client.Game.InGame.FluidNetwork;
-using Client.Game.InGame.FluidNetwork.View;
-using CommandForgeGenerator.Command;
 using System;
 using Client.Game.InGame.UI.Notification;
 using Client.Game.Common;
@@ -42,10 +35,7 @@ using Client.Game.InGame.Player.StateController.State;
 using Client.Game.InGame.Riding;
 using Client.Game.InGame.Train.DebugView;
 using Client.Game.InGame.Train.Network;
-using Client.Game.InGame.Train.Network.Diagnostics;
 using Client.Game.InGame.Train.RailGraph;
-using Client.Game.InGame.Train.Unit;
-using Client.Game.InGame.Train.View;
 using Client.Game.InGame.Train.View.Object.Core;
 using Client.Game.InGame.Tutorial;
 using Client.Game.InGame.UI.Blueprint;
@@ -190,25 +180,7 @@ namespace Client.Starter.Registration
             builder.Register<ClientStationReferenceRegistry>(Lifetime.Singleton)
                 .AsSelf().As<IInitializable>().As<IDisposable>();
             builder.Register<RailGraphSnapshotApplier>(Lifetime.Singleton);
-            builder.Register<TrainUnitClientCache>(Lifetime.Singleton);
-            builder.Register<BeltSegmentExitStatisticsTable>(Lifetime.Singleton);
-            builder.Register<BeltTransportClientCache>(Lifetime.Singleton);
-            builder.Register<AddressableBeltItemObjectFactory>(Lifetime.Singleton).As<IBeltItemObjectFactory>().As<ISkitEntityObjectControl>();
-            builder.Register<CameraBeltItemViewpoint>(Lifetime.Singleton).As<IBeltItemViewpoint>();
-            builder.Register<BeltItemObjectPresenter>(Lifetime.Singleton);
-            builder.Register<BlockGameObjectBeltMergeCellCoverFactory>(Lifetime.Singleton).As<IBeltMergeCellCoverFactory>();
-            builder.Register<BeltMergeCellCoverPresenter>(Lifetime.Singleton);
-            builder.Register<FluidNetworkClientCache>(Lifetime.Singleton);
-            builder.Register<FluidPipeWaterLevelPresenter>(Lifetime.Singleton);
-            builder.Register<TrainUnitTickState>(Lifetime.Singleton);
-            builder.Register<Client.Game.InGame.Entity.Removal.TrainCarRemovalRequests>(Lifetime.Singleton);
-            builder.RegisterInstance(new TrainSynchronizationDiagnosticWriter(TrainSynchronizationDiagnosticDirectory.Resolve()));
-            builder.Register<TrainSynchronizationDiagnostics>(Lifetime.Singleton);
-            builder.Register<TrainUnitFutureMessageBuffer>(Lifetime.Singleton);
-            builder.Register<TrainUnitSnapshotApplier>(Lifetime.Singleton);
-            builder.Register<TrainUnitVisualUpdateSystem>(Lifetime.Singleton);
-            builder.Register<TrainUnitClientSimulator>(Lifetime.Singleton).AsSelf().As<ITickable>();
-            builder.Register<TrainUnitHashVerifier>(Lifetime.Singleton).As<ITrainUnitHashTickGate>();
+            TickSyncReplicaRegistration.Register(builder);
             builder.Register<TrainUnitDebugOverlayPresenter>(Lifetime.Singleton).As<ITickable>().As<IDisposable>();
         }
     }

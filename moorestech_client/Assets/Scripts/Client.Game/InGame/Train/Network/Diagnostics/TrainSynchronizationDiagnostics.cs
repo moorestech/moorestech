@@ -102,7 +102,7 @@ namespace Client.Game.InGame.Train.Network.Diagnostics
                 if (_warned) return;
                 _warned = true;
                 var hashes = _waiting.HashComparison;
-                var comparison = hashes == null ? "" : $", train(client={hashes.LocalTrainHash}, server={hashes.ServerTrainHash}), rail(client={hashes.LocalRailHash}, server={hashes.ServerRailHash}), belt(client={hashes.LocalBeltHash}, server={hashes.ServerBeltHash}), fluid(client={hashes.LocalFluidHash}, server={hashes.ServerFluidHash})";
+                var comparison = hashes == null ? "" : $", train(client={hashes.LocalTrainHash}, server={hashes.ServerTrainHash}), rail(client={hashes.LocalRailHash}, server={hashes.ServerRailHash}), belt(client={hashes.LocalBeltHash}, server={hashes.ServerBeltHash}), fluid(client={hashes.LocalFluidHash}, server={hashes.ServerFluidHash}), gear(client={hashes.LocalGearHash}, server={hashes.ServerGearHash})";
                 Debug.LogWarning($"[TrainSynchronization] Waiting: {observation}, expected={_waiting.ExpectedId >> 32}_{(uint)_waiting.ExpectedId}, applied={_waiting.AppliedIdAtOnset}, latestReceived={_tickState.GetMaxBufferedTickUnifiedId()}{comparison}");
             }
             #endregion
