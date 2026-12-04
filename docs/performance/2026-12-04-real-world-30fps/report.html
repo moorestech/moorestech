@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>実ワールド再生は平均約50fpsに上がったが、33ms超は約8,000中156〜213残り目標は未達</title>
+<style>
+
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap');
+:root {
+  --ink: #212529;
+  --muted: #64707C;
+  --line: #DEE2E6;
+  --paper: #FFFFFF;
+  --paper-dim: #F6F8FA;
+  --accent: #2563EB;
+  --ok: #16A34A;
+  --warn: #D97706;
+  --err: #DC2626;
+  --font-sans: 'IBM Plex Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+  --text-micro: 11.5px;
+  --text-caption: 12.5px;
+  --text-data: 13.5px;
+  --text-body: 15px;
+  --text-section: 18px;
+  --text-title: 21px;
+  --text-display: 27px;
+  --text-stat: 34px;
+  --leading-body: 1.9;
+  --leading-data: 1.6;
+  --leading-heading: 1.45;
+  --measure: 760px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink);
+  font-family: var(--font-sans); font-weight: 400;
+  font-size: var(--text-body); line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+  
+  overflow-wrap: anywhere;
+}
+.wrap { max-width: var(--measure); margin: 0 auto; padding: 40px 24px 0; }
+a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+
+.kicker {
+  font-family: var(--font-mono); font-size: var(--text-caption); font-weight: 400;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+h1.display {
+  font-size: var(--text-display); font-weight: 700; line-height: var(--leading-heading);
+  letter-spacing: 0.01em; margin: 10px 0 16px;
+}
+.conclusion.lead {
+  background: var(--paper-dim); border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0; padding: 14px 20px;
+  font-weight: 500; margin-bottom: 28px;
+}
+
+figure.hero { margin: 0 0 8px; }
+figure.hero img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; display: block; }
+
+ol.steps { list-style: none; counter-reset: step; margin: 8px 0 4px; }
+.steps li { counter-increment: step; position: relative; padding: 0 0 14px 40px; }
+.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 1px;
+  width: 26px; height: 26px; border: 1.5px solid var(--ink); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-mono); font-weight: 600; font-size: var(--text-data);
+}
+
+section.block { padding: 32px 0 4px; border-top: 1px solid var(--line); margin-top: 28px; }
+h2.title { font-size: var(--text-title); font-weight: 700; line-height: var(--leading-heading); letter-spacing: 0.01em; margin: 0 0 6px; border-left: 3px solid var(--accent); padding-left: 10px; }
+p { margin-bottom: 14px; }
+figure.diagram { margin: 8px 0 4px; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; display: block; }
+.caption { font-size: var(--text-caption); color: var(--muted); line-height: var(--leading-data); margin: 6px 0 18px; }
+
+.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0 8px; }
+@media (max-width: 680px) { .kpis { grid-template-columns: 1fr; } }
+.kpi { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+.kpi .n { font-family: var(--font-mono); font-weight: 600; font-size: var(--text-stat); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.kpi .label { font-size: var(--text-data); font-weight: 500; color: var(--ink); }
+.kpi .delta { font-size: var(--text-caption); color: var(--muted); }
+
+.callout { display: flex; gap: 10px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 12px 16px; font-size: var(--text-data); line-height: var(--leading-data); margin: 26px 0 6px; }
+.callout b { font-weight: 700; }
+
+.table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.data { width: 100%; border-collapse: collapse; font-size: var(--text-data); line-height: var(--leading-data); margin: 8px 0 4px; overflow-wrap: normal; }
+.data th {
+  text-align: left; font-size: var(--text-micro); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); font-weight: 700; border-bottom: 1.5px solid var(--ink); padding: 8px 10px;
+}
+.data td { border-bottom: 1px solid var(--line); padding: 9px 10px; }
+.data .num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.data th.num { text-align: right; }
+
+details.fold { border: 1px solid var(--line); border-radius: 10px; margin: 10px 0; }
+.fold summary {
+  padding: 12px 18px; font-weight: 500; font-size: var(--text-body); cursor: pointer;
+  list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+}
+.fold summary::-webkit-details-marker { display: none; }
+.fold summary .size { font-family: var(--font-mono); font-size: var(--text-caption); color: var(--muted); }
+.fold summary::after { content: "開く +"; font-size: var(--text-caption); color: var(--accent); flex-shrink: 0; }
+.fold[open] summary::after { content: "閉じる −"; }
+.fold .body { padding: 0 18px 14px; font-size: var(--text-data); line-height: var(--leading-data); }
+
+footer.end { border-top: 1px solid var(--line); margin-top: 40px; padding: 20px 0 48px; }
+.meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: var(--text-caption); color: var(--muted); }
+
+@media print {
+  
+  @page { margin: 12mm 11mm 14mm; }
+  a { color: var(--ink); text-decoration: none; }
+  
+  details.fold::details-content { content-visibility: visible; display: block; }
+  .fold summary::after, .fold[open] summary::after { content: ""; }
+  
+  figure.diagram, figure.hero, .conclusion.lead, ol.steps, .kpis, .callout, footer.end { break-inside: avoid; page-break-inside: avoid; }
+  .data tr { break-inside: avoid; }
+  
+  .table-scroll { overflow: visible; }
+  
+  .wrap { padding-top: 24px; }
+  p { margin-bottom: 11px; }
+  section.block { padding: 16px 0 2px; margin-top: 12px; }
+  .conclusion.lead { margin-bottom: 20px; }
+  .steps li { padding-bottom: 10px; }
+  figure.hero { margin-bottom: 4px; }
+  .caption { margin: 5px 0 12px; }
+  .data td { padding: 4px 10px; }
+  .data th { padding: 6px 10px; }
+  .fold summary { padding: 9px 18px; }
+  .fold .body { padding-bottom: 5px; }
+  footer.end { margin-top: 8px; padding: 4px 0 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kicker">作業報告・実測 / moorestech 実ワールド再生 30fps化（2026-12-04 10:45時点）</div>
+    <h1 class="display">実ワールド再生は平均約50fpsに上がったが、33ms超は約8,000中156〜213残り目標は未達</h1>
+    <div class="conclusion lead">結論: 「リプレイ中の全フレームが33ms未満」は<b>未達</b>。平均は約50fps、1秒を超える止まりは0回。Editor上では描画なしでも95残るので、全フレーム33ms未満は<b>不可能と判断</b>した。</div>
+  </header>
+
+    <figure class="hero">
+    <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA3MjAgMzAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9Im1vb3Jlc3RlY2gg5a6f44Ov44O844Or44OJ5YaN55Sf44GnMzBmcHPjgpLlibLjgovjg5Xjg6zjg7zjg6Djga7kuK3ouqvjgILmnIDlpKfjga9FZGl0b3Loh6rouqvjga7lh6bnkIbjgafjg5Pjg6vjg4njgavjga/nhKHjgYTjgILmj4/nlLvjgpLmtojjgZfjgabjgoLmrovjgovpg6jliIbjgYzjgYLjgosiPgo8cmVjdCB4PSIwIiB5PSIwIiB3aWR0aD0iNzIwIiBoZWlnaHQ9IjMwMCIgZmlsbD0iI0ZGRkZGRiIvPgo8dGV4dCB4PSIyMCIgeT0iMzIiIGZvbnQtc2l6ZT0iMTgiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiMyMTI1MjkiPm1vb3Jlc3RlY2gg5a6f44Ov44O844Or44OJ5YaN55Sf77yaMzBmcHPjgpLlibLjgovjg5Xjg6zjg7zjg6Djga7kuK3ouqs8L3RleHQ+Cjx0ZXh0IHg9IjIwIiB5PSI1NiIgZm9udC1zaXplPSIxMyIgZmlsbD0iIzY0NzA3QyI+6YGF44GE44OV44Os44O844Og44Gr5LiK5LmX44Gb44GV44KM44KL5Yem55CG77yI5bmF44Gv5aSn44GN44GV44Gu55uu5a6J77yJPC90ZXh0Pgo8cmVjdCB4PSIyMCIgeT0iOTAiIHdpZHRoPSIyNDAiIGhlaWdodD0iNTYiIHJ4PSI2IiBmaWxsPSIjREMyNjI2Ii8+Cjx0ZXh0IHg9IjE0MCIgeT0iMTE2IiBmb250LXNpemU9IjE0IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjRkZGRkZGIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj5FZGl0b3Loh6rouqvjga7lh6bnkIY8L3RleHQ+Cjx0ZXh0IHg9IjE0MCIgeT0iMTM1IiBmb250LXNpemU9IjEyIiBmaWxsPSIjRkZGRkZGIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7jgrLjg7zjg6Djga7jg6vjg7zjg5fjga7lpJbjg7vmnIDlpKc8L3RleHQ+CjxyZWN0IHg9IjI2NCIgeT0iOTAiIHdpZHRoPSIxNTAiIGhlaWdodD0iNTYiIHJ4PSI2IiBmaWxsPSIjMjU2M0VCIi8+Cjx0ZXh0IHg9IjMzOSIgeT0iMTIzIiBmb250LXNpemU9IjE0IiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjRkZGRkZGIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7mj4/nlLs8L3RleHQ+CjxyZWN0IHg9IjQxOCIgeT0iOTAiIHdpZHRoPSI4MCIgaGVpZ2h0PSI1NiIgcng9IjYiIGZpbGw9IiNEOTc3MDYiLz4KPHRleHQgeD0iNDU4IiB5PSIxMjMiIGZvbnQtc2l6ZT0iMTQiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGRkZGRkYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkdDPC90ZXh0Pgo8cmVjdCB4PSI1MDIiIHk9IjkwIiB3aWR0aD0iNzIiIGhlaWdodD0iNTYiIHJ4PSI2IiBmaWxsPSIjNjQ3MDdDIi8+Cjx0ZXh0IHg9IjUzOCIgeT0iMTE2IiBmb250LXNpemU9IjEyIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjRkZGRkZGIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7jgrnjgq/jg6rjg5fjg4g8L3RleHQ+CjxyZWN0IHg9IjU3OCIgeT0iOTAiIHdpZHRoPSI3MiIgaGVpZ2h0PSI1NiIgcng9IjYiIGZpbGw9IiM2NDcwN0MiLz4KPHRleHQgeD0iNjE0IiB5PSIxMTYiIGZvbnQtc2l6ZT0iMTIiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGRkZGRkYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPlZDb250YWluZXI8L3RleHQ+CjxyZWN0IHg9IjY1NCIgeT0iOTAiIHdpZHRoPSI0NiIgaGVpZ2h0PSI1NiIgcng9IjYiIGZpbGw9IiM2NDcwN0MiLz4KPHRleHQgeD0iNjc3IiB5PSIxMTYiIGZvbnQtc2l6ZT0iMTEiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNGRkZGRkYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPumAmuS/oTwvdGV4dD4KPHBhdGggZD0iTTIwIDE2MCBMMjAgMTcyIEwyNjAgMTcyIEwyNjAgMTYwIiBmaWxsPSJub25lIiBzdHJva2U9IiNEQzI2MjYiIHN0cm9rZS13aWR0aD0iMiIvPgo8dGV4dCB4PSIxNDAiIHk9IjE5MiIgZm9udC1zaXplPSIxMyIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI0RDMjYyNiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+44OT44Or44OJ44Gr44Gv54Sh44GEPC90ZXh0Pgo8dGV4dCB4PSIxNDAiIHk9IjIxMCIgZm9udC1zaXplPSIxMiIgZmlsbD0iIzY0NzA3QyIgdGV4dC1hbmNob3I9Im1pZGRsZSI+4oaSIOODk+ODq+ODieOBp+WIpOWumuOBmeOCi+OBi+OBjOWIpOaWreW+heOBoTwvdGV4dD4KPHBhdGggZD0iTTI2NCAxNjAgTDI2NCAxNzIgTDQxNCAxNzIgTDQxNCAxNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzI1NjNFQiIgc3Ryb2tlLXdpZHRoPSIyIi8+Cjx0ZXh0IHg9IjMzOSIgeT0iMTkyIiBmb250LXNpemU9IjEyIiBmaWxsPSIjMjU2M0VCIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIj7lhajpg6hjdWJl44Gr44GX44Gm44KCPC90ZXh0Pgo8dGV4dCB4PSIzMzkiIHk9IjIxMCIgZm9udC1zaXplPSIxMiIgZmlsbD0iIzI1NjNFQiIgdGV4dC1hbmNob3I9Im1pZGRsZSI+44GT44GT44GX44GL5raI44GI44Gq44GEPC90ZXh0Pgo8cGF0aCBkPSJNNDE4IDE2MCBMNDE4IDE3MiBMNzAwIDE3MiBMNzAwIDE2MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDk3NzA2IiBzdHJva2Utd2lkdGg9IjIiLz4KPHRleHQgeD0iNTU5IiB5PSIxOTIiIGZvbnQtc2l6ZT0iMTMiIGZvbnQtd2VpZ2h0PSI3MDAiIGZpbGw9IiNEOTc3MDYiIHRleHQtYW5jaG9yPSJtaWRkbGUiPuaPj+eUu+OCkua2iOOBl+OBpuOCguaui+OCizwvdGV4dD4KPHRleHQgeD0iNTU5IiB5PSIyMTAiIGZvbnQtc2l6ZT0iMTIiIGZpbGw9IiM2NDcwN0MiIHRleHQtYW5jaG9yPSJtaWRkbGUiPkdD44Gv5Li75Zug44Gn44Gv44Gq44GEPC90ZXh0Pgo8bGluZSB4MT0iMjAiIHkxPSIyNDAiIHgyPSI3MDAiIHkyPSIyNDAiIHN0cm9rZT0iI0RFRTJFNiIgc3Ryb2tlLXdpZHRoPSIxIi8+Cjx0ZXh0IHg9IjIwIiB5PSIyNjgiIGZvbnQtc2l6ZT0iMTMiIGZpbGw9IiMyMTI1MjkiPue1kOaenO+8muW5s+Wdh+OBrzMwZnBz44KS5aSn44GN44GP6LaF44GI44Gf44GM44CBRWRpdG9y5LiK44Gn44Gv44CM5YWo44OV44Os44O844OgMzBmcHPotoXjgI3jgavlsYrjgYvjgarjgYQ8L3RleHQ+Cjwvc3ZnPgo=" alt="遅いフレームに上乗せされる処理の内訳。最大はEditor自身の処理でビルドには無い。描画以外は描画を消しても残る">
+    <figcaption class="caption">図 1 — 30fpsを割るフレームの中身。全部cubeにしても消えるのは描画分だけで、最大のEditor分はビルドで判定しない限り残る。</figcaption>
+  </figure>
+
+  <ol class="steps" aria-label="3 行解説">
+    <li>最新の実ワールド再生（r34/r35）で、33ms超は<b>約8,000フレーム中156〜213</b>。作業開始時は1フレーム平均が地上72〜147ms、設置モード143〜205msで、秒単位の止まりが頻発していた。</li>
+    <li>カメラに何も描かせなくても、約8,300フレーム中<b>95フレーム</b>が33msを超えた（平均65ms）。</li>
+    <li>30fpsを割るフレームのうちGC由来は<b>1〜2割</b>。最大の上乗せはEditor自身の処理で、遅いフレーム1つあたり約20ms。</li>
+  </ol>
+
+
+
+  <section class="block">
+    <h2 class="title">判断待ちの4項目と、判断なしで続けられる残り</h2>
+    <p>次に進むには下の表の<b>判断1〜4</b>が要る。2と3の効果は<b>推測</b>で、まだ実測していない。</p>
+    <p>判断なしで続けられる残りも同じ表の下段に並べた。</p>
+    <figure class="diagram">
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>種別</th><th>項目</th><th>理由・効果</th><th>懸念・必要な作業</th></tr></thead>
+        <tbody>
+          <tr><td>判断1</td><td>「常に30fps」をビルドしたゲームで判定するか</td><td>遅いフレーム1つあたり約20msのEditor分が、ビルドには無い。GCが見るヒープもEditor分（約2.9GB）小さくなる</td><td>今の再生の仕組みはEditorからコードを流し込む前提（uloop）なので、ビルド内で記録を再生する仕組みが要る。既存の Client.Playtest DSL や StandaloneQa の流れを使えるか調べるところから</td></tr>
+          <tr><td>判断2</td><td>待機中の機械が給電のたびに毎tick全状態を組み直す処理を、電力の値が変わった時だけにするか</td><td>効果（推測）: 電力網とtick末尾の状態通知の確保（約430KB/フレーム）の大部分が減る</td><td>機械の状態にはほかの部品（電線・液体）の詳細も含まれるので、それらの表示が遅れて届く可能性がある。入れる場合は同期のテストを先に足す</td></tr>
+          <tr><td>判断3</td><td>アイテムの束（ItemStack）を挿入のたびに作り直す設計をやめるか</td><td>効果（推測）: ベルト搬送とチェストの確保（約600KB/フレーム）の大部分が減る</td><td>インベントリの土台に関わる大きな変更</td></tr>
+          <tr><td>判断4</td><td>このブランチのPRを作るか</td><td>—</td><td>—</td></tr>
+          <tr><td>判断なし</td><td>設置モード</td><td>入るたびに全2.5万ブロックの表示を切り替える処理（1回約64ms）、初回だけ枠を作る処理（約80ms）、移動中の設置更新（約2.4ms/フレーム）</td><td>—</td></tr>
+          <tr><td>判断なし</td><td>通信パケットの復号</td><td>イベント名の文字列を毎回作る（約6KB/フレーム）</td><td>—</td></tr>
+          <tr><td>判断なし</td><td>VContainer・UniTask</td><td>毎フレーム処理が遅いフレームで膨らむ原因の調査</td><td>—</td></tr>
+          <tr><td>判断なし</td><td>地形の混合マップ6.4GB</td><td>止まりの原因ではないが、ビルドでもそのまま載るメモリの無駄として残っている</td><td>—</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figcaption class="caption">表 1 — 判断待ち（1〜4）と判断なしで続けられる残り。これからやるべきことの全項目。</figcaption>
+    </figure>
+  </section>
+
+  <section class="block">
+    <h2 class="title">現在のfps：平均約50fps、33ms超は156〜213、描画なしでも95</h2>
+    <p>計測はr34/r35で、Editor・実ワールド・常駐アプリありの条件。1秒を超える止まりは全場面・全回で0回。</p>
+    <p>33ms超の数は同じ条件でも回ごとに±40ほど揺れる（128〜213）。小さな改善は件数に表れない。</p>
+    <p>上限の見積もり（r36nodraw）では全カメラの cullingMask=0 にした。設置モードは描画の割合が大きく、56〜82が23に減った。描画なしでも残る上乗せは GC 7.1ms、スクリプト 4.9ms、VContainer 4.4ms、UniTask 3.4ms、パケット処理 2.6ms。全部cubeにするような描画の簡略化では0にならない。</p>
+    <figure class="diagram">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" role="img" aria-label="33ms超のフレーム数。描画ありは156〜213、描画なしは95。設置モードは56〜82から23。33ms超の長さ分布は33〜40msが約45%、40〜80msが約35%、80ms超が約20%"><text x="0" y="16" font-size="12.5" font-weight="700" fill="var(--ink)">33ms超のフレーム数（1回の再生あたり）</text><text x="0" y="43" font-size="12" fill="var(--ink)">全体・描画あり</text><rect x="170" y="30" width="249.6" height="18" fill="var(--accent)"/><rect x="419.6" y="30" width="91.2" height="18" fill="var(--accent)" opacity="0.35"/><text x="516.8" y="43" font-size="12" fill="var(--ink)">156〜213 / 約8,000</text><text x="0" y="71" font-size="12" fill="var(--ink)">全体・描画なし</text><rect x="170" y="58" width="152.0" height="18" fill="var(--accent)"/><text x="328.0" y="71" font-size="12" fill="var(--ink)">95 / 約8,300</text><text x="0" y="109" font-size="12" fill="var(--ink)">設置モード・描画あり</text><rect x="170" y="96" width="89.6" height="18" fill="var(--accent)"/><rect x="259.6" y="96" width="41.6" height="18" fill="var(--accent)" opacity="0.35"/><text x="307.2" y="109" font-size="12" fill="var(--ink)">56〜82 / 約2,000</text><text x="0" y="137" font-size="12" fill="var(--ink)">設置モード・描画なし</text><rect x="170" y="124" width="36.8" height="18" fill="var(--accent)"/><text x="212.8" y="137" font-size="12" fill="var(--ink)">23</text><text x="170" y="162" font-size="11" fill="var(--muted)">薄い部分は回ごとの揺れ（同条件で128〜213）</text><text x="0" y="200" font-size="12.5" font-weight="700" fill="var(--ink)">33ms超フレームの長さの分布（r31〜r35）</text><rect x="0" y="212" width="279" height="26" fill="var(--warn)" opacity="0.35"/><rect x="279" y="212" width="217" height="26" fill="var(--warn)" opacity="0.6"/><rect x="496" y="212" width="124" height="26" fill="var(--err)"/><text x="8" y="256" font-size="12" fill="var(--ink)">33〜40ms 約45%</text><text x="287" y="256" font-size="12" fill="var(--ink)">40〜80ms 約35%</text><text x="500" y="256" font-size="12" fill="var(--ink)">80ms超 約20%</text><text x="0" y="288" font-size="11" fill="var(--muted)">1秒を超える止まりは全場面・全回で0回</text></svg>
+      <figcaption class="caption">図 2 — 33ms超のフレーム数と、その長さの分布。描画を消しても半分近く残る点を見る。</figcaption>
+    </figure>
+    <figure class="diagram">
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>場面</th><th>平均</th><th>p95（遅い方から5%）</th><th>33ms超のフレーム</th></tr></thead>
+        <tbody>
+          <tr><td>通常の飛行</td><td>約55fps（18ms）</td><td>約38fps（26ms）</td><td>約2,870中 38〜43</td></tr>
+          <tr><td>設置モード</td><td>約47〜49fps（20〜21ms）</td><td>約31〜33fps（31〜33ms）</td><td>約2,000中 56〜82</td></tr>
+          <tr><td>削除モード（G）</td><td>約53fps（18〜19ms）</td><td>約37fps（27ms）</td><td>約1,600中 23〜38</td></tr>
+          <tr><td>機械UIなど（SubInventory）</td><td>約55fps（18ms）</td><td>約38fps（26ms）</td><td>約320中 6〜7</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figcaption class="caption">表 2 — 場面ごとの現在のfps（r34/r35、Editor・実ワールド・常駐アプリあり）。</figcaption>
+    </figure>
+  </section>
+
+  <section class="block">
+    <h2 class="title">遅いフレームの上乗せは、最大がEditor自身の約20ms</h2>
+    <p>上乗せは「遅いフレーム平均−普通のフレーム平均」で出した。Editor自身の処理はゲームのループの外にある。</p>
+    <p>描画の約12msには、計測用の入力注入（Replay.InjectEvents）の時間も含まれる。</p>
+    <figure class="diagram">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" role="img" aria-label="遅いフレーム1つあたりの上乗せ。Editor約20ms、描画約12ms、GC約4〜7ms、スクリプト約5〜6ms、VContainer約4〜7ms、通信パケット約1〜3ms、ベルトアイテム生成2.4msから0.4ms"><text x="0" y="16" font-size="12.5" font-weight="700" fill="var(--ink)">遅いフレーム1つあたりの上乗せ（ms）</text><text x="0" y="45" font-size="12" fill="var(--ink)">Editor自身の処理</text><rect x="140" y="32" width="340.0" height="18" fill="var(--err)"/><text x="486.0" y="45" font-size="12" fill="var(--ink)">約20ms</text><text x="0" y="75" font-size="12" fill="var(--ink)">描画</text><rect x="140" y="62" width="204.0" height="18" fill="var(--accent)"/><text x="350.0" y="75" font-size="12" fill="var(--ink)">約12ms（入力注入込み）</text><text x="0" y="105" font-size="12" fill="var(--ink)">GC</text><rect x="140" y="92" width="68.0" height="18" fill="var(--warn)"/><rect x="208.0" y="92" width="51.0" height="18" fill="var(--warn)" opacity="0.35"/><text x="265.0" y="105" font-size="12" fill="var(--ink)">約4〜7ms</text><text x="0" y="135" font-size="12" fill="var(--ink)">スクリプト</text><rect x="140" y="122" width="85.0" height="18" fill="var(--accent)"/><rect x="225.0" y="122" width="17.0" height="18" fill="var(--accent)" opacity="0.35"/><text x="248.0" y="135" font-size="12" fill="var(--ink)">約5〜6ms</text><text x="0" y="165" font-size="12" fill="var(--ink)">VContainer</text><rect x="140" y="152" width="68.0" height="18" fill="var(--accent)"/><rect x="208.0" y="152" width="51.0" height="18" fill="var(--accent)" opacity="0.35"/><text x="265.0" y="165" font-size="12" fill="var(--ink)">約4〜7ms</text><text x="0" y="195" font-size="12" fill="var(--ink)">通信パケット</text><rect x="140" y="182" width="17.0" height="18" fill="var(--accent)"/><rect x="157.0" y="182" width="34.0" height="18" fill="var(--accent)" opacity="0.35"/><text x="197.0" y="195" font-size="12" fill="var(--ink)">約1〜3ms</text><text x="0" y="225" font-size="12" fill="var(--ink)">ベルトアイテム生成</text><rect x="140" y="212" width="6.8" height="18" fill="var(--ok)"/><text x="152.8" y="225" font-size="12" fill="var(--ink)">2.4→0.4ms（使い回し後）</text><text x="0" y="252" font-size="11" fill="var(--muted)">薄い部分は計測ごとの幅。出典は表の右列</text></svg>
+      <figcaption class="caption">図 3 — 遅いフレーム1つあたりの上乗せ。Editor分が描画の倍近くある点を見る。</figcaption>
+    </figure>
+    <figure class="diagram">
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>原因</th><th>遅いフレーム1つあたりの上乗せ</th><th>出典</th></tr></thead>
+        <tbody>
+          <tr><td>Editor自身の処理（ゲームのループの外）</td><td>約20ms</td><td>r30：遅いフレームのdt 63ms、PlayerLoop 44.6ms。Profiler（Editor込み）では EditorLoop の上乗せ23ms</td></tr>
+          <tr><td>描画（RenderPlayModeViewCameras）</td><td>約12ms</td><td>r30。ただしこの中には計測用の入力注入（Replay.InjectEvents）の時間も含まれる</td></tr>
+          <tr><td>GC</td><td>約4〜7ms（1回約30msの停止がたまに混ざる）</td><td>r30で4.1ms、描画なしの計測で7.1ms</td></tr>
+          <tr><td>スクリプト（BehaviourUpdate）</td><td>約5〜6ms</td><td>r30・r32</td></tr>
+          <tr><td>VContainer（DI）の毎フレーム処理</td><td>約4〜7ms</td><td>r30・描画なし</td></tr>
+          <tr><td>通信パケットの処理</td><td>約1〜3ms</td><td>r30・描画なし</td></tr>
+          <tr><td>ベルト上アイテムの生成</td><td>約2.4ms → 使い回し後0.4ms</td><td>r30 → r34/r35</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figcaption class="caption">表 3 — 遅いフレームの上乗せの内訳（遅いフレーム平均−普通のフレーム平均）。</figcaption>
+    </figure>
+  </section>
+
+  <section class="block">
+    <h2 class="title">GCは1回の再生で約20回、遅いフレームの1〜2割</h2>
+    <p>確保の大半は同じプロセス内で動くゲームサーバーのtickスレッドから出ている。サーバーは別プロセスではなく、ビルドでも同じプロセス内で動く。</p>
+    <p>EditorではGCのモードを変更できない。理由のメッセージは表の最終行にある。</p>
+    <figure class="diagram">
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>項目</th><th>実測</th></tr></thead>
+        <tbody>
+          <tr><td>回数と停止</td><td>1回のリプレイで約20回（r24〜r29で20〜25回）、1回あたり約30ms</td></tr>
+          <tr><td>遅いフレームへの寄与</td><td>遅いフレーム150〜200のうち、GCが直接の原因なのは20〜40程度</td></tr>
+          <tr><td>マネージドヒープ</td><td>3.7GB（Editorだけで2.9GB）。GCはこの全体を見るので遅い。ビルドではEditor分が無い</td></tr>
+          <tr><td>確保量</td><td>1フレーム約1.6MB。そのうち約1.4MBはゲームサーバーのtickスレッドから</td></tr>
+          <tr><td>サーバー側の内訳（1フレームあたり）</td><td>ベルト搬送 約450KB、電力網 約220KB、tick末尾の状態通知 約210KB、木のコンベアチェスト 約170KB、貨物プラットフォーム 約80KB、各種機械 数十KBずつ</td></tr>
+          <tr><td>サーバー側の出どころ1</td><td>アイテムの束（ItemStack）が不変設計で、チェストや機械に1個入れるたび（ItemStack.AddItem → ItemStackFactory.Create）に新しいオブジェクトを作る</td></tr>
+          <tr><td>サーバー側の出どころ2</td><td>電気が来ている待機中の機械が、給電（SupplyExternalPower）のたびに Publish し、BlockSystem.GetBlockState で全状態（辞書、MessagePackのバイト列、GUIDの文字列）を毎tick組み直す。変化がなければ送信側の差分判定で捨てられるので、組み立てた分は無駄になる</td></tr>
+          <tr><td>クライアント側の確保（1フレームあたり）</td><td>通信パケットの復号 約40〜50KB（イベント名の文字列など）、列車描画 約35〜43KB → 修正後 約14KB、ブロック状態の復号 約119KB → 修正後 約9〜35KB</td></tr>
+          <tr><td>GCモード</td><td>Editorでは変更できない（&quot;Setting garbage collector mode is not supported in the editor&quot;）</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figcaption class="caption">表 4 — GCについての実測。サーバー側の出どころ1・2が判断2・3の根拠。</figcaption>
+    </figure>
+  </section>
+
+  <section class="block">
+    <h2 class="title">やったこと19件（コミット20個）と、効かなかった5案</h2>
+    <p>コミットはすべてブランチ perf/playtest-hotspots-quickfix にある（古い順）。</p>
+    <p>ユーザーの裁定で変えていないもの: 歯車の回転半径50m、設置プレビューの半径20m（BlockPreviewRadiusCullingManager）。</p>
+    <figure class="diagram">
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>区分</th><th>コミット・案</th><th>内容・結果</th><th>実測の効果・判断</th></tr></thead>
+        <tbody>
+          <tr><td>採用</td><td>2c5dffeaf5</td><td>電線の状態が変わっていなければ、復号と線の作り直しをしない</td><td>ElectricWireStateChangeProcessor 2〜5ms/フレーム → 0.1ms</td></tr>
+          <tr><td>採用</td><td>35dc927fce</td><td>設置プレビューの重なり判定を占有セル索引で引く。プレイヤーから64mより外のブロックの描画を止める（forceRenderingOff）</td><td>1フレーム平均: 地上 72〜147→25ms、飛行 85〜155→40ms、設置 143〜205→53ms</td></tr>
+          <tr><td>採用</td><td>a9da458960</td><td>秒単位の止まりを直す: ブロックとベルトアイテムの親を32m区画ごとに分ける（1つの親に50万超の階層があった）、ベルトアイテムの生成を1回100個まで、当たり判定の距離カリングを80m・16m区画・4m再評価、プレイ中は外部repoのHEAD検出（gitの同期呼び出し0.4秒）をしない、日本語フォントのatlasを4096に（Editorでの再インポート0.5〜1.4秒を減らす）、Profilerマーカーを追加</td><td>飛行 25.6→22.6ms、削除 33→25ms、機械UI 64→25ms</td></tr>
+          <tr><td>採用</td><td>5b00798445</td><td>設置モードの毎フレーム処理と列車tickイベントの適用にProfilerマーカーを足す</td><td>計測用</td></tr>
+          <tr><td>採用</td><td>83fe119a8f</td><td>電気ブロック設置プレビューの接続候補を範囲ボックスで先に絞る</td><td>電柱ドラッグ中、新しいセルごとに1〜2秒止まっていたのが解消</td></tr>
+          <tr><td>取消</td><td>402f04e12a → 1001c0eaca（revert）</td><td>地形のalphamapを1024に縮める案。入れたあと取り消した</td><td>取り消し（メモリ逼迫は遅いフレームの原因ではないと後で実測）</td></tr>
+          <tr><td>採用</td><td>dd406caa01</td><td>ベルトアイテムの1回の生成数を30に</td><td>上限100でも数十〜75msかかっていた</td></tr>
+          <tr><td>採用</td><td>75c2af7da1</td><td>パイプ水位の表示更新を、見て分かる差が出た時だけにする</td><td>3,841本へ毎tick書いて1回5msだった</td></tr>
+          <tr><td>採用</td><td>b92d15b3d6</td><td>電線の接続候補を水平16m区画の索引から引く</td><td>設置モードで1フレーム約3msだった</td></tr>
+          <tr><td>採用</td><td>d13d70a64c</td><td>設置プレビューを毎フレーム非表示→表示と切り替えない</td><td>効果は確認できず</td></tr>
+          <tr><td>採用</td><td>58846598d6</td><td>ベルトアイテムの1回の生成数を10に</td><td>BeltItems由来の80ms超が9→4回。混んだ区画で全アイテムが出揃うまで約0.5秒</td></tr>
+          <tr><td>採用</td><td>69c3a51345</td><td>設置プレビューの組み直しで、余った分だけ隠す</td><td>設置モードの33ms超 約350→151/169</td></tr>
+          <tr><td>採用</td><td>0a95127fd3</td><td>電線の接続候補の索引を設置・撤去の通知で1件ずつ更新</td><td>設置モード入りや設置のたびの119msの止まりを解消</td></tr>
+          <tr><td>採用</td><td>9b365b290d</td><td>ベルト経路の占有・入出力の索引を設置・撤去の通知で1件ずつ更新</td><td>ベルトに持ち替えた時などの123msの止まりを解消。BeltRouteテスト52/53（落ちる1件は変更前から落ちる）</td></tr>
+          <tr><td>採用</td><td>fb69c87256</td><td>設置プレビューの可否色と位置を、変わった時だけ書く</td><td>設置モードの33ms超 137〜170→78〜85、p95 35〜37→33ms。プレビューテスト65件通過</td></tr>
+          <tr><td>採用</td><td>f45d08d4e8</td><td>80mより遠いブロックの見た目だけの状態（電線・機械・歯車・発電機・ポンプ）は復号せず最新のバイト列だけ持ち、8m動くごとに近づいた分を当てる</td><td>状態復号のGC 119→35KB/フレーム。束を読む部分のテストを追加</td></tr>
+          <tr><td>採用</td><td>f557a163c6</td><td>歯車はカメラに映る間だけ回し、映らない間は経過時間を溜めておく（50mの範囲は変えない）</td><td>BehaviourUpdate 飛行2.5→1.9ms、設置5.7→4.9ms。歯車テスト35件通過</td></tr>
+          <tr><td>採用</td><td>1bdc5fd174</td><td>ベルト上アイテムの表示物を壊さず隠して使い回す</td><td>遅いフレーム中の生成 2.4→0.4ms。ベルトテスト25件通過</td></tr>
+          <tr><td>採用</td><td>aa293f19d1</td><td>SerializableVector3Int に型付きの Equals を持たせる（ConnectionDestination の比較が ValueType.Equals(object) で箱詰めされていた）</td><td>列車描画のGC 約22KB/フレーム減。列車・レールテスト364件通過。セーブ形式は不変</td></tr>
+          <tr><td>却下</td><td>メモリ逼迫（スワップ）が止まりの原因という仮説</td><td>遅いフレームがある秒の方が、ページインが少なかった（609 対 4,483/秒）</td><td>原因ではない。地形のテクスチャ（25チャンク×256MB＝6.4GB）は触らない</td></tr>
+          <tr><td>却下</td><td>増分GCの持ち時間を3ms→8ms</td><td>33ms超 170（他の回の揺れ128〜213の範囲内）</td><td>差なし</td></tr>
+          <tr><td>却下</td><td>テクスチャのミップ制限（MIPLIMIT）</td><td>r18mで良く見えたのは偶然で、r19mでは効果なし</td><td>不採用</td></tr>
+          <tr><td>却下</td><td>設置プレビューの組み直しをさらに削る</td><td>呼び出し1回0.004ms、持ち替え0.3〜2.3ms</td><td>もう十分軽い</td></tr>
+          <tr><td>却下</td><td>サーバーの部品ごとのProfilerマーカー名を毎tick作るのをやめる</td><td>GCの量に変化なし</td><td>戻した（コミットしていない）</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <figcaption class="caption">表 5 — やったこと（古い順、採用・取消）と、試したが効かなかった案（却下）。</figcaption>
+    </figure>
+  </section>
+
+  <div class="callout"><span><b>判断待ち:</b> <b>1</b> ビルドで判定するか / <b>2</b> 待機機械の毎tick全状態組み直しを電力変化時だけにするか / <b>3</b> ItemStackの作り直し設計をやめるか / <b>4</b> このブランチのPRを作るか</span></div>
+
+  <details class="fold">
+    <summary>依頼の原文・計測の再現手順・片付けの状態（12項目）<span class="size">1 段落 + 表 12 行</span></summary>
+    <div class="body">
+      <p>計測の再現手順と、作業前の依頼の原文を残す。</p>
+      <div class="table-scroll">
+      <table class="data">
+        <thead><tr><th>区分</th><th>内容</th></tr></thead>
+        <tbody>
+          <tr><td>依頼（最初）</td><td>「いまのunityのワールド、重くて良いそうなレベルでテストプレイも出来ないので応急的にどうにかする方法を考えてほしい。…」「計測して実測で短くなるまで」「ちゃんとワールドはバックアップ取っといてね」</td></tr>
+          <tr><td>依頼（計測の条件）</td><td>「実ワールドと全く同じ環境じゃないと意味ないでしょ」「移動も虚無空間じゃなくて、ワールドの混み合ってるエリアを飛ばないと意味ないでしょ」「unityのフォーカス奪わないように出来ない」</td></tr>
+          <tr><td>依頼（目標）</td><td>「全体として常に30fpsを超えるようにして。私は寝るからあとは任せた。3Dモデルを全部cubeにするとか、そういう極端なこともやってOKなので、とにかくリプレイ中常時30fpsになる用に頑張ってください。」</td></tr>
+          <tr><td>依頼（常駐アプリ）</td><td>「Chromeとかつけっぱにしてるけど、常駐負荷としていつも使ってるアプリたちを立ち上げとく目的なのでけさないように」</td></tr>
+          <tr><td>計測の環境</td><td>MacBook Pro 32GB、Unity 6000.3.9f1 Editor、Chrome・Slackなど常駐アプリは起動したまま</td></tr>
+          <tr><td>ワールド</td><td>実ワールドを複製（作業前のバックアップ: ~/Library/Application Support/moorestech/saves/Backup_20261203_224923_軽量化作業前）。約25,400ブロック</td></tr>
+          <tr><td>手順</td><td>毎回 uloop launch --restart → Game view を Free Aspect → moorestech_client/PlaytestResults/scratch/run-replay.sh &lt;label&gt; start。本人が混んだエリアで操作した記録（trace-v2.txt、約147秒・1,514フレーム分・82イベント）を時刻どおりに再生する。入力はInputSystemへの注入で、Unityのフォーカスは奪わない</td></tr>
+          <tr><td>結果</td><td>moorestech_client/PlaytestResults/scratch/r*.log（r28〜r36nodraw がこのセッション分）。場面ごとの avg/p50/p95/max/33ms超、33ms超フレームと普通のフレームの内訳の差、33ms超フレームの時刻</td></tr>
+          <tr><td>補助スクリプト</td><td>run-prof-window.sh（Profiler付きで区間を再生）、prof-aggregate.cs、prof-analyze.cs、prof-gc.cs、prof-gc-all.cs（スレッド別のGC）</td></tr>
+          <tr><td>記録</td><td>bd moorestech-d9c5、wiki</td></tr>
+          <tr><td>片付け</td><td>Playは停止、ワールドの差し替え設定は元に戻し、再生用の複製（PlaytestResults/worlds/work-rec）は削除済み</td></tr>
+          <tr><td>コミットしていない変更</td><td>ユーザー自身の2ファイル（.moorestech-external-revisions.json、_CompileRequester.cs）だけ。計測用の一時コード（サーバーのスレッド計測・tick内の一時マーカー）はすべて戻し済み</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+
+  <footer class="end">
+    <div class="meta"><span>作成 2026-12-04</span><span>出所 統合レポート report-fps.md（2026-12-04 10:45時点）。実測ログ moorestech_client/PlaytestResults/scratch/r*.log</span><span>作成者 Claude Code</span></div>
+  </footer>
+
+</div>
+</body>
+</html>
