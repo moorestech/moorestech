@@ -8,7 +8,6 @@ using Game.Gear.Sync.State;
 using Game.Gear.Tick;
 using Game.Gear.Topology;
 using UniRx;
-using UnityEngine;
 
 namespace Game.Gear.Common
 {
@@ -109,7 +108,7 @@ namespace Game.Gear.Common
         {
             var graph = _binding.Graph;
             var diff = _diffRecorder.TakeTickDiff();
-            if (!GearTickDiffApplier.Apply(graph, diff)) Debug.LogError("[GearNetwork] the server recorded a gear input that its own graph cannot take; the gear diff of this tick is inconsistent.");
+            GearTickDiffApplier.Apply(graph, diff);
             GearSimStepper.Step(graph);
             return diff;
         }

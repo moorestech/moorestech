@@ -16,6 +16,7 @@ using Client.Ui.State.Items;
 using Core.Master;
 using Core.Update;
 using Game.Block.Interface;
+using Game.Gear.Sync.Replica;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Server.Boot.Loop;
@@ -67,7 +68,7 @@ namespace Client.Tests.GearNetwork
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.SimpleGearGenerator);
             var block = _harness.CreateBlock(Vector3Int.zero, master);
             TestReflection.SetField(block, "<BlockInstanceId>k__BackingField", generator.BlockInstanceId);
-            var panel = new OpenBlockInventoryPanel(master.BlockType, master.BlockGuid, default, block.BlockInstanceId, Vector3Int.zero, Array.Empty<SlotItem>(), BlockInventoryPanelError.None);
+            var panel = BlockInventoryTestPanels.OpenBlock(master.BlockType, master.BlockScreen, master.BlockGuid, ForUnitTestModBlockId.SimpleGearGenerator, block.BlockInstanceId, Vector3Int.zero, Array.Empty<SlotItem>(), BlockInventoryPanelError.None);
             var reader = new GearNetworkReplicaReader(rig.GearCache);
             var model = new SpecialBlockDetailModel(new FakePanelSource(new ReactiveProperty<BlockInventoryPanelState>(panel)), _harness.Tracker, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), new FakeUnlockedOrbitalCargoSource(), reader);
             model.Initialize();
@@ -121,7 +122,7 @@ namespace Client.Tests.GearNetwork
         // Reads straight from the flushed replica, bypassing the display read port
         private static float RawRpm(TickSyncClientRig rig, BlockInstanceId blockInstanceId)
         {
-            var graph = rig.GearCache.Replica.Graph;
+            var graph = TestReflection.GetField<GearNetworkReplica>(rig.GearCache, "_replica").Graph;
             Assert.IsTrue(graph.TryGetGearIndex(blockInstanceId.AsPrimitive(), out var index));
             return graph.ReadGear(index).CurrentRpm;
         }

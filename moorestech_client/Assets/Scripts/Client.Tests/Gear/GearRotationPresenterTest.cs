@@ -4,7 +4,6 @@ using Client.Game.InGame.Block;
 using Client.Game.InGame.GearNetwork;
 using Client.Game.InGame.GearNetwork.View;
 using Game.Block.Interface;
-using Game.Gear.Common;
 using Game.Gear.Simulation;
 using Game.Gear.Sync.Diff;
 using Game.Gear.Sync.State;
@@ -56,14 +55,14 @@ namespace Client.Tests.Gear
             var (store, receiver) = CreateStoreWithGearBlock(2);
             var cache = new GearNetworkClientCache();
             var presenter = new GearRotationPresenter(cache, store);
-            Assert.IsTrue(cache.ApplyFullState(CreateFullState(10f)));
+            cache.ApplyFullState(CreateFullState(10f));
 
             // 全量を組んだだけでは押し込まない(計算前の複製は回転数0のため)
             // Assembling the full state alone pushes nothing (an uncomputed replica reads rpm 0)
             presenter.UpdateAll();
             Assert.AreEqual(0, receiver.Count);
 
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
+            cache.ApplyTickDiff(new GearTickDiff());
             presenter.UpdateAll();
             Assert.AreEqual(1, receiver.Count);
             Assert.AreEqual(5f, receiver.Last.CurrentRpm);
@@ -81,7 +80,7 @@ namespace Client.Tests.Gear
             var (store, receiver) = CreateStoreWithGearBlock(2);
             var cache = new GearNetworkClientCache();
             var presenter = new GearRotationPresenter(cache, store);
-            Assert.IsTrue(cache.ApplyFullState(CreateFullState(10f)));
+            cache.ApplyFullState(CreateFullState(10f));
 
             // 毎tick「その tick の差分 → 作り直し後の全量(計算前)」が届く(連続設置・連続撤去)。発電機の回転数は作り直しのたびに倍
             // Every tick brings "that tick's diff, then a rebuilt (uncomputed) full state" (continuous placing/removing); the generator rpm doubles per rebuild
@@ -89,8 +88,8 @@ namespace Client.Tests.Gear
             var expectedGearRpms = new[] { 5f, 10f, 20f };
             for (var tick = 0; tick < 3; tick++)
             {
-                Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
-                Assert.IsTrue(cache.ApplyFullState(CreateFullState(rebuiltGeneratorRpms[tick])));
+                cache.ApplyTickDiff(new GearTickDiff());
+                cache.ApplyFullState(CreateFullState(rebuiltGeneratorRpms[tick]));
                 presenter.UpdateAll();
 
                 Assert.AreEqual(tick + 1, receiver.Count, $"tick {tick}: the display keeps updating during consecutive rebuilds");
@@ -104,23 +103,22 @@ namespace Client.Tests.Gear
             var (store, receiver) = CreateStoreWithGearBlock(2);
             var cache = new GearNetworkClientCache();
             var presenter = new GearRotationPresenter(cache, store);
-            Assert.IsTrue(cache.ApplyFullState(CreateFullState(10f)));
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
+            cache.ApplyFullState(CreateFullState(10f));
+            cache.ApplyTickDiff(new GearTickDiff());
             presenter.UpdateAll();
             Assert.AreEqual(5f, receiver.Last.CurrentRpm);
 
             // 作り直したtickの実際の並び: 同じtickの歯車差分 → 作り直し後の全量(計算前) → 表示の更新。受け口の値は、その tick の差分で計算した 5
             // The real order of a rebuilt tick: that tick's gear diff, then the rebuilt (uncomputed) full state, then the view update; the receiver gets the 5 computed by that tick's diff
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
-            Assert.IsTrue(cache.ApplyFullState(CreateFullState(20f)));
-            Assert.AreNotSame(cache.Replica, cache.ReadableReplica, "the rebuilt replica is not readable before it computes");
+            cache.ApplyTickDiff(new GearTickDiff());
+            cache.ApplyFullState(CreateFullState(20f));
             presenter.UpdateAll();
             Assert.AreEqual(5f, receiver.Last.CurrentRpm, "no zero is pushed on the rebuilt tick");
             var pushesBeforeNextTick = receiver.Count;
 
             // 次のtickの差分で計算した回に、新しい値が届く
             // The new value arrives when the next tick's diff computes
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
+            cache.ApplyTickDiff(new GearTickDiff());
             presenter.UpdateAll();
             Assert.AreEqual(pushesBeforeNextTick + 1, receiver.Count);
             Assert.AreEqual(10f, receiver.Last.CurrentRpm);
@@ -134,8 +132,8 @@ namespace Client.Tests.Gear
             var store = storeObject.AddComponent<BlockGameObjectDataStore>();
             var cache = new GearNetworkClientCache();
             var presenter = new GearRotationPresenter(cache, store);
-            Assert.IsTrue(cache.ApplyFullState(CreateFullState(10f)));
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
+            cache.ApplyFullState(CreateFullState(10f));
+            cache.ApplyTickDiff(new GearTickDiff());
             presenter.UpdateAll();
 
             // 表示物を後から登録し、複製をもう1tick進める
@@ -145,7 +143,7 @@ namespace Client.Tests.Gear
             var block = blockObject.AddComponent<BlockGameObject>();
             var receiver = blockObject.AddComponent<RecordingReceiver>();
             RegisterBlock(store, new BlockInstanceId(2), block);
-            Assert.IsTrue(cache.ApplyTickDiff(new GearTickDiff()));
+            cache.ApplyTickDiff(new GearTickDiff());
             presenter.UpdateAll();
 
             Assert.AreEqual(1, receiver.Count);

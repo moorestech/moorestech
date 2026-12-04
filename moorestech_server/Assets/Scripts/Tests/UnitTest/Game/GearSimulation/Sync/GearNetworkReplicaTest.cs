@@ -4,9 +4,6 @@ using Game.Gear.Sync.Diff;
 using Game.Gear.Sync.Replica;
 using Game.Gear.Sync.State;
 using NUnit.Framework;
-using UnityEngine;
-using UnityEngine.TestTools;
-using System.Text.RegularExpressions;
 
 namespace Tests.UnitTest.Game.GearSimulation.Sync
 {
@@ -33,7 +30,7 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
         private static GearTickDiff ServerTick(GearSimGraph server, GearNetworkDiffRecorder recorder)
         {
             var diff = recorder.TakeTickDiff();
-            Assert.IsTrue(GearTickDiffApplier.Apply(server, diff));
+            GearTickDiffApplier.Apply(server, diff);
             GearSimStepper.Step(server);
             return diff;
         }
@@ -43,19 +40,19 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
         {
             var server = BuildServerGraph(out var generator, out var gear);
             var recorder = new GearNetworkDiffRecorder();
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(GearNetworkFullStateCapture.Capture(server), out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(GearNetworkFullStateCapture.Capture(server));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
 
             // tick1: 入力の変化なし(全網の初回計算)
             // tick 1: no input change (the first computation of every network)
-            Assert.IsTrue(replica.Tick(ServerTick(server, recorder)));
+            replica.Tick(ServerTick(server, recorder));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(5f, replica.Graph.ReadGear(gear).CurrentRpm);
 
             // tick2: 発電機が止まる
             // tick 2: the generator stops
             recorder.RecordGeneratorOutput(generator, 0f, 0f);
-            Assert.IsTrue(replica.Tick(ServerTick(server, recorder)));
+            replica.Tick(ServerTick(server, recorder));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(GearNetworkStopReason.NoGeneration, replica.Graph.NetworkStates[0].StopReason);
 
@@ -64,7 +61,7 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             recorder.RecordGeneratorOutput(generator, 20f, 100f);
             recorder.RecordTorqueRequestRate(gear, 0.9f);
             recorder.RecordTorqueRequestRate(gear, 0.2f);
-            Assert.IsTrue(replica.Tick(ServerTick(server, recorder)));
+            replica.Tick(ServerTick(server, recorder));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(10f, replica.Graph.ReadGear(gear).CurrentRpm);
             Assert.AreEqual(0.2f, replica.Graph.GearTorqueRequestRates[gear]);
@@ -80,11 +77,11 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             ServerTick(server, recorder);
             recorder.RecordTorqueRequestRate(gear, 0.5f);
 
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(GearNetworkFullStateCapture.Capture(server), out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(GearNetworkFullStateCapture.Capture(server));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(5f, replica.Graph.ReadGear(gear).CurrentRpm);
 
-            Assert.IsTrue(replica.Tick(ServerTick(server, recorder)));
+            replica.Tick(ServerTick(server, recorder));
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(server.NetworkStates[0].DemandPower, replica.Graph.NetworkStates[0].DemandPower);
             Assert.IsTrue(replica.Graph.NetworkHasOrigin[0]);
@@ -92,42 +89,6 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             // 発電機の無い網は、全量を経ても「原点なし」のまま
             // The generator-less network stays without an origin through the full state
             Assert.IsFalse(replica.Graph.NetworkHasOrigin[1]);
-        }
-
-        [Test]
-        public void 範囲外の歯車番号の差分は食い違いとしてfalseを返す()
-        {
-            var server = BuildServerGraph(out _, out _);
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(GearNetworkFullStateCapture.Capture(server), out var replica));
-            var diff = new GearTickDiff();
-            diff.AddTorqueRequestRate(999, 1f);
-
-            LogAssert.Expect(LogType.Error, new Regex("torque request rate for gear 999"));
-            Assert.IsFalse(replica.Tick(diff));
-        }
-
-        [Test]
-        public void 発電機でない歯車への出力の差分は食い違いとしてfalseを返す()
-        {
-            var server = BuildServerGraph(out _, out var gear);
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(GearNetworkFullStateCapture.Capture(server), out var replica));
-            var diff = new GearTickDiff();
-            diff.AddGeneratorOutput(gear, 10f, 10f);
-
-            LogAssert.Expect(LogType.Error, new Regex("generator output for gear"));
-            Assert.IsFalse(replica.Tick(diff));
-        }
-
-        [Test]
-        public void 網の数が接続と合わない全量は組み立てに失敗する()
-        {
-            var server = BuildServerGraph(out _, out _);
-            var captured = GearNetworkFullStateCapture.Capture(server);
-            var broken = new GearNetworkFullState(captured.Gears, captured.ConnectionStarts, captured.ConnectionTargets, captured.ConnectionIsReverse, new GearNetworkSnapshot[1]);
-
-            LogAssert.Expect(LogType.Error, new Regex("full state carries 1 networks"));
-            Assert.IsFalse(GearNetworkReplicaAssembler.TryAssemble(broken, out var replica));
-            Assert.IsNull(replica);
         }
 
         [Test]
@@ -155,7 +116,7 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             {
                 if (!network.HasOrigin) Assert.AreEqual(0, network.OriginGearIndex, "captured snapshot");
             }
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(captured, out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(captured);
             AssertOriginIndexIsZeroWhenAbsent(replica.Graph, "assembled replica");
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
 
@@ -178,8 +139,8 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             // 最小構成: 歯車が1つも無いワールド
             // The minimal case: a world without any gear
             var empty = GearSimGraph.CreateEmpty();
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(GearNetworkFullStateCapture.Capture(empty), out var replica));
-            Assert.IsTrue(replica.Tick(new GearTickDiff()));
+            var replica = GearNetworkReplicaAssembler.Assemble(GearNetworkFullStateCapture.Capture(empty));
+            replica.Tick(new GearTickDiff());
             Assert.AreEqual(GearNetworkStateHash.Compute(empty), GearNetworkStateHash.Compute(replica.Graph));
         }
 
@@ -194,7 +155,9 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
             Assert.AreEqual(1, first.TorqueRequestRateGearIndices[0]);
 
             recorder.Clear();
-            Assert.IsTrue(recorder.TakeTickDiff().IsEmpty);
+            var cleared = recorder.TakeTickDiff();
+            Assert.Zero(cleared.GeneratorOutputCount);
+            Assert.Zero(cleared.TorqueRequestRateCount);
         }
     }
 }

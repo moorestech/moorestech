@@ -14,13 +14,10 @@ namespace Game.Gear.Sync.Replica
             Graph = graph;
         }
 
-        // サーバーと同じtickを再生する。差分の入力を書いてから1tick計算する。falseは複製がサーバーと食い違った印(理由は適用側がログ済み)
-        // Replays the same tick as the server: write the diff's inputs, then compute one tick; false marks a divergence from the server (the applier already logged why)
-        public bool Tick(GearTickDiff diff)
+        public void Tick(GearTickDiff diff)
         {
-            var consistent = GearTickDiffApplier.Apply(Graph, diff);
+            GearTickDiffApplier.Apply(Graph, diff);
             GearSimStepper.Step(Graph);
-            return consistent;
         }
     }
 }

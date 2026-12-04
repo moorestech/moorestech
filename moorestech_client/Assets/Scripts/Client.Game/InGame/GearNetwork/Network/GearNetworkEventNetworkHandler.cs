@@ -6,7 +6,6 @@ using Client.Game.InGame.Train.Unit;
 using Client.Network.API;
 using Cysharp.Threading.Tasks;
 using Game.Gear.Sync.Message;
-using Game.Gear.Sync.State;
 using MessagePack;
 using Server.Event.EventReceive.GearNetworkSync;
 using VContainer.Unity;
@@ -61,14 +60,12 @@ namespace Client.Game.InGame.GearNetwork.Network
 
         private void HandleFullSnapshot(byte[] payload)
         {
-            // 外部境界: 受信payloadのデシリアライズと通信形からの変換(列の長さが食い違うと例外)を隔離する。失敗は完了ソースへ畳み(畳まないと起動待ちが終わらない)、列車ごと同期を止める
-            // External boundary isolating the deserialization and the wire-form conversion (throws on mismatched columns); a failure is folded into the completion source (or the startup wait never ends) and stops the sync together with the train
+            // 外部境界: 受信データのデシリアライズ失敗は初回同期の待機側へ伝え、同期を止める
+            // External boundary: report deserialization failure to the initial-sync waiter and stop synchronization
             GearNetworkFullStateMessagePack message;
-            GearNetworkFullState fullState;
             try
             {
                 message = MessagePackSerializer.Deserialize<GearNetworkFullStateMessagePack>(payload);
-                fullState = message.ToFullState();
             }
             catch (Exception deserializeException)
             {
@@ -81,15 +78,7 @@ namespace Client.Game.InGame.GearNetwork.Network
             _tickState.SetMaxBufferedTickUnifiedId(TrainTickUnifiedIdUtility.CreateTickUnifiedId(message.ServerTick, message.TickSequenceId));
             if (!CanApplyInitialSnapshot()) return;
 
-            // 自己矛盾した全量は組めない。複製が無いまま順序適用とハッシュ照合が進むと落ち続けるので、列車ごと同期を止める
-            // A self-contradicting full state cannot be assembled; ordered applies and hash checks would keep failing without a replica, so stop the sync together with the train
-            if (!_cache.ApplyFullState(fullState))
-            {
-                _initialApplyCompletion.TrySetException(new InvalidOperationException("The join-time gear full state is inconsistent."));
-                Debug.LogError("[GearNetworkSync] 途中参加の全量から複製を組み立てられませんでした（全量が自己矛盾。理由は直前のログ）");
-                _futureMessageBuffer.StopRetainingFutureMessages("GearNetworkInitialApplyFailed");
-                return;
-            }
+            _cache.ApplyFullState(message.ToFullState());
             _initialApplyCompletion.TrySetResult();
 
             #region Internal
@@ -122,8 +111,7 @@ namespace Client.Game.InGame.GearNetwork.Network
                 _futureMessageBuffer.StopRetainingFutureMessages("GearNetworkTickDiffDeserializeFailed");
                 return;
             }
-            var tickUnifiedId = TrainTickUnifiedIdUtility.CreateTickUnifiedId(message.ServerTick, message.TickSequenceId);
-            _futureMessageBuffer.EnqueueEvent(message.ServerTick, message.TickSequenceId, new GearNetworkTickDiffBufferedEvent(_cache, _futureMessageBuffer, _diagnostics, tickUnifiedId, message.ToDiff()));
+            _futureMessageBuffer.EnqueueEvent(message.ServerTick, message.TickSequenceId, new GearNetworkTickDiffBufferedEvent(_cache, message.ToDiff()));
         }
 
         private void HandleRebuiltFullState(byte[] payload)
@@ -141,8 +129,7 @@ namespace Client.Game.InGame.GearNetwork.Network
                 _futureMessageBuffer.StopRetainingFutureMessages("GearNetworkRebuiltFullStateDeserializeFailed");
                 return;
             }
-            var tickUnifiedId = TrainTickUnifiedIdUtility.CreateTickUnifiedId(message.ServerTick, message.TickSequenceId);
-            _futureMessageBuffer.EnqueueEvent(message.ServerTick, message.TickSequenceId, new GearNetworkRebuiltFullStateBufferedEvent(_cache, _futureMessageBuffer, _diagnostics, tickUnifiedId, message.ToFullState()));
+            _futureMessageBuffer.EnqueueEvent(message.ServerTick, message.TickSequenceId, new GearNetworkRebuiltFullStateBufferedEvent(_cache, message.ToFullState()));
         }
 
         public void Dispose()

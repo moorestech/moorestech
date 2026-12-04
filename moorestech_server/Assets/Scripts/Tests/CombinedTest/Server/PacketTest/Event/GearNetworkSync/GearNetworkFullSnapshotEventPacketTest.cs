@@ -34,7 +34,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.GearNetworkSync
             Assert.AreEqual(1, snapshots.Count, "gear snapshots pushed to the joining player");
             var message = MessagePackSerializer.Deserialize<GearNetworkFullStateMessagePack>(snapshots[0].Payload);
             Assert.AreEqual(6, message.GearBlockInstanceIds.Length, "all six gears of the world are in the snapshot");
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(message.ToFullState(), out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(message.ToFullState());
             Assert.AreEqual(ServerHash(), HashOf(replica), "the snapshot equals the server");
             Assert.AreEqual(trainUpdateService.GetCurrentTick(), message.ServerTick, "server tick");
             Assert.AreEqual(trainUpdateService.GetCurrentTickSequenceId(), message.TickSequenceId, "watermark");

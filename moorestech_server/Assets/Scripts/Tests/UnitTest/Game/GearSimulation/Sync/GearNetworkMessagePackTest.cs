@@ -25,7 +25,7 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
 
             Assert.AreEqual(7u, message.ServerTick);
             Assert.AreEqual(42u, message.TickSequenceId);
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(message.ToFullState(), out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(message.ToFullState());
             Assert.AreEqual(GearNetworkStateHash.Compute(server), GearNetworkStateHash.Compute(replica.Graph));
             Assert.AreEqual(5f, replica.Graph.ReadGear(gear).CurrentRpm);
         }
@@ -54,7 +54,9 @@ namespace Tests.UnitTest.Game.GearSimulation.Sync
         public void 空の差分は空の列として往復する()
         {
             var payload = MessagePackSerializer.Serialize(new GearNetworkTickDiffMessagePack(1, 2, new GearTickDiff()));
-            Assert.IsTrue(MessagePackSerializer.Deserialize<GearNetworkTickDiffMessagePack>(payload).ToDiff().IsEmpty);
+            var diff = MessagePackSerializer.Deserialize<GearNetworkTickDiffMessagePack>(payload).ToDiff();
+            Assert.Zero(diff.GeneratorOutputCount);
+            Assert.Zero(diff.TorqueRequestRateCount);
         }
     }
 }

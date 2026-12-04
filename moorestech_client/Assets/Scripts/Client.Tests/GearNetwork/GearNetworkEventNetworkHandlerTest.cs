@@ -1,8 +1,6 @@
-using System.Collections.Generic;
 using Client.Tests.BeltTransport;
 using Core.Update;
 using Game.Gear.Sync.Diff;
-using Game.Gear.Sync.State;
 using Game.Train.Unit;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
@@ -80,10 +78,11 @@ namespace Client.Tests.GearNetwork
             // Advance to a tick that carries a real hash and, before that hash arrives, feed the gear replica alone an input the server never had (the generator stopping) for one extra tick
             while (!TrainUpdateService.IsHashBroadcastTick(rig.TickState.GetTick())) AdvanceServerOneTick();
             var stoppedAtTick = rig.TickState.GetTick();
-            Assert.IsTrue(rig.GearCache.Replica.Graph.TryGetGearIndex(generator.BlockInstanceId.AsPrimitive(), out var generatorIndex));
+            var generatorIndex = System.Array.FindIndex(CaptureServer().Gears, gear => gear.BlockInstanceId == generator.BlockInstanceId.AsPrimitive());
+            Assert.GreaterOrEqual(generatorIndex, 0);
             var forged = new GearTickDiff();
             forged.AddGeneratorOutput(generatorIndex, 0f, 0f);
-            Assert.IsTrue(rig.GearCache.ApplyTickDiff(forged), "the extra tick itself is consistent");
+            rig.GearCache.ApplyTickDiff(forged);
 
             // 次tickに届く歯車ハッシュで不一致になり、列車tickは止まる
             // The gear hash arriving next tick mismatches and the train tick stops advancing
@@ -101,26 +100,6 @@ namespace Client.Tests.GearNetwork
             }
 
             #endregion
-        }
-
-        [Test]
-        public void RebuiltFullStateThatContradictsItselfStopsTheClient()
-        {
-            var serviceProvider = CreateServer();
-            BuildGearWorldAndWarmUp();
-            var sink = new CapturedEventSink();
-            serviceProvider.GetService<EventProtocolProvider>().RegisterPlayer(PlayerId, sink);
-            var rig = new TickSyncClientRig();
-            rig.Join(sink.TakeAll());
-
-            // 網の数が接続と合わない全量は複製を差し替えず false を返す(順序待ちのイベントはこれを受けて恒久停止に入る)
-            // A full state whose network count disagrees with its connections leaves the replica untouched and returns false (the buffered event then enters the permanent stop)
-            var before = rig.GearCache.Replica;
-            var captured = CaptureServer();
-            var broken = new GearNetworkFullState(captured.Gears, captured.ConnectionStarts, captured.ConnectionTargets, captured.ConnectionIsReverse, new GearNetworkSnapshot[1]);
-            UnityEngine.TestTools.LogAssert.Expect(UnityEngine.LogType.Error, new System.Text.RegularExpressions.Regex("full state carries 1 networks"));
-            Assert.IsFalse(rig.GearCache.ApplyFullState(broken));
-            Assert.AreSame(before, rig.GearCache.Replica);
         }
     }
 }

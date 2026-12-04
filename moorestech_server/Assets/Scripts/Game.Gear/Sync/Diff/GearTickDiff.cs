@@ -19,8 +19,6 @@ namespace Game.Gear.Sync.Diff
         public int[] TorqueRequestRateGearIndices { get; private set; } = new int[InitialCapacity];
         public float[] TorqueRequestRates { get; private set; } = new float[InitialCapacity];
 
-        public bool IsEmpty => GeneratorOutputCount == 0 && TorqueRequestRateCount == 0;
-
         public void AddGeneratorOutput(int gearIndex, float rpm, float torque)
         {
             if (GeneratorOutputCount == GeneratorGearIndices.Length) GrowGeneratorColumns();

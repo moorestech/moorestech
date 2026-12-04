@@ -15,11 +15,7 @@ namespace Client.Game.InGame.GearNetwork
     {
         // 途中参加の全量が届くまでは無い。順序待ちの仕組みがその前のイベントを流さないので、差分が先に来ることは無い
         // Absent until the join-time full state arrives; the ordered buffer flushes nothing before it, so no diff can come first
-        public GearNetworkReplica Replica { get; private set; }
-
-        // 組み直しとtickで進む版。UIはこの版の変化で読み直す
-        // Advances on re-assembly and tick; the UI re-reads on its change
-        public int ReplicaVersion { get; private set; }
+        private GearNetworkReplica _replica;
 
         // 差分で1tick計算した回だけ進む版。回転の表示はこの版の変化で値を押し込む
         // Advances only when a diff computed one tick; the rotation display pushes values on its change
@@ -27,37 +23,28 @@ namespace Client.Game.InGame.GearNetwork
 
         // 表示とUIが読む複製。最後に計算を済ませた複製を指し、作り直し直後の計算前の複製(全部の網が回転数0)には差し替えない。作り直しが何tick続いても、毎tickの差分で計算した直後の複製がここに入る
         // The replica the views and UI read: the last one that has computed, never swapped to an uncomputed one right after a rebuild (every network at rpm 0); however many ticks rebuilds continue, each tick's just-computed replica lands here
-        public GearNetworkReplica ReadableReplica { get; private set; }
+        internal GearNetworkReplica ReadableReplica { get; private set; }
 
-        public IObservable<int> OnReplicaVersionChanged => _replicaVersionChanged;
-        private readonly Subject<int> _replicaVersionChanged = new();
+        public IObservable<Unit> OnReplicaChanged => _replicaChanged;
+        private readonly Subject<Unit> _replicaChanged = new();
 
-        // 全量が自己矛盾していたら複製を差し替えず false を返す(理由は組み立て側がログ済み)
-        // Leaves the replica untouched and returns false when the full state contradicts itself (the assembler already logged why)
-        public bool ApplyFullState(GearNetworkFullState fullState)
+        public void ApplyFullState(GearNetworkFullState fullState)
         {
-            if (!GearNetworkReplicaAssembler.TryAssemble(fullState, out var replica)) return false;
-            Replica = replica;
-            ReplicaVersion++;
-            _replicaVersionChanged.OnNext(ReplicaVersion);
-            return true;
+            _replica = GearNetworkReplicaAssembler.Assemble(fullState);
+            _replicaChanged.OnNext(Unit.Default);
         }
 
-        // サーバーと同じtickを再生する。falseは複製がサーバーと食い違った印
-        // Replays the same tick as the server; false marks the replica as diverged from the server
-        public bool ApplyTickDiff(GearTickDiff diff)
+        public void ApplyTickDiff(GearTickDiff diff)
         {
-            var consistent = Replica.Tick(diff);
-            ReadableReplica = Replica;
-            ReplicaVersion++;
+            _replica.Tick(diff);
+            ReadableReplica = _replica;
             ReplicaTickVersion++;
-            _replicaVersionChanged.OnNext(ReplicaVersion);
-            return consistent;
+            _replicaChanged.OnNext(Unit.Default);
         }
 
         public uint ComputeCurrentHash()
         {
-            return GearNetworkStateHash.Compute(Replica.Graph);
+            return GearNetworkStateHash.Compute(_replica.Graph);
         }
 
         // 歯車1つの今の回転。複製が無い間、歯車でないブロックは false

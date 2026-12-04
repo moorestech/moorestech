@@ -63,7 +63,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.GearNetworkSync
                     Assert.AreEqual(GearNetworkTickEventPacket.RebuiltFullStateEventTag, gearEvents[1].Tag, $"full state after the diff at tick {tick}");
                     var full = MessagePackSerializer.Deserialize<GearNetworkFullStateMessagePack>(gearEvents[1].Payload);
                     Assert.AreEqual(tick, full.ServerTick, "rebuilt full state tick");
-                    Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(full.ToFullState(), out var rebuilt), "rebuilt full state assembles");
+                    var rebuilt = GearNetworkReplicaAssembler.Assemble(full.ToFullState());
                     Assert.AreEqual(ServerHash(), HashOf(rebuilt), "rebuilt full state equals the server");
                     rebuiltTicks.Add(tick);
                 }
@@ -97,7 +97,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.GearNetworkSync
             Assert.AreEqual(5, initial.Count, "initial pushes");
             Assert.AreEqual(GearNetworkFullSnapshotEventPacket.EventTag, initial[4].Tag);
             var snapshot = MessagePackSerializer.Deserialize<GearNetworkFullStateMessagePack>(initial[4].Payload);
-            Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(snapshot.ToFullState(), out var replica));
+            var replica = GearNetworkReplicaAssembler.Assemble(snapshot.ToFullState());
             // 登録時の全量は直前のtickを終えた状態。水位のtickは次に回るtickなので、複製のハッシュはその1つ前に対応する
             // The registration full state is the state after the previous tick; its watermark tick is the one about to run, so the replica hash belongs to the tick before
             var replicaHashByTick = new Dictionary<uint, uint> { [snapshot.ServerTick - 1] = HashOf(replica) };
@@ -148,13 +148,13 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.GearNetworkSync
 
             void ApplyDiff(GearNetworkTickDiffMessagePack message)
             {
-                Assert.IsTrue(replica.Tick(message.ToDiff()), $"replica consistent at tick {message.ServerTick}");
+                replica.Tick(message.ToDiff());
                 replicaHashByTick[message.ServerTick] = HashOf(replica);
             }
 
             void Reassemble(GearNetworkFullStateMessagePack message)
             {
-                Assert.IsTrue(GearNetworkReplicaAssembler.TryAssemble(message.ToFullState(), out replica), "rebuilt full state assembles");
+                replica = GearNetworkReplicaAssembler.Assemble(message.ToFullState());
                 replicaHashByTick[message.ServerTick] = HashOf(replica);
                 rebuilds++;
             }
