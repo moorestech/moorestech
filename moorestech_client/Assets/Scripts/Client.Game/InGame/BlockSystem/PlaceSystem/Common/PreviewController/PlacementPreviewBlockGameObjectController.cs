@@ -12,6 +12,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
         private BlockPlacePreviewObjectPool _blockPlacePreviewObjectPool;
         private readonly List<BlockPreviewObject> _activePreviewBlocks = new();
         
+        private static readonly Unity.Profiling.ProfilerMarker StateDetailMarker = new("Place.Preview.StateDetail");
         public bool IsActive => gameObject.activeSelf;
         
         
@@ -47,7 +48,7 @@ namespace Client.Game.InGame.BlockSystem.PlaceSystem.Common.PreviewController
                 _activePreviewBlocks.Add(previewBlock);
                 previewBlock.SetTransform(pos,rot);
 
-                previewBlock.SetPreviewStateDetail(placeInfo);
+                using (StateDetailMarker.Auto()) previewBlock.SetPreviewStateDetail(placeInfo);
             }
 
             _blockPlacePreviewObjectPool.EndReuse();
