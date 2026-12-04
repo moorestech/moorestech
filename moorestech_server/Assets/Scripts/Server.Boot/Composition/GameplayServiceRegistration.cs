@@ -21,6 +21,7 @@ using Game.EnergySystem;
 using Game.Entity;
 using Game.Entity.Interface;
 using Game.Gear.Common;
+using Game.Gear.Sync;
 using Game.Hotbar;
 using Game.Map;
 using Game.Map.Interface;
@@ -110,6 +111,7 @@ namespace Server.Boot.Composition
             services.AddSingleton(initializerProvider.GetService<IWorldBlockUpdateEvent>());
             services.AddSingleton(initializerProvider.GetService<GearNetworkDatastore>());
             services.AddSingleton<IGearNetworkDatastore>(provider => provider.GetRequiredService<GearNetworkDatastore>());
+            services.AddSingleton<IGearNetworkLookup>(provider => provider.GetRequiredService<GearNetworkDatastore>());
             services.AddSingleton(initializerProvider.GetService<FluidNetworkDatastore>());
             services.AddSingleton<IFluidNetworkDatastore>(provider => provider.GetRequiredService<FluidNetworkDatastore>());
             services.AddSingleton<IFluidNetworkLookup>(provider => provider.GetRequiredService<FluidNetworkDatastore>());

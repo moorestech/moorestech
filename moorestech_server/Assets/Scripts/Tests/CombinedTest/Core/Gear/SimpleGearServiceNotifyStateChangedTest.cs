@@ -56,7 +56,7 @@ namespace Tests.CombinedTest.Core.Gear
 
             // generator不変でも再計算を模擬
             // Simulate a recalc without generator change
-            var generator = generatorBlock.GetComponent<IGearEnergyTransformer>();
+            var generator = generatorBlock.GetComponent<IGearGenerator>();
             ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(generator);
             GameUpdater.UpdateOneTick();
 

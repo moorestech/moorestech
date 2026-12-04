@@ -1,15 +1,23 @@
-using System.Collections.Generic;
-using Game.Gear.Tick;
+using System;
+using Game.Gear.Sync.Diff;
+using UniRx;
 
 namespace Game.Gear.Common
 {
-    // 適用済みgear網だけを更新する
-    // Runs settlement, overload checks, and continuous generators for applied gear networks only
+    // 歯車tickの唯一の入口。溜まった外部入力を網へ書いて需給を計算し、過負荷判定・発電機の毎tick駆動・状態通知を順に行う
+    // Sole entry point of the gear tick: writes accumulated inputs into the graph and settles supply-demand, then overload checks, per-tick generator driving and state notification
     public class GearTickUpdater
     {
         private readonly GearNetworkDatastore _gearNetworkDatastore;
-        private readonly GearDemandSnapshotUpdater _demandSnapshotUpdater = new();
-        private readonly List<GearNetwork> _recalcBuffer = new();
+        private readonly Subject<GearTickDiff> _onTickDiffPublished = new();
+
+        // このtickの計算に使った外部入力の変化。記録器の入れ物をそのまま持つので、次のUpdateまで有効
+        // The input changes used by this tick's computation; it is the recorder's own instance, valid until the next Update
+        private GearTickDiff _tickDiff = new();
+
+        // tick本体の最後に1回流れる。差分を送る側はこれを購読し、連番つきで送る
+        // Fires once at the end of the tick body; the sender subscribes and sends the diff with a sequence id
+        public IObservable<GearTickDiff> OnTickDiffPublished => _onTickDiffPublished;
 
         public GearTickUpdater(GearNetworkDatastore gearNetworkDatastore)
         {
@@ -18,26 +26,20 @@ namespace Game.Gear.Common
 
         public void Update()
         {
-            // 再構築後のgear網だけを計算する
-            // A preceding delegate owns topology rebuilding; calculate applied networks only here
-            var demandSnapshot = _demandSnapshotUpdater.UpdateSnapshot();
-            _recalcBuffer.Clear();
-            _gearNetworkDatastore.CollectNetworksRequiringRecalc(_recalcBuffer);
-            foreach (var network in _recalcBuffer) network.RunTick(demandSnapshot);
+            // 網は前tickの末尾で作り直し済み。ここでは適用済みの網だけを計算する
+            // Networks were rebuilt at the previous tick end; only applied networks are computed here
+            _tickDiff = _gearNetworkDatastore.StepWithPendingInputs();
 
-            // 需給確定後に過負荷を判定する。破断は予約されtick末尾まで集合は変わらない
-            // Check overloads from settled values; breakage is reserved, so the target set does not change until tick end
-            foreach (var target in _gearNetworkDatastore.OverloadTickTargets) target.TickOverloadCheck();
+            // 需給確定後に過負荷を判定し、発電機の燃料消費と出力更新を進める(ここでの出力変化は次tickの差分に載る)
+            // Check overloads on settled values, then advance generator fuel and output (output changes here ride the next tick's diff)
+            _gearNetworkDatastore.TickOverloadChecks();
+            _gearNetworkDatastore.ConsumeContinuousGeneratorTicks();
+            _gearNetworkDatastore.NotifySteppedGearStates();
+        }
 
-            // 継続駆動と状態通知を処理する
-            // Update continuous generators only, then notify state changes for recalculated networks
-            foreach (var network in _gearNetworkDatastore.ContinuousTickNetworks)
-                network.ConsumeGeneratorTicks();
-            foreach (var network in _recalcBuffer)
-            {
-                foreach (var transformer in network.GearTransformers) transformer.NotifyStateChanged();
-                foreach (var generator in network.GearGenerators) generator.NotifyStateChanged();
-            }
+        public void PublishTickDiff()
+        {
+            _onTickDiffPublished.OnNext(_tickDiff);
         }
     }
 }
