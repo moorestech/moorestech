@@ -42,13 +42,21 @@ namespace Client.Game.InGame.Entity.Removal
 
             async UniTaskVoid AwaitResponse()
             {
-                var (response, reason) = await _sender.RemoveTrain(id, Application.exitCancellationToken);
+                var removal = await _sender.RemoveTrain(id, Application.exitCancellationToken);
+                var response = removal.Response;
+
+                if (removal.TryGetServerFailure(out var failureKind))
+                {
+                    Debug.LogWarning($"[TrainDelete] server failed the removal ({failureKind}): {id}");
+                    Complete(DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(failureKind));
+                    return;
+                }
 
                 // 未確認は削除UIが保留扱いで車両を再選択不能にするため、期限切れ・復号失敗は不明な拒否で閉じる
                 // Unconfirmed keeps the car unselectable in the delete UI, so close timeouts and decode failures as unknown denials
                 if (response == null)
                 {
-                    Debug.LogWarning($"[TrainDelete] no usable response ({reason}); closing as rejected: {id}");
+                    Debug.LogWarning($"[TrainDelete] no usable response ({removal.Reason}); closing as rejected: {id}");
                     Complete(DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError);
                     return;
                 }
