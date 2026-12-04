@@ -1,0 +1,109 @@
+using System.Text.RegularExpressions;
+using Core.Update;
+using Game.Block.Blocks.RocketLaunchPad;
+using Game.Block.Interface;
+using Game.Block.Interface.Component;
+using Game.Block.Interface.Extension;
+using Game.Block.Interface.State;
+using Game.Context;
+using Game.Orbit;
+using Game.SpaceElevator;
+using Game.SpaceElevator.Save;
+using Server.Boot.Loop.PacketProcessing;
+using NUnit.Framework;
+using Tests.CombinedTest.Game.SpaceElevator;
+using Tests.Module.TestMod;
+using Tests.Util.Rocket;
+using UniRx;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
+{
+    public class RocketLaunchPadArrivalWaitAfterAscentTest
+    {
+        [Test]
+        public void ArrivalWaitsAfterAscentWhileCablePoolIsFullAndResumesWhenFreed()
+        {
+            SpaceElevatorTestUtil.CreateServer();
+            var pool = ServerContext.GetService<SpaceElevatorCablePool>();
+            var pad = Prepare();
+            var processor = pad.GetComponent<RocketLaunchPadProcessorComponent>();
+            var arrivalCount = 0;
+            using var sub = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(_ => arrivalCount++);
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 5));
+
+            // 上昇中に容量を塞ぐと、上昇し終えた時点で到着せず待つ
+            // Filling the pool during ascent makes arrival wait once the ascent ends
+            pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = int.MaxValue });
+            LogAssert.Expect(LogType.Warning, new Regex("ケーブルプールの容量不足"));
+            Assert.IsFalse(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
+            var state = RocketLaunchPadTestUtil.ReadState(processor);
+            Assert.AreEqual(RocketLaunchPadPhase.Launching, state.Phase);
+            Assert.AreEqual(RocketLaunchPadWaitReason.OutputFull, state.WaitReason);
+            Assert.AreEqual(0, arrivalCount);
+            Assert.AreEqual(1, processor.GetRefundItems().Count);
+
+            // 拠点接続でプールが減ると再評価され到着する
+            // Connecting a base shrinks the pool, which re-evaluates the wait and lets the arrival through
+            var connect = new ConnectEntry(SpaceElevatorTestUtil.PlaceBase(new Vector3Int(20, 0, 0), ForUnitTestItemId.TestElevatorSatellite));
+            ServerContext.GetService<TickEndPacketQueue>().Enqueue(connect);
+            GameUpdater.UpdateOneTick();
+            Assert.AreEqual(SpaceElevatorConnectResult.Connected, connect.Result);
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 5));
+            Assert.AreEqual(1, arrivalCount);
+        }
+
+        [Test]
+        public void InventoryInvalidatedDuringArrivalSurvivesUntilNextAdvance()
+        {
+            SpaceElevatorTestUtil.CreateServer();
+            var pad = Prepare();
+            var processor = pad.GetComponent<RocketLaunchPadProcessorComponent>();
+            var inventory = pad.GetComponent<IOpenableBlockInventoryComponent>();
+            using var sub = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(_ =>
+            {
+                Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(processor).Phase);
+                inventory.InsertItem(ForUnitTestItemId.RocketFuelId, 1);
+            });
+            processor.Update();
+
+            // 上昇し終えて到着するまで進める
+            // Advance until the ascent ends and arrival happens
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
+
+            // 通知中に増えた世代の保持を検証
+            // Observe that normal completion did not consume an inventory change made during notification
+            var sequence = Field(processor, "_sequence");
+            Assert.AreNotEqual(Field(sequence, "_waitGeneration"), Field(sequence, "_processedWaitGeneration"));
+            var nextGeneration = Field(sequence, "_waitGeneration");
+            processor.Update();
+            Assert.AreEqual(nextGeneration, Field(sequence, "_processedWaitGeneration"));
+
+            #region Internal
+            object Field(object target, string name) => target.GetType().GetField(name,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(target);
+            #endregion
+        }
+
+        private sealed class ConnectEntry : ITickEndPacketEntry
+        {
+            private readonly IBlock _block;
+            public SpaceElevatorConnectResult Result { get; private set; }
+            public ConnectEntry(IBlock block) { _block = block; }
+            public void Process() { Result = ServerContext.GetService<SpaceElevatorConnectionService>().Connect(_block); }
+        }
+
+        private static IBlock Prepare()
+        {
+            var pad = RocketLaunchPadTestUtil.PlacePoweredPad(Vector3Int.zero, 100);
+            RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.TestElevatorCable, 50);
+            var processor = pad.GetComponent<RocketLaunchPadProcessorComponent>();
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.AwaitingBuildCommand, 5));
+            Assert.AreEqual(RocketLaunchPadCommandResult.Accepted, processor.RequestBuild());
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.AwaitingLaunchCommand, 40));
+            Assert.AreEqual(RocketLaunchPadCommandResult.Accepted, processor.RequestLaunch());
+            return pad;
+        }
+    }
+}

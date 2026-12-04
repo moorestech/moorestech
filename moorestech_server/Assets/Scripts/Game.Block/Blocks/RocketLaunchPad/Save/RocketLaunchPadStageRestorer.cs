@@ -35,7 +35,6 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
                 {
                     RocketLaunchPadPhase.Idle => IdleStage.Instance,
                     RocketLaunchPadPhase.AwaitingBuildCommand => AwaitingBuildCommandStage.Instance,
-                    RocketLaunchPadPhase.Launching => new LaunchingStage(RestoreRemainingTicks()),
                     _ => throw new ArgumentOutOfRangeException(nameof(phase), phase, "積荷を持たない段階として未対応の値です"),
                 };
             }

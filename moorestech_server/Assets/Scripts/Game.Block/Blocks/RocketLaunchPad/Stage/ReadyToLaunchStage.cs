@@ -13,16 +13,16 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
             // silent-ok: 出力口の空きが変わるまで再検査不要 / UIは出力満杯を表示する
             if (!reevaluateWait) return;
             var payload = Cargo.Payload;
-            if (!execution.OutputSlots.TryCompleteArrival(payload.Id, payload.Count, out var denyReason))
+
+            // 打ち上げ直前に成果が入りきるかだけ確かめる。到着は上昇し終えたときに行う
+            // Only confirm the outputs fit right before launch; arrival happens when the ascent ends
+            if (!execution.OutputSlots.TryConfirmArrivalFits(payload.Id, payload.Count, out var denyReason))
             {
                 execution.SetWaitReason(denyReason);
                 return; // silent-ok: 出力口の空き待ちは通常の待機 / UIの待ち理由でプレイヤーに伝える
             }
-
-            // 到着の正常受理後に積荷所有を解放する
-            // Release cargo ownership only after arrival returns normally
             execution.SetWaitReason(RocketLaunchPadWaitReason.None);
-            execution.SetStage(new LaunchingStage(execution.LaunchTotalTicks));
+            execution.SetStage(new LaunchingStage(payload, execution.LaunchTotalTicks));
             execution.LaunchHistory.RecordLaunch();
         }
 

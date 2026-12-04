@@ -17,8 +17,8 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
         internal abstract float CalculateProgress(RocketLaunchPadStageExecution execution);
     }
 
-    // 積荷は積載段階だけ、残り時間は進行段階だけが保持する
-    // Only loaded stages hold cargo, and only progressing stages hold remaining time
+    // 積荷と資材は打ち上げ前の段階だけ、上昇中の積荷は `LaunchingStage` が持つ。残り時間は進行段階だけ
+    // Cargo and materials are held only before launch, the ascending payload is held by LaunchingStage, and only progressing stages hold remaining time
     public abstract class LoadedRocketStage : RocketLaunchPadStage
     {
         public readonly RocketCargo Cargo;

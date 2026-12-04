@@ -41,7 +41,13 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
         public void 残りゼロの進行段階は作れない()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new BuildingStage(CreateCargo(), 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new LaunchingStage(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 0));
+        }
+
+        [Test]
+        public void 積荷の無い打ち上げ中段階は作れない()
+        {
+            Assert.Throws<ArgumentException>(() => new LaunchingStage(ServerContext.ItemStackFactory.CreatEmpty(), 1));
         }
 
         [Test]
@@ -51,7 +57,7 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
             RocketLaunchPadStage building = new BuildingStage(cargo, 10);
             RocketLaunchPadStage awaitingLaunch = new AwaitingLaunchCommandStage(cargo);
             RocketLaunchPadStage ready = new ReadyToLaunchStage(cargo);
-            RocketLaunchPadStage launching = new LaunchingStage(20);
+            RocketLaunchPadStage launching = new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 20);
 
             // 撤去返却と時間進行は段階の型から判別する
             // Removal refunds and time progression are determined from stage types
@@ -82,7 +88,7 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
             RocketLaunchPadStage[] stages =
             {
                 IdleStage.Instance, AwaitingBuildCommandStage.Instance, new BuildingStage(cargo, 1),
-                new AwaitingLaunchCommandStage(cargo), new ReadyToLaunchStage(cargo), new LaunchingStage(1),
+                new AwaitingLaunchCommandStage(cargo), new ReadyToLaunchStage(cargo), new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 1),
             };
 
             // セーブ済みの整数値と型の対応を固定する

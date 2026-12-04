@@ -102,11 +102,14 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             var arrivals = new List<OrbitalArrival>();
             using var subscription = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(arrivals.Add);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 40));
+
+            // 到着は上昇し終えたときに起きる
+            // Arrival happens when the ascent ends
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             Assert.AreEqual(ForUnitTestItemId.CablePayloadId, arrivals.Single().PayloadItemId);
 
             // 成果のある衛星へ選び直すと、満杯の出力口を待つ
             // After reselecting the output-bearing satellite, the pad waits for output space
-            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 40));
             RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.SatellitePayloadId, 1);
             GameUpdater.RunFrames(1);
             Assert.AreEqual(RocketLaunchPadWaitReason.OutputFull, RocketLaunchPadTestUtil.ReadState(pad.GetComponent<RocketLaunchPadProcessorComponent>()).WaitReason);

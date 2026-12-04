@@ -123,6 +123,7 @@ namespace Tests.CombinedTest.Game.OrbitalCargo
             Assert.AreEqual(ForUnitTestItemId.CablePayloadId, state.SelectedCargoItemId);
             Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, state.LoadedCargoItemId);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 60));
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, arrivals.Single().PayloadItemId);
 
             // 次の便は新しい種類で積む

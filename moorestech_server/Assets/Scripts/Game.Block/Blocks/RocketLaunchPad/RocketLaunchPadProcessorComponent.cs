@@ -146,9 +146,14 @@ namespace Game.Block.Blocks.RocketLaunchPad
 
         public IReadOnlyList<IItemStack> GetRefundItems()
         {
-            // 積んだまま打ち上げていないロケットの中身を返す。出力口の成果は開けるスロットとして撤去処理が返す
-            // Refund the contents of a not-yet-launched rocket; output slot contents are refunded by removal as openable slots
-            return _sequence.Stage is LoadedRocketStage loaded ? loaded.Cargo.AllItems().ToList() : new List<IItemStack>();
+            // 打ち上げ前は積荷と資材、上昇中は軌道に届いていない積荷だけを返す。出力口の成果は開けるスロットとして撤去処理が返す
+            // Before launch refund payload and materials, during ascent only the not-yet-arrived payload; output slot contents are refunded by removal as openable slots
+            return _sequence.Stage switch
+            {
+                LoadedRocketStage loaded => loaded.Cargo.AllItems().ToList(),
+                LaunchingStage launching => new List<IItemStack> { launching.Payload },
+                _ => new List<IItemStack>(),
+            };
         }
 
         public object GetSaveState()

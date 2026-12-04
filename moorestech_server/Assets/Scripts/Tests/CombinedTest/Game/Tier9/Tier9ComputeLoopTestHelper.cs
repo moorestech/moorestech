@@ -53,7 +53,7 @@ namespace Tests.CombinedTest.Game.Tier9
             Assert.AreEqual(RocketLaunchPadCommandResult.Accepted, processor.RequestBuild());
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.AwaitingLaunchCommand, PhaseTimeoutTicks));
             Assert.AreEqual(RocketLaunchPadCommandResult.Accepted, processor.RequestLaunch());
-            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, PhaseTimeoutTicks));
+            RunUntilArrived(pad);
         }
 
         // 2便目以降は前の便を待って積む
@@ -62,7 +62,15 @@ namespace Tests.CombinedTest.Game.Tier9
         {
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, PhaseTimeoutTicks));
             RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, payloadItemId, payloadCount);
+            RunUntilArrived(pad);
+        }
+
+        // 打ち上げて上昇し終え、成果が出力口へ届くまで進める
+        // Run through the launch and ascent until the outputs reach the output slots
+        private static void RunUntilArrived(IBlock pad)
+        {
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, PhaseTimeoutTicks));
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, PhaseTimeoutTicks));
         }
 
         // 出力口の計算データをプレイヤーへ移す
