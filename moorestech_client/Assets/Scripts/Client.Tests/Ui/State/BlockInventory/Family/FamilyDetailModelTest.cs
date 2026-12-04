@@ -1,4 +1,5 @@
 using System.Linq;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Ui.State.BlockInventory.Family;
 using Client.Ui.State.BlockInventory.Family.Models;
 using Core.Master;
@@ -36,7 +37,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
         public void 採掘機は詳細_common_IMinerParamの3つが揃わないとAbsent()
         {
             var minerMaster = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMinerParam);
-            var model = new MinerDetailModel(_harness.Tracker);
+            var model = new MinerDetailModel(_harness.Tracker, new FakeGearReplicaReader());
             model.Initialize();
             var miner = new CommonMinerBlockStateDetail(new System.Collections.Generic.List<Core.Item.Interface.IItemStack>(), 2);
             var common = Common();

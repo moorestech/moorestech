@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Client.Game.InGame.Block;
 using Client.Tests.Common;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Tests.Ui.State.BlockInventory.Family;
 using Client.Tests.Ui.State.BlockInventory.Machine.Detail;
 using Client.Tests.Ui.State.BlockInventory.PanelModel;
@@ -23,6 +24,7 @@ using UniRx;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 
 namespace Client.Tests.Ui.State.BlockInventory.Machine
 {
@@ -36,6 +38,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
         private TrackedBlockHarness _harness;
         private ReactiveProperty<BlockInventoryPanelState> _panel;
         private MachineSectionModel _model;
+        private FakeGearReplicaReader _gearReplica;
 
         [SetUp]
         public void SetUp()
@@ -46,7 +49,8 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
             // レシピ源は Initialize しない（空の表のまま）
             // The recipe source is not initialized (stays an empty table)
             var recipeSource = new UnlockedMachineRecipeSource(null, null, null);
-            _model = new MachineSectionModel(_harness.Tracker, new FakePanelSource(_panel), recipeSource, new FixedStackLimit(), new FakeFluidReplicaReader());
+            _gearReplica = new FakeGearReplicaReader();
+            _model = new MachineSectionModel(_harness.Tracker, new FakePanelSource(_panel), recipeSource, new FixedStackLimit(), new FakeFluidReplicaReader(), _gearReplica);
             _model.Initialize();
         }
 
@@ -92,8 +96,9 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
         {
             var master = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMachineParam and not IGearConsumptionParam);
             var block = MachineBlockWith(master, 0.5f);
-            var gear = new GearStateDetail(true, 5f, 2.4f, GearRole.Consumer);
-            _harness.ReplaceStates(block, Common(), (MachineBlockStateDetail.BlockStateDetailKey, Machine(0.5f)), (GearStateDetail.BlockStateDetailKey, gear));
+            var gear = new GearRotationReading(true, 5f, 2.4f, GearRole.Consumer);
+            _harness.ReplaceStates(block, Common(), (MachineBlockStateDetail.BlockStateDetailKey, Machine(0.5f)));
+            _gearReplica.SetGear(block.BlockInstanceId, gear, GearNetworkInfo.CreateEmpty());
             _harness.Track(block);
 
             LogAssert.Expect(LogType.Error, new Regex("has no IGearConsumptionParam"));

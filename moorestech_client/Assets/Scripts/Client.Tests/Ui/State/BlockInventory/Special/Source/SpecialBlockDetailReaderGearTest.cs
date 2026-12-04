@@ -1,6 +1,7 @@
 using System;
 using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.BeltTransport.Statistics;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Tests.Ui.State.BlockInventory.Family;
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Logic.Detail;
@@ -10,6 +11,7 @@ using Core.Master;
 using Game.Block.Blocks.GearToElectric;
 using Game.EnergySystem;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.BlocksModule;
 using Mooresmaster.Model.GearConsumptionModule;
 using NUnit.Framework;
@@ -25,6 +27,8 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
     /// </summary>
     public class SpecialBlockDetailReaderGearTest
     {
+        private readonly FakeGearReplicaReader _gearReplica = new();
+        private readonly BeltTransportClientCache _beltCache = new(new BeltSegmentExitStatisticsTable());
         private TrackedBlockHarness _harness;
 
         [SetUp]
@@ -43,10 +47,10 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
         [Test]
         public void 消費側の基準RPMは実マスタの値で役割はサーバーに従う()
         {
-            var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.GearMachine);
+            var master = GearConsumerMaster();
             Assert.AreEqual(10f, (float)((IGearConsumptionParam)master.BlockParam).GearConsumption.BaseRpm, 0.001f, "テスト前提: 歯車機械の基準 RPM は 10");
 
-            var consumer = Read(master, new GearStateDetail(true, 12.5f, 3f, GearRole.Consumer), out var consumerAnomaly);
+            var consumer = Read(master, new GearRotationReading(true, 12.5f, 3f, GearRole.Consumer), out var consumerAnomaly);
             Assert.IsTrue(consumer.TryGetGear(out var consumerGear));
             Assert.AreEqual(10.0, ((ConsumerGearDetail)consumerGear).BaseRpm, 0.001);
             Assert.AreEqual(12.5, consumerGear.CurrentRpm, 0.001);
@@ -54,7 +58,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
 
             // 消費パラメータを持つマスタでも、サーバーが発電機と言えば基準 RPM を持たない
             // Even with a consumption param, a server-declared generator carries no base RPM
-            var generator = Read(master, new GearStateDetail(true, 20f, 5f, GearRole.Generator), out _);
+            var generator = Read(master, new GearRotationReading(true, 20f, 5f, GearRole.Generator), out _);
             Assert.IsTrue(generator.TryGetGear(out var generatorGear));
             Assert.IsInstanceOf<GeneratorGearDetail>(generatorGear);
         }
@@ -64,7 +68,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
         {
             var master = MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.SimpleGearGenerator);
 
-            var detail = Read(master, new GearStateDetail(true, 1f, 2f, GearRole.Consumer), out var anomaly);
+            var detail = Read(master, new GearRotationReading(true, 1f, 2f, GearRole.Consumer), out var anomaly);
 
             Assert.IsFalse(detail.TryGetGear(out _));
             StringAssert.Contains("GearRole.Consumer", anomaly);
@@ -78,7 +82,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
             var state = new GearToElectricGeneratorBlockStateDetail(true, new RPM(120f), new Torque(100f), new ElectricPower(72f), GearToElectricGenerationState.Generating);
             var block = _harness.CreateBlock(Vector3Int.zero, master, (GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, state));
 
-            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), Array.Empty<ItemId>(), out _);
+            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), _beltCache, Array.Empty<ItemId>(), _gearReplica, out _);
 
             Assert.IsTrue(detail.TryGetGearToElectric(out var generator));
             Assert.AreEqual(100.0, generator.MaxGeneratedPower, 0.001);
@@ -86,10 +90,44 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
             Assert.AreEqual(GearToElectricDisplayState.Generating, generator.State);
         }
 
-        private SpecialBlockDetailViewModel Read(BlockMasterElement master, GearStateDetail gear, out string anomaly)
+        [Test]
+        public void 歯車の複製に居ないブロックは歯車の行も歯車網の区画も出さない()
         {
-            var block = _harness.CreateBlock(Vector3Int.zero, master, (GearStateDetail.BlockStateDetailKey, gear));
-            return SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), Array.Empty<ItemId>(), out anomaly);
+            var master = GearConsumerMaster();
+            var block = _harness.CreateBlock(new Vector3Int(5, 0, 0), master);
+
+            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), _beltCache, Array.Empty<ItemId>(), _gearReplica, out var anomaly);
+
+            Assert.IsFalse(detail.TryGetGear(out _));
+            Assert.IsFalse(detail.TryGetGearNetwork(out _));
+            Assert.IsNull(anomaly);
+        }
+
+        [Test]
+        public void 歯車網の区画は複製の網の集計から埋まる()
+        {
+            var master = GearConsumerMaster();
+            var block = _harness.CreateBlock(new Vector3Int(6, 0, 0), master);
+            _gearReplica.SetGear(block.BlockInstanceId, new GearRotationReading(true, 10f, 1f, GearRole.Consumer), new GearNetworkInfo(30f, 20f, 0f, GearNetworkStopReason.OverRequirePower));
+
+            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), _beltCache, Array.Empty<ItemId>(), _gearReplica, out _);
+
+            Assert.IsTrue(detail.TryGetGearNetwork(out var network));
+            Assert.AreEqual(30.0, network.TotalRequiredGearPower, 0.001);
+            Assert.AreEqual(20.0, network.TotalGenerateGearPower, 0.001);
+            Assert.AreEqual(GearNetworkStopReasonKind.OverRequirePower, network.StopReason);
+        }
+
+        private static BlockMasterElement GearConsumerMaster()
+        {
+            return MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.GearMachine);
+        }
+
+        private SpecialBlockDetailViewModel Read(BlockMasterElement master, GearRotationReading gear, out string anomaly)
+        {
+            var block = _harness.CreateBlock(Vector3Int.zero, master);
+            _gearReplica.SetGear(block.BlockInstanceId, gear, GearNetworkInfo.CreateEmpty());
+            return SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), _beltCache, Array.Empty<ItemId>(), _gearReplica, out anomaly);
         }
     }
 }

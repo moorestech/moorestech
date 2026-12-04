@@ -2,6 +2,7 @@ using Client.Game.InGame.Block;
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Common;
 using Client.Ui.State.BlockInventory.Fluid;
+using Client.Ui.State.BlockInventory.Gear;
 using Client.Ui.State.BlockInventory.Machine.Detail;
 using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.Diagnostics;
@@ -26,19 +27,21 @@ namespace Client.Ui.State.BlockInventory.Machine
         private readonly UnlockedMachineRecipeSource _recipeSource;
         private readonly IModuleSlotStackLimitLookup _stackLimit;
         private readonly IFluidReplicaReader _fluidReplica;
+        private readonly IGearReplicaReader _gearReplica;
         private readonly ReactiveProperty<SectionContent<MachineSectionViewModel>> _current = new(SectionContent<MachineSectionViewModel>.Absent);
         private readonly AnomalyReportGate _gearAnomalyGate = new("[MachineSectionModel] ", "; treated as electric", LogType.Error);
         private MachineRecipeCatalog _catalog = MachineRecipeCatalog.Empty;
 
         public IReadOnlyReactiveProperty<SectionContent<MachineSectionViewModel>> Current => _current;
 
-        public MachineSectionModel(OpenBlockDetailTracker tracker, IBlockInventoryPanelSource panelSource, UnlockedMachineRecipeSource recipeSource, IModuleSlotStackLimitLookup stackLimit, IFluidReplicaReader fluidReplica)
+        public MachineSectionModel(OpenBlockDetailTracker tracker, IBlockInventoryPanelSource panelSource, UnlockedMachineRecipeSource recipeSource, IModuleSlotStackLimitLookup stackLimit, IFluidReplicaReader fluidReplica, IGearReplicaReader gearReplica)
         {
             _tracker = tracker;
             _panelSource = panelSource;
             _recipeSource = recipeSource;
             _stackLimit = stackLimit;
             _fluidReplica = fluidReplica;
+            _gearReplica = gearReplica;
         }
 
         public void Initialize()
@@ -100,7 +103,7 @@ namespace Client.Ui.State.BlockInventory.Machine
                 }
                 // 歯車の異常は同じ間 1 回だけ出す
                 // Report gear anomaly once while it persists
-                var gear = GearDriveConversion.Read(block, param);
+                var gear = GearDriveConversion.Read(block, param, _gearReplica);
                 _gearAnomalyGate.Observe(gear.TryGetAnomaly(out var anomalyText) ? anomalyText : null);
                 return MachineDetailConversion.TryBuild(common, machine, param, gear.IsGearDriven, out detail);
             }

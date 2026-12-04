@@ -105,14 +105,6 @@ namespace Client.Network.API.Requests
             return response?.State;
         }
 
-        // 指定ブロックが属するギアネットワークの現時点の集約値を取得する
-        // Fetch current aggregate info of the gear network that the given block belongs to
-        public async UniTask<GetGearNetworkInfoProtocol.ResponseGetGearNetworkInfoMessagePack> GetGearNetworkInfo(BlockInstanceId blockInstanceId, CancellationToken ct)
-        {
-            var request = new GetGearNetworkInfoProtocol.RequestGetGearNetworkInfoMessagePack(blockInstanceId);
-            return await _packetExchangeManager.GetPacketResponse<GetGearNetworkInfoProtocol.ResponseGetGearNetworkInfoMessagePack>(request, ct);
-        }
-
         // 機械の搬入が継承元のレベルで止まっているかを取得する
         // Fetch whether a machine's inflow is stalled on the inheritance source level
         public async UniTask<GetMachineInputStallProtocol.ResponseMachineInputStallMessagePack> GetMachineInputStall(BlockInstanceId blockInstanceId, CancellationToken ct)

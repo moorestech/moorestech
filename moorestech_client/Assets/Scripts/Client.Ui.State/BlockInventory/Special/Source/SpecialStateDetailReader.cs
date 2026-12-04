@@ -9,6 +9,7 @@ using Game.Block.Blocks.ElectricToGear;
 using Game.Block.Blocks.GearToElectric;
 using Game.Block.Interface.State;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 
 namespace Client.Ui.State.BlockInventory.Special.Source
 {
@@ -43,12 +44,12 @@ namespace Client.Ui.State.BlockInventory.Special.Source
             #endregion
         }
 
-        public static GearDetail Generator(GearStateDetail gear)
+        public static GearDetail Generator(GearRotationReading gear)
         {
             return GearDetail.Generator(UiNumberFormat.FromServerFloat(gear.CurrentRpm), UiNumberFormat.FromServerFloat(gear.CurrentTorque));
         }
 
-        public static GearDetail Consumer(GearStateDetail gear, double baseRpm)
+        public static GearDetail Consumer(GearRotationReading gear, double baseRpm)
         {
             return GearDetail.Consumer(UiNumberFormat.FromServerFloat(gear.CurrentRpm), UiNumberFormat.FromServerFloat(gear.CurrentTorque), baseRpm);
         }

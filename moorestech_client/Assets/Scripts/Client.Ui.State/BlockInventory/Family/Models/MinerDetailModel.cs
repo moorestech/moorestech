@@ -1,5 +1,6 @@
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Common;
+using Client.Ui.State.BlockInventory.Gear;
 using Client.Ui.State.Diagnostics;
 using Game.Block.Interface.State;
 using Mooresmaster.Model.BlocksModule;
@@ -16,14 +17,16 @@ namespace Client.Ui.State.BlockInventory.Family.Models
     public sealed class MinerDetailModel : IMinerDetailModel, IInitializable
     {
         private readonly OpenBlockDetailTracker _tracker;
+        private readonly IGearReplicaReader _gearReplica;
         private readonly AnomalyReportGate _gearAnomalyGate = new("[MinerDetailModel] ", "; treated as electric", LogType.Error);
         private readonly ReactiveProperty<SectionContent<MinerDetail>> _current = new(SectionContent<MinerDetail>.Absent);
 
         public IReadOnlyReactiveProperty<SectionContent<MinerDetail>> Current => _current;
 
-        public MinerDetailModel(OpenBlockDetailTracker tracker)
+        public MinerDetailModel(OpenBlockDetailTracker tracker, IGearReplicaReader gearReplica)
         {
             _tracker = tracker;
+            _gearReplica = gearReplica;
         }
 
         public void Initialize()
@@ -58,7 +61,7 @@ namespace Client.Ui.State.BlockInventory.Family.Models
             }
             // 歯車の異常は同じ間 1 回だけ出す
             // Report gear anomaly once while it persists
-            var gear = GearDriveConversion.Read(block, param);
+            var gear = GearDriveConversion.Read(block, param, _gearReplica);
             _gearAnomalyGate.Observe(gear.TryGetAnomaly(out var anomalyText) ? anomalyText : null);
             _current.Value = SectionContent<MinerDetail>.Present(FamilyDetailConversion.Miner(miner, common, minerParam, gear.IsGearDriven));
         }

@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.BeltTransport.Statistics;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Tests.Ui.State.BlockInventory.Family;
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Special.Details;
@@ -100,7 +101,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special.Source
 
         private static SpecialBlockDetailViewModel Read(Client.Game.InGame.Block.BlockGameObject block)
         {
-            return SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), Array.Empty<ItemId>(), out _);
+            return SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), new BeltTransportClientCache(new BeltSegmentExitStatisticsTable()), Array.Empty<ItemId>(), new FakeGearReplicaReader(), out _);
         }
     }
 }

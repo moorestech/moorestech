@@ -4,6 +4,7 @@ using System.Linq;
 using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.BeltTransport.Statistics;
 using Client.Tests.Ui.Screens.BlockInventory.Special.Support;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Tests.Ui.State.BlockInventory.Family;
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Logic.Panel;
@@ -60,7 +61,7 @@ namespace Client.Tests.Ui.Screens.BlockInventory.Special
             var block = _harness.CreateBlock(Vector3Int.zero, master);
             var screen = BlockScreenIds.RocketLaunchPad;
             var beltCache = new BeltTransportClientCache(new BeltSegmentExitStatisticsTable());
-            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), beltCache, Array.Empty<ItemId>(), BlockInventoryBodyKind.RocketLaunchPad, screen, out _);
+            var detail = SpecialBlockDetailReader.Read(block, new BlockNetworkInfoCache(), beltCache, Array.Empty<ItemId>(), new FakeGearReplicaReader(), BlockInventoryBodyKind.RocketLaunchPad, screen, out _);
 
             // 画面IDに加え、何ができないかを本文で確かめる
             // Assert the literal body message identifies the missing functionality as well as the screen ID
