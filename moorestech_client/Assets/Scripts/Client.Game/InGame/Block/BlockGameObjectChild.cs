@@ -75,6 +75,49 @@ namespace Client.Game.InGame.Block
             if (_isDeleteRequesting) return;
 
             DeleteAsync().Forget();
+
+            #region Internal
+
+            async UniTask DeleteAsync()
+            {
+                _isDeleteRequesting = true;
+                var key = GetDeleteTargetKey();
+                var block = BlockGameObject;
+                // 応答寿命は表示体より長い。送信時の個体を指定する
+                // The response outlives the view; address the instance captured at send time
+                var result = await ClientContext.VanillaApi.Response.Block.BlockRemoveIfInstanceAwaitFinal(
+                    block.BlockPosInfo.OriginalPos, block.BlockInstanceId, Application.exitCancellationToken);
+                _isDeleteRequesting = false;
+
+                // サーバーが処理に失敗したら種類ごとの理由で拒否し、保留に残さない
+                // When the server failed the request, deny with the kind's reason instead of leaving it pending
+                if (result.TryGetServerFailure(out var failureKind))
+                {
+                    var failedReason = RequestFailureDeleteReason.ToLocalizationKey(failureKind);
+                    Debug.LogWarning($"[Delete] server failed the removal ({failureKind}): {key}");
+                    _removeDeniedReason = failedReason;
+                    _removeDeniedReasonUntil = Time.time + RemoveDeniedReasonDisplaySeconds;
+                    _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Rejected, failedReason));
+                    return;
+                }
+
+                var response = result.Response;
+                if (response == null)
+                {
+                    Debug.LogWarning($"[Delete] block result unconfirmed: {key}");
+                    _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Unconfirmed, LocalizationKeys.Ui.Delete.UnknownError));
+                    return;
+                }
+                var reason = response.Success ? (LocalizationKey?)null : GetReason(response.FailureReason);
+                if (!response.Success)
+                {
+                    _removeDeniedReason = reason;
+                    _removeDeniedReasonUntil = Time.time + RemoveDeniedReasonDisplaySeconds;
+                }
+                _deleteCompleted.OnNext(new DeleteCompletion(key, response.Success ? DeleteCompletionKind.Succeeded : DeleteCompletionKind.Rejected, reason));
+            }
+
+            #endregion
         }
 
         // 復元を共有する表示の寿命を識別する
@@ -93,31 +136,6 @@ namespace Client.Game.InGame.Block
         public string GetDestructionCategory()
         {
             return BlockGameObject.BlockMasterElement.GetDestructionCategory();
-        }
-
-        private async UniTask DeleteAsync()
-        {
-            _isDeleteRequesting = true;
-            var key = GetDeleteTargetKey();
-            var block = BlockGameObject;
-            // 応答寿命は表示体より長い。送信時の個体を指定する
-            // The response outlives the view; address the instance captured at send time
-            var response = await ClientContext.VanillaApi.Response.Block.BlockRemoveIfInstanceAwaitFinal(
-                block.BlockPosInfo.OriginalPos, block.BlockInstanceId, Application.exitCancellationToken);
-            _isDeleteRequesting = false;
-            if (response == null)
-            {
-                Debug.LogWarning($"[Delete] block result unconfirmed: {key}");
-                _deleteCompleted.OnNext(new DeleteCompletion(key, DeleteCompletionKind.Unconfirmed, LocalizationKeys.Ui.Delete.UnknownError));
-                return;
-            }
-            var reason = response.Success ? (LocalizationKey?)null : GetReason(response.FailureReason);
-            if (!response.Success)
-            {
-                _removeDeniedReason = reason;
-                _removeDeniedReasonUntil = Time.time + RemoveDeniedReasonDisplaySeconds;
-            }
-            _deleteCompleted.OnNext(new DeleteCompletion(key, response.Success ? DeleteCompletionKind.Succeeded : DeleteCompletionKind.Rejected, reason));
         }
 
         private static LocalizationKey GetReason(RemoveBlockProtocol.RemoveBlockFailureReason reason)

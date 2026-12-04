@@ -46,20 +46,26 @@ namespace Client.Network.API.Requests
         // Fetch spawn/mapObjects/mapVeins
         public async UniTask<GetMapDataProtocol.ResponseMapDataMessagePack> GetMapData(CancellationToken ct)
         {
+            return (await GetMapDataWithReason(ct)).response;
+        }
+
+        internal async UniTask<(GetMapDataProtocol.ResponseMapDataMessagePack response, PacketWaitCompletionReason reason)> GetMapDataWithReason(CancellationToken ct)
+        {
             // 地形ハッシュ計算で初回応答が遅れる場合は、読み取り専用のレイアウト要求を再送する
             // Retry the read-only layout request when the first response is delayed by terrain hashing
-            for (var attempt = 1; attempt <= MapDataRequestAttempts; attempt++)
+            for (var attempt = 1; ; attempt++)
             {
                 var request = GetMapDataProtocol.RequestMapDataMessagePack.CreateLayoutRequest();
                 var (response, reason) = await _packetExchangeManager.GetPacketResponseWithReason<GetMapDataProtocol.ResponseMapDataMessagePack>(request, ct, MapDataTimeoutSeconds);
-                if (reason == PacketWaitCompletionReason.Received) return response;
+                if (reason == PacketWaitCompletionReason.Received) return (response, reason);
 
                 Debug.LogWarning($"Map layout request attempt {attempt}/{MapDataRequestAttempts} ended with {reason}.");
-                if (reason != PacketWaitCompletionReason.Timeout) break;
+                if (reason != PacketWaitCompletionReason.Timeout || attempt == MapDataRequestAttempts)
+                {
+                    Debug.LogError($"Map layout could not be fetched during initialization: {reason}.");
+                    return (null, reason);
+                }
             }
-
-            Debug.LogError("Map layout could not be fetched during initialization.");
-            return null;
         }
 
         // 地形バイナリのGZip断片を1チャンク取得する。Layout応答とは別の型が返るため送信口も分ける
@@ -96,7 +102,7 @@ namespace Client.Network.API.Requests
             var request = new BlockStateProtocol.RequestBlockStateProtocolMessagePack(blockPos);
             var response = await _packetExchangeManager.GetPacketResponse<BlockStateProtocol.ResponseBlockStateProtocolMessagePack>(request, ct);
 
-            return response.State;
+            return response?.State;
         }
 
         // 指定ブロックが属するギアネットワークの現時点の集約値を取得する

@@ -20,7 +20,7 @@ namespace Core.Item.Implementation
             
             var maxStack = ItemStackLevelDataStore.Instance.GetMaxStack(id);
             if (maxStack < count)
-                throw new ArgumentOutOfRangeException($"アイテムスタック数の最大値を超えています ID:{id} Count:{count} MaxStack:{maxStack}");
+                throw new ItemStackCountExceedsMaxStackException($"アイテムスタック数の最大値を超えています ID:{id} Count:{count} MaxStack:{maxStack}");
             
             Id = id;
             Count = count;

@@ -4,8 +4,12 @@ namespace Client.Network.API
     // Distinguishes how a packet wait completed
     public enum PacketWaitCompletionReason
     {
+        NotReceived,
         Received,
         Timeout,
         DeserializeFailed,
+        // サーバーが要求の処理に失敗したと応答した
+        // The server answered that it failed to handle the request
+        RequestFailed,
     }
 }

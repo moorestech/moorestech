@@ -19,6 +19,9 @@ namespace Client.Ui.State.BlockInventory.Special.Commands
             {
                 PacketWaitCompletionReason.Timeout => SpecialBlockRequestOutcome.Failed(timeoutCode),
                 PacketWaitCompletionReason.DeserializeFailed => SpecialBlockRequestOutcome.Failed(invalidResponseCode),
+                // サーバー失敗は従来どおり期限切れと同じ文言にする（ADR 0110 agent前提7）
+                // A server failure keeps the same wording as a timeout, as before (ADR 0110 agent premise 7)
+                PacketWaitCompletionReason.RequestFailed => SpecialBlockRequestOutcome.Failed(timeoutCode),
                 _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "受信済みは応答の中身で写す"),
             };
         }
