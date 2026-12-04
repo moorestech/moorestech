@@ -86,7 +86,7 @@ fail-closedで拒否・保留・無視する経路（ガードのearly return・
 # 関連リポジトリ
 - `../moorestech_master` — マスターデータ（JSON）とアセット画像のリポジトリ。テストプレイ用Modは`../moorestech_master/server_v8/mods`からロード
 - `./moorestech_client/Assets/PersonalAssets/moorestech-client-private` — クライアント側の非公開アセット（有料アセット等）
-- **別リポジトリ（`moorestech_master`等）に変更が及ぶ場合も、本repoと同様にpushしてPRを作る（必須）。** ローカルコミット止まりや「pushだけしてPR無し」は禁止。本repoの`.moorestech-external-revisions.json`のピンは、その別repoのPRが指すpush済みコミットを指すこと
+- **`moorestech_master` の変更は PR を作らず master へ直接 push する。** それ以外の別リポジトリ（`moorestech-client-private`等）は本repoと同様にpushしてPRを作る。どちらもローカルコミット止まりは禁止（ピンの指すコミットを他の作業場所・CIが取れなくなるため）。本repoの`.moorestech-external-revisions.json`のピンは、push済みのコミットを指すこと
 
 # テスト・コンパイルの実行
 
