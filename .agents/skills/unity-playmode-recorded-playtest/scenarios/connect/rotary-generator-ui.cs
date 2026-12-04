@@ -84,7 +84,7 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     var steamSupplyActive = true;
     using var stopSteamSupply = Disposable.Create(() => steamSupplyActive = false);
     var steamSupply = RefillSteamEveryTick();
-    await p.Until(() => GeneratorRpm() >= 40f && Detail().GenerationState == GearToElectricGenerationState.Idle, 90f, "40 RPM以上で需要なし待機");
+    await p.Until(() => GeneratorRpm() >= 40f && ServerDetail().GenerationState == GearToElectricGenerationState.Idle, 90f, "40 RPM以上で需要なし待機");
     p.Assert(!fluid.IsPipeDisconnected, "蒸気補給が継続している");
     // 実際のホットバーと電線ツールのクリック操作で需要を接続する
     // Connect demand with the real hotbar and wire-tool click path
@@ -111,8 +111,8 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     p.Assert(BlockClickDetectUtil.TryGetCursorOnBlock(out var destinationTarget) && destinationTarget == minerObject, "電線終点クリック前の実ヒットが採掘機");
     await p.ClickPlace();
     await p.Until(() => generatorWire.ContainsWireConnection(minerBlock.BlockInstanceId) && minerWire.ContainsWireConnection(generatorBlock.BlockInstanceId), 15f, "実操作で双方向電線接続");
-    await p.Until(() => Detail().GenerationState == GearToElectricGenerationState.Generating &&
-                        Detail().GeneratedElectricPower > 0f, 30f, "実需要へ供給して発電中");
+    await p.Until(() => ServerDetail().GenerationState == GearToElectricGenerationState.Generating &&
+                        ServerDetail().GeneratedElectricPower > 0f, 30f, "実需要へ供給して発電中");
     var activeRpmEnough = false;
     await p.RunOnServer("発電機の実RPMを読む", () =>
     {
@@ -148,6 +148,9 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
         }
     }
     GearToElectricGeneratorBlockStateDetail Detail() => generatorObject.GetStateDetail<GearToElectricGeneratorBlockStateDetail>(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey);
+    // 画面を閉じている間はクライアントがこの状態を持たない（画面を開いている人にだけ届く。ADR 0109）ので、閉じている間の待ちはサーバーの値を読む
+    // The client holds this state only while the screen is open (ADR 0109), so waits while closed read the server value
+    GearToElectricGeneratorBlockStateDetail ServerDetail() => MessagePackSerializer.Deserialize<GearToElectricGeneratorBlockStateDetail>(generatorBlock.GetComponent<GearToElectricGeneratorComponent>().GetBlockStateDetails()[0].Value);
     // 回転数・トルクは状態詳細に載らないので、歯車の複製から読む
     // Rpm and torque are not in the state detail, so read them from the gear replica
     float GeneratorRpm() => ClientDIContext.DIContainer.DIContainerResolver.Resolve<GearNetworkClientCache>().TryReadGear(generatorObject.BlockInstanceId, out var reading) ? reading.CurrentRpm : 0f;
