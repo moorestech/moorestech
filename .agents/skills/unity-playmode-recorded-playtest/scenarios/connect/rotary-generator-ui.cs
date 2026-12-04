@@ -183,7 +183,9 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     {
         var testIds = new[] { "gear-to-electric-state", "gear-to-electric-supplied-power", "gear-torque", "gear-rpm", "electric-network-section", "gear-network-section" };
         var rows = new UiElementSnapshot[testIds.Length];
-        for (var attempt = 0; attempt < 30; attempt++)
+        // 電力網の区画は1秒ごとの問い合わせで、蒸気が途切れると加速をやり直す（約30秒）ので、回数ではなく時間で待つ
+        // The electric network row polls every second and a steam gap restarts acceleration (~30 s), so wait by time, not by attempt count
+        for (var deadline = Time.realtimeSinceStartup + 45f; Time.realtimeSinceStartup < deadline;)
         {
             for (var index = 0; index < testIds.Length; index++) rows[index] = await PlaytestUiElementOps.FindUi(testIds[index]);
             if (rows.All(row => row.IsFound) && rows[0].Text == expectedState &&
