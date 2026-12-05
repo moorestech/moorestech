@@ -22,9 +22,6 @@ return PlaytestRunner.Run("electric-wire-mutual-range-via-ui", options, async p 
     p.WarpPlayer(new Vector3(8f, 34f, -3f));
     await p.WaitSeconds(0.5f);
 
-    // 開幕スキット(Story)を表示中はビルドメニューが開けないためSkipインテントで飛ばしGameScreenへ抜ける
-    // The opening skit (Story) blocks the build menu, so skip it via the intent path and reach GameScreen
-    await p.SkipOpeningSkit();
 
     // 電柱のUI設置前提を整える: アンロック＋建設コスト
     // Prepare UI placement of poles: unlock + construction cost

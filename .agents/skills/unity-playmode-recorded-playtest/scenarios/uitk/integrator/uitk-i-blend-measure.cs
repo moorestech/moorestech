@@ -15,7 +15,6 @@ var options = new PlaytestRunOptions { Record = false };
 return PlaytestRunner.Run("uitk-i-blend-measure", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await UniTask.DelayFrame(30);
 

@@ -23,7 +23,6 @@ var options = new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 3
 return PlaytestRunner.Run("vein-terrain-legacy-world-load", options, async p =>
 {
     await BringGameViewToFront();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 20f, "GameScreenに到達");
 
     // 1: 生成版。配信メタとworld.jsonの両方が4.0.0のまま(現行5.0.0へ置換されていない)

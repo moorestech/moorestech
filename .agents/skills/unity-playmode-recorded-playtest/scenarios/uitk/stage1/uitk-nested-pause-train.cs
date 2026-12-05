@@ -38,7 +38,6 @@ return PlaytestRunner.Run("uitk-nested-pause-train", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
 

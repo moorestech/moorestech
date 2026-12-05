@@ -38,7 +38,6 @@ InputSystem.EnableDevice(Keyboard.current);
 InputSystem.EnableDevice(Mouse.current);
 return PlaytestRunner.Run("cleanroom-purifier-filter-consumption", new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 400f }, async p =>
 {
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 15f, "GameScreenに到達");
     await p.SetupFlatGround();
     // 地形オブジェクトが足場を突き抜けて照準と画面を狂わせるので、表示と生成を止める

@@ -31,7 +31,6 @@ var research = new[] { "019e3ad9-46e2-73fd-9555-8c1d0245d26d" }.Select(Guid.Pars
 return PlaytestRunner.Run("tier9-1b-mixed-level-sorting", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 裏口: 日本語の期待文言は機械共有の言語設定に依らないよう、保存しない一時言語として日本語を明示する（t31r3b受入と同じ）
     // Backdoor: pin Japanese as a non-persisted temporary language so the Japanese expectations never depend on the machine-shared setting (as in t31r3b)

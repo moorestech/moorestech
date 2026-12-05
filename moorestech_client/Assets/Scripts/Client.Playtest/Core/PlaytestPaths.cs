@@ -27,14 +27,16 @@ namespace Client.Playtest.Core
         // Isolated debug parameter cache; recreated per session so a previous run's leftovers are never read
         public static string DebugCacheDirectory => string.IsNullOrEmpty(SessionDirectory) ? string.Empty : Path.Combine(SessionDirectory, "debug-cache");
 
-        public static void ResetSession()
+        internal static string CreateSessionDirectory()
         {
-            // タイムスタンプ付きセッションディレクトリを新規作成して記録する
-            // Create and register a fresh timestamped session directory
-            var directory = Path.Combine(RootDirectory, DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            // 同じ秒に再起動しても以前の ready マーカーを拾わない
+            // Use a fresh directory even if a second boot starts in the same second
+            var directory = Path.Combine(RootDirectory, $"{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
-            SessionState.SetString(SessionDirKey, directory);
+            return directory;
         }
+
+        internal static void SetSessionDirectory(string directory) => SessionState.SetString(SessionDirKey, directory);
 
         public static void WriteReadyMarker()
         {

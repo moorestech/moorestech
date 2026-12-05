@@ -12,7 +12,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("debug-fly-mode", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
     await UniTask.Delay(1000, ignoreTimeScale: true);
     var groundY = p.PlayerPosition.y;
 

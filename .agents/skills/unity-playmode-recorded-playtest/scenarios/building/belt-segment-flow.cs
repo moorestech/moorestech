@@ -24,9 +24,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("belt-segment-flow", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { SpawnPosition = new Vector3(4f, 34f, 0f) });
-    // 生成worldの起動はスキットを再生しない設定なので、再生中のときだけ飛ばす
-    // The generated-world boot disables skit playback, so skip only when one is playing
-    await p.SkipOpeningSkitIfPlaying();
 
     p.Note("設置: 供給チェスト→直線3本→分岐器→前と左は合流して受けA、右は受けB");
     var sourcePosition = new Vector3Int(0, 32, 3);

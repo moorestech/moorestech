@@ -39,7 +39,7 @@ namespace Client.Tests.Playtest
         [TestCase(WorldMapMode.Template, 2, 12345)]
         public void PrepareWorldBootSession_mapMode別の隔離環境を構成する(string mapMode, int expectedEnvironmentType, int seed)
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, seed);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, seed, false, "test-request");
 
             var restored = PlaytestWorldBootSession.TryCreateInitializeProprieties(out var proprieties);
             var settings = CliConvert.Parse<StartServerSettings>(proprieties.CreateLocalServerArgs);
@@ -50,7 +50,6 @@ namespace Client.Tests.Playtest
             Assert.That(SessionState.GetBool("DebugObjectsBootstrap_Disabled", true), Is.False);
             Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
             Assert.That(DebugParameters.GetValueOrDefaultInt(DebugEnvironmentTypeKey, -1), Is.EqualTo(expectedEnvironmentType));
-            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey), Is.True);
             Assert.That(restored, Is.True);
             Assert.That(settings.ServerDataDirectory, Is.EqualTo("/master/server_v8"));
             Assert.That(settings.WorldDirectory, Is.EqualTo("/tmp/fixed-world"));
@@ -66,7 +65,7 @@ namespace Client.Tests.Playtest
             SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
 
             Assert.Throws<ArgumentException>(() =>
-                PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "unknown", 12345));
+                PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "unknown", 12345, false, "test-request"));
 
             // 不正入力は共通準備より前に拒否し、次の起動へ状態を残さない
             // Reject invalid input before common setup and leave no state for the next boot
@@ -80,12 +79,15 @@ namespace Client.Tests.Playtest
         [Test]
         public void RestoreAfterDomainReload_固定起動だけをStart前に注入する()
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 67890);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 67890, false, "test-request");
 
             // domain reload後のhookと同じ入口でsceneLoaded購読を復元する
             // Restore the sceneLoaded subscription through the same entry used after domain reload
             var restoredHook = PlaytestBootLifecycle.RestoreAfterDomainReload(true);
             Assert.That(restoredHook, Is.True);
+            Assert.That(PlaytestBootLifecycle.MatchesBootRequest("test-request", false), Is.True);
+            Assert.That(PlaytestBootLifecycle.MatchesBootRequest("other-request", false), Is.False);
+            Assert.That(PlaytestBootLifecycle.MatchesBootRequest("test-request", true), Is.False);
             Assert.That(PlaytestBootLifecycle.IsWorldBootSceneHookRegistered(), Is.True);
             Assert.That(PlaytestBootLifecycle.IsEnvironmentSceneHookRegistered(), Is.True);
 
@@ -111,9 +113,9 @@ namespace Client.Tests.Playtest
         [TestCase(true)]
         public void PrepareLegacyBootSession_固定ワールド注入を購読しない(bool noSave)
         {
-            // 既存2引数入口の準備経路がNoSave値だけを維持することを固定する
-            // Pin that the legacy two-argument preparation preserves only its NoSave value
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", noSave);
+            // NoSaveは固定ワールド設定と独立
+            // The NoSave choice is independent of fixed-world settings
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", noSave, false, "test-request");
 
             var restoredBoot = PlaytestBootLifecycle.RestoreAfterDomainReload(true);
             var restoredWorld = PlaytestWorldBootSession.TryCreateInitializeProprieties(out _);
@@ -129,13 +131,14 @@ namespace Client.Tests.Playtest
         [Test]
         public void EnteredEditMode_起動状態と購読と隔離を完全に解除する()
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 12345);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 12345, false, "test-request");
             PlaytestBootLifecycle.RestoreAfterDomainReload(true);
 
             PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
             var restoredWorld = PlaytestWorldBootSession.TryCreateInitializeProprieties(out _);
 
             Assert.That(restoredWorld, Is.False);
+            Assert.That(PlaytestBootLifecycle.MatchesBootRequest("test-request", false), Is.False);
             Assert.That(PlaytestBootLifecycle.IsWorldBootSceneHookRegistered(), Is.False);
             Assert.That(PlaytestBootLifecycle.IsEnvironmentSceneHookRegistered(), Is.False);
             Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.Null);
@@ -157,9 +160,10 @@ namespace Client.Tests.Playtest
 
             Assert.That(MethodCallInspector.ContainsCall(legacyEntry, legacyPreparation), Is.True);
             Assert.That(MethodCallInspector.ContainsCall(worldEntry, worldPreparation), Is.True);
-            Assert.That(MethodCallInspector.ContainsCall(worldPreparation, fixedWorldDebugSettings), Is.True);
-            Assert.That(MethodCallInspector.CallsInOrder(worldPreparation, commonPreparation, fixedWorldDebugSettings), Is.True);
-            Assert.That(MethodCallInspector.ContainsCall(legacyPreparation, fixedWorldDebugSettings), Is.False);
+            var commit = typeof(PlaytestBootLifecycle).GetMethod("CommitBootSession", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(MethodCallInspector.ContainsCall(commonPreparation, fixedWorldDebugSettings), Is.True);
+            Assert.That(MethodCallInspector.CallsInOrder(worldPreparation, commonPreparation, commit), Is.True);
+            Assert.That(MethodCallInspector.CallsInOrder(legacyPreparation, commonPreparation, commit), Is.True);
         }
 
         [Test]

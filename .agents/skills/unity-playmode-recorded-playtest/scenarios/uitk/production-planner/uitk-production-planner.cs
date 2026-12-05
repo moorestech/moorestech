@@ -43,7 +43,7 @@ return PlaytestRunner.Run("uitk-production-planner", options, async p =>
         throw new System.InvalidOperationException($"プレイテストの注入入力が成立しない: {inputState}");
     p.Note($"注入入力確認: {inputState}");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitUntilLeftStory();
+    PlaytestGameViewOps.BringToFront();
     await p.ExitToGameScreen();
     p.HideMapObjects();
     p.WarpPlayer(new Vector3(0f, PlaytestSetup.GroundTopY + 1.5f, 0f));

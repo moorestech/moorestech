@@ -23,7 +23,6 @@ return PlaytestRunner.Run("research-node-state-label", new PlaytestRunOptions { 
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 根（前提なし）・前提が根だけの子・前提に子を含む孫をマスタから選ぶ

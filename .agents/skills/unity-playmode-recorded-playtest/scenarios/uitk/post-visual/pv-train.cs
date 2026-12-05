@@ -8,7 +8,6 @@ using System.Linq;
 using System.Threading;
 using Client.Game.InGame.Context;
 using System.Reflection;
-using Client.Game.InGame.BackgroundSkit;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
 using Client.Playtest;
@@ -44,11 +43,8 @@ return PlaytestRunner.Run("pv-train", options, async p =>
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "言語 japanese を当てられる");
     await SetResolution720();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     p.HideMapObjects();
-    var backgroundSkit = Object.FindFirstObjectByType<BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     await p.WaitSeconds(2f);
     // 2. 地面の駅に機関車を置き、開いて持ち物タブ（空）を撮る
     // 2. Put a locomotive on a ground station, open it and shoot the empty inventory tab

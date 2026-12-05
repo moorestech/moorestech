@@ -28,8 +28,6 @@ return PlaytestRunner.Run("my-scenario", options, async p =>
 {
     // デバッグ環境を1行構築（無限落下防止の足場+ワープ+無料設置）。設定値は冒頭ログとTimelineに流れる
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    // 開幕スキットは全UI入力を塞ぐため必ず先に飛ばす（プレイテストのフレッシュワールドでは常に再生される）
-    await p.SkipOpeningSkit();
     p.Note("チェスト設置フェーズ開始");                       // AIナレーション（動画とTimelineに残る）
     // ...操作...
     p.Assert(条件, "ラベル");                                // 失敗しても続行し記録される
@@ -52,7 +50,7 @@ return PlaytestRunner.Run("my-scenario", options, async p =>
 | API | 用途 |
 |---|---|
 | `SetupDebugEnvironment(config)` | **推奨の最初の1行**。足場生成+ワープ+無料設置トグルを`PlaytestEnvironmentConfig`で一括設定し、全設定値をログ/Timelineへ出力 |
-| `SkipOpeningSkit()` | 開幕スキットをSkipインテントで飛ばし`GameScreen`到達まで待つ。スキット中は全UI入力が塞がるため**`SetupDebugEnvironment`直後の定型2行目** |
+| （起動の宣言）`// playtest-boot: play-story` | プレイテストは開幕・途中・吹き出しのストーリーを流さずに起動する（ADR 0112）。開幕スキットの自動発火を確かめるシナリオは、この行を行頭に書く。run-scenario.sh が PlayMode 起動前に読み取る。宣言したシナリオで、再生中の開幕を飛ばすには `SkipOpeningSkitIfPlaying()` を使う。チュートリアルのように開幕の再生とスキップを必須にする場合は `SkipRequiredOpeningSkit()` を使う |
 | `SetupFlatGround()` | 足場(50x4x50 @ y30、**上面y=32ちょうど**、`GroundGameObject`付与)生成+ワープのみ（旧API・互換） |
 | `WarpPlayer(pos)` / `PlayerPosition` | テレポート/現在地。UI設置前に対象範囲の中央へワープ推奨 |
 | `await GiveItemDirect(name, count)` | サーバーインベントリ直挿入（サーバーtick末尾で実行し完了を待つ） |

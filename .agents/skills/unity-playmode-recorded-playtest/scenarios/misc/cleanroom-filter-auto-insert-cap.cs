@@ -12,7 +12,6 @@ using Game.Block.Interface.Extension;
 using UnityEngine;
 return PlaytestRunner.Run("cleanroom-filter-auto-insert-cap", new PlaytestRunOptions { Record = true }, async p =>
 {
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 15f, "GameScreenに到達");
     await p.SetupFlatGround();
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);

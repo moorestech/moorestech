@@ -37,7 +37,6 @@ return PlaytestRunner.Run("uitk-lifeline", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // Escでポーズを開く

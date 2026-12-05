@@ -29,7 +29,6 @@ return PlaytestRunner.Run("uitk-stage3-compare", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 2. ホットバーは枠 0 に木のチェストだけ（参照の fixture の枠 0）。BP の範囲に入れるチェストを 1 個置く

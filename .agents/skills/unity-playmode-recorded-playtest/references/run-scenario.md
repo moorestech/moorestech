@@ -62,10 +62,12 @@ PLAYTEST_SEED=12345 \
 
 ## ランナー内部の流れ（すべて自動・リトライ内蔵）
 
+同じ Unity プロジェクトの実行は、プリフライトから結果の回収・停止まで排他する。別のランナーが実行中なら、ロックの場所を表示して終了する。通常終了と HUP・INT・TERM ではロックを解除する。強制終了後にロックが残った場合は、保有していたランナーの終了を確認してから、エラーに出た空のロックディレクトリを `rmdir` で削除する。
+
 1. **preflight** (スキル同梱 `scripts/preflight.sh`): CLI Loop疎通（タイムアウト=モーダル/ビジー検出兼務）→ コンパイル → master実在 → **マスタロードのドライラン**（EditモードでMasterHolder.Loadを試しスキーマ不整合をPlayMode前に検出）
-2. **boot**: 通常は `PlaytestBoot.PrepareAndEnterPlayMode(masterDir, noSave:true)`、固定worldの3変数指定時は `PrepareWorldAndEnterPlayMode(masterDir, worldDir, mapMode, seed)` をEDC 1回で実行してPlayMode突入
+2. **boot**: 通常は `PlaytestBoot.PrepareAndEnterPlayMode(masterDir, noSave:true, playStory, requestId)`、固定worldの3変数指定時は `PrepareWorldAndEnterPlayMode(masterDir, worldDir, mapMode, seed, playStory, requestId)` をEDC 1回で実行してPlayModeに入る。`playStory` はシナリオの宣言行 `// playtest-boot: play-story` の有無で決まる。起動応答を失った場合は `RecoverBootSession(requestId, playStory)` で両方が一致するセッションだけを回収する
 3. **ready待ち**: ゲーム初期化完了イベントで書かれる `ready.marker` をファイルポーリング（EDCを連打しない）
-4. **シナリオ投入**: キー/マウスを使う場合は先に[input-injection.md](input-injection.md)のde-risk probeを読み、ready後かつ`PlaytestRunner.Run`呼び出し前のスニペットトップレベルで完了する。UIをprobeする場合はreadyを確認して`PlaytestUiLocatorSession.Start()`を呼び、probeするtestidを期限付きで待つ（`PlaytestUiElementOps.WaitUiElement(testid, 30f)`等。描画系の準備待ちも兼ねる）。成功・失敗を問わずfinallyで`PlaytestUiLocatorSession.Stop()`を呼び、失敗理由を記録する。必要なEditor／GameViewフォーカス回復、有効状態の再確認、単体入力成立確認をこの段階で行い、録画開始後のコールバック内には置かない。シナリオ全文をEDC 1回で `PlaytestRunner.Run` に渡す（DSLは事前コンパイル済み）
+4. **シナリオ投入**: キー/マウスを使う場合は先に[input-injection.md](input-injection.md)のde-risk probeを読み、ready後かつ`PlaytestRunner.Run`呼び出し前のスニペットトップレベルで完了する。UIをprobeする場合はreadyを確認して`PlaytestUiLocatorSession.Start()`を呼び、probeするtestidを期限付きで待つ（`PlaytestUiElementOps.WaitUiElement(testid, 30f)`等。描画系の準備待ちも兼ねる）。成功・失敗を問わずfinallyで`PlaytestUiLocatorSession.Stop()`を呼び、失敗理由を記録する。必要なEditor／GameViewフォーカス回復、有効状態の再確認、単体入力成立確認をこの段階で行い、録画開始後のコールバック内には置かない。投入直前に要求 ID とストーリー設定を再照合する。ランナーは先頭 BOM を除いて単独 CR を LF に変換し、CRLF は保持する。クラス形式とトップレベル形式を同じ EDC 入口へ渡す（DSL は事前コンパイル済み）
 5. **回収**: `result.json` の出現を待って表示。`Success` で exit 0/1。シナリオがコンパイルできなければ投入 1 回で `NG: scenario compile failed` と CS コードの一覧を出し、PlayMode を止めて exit 2（起動コード片 `PlaytestBoot` がコンパイルできないときも exit 2。再試行しない。コンパイルできないシナリオは 1 行も実行されていないため）。preflight のドライランも同じ判定（`scripts/edc-client.sh`）で、ドライランのコード片がコンパイルできなければ preflight 単体も run-scenario.sh も exit 2（`NG: master load dry-run did not compile`）。自己テスト: `bash scripts/tests/edc-client-test.sh`・`bash scripts/tests/run-scenario-compile-error-test.sh`
 
 ## 結果の読み方

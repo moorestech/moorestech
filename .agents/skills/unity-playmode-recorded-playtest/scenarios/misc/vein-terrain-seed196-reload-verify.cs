@@ -20,7 +20,6 @@ var options = new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 3
 return PlaytestRunner.Run("vein-terrain-seed196-reload-verify", options, async p =>
 {
     await BringGameViewToFront();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 20f, "GameScreenに到達");
 
     // 保存前に書いた期待値を読む。無ければgameplay-saveが完走していないので以降は無意味

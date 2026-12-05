@@ -50,7 +50,6 @@ return PlaytestRunner.Run("uitk-block-inventory", new PlaytestRunOptions { Recor
         // 1. 木のチェストを置き、サーバーで枠 0 に原木 10 を入れる
         // 1. Place a wooden chest and put 10 wood into slot 0 on the server
         await p.SetupFlatGround();
-        await p.SkipOpeningSkitIfPlaying();
         await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
         var chest = await p.PlaceBlockDirect("木のチェスト", chestPosition, BlockDirection.North);
         await p.WaitBlockGameObject(chestPosition);

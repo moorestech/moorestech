@@ -31,7 +31,6 @@ var research = new[] { "019e3ad9-46e2-73fd-9555-8c1d0245d26d", "01a167f3-bd6b-70
 return PlaytestRunner.Run("tier9-1a-chip-line", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形(メサ・岩)は足場を突き抜けて照準と画面を狂わせるので、cleanroom-room-usability と同じく地形の表示と生成を止める
     // Terrain (mesas, rocks) pokes through the scaffold and skews aim and view, so stop its display and spawning like cleanroom-room-usability

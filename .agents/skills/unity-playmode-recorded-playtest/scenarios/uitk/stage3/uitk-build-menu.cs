@@ -28,7 +28,6 @@ return PlaytestRunner.Run("uitk-build-menu", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // B で開き、UITK のパネルが拾えるまで待つ

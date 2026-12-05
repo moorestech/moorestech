@@ -49,7 +49,6 @@ return PlaytestRunner.Run("uitk-inventory-equipment", new PlaytestRunOptions { R
         // 1. 平地で原木 10 を持ち、装備の枠数を実測する
         // 1. Hold 10 wood on flat ground and measure the equipment slot count
         await p.SetupFlatGround();
-        await p.SkipOpeningSkitIfPlaying();
         await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
         await p.GiveItem(Wood, 10);
         var woodSlot = MainIndexOf(10);

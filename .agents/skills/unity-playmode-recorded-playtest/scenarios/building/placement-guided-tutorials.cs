@@ -46,16 +46,7 @@ return PlaytestRunner.Run("placement-guided-tutorials", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { SpawnPosition = new Vector3(6f, 33.5f, -6f) });
 
-    // 開幕スキットは出れば飛ばす。出ないワールドでもGameScreenへ到達すれば前提は満たされる
-    // Skip the opening skit when it shows; a world without one still satisfies the precondition once GameScreen is reached
-    p.Note("開幕スキットが出ていれば飛ばし、GameScreenへ入るのを待つ");
-    var skitStore = Client.Skit.UI.SkitPresentationStateStore.Instance;
-    await p.Until(() =>
-    {
-        var current = skitStore.GetCurrent();
-        if (current != null) skitStore.TrySkip(current.SessionId, current.SceneRevision);
-        return p.CurrentUiState == Client.Game.InGame.UI.UIState.UIStateEnum.GameScreen;
-    }, 120f, "GameScreen到達");
+    await p.Until(() => p.CurrentUiState == Client.Game.InGame.UI.UIState.UIStateEnum.GameScreen, 120f, "GameScreen到達");
 
     // 1. 初期装備
     // 1. Initial equipment

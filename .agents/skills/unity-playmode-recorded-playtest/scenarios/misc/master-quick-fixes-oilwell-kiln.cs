@@ -19,7 +19,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("master-quick-fixes-oilwell-kiln", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == Client.Game.InGame.UI.UIState.UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen に戻った");
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
     await PlaytestUiOps.PrepareBackgroundInputAndWaitEnabled(p);

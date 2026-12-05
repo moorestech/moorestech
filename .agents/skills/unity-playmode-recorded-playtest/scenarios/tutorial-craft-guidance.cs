@@ -49,9 +49,6 @@ return PlaytestRunner.Run("tutorial-craft-guidance", options, async p =>
     var plankCell = $"item-list-cell-{plankId.AsPrimitive()}";
     var craftButton = $"craft-button-{plankRecipe.CraftRecipeGuid}";
 
-    // 1. スキットを飛ばし、原木を渡して先頭を終える（木の板 3 枚分を上乗せする）
-    // 1. Skip the skit and hand over logs to finish the first challenge (plus three planks' worth)
-    await p.SkipOpeningSkit();
     await p.GiveItemDirect(logName, firstTask.ItemCount + secondTask.ItemCount);
     await p.WaitForChallenge(first.ChallengeGuid, true, 30, "原木を渡して先頭チャレンジが完了した");
     await p.WaitForChallenge(second.ChallengeGuid, false, 30, "2 番目（木の板）がカレント");

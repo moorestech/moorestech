@@ -28,7 +28,6 @@ var options = new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 3
 return PlaytestRunner.Run(runName, options, async p =>
 {
     await BringGameViewToFront();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 20f, "GameScreenに到達");
     // 本番生成入口で作られた新規worldか(revision5・seed196・未セーブ)をメタとworld.jsonで確かめる
     // Confirm via meta and world.json that this is a fresh production-generated world (revision 5, seed 196, never saved)

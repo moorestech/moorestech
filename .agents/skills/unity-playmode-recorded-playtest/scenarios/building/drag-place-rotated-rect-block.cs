@@ -17,9 +17,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("drag-place-rotated-rect-block", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { SpawnPosition = new Vector3(8f, 33.5f, -14f) });
-    // Skip受理後もStoryに残るレース（bd moorestech-yx4if.1）を避けるため、飛ばせる間は飛ばし直してからGameScreenを待つ
-    // Re-skip while skip is allowed, then wait for GameScreen, to dodge the race that leaves UIState in Story (bd moorestech-yx4if.1)
-    await p.SkipOpeningSkitIfPlaying();
     await p.WaitUiState(UIStateEnum.GameScreen, 30f);
 
     // ---------------------------------------------------------------- 1. 東向きにして X 方向へドラッグ

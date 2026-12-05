@@ -24,7 +24,6 @@ return PlaytestRunner.Run("player-identity-sequential-id", options, async p =>
     p.Assert(playerId == 1, $"{phase}: PlayerId == 1 (actual={playerId})");
     p.Assert(handshake.PlayerId == playerId, $"{phase}: ハンドシェイクと接続設定のIDが一致する");
 
-    await p.SkipOpeningSkitIfPlaying();
     await p.Screenshot(saveWasPresent ? "02-restarted-id-1" : "01-new-world-id-1");
 
     // AutoSave=falseの固定ワールド起動なので、次回の再開始用に書き出し完了まで待つ

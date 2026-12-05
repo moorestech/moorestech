@@ -4,6 +4,9 @@
 // Challenges, the pin and the starting tool come from the master; a reshaped master stops at the first Single (intended)
 // SetupDebugEnvironment は呼ばない（自然なマップの木とスポーンを残す）
 // Never call SetupDebugEnvironment (keep the natural map's trees and spawn)
+// 開幕スキットの自動発火を確かめるので、ストーリーを流して起動する（run-scenario.sh が起動前に読む）
+// This checks the auto-fired opening skit, so boot with stories playing (run-scenario.sh reads this before boot)
+// playtest-boot: play-story
 using System.Collections.Generic;
 using System.Linq;
 using Client.Game.InGame.Context;
@@ -66,7 +69,7 @@ return PlaytestRunner.Run("tutorial-opening-log-challenge", options, async p =>
     // 2. The opening skit shows and the skip intent removes it
     await UntilUiPresence("blocking-skit", true, 60f, "開幕スキット（blocking-skit）が出た");
     await p.Screenshot("01-opening-skit");
-    await p.SkipOpeningSkit();
+    await p.SkipRequiredOpeningSkit();
     await UntilUiPresence("blocking-skit", false, 30f, "開幕スキットが消えた");
 
     // 3. 木ピンが先頭チャレンジの tutorialGuid で出る（ピン ID は共通なので tutorialGuid も照らす）

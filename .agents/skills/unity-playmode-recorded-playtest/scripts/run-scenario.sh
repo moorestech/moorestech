@@ -15,6 +15,8 @@ PROJECT_PATH="${1:?usage: run-scenario.sh <unity-project-path> <scenario.cs> [ma
 SCENARIO_FILE="${2:?scenario .cs file required}"
 source "$SCRIPT_DIR/fixed-world-environment.sh"
 source "$SCRIPT_DIR/edc-client.sh"
+source "$SCRIPT_DIR/boot-code.sh"
+source "$SCRIPT_DIR/project-run-lock.sh"
 
 # 固定worldの入力契約をmaster解決やpreflightより前に確定する
 # Resolve the fixed-world input contract before master resolution or preflight
@@ -28,6 +30,8 @@ if [[ "$FIXED_WORLD_ENVIRONMENT_STATUS" -eq 0 ]]; then
 else
     FIXED_WORLD_BOOT=false
 fi
+
+PROJECT_PATH=$(cd -- "$PROJECT_PATH" && pwd -P) || exit 1
 
 # masterピンworktreeを作業中プロジェクトの互換コミットから自動解決する（固定パスを持たない）
 # Resolve the pinned master worktree from the working project's own compat commit (no hardcoded path)
@@ -61,7 +65,7 @@ RESULT_TIMEOUT=420
 # Retry count for boot and scenario injection (no outside time limit, see EDC_NO_TIMEOUT_SECONDS)
 EDC_LONG_CALL_ATTEMPTS=8
 
-csharp_quote() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+acquire_project_run_lock "$PROJECT_PATH" || exit 1
 
 echo "== preflight =="
 "$SCRIPT_DIR/preflight.sh" "$PROJECT_PATH" "$MASTER_DIR"
@@ -71,7 +75,23 @@ PREFLIGHT_STATUS=$?
 if [[ "$PREFLIGHT_STATUS" -eq 2 ]]; then exit 2; fi
 if [[ "$PREFLIGHT_STATUS" -ne 0 ]]; then exit 1; fi
 
-echo "== boot play mode =="
+# 起動前に本文を確定し、同じ版の宣言と本文で実行する
+# Capture the scenario before boot so the declaration and injected body use the same version
+# 末尾のピリオドでコマンド置換による改行の消失を防ぐ
+# Append a period to keep command substitution from stripping trailing newlines
+SCENARIO_BODY=$(cat "$SCENARIO_FILE" && printf .) || {
+    echo "NG: scenario read failed: $SCENARIO_FILE" >&2
+    exit 1
+}
+PLAY_STORY=$(scenario_play_story_literal "${SCENARIO_BODY%.}") || {
+    echo "NG: scenario story declaration could not be read: $SCENARIO_FILE" >&2
+    exit 1
+}
+BOOT_REQUEST_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 1
+BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$PLAY_STORY" "$FIXED_WORLD_BOOT" "$BOOT_REQUEST_ID") || exit 1
+SCENARIO_CODE=$(normalize_scenario_source "${SCENARIO_BODY%.}" && printf .) || exit 1
+RECOVERY_CODE=$(build_boot_recovery_code "$BOOT_REQUEST_ID" "$PLAY_STORY") || exit 1
+echo "== boot play mode (play-story: $PLAY_STORY) =="
 IS_PLAYING=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return UnityEditor.EditorApplication.isPlaying;' | json_get Result)
 if [[ "$IS_PLAYING" == "True" ]]; then
     # PlayMode中は必ず停止してから正規bootする。汚染セッション（前回クラッシュのNREスパム等）に
@@ -83,20 +103,6 @@ if [[ "$IS_PLAYING" == "True" ]]; then
     uloop control-play-mode --project-path "$PROJECT_PATH" --action stop >/dev/null 2>&1
     sleep 3
 fi
-# 検証済みの分類だけで固定worldと従来起動を切り替える
-# Switch between fixed-world and legacy boot using only the validated classification
-if [[ "$FIXED_WORLD_BOOT" == true ]]; then
-    MASTER_LITERAL=$(csharp_quote "$MASTER_DIR")
-    WORLD_LITERAL=$(csharp_quote "$PLAYTEST_WORLD_DIRECTORY")
-    MAP_MODE_LITERAL=$(csharp_quote "$PLAYTEST_MAP_MODE")
-    BOOT_CODE="using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode($MASTER_LITERAL, $WORLD_LITERAL, $MAP_MODE_LITERAL, $PLAYTEST_SEED);"
-else
-    MASTER_LITERAL=$(csharp_quote "$MASTER_DIR")
-    BOOT_CODE="using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode($MASTER_LITERAL, true);"
-fi
-SESSION_DIR_BEFORE_BOOT_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return Client.Playtest.Core.PlaytestPaths.SessionDirectory;')
-SESSION_DIR_BEFORE_BOOT_STATUS=$?
-SESSION_DIR_BEFORE_BOOT=$(printf '%s' "$SESSION_DIR_BEFORE_BOOT_RESPONSE" | json_get Result)
 BOOT_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$BOOT_CODE")
 BOOT_STATUS=$?
 # 起動コード片がコンパイルできないときは理由を出して止める（PlayMode に入っていないので停止は不要）
@@ -106,27 +112,16 @@ if [[ "$BOOT_STATUS" -eq 2 ]]; then
     printf '%s' "$BOOT_RESPONSE" | print_compile_errors
     exit 2
 fi
-SESSION_DIR=$(echo "$BOOT_RESPONSE" | json_get Result)
-# 1 回目の応答が PlayMode 突入で空になり再送が "already playing" を返したときは、直前に停止を発行しているので 1 回目の起動の置き場を SessionState から取る
-# 起動前の置き場の取得に失敗していたら比べられないので回収せず NG のまま止める。起動前と同じ置き場でも 1 回目は起動していないので NG
-# If the first reply was lost to the PlayMode entry and the resend says "already playing", take the first boot's dir from SessionState (we issued a stop just before)
-# If the pre-boot dir lookup failed we cannot compare, so do not recover and stay NG; the same dir as before the boot also means no boot happened, so NG
-# PlaytestBoot.AlreadyPlayingReply と同じ文字列 / same string as PlaytestBoot.AlreadyPlayingReply
+SESSION_DIR=$(printf '%s' "$BOOT_RESPONSE" | json_get Result)
+# PlayMode 突入で応答を失った場合は、要求 ID とストーリー選択が一致する起動だけを回収する
+# If PlayMode entry lost the reply, recover only a boot with matching request ID and story choice
 if [[ "$SESSION_DIR" == "ERROR: already playing" ]]; then
-    if [[ "$SESSION_DIR_BEFORE_BOOT_STATUS" -ne 0 ]]; then
-        # 起動前の置き場が無く比べられないので回収せず理由を出す
-        # No pre-boot dir to compare against, so skip recovery and say why
-        echo "WARN: pre-boot session dir lookup failed (status=$SESSION_DIR_BEFORE_BOOT_STATUS); not recovering the lost boot reply"
+    if RECOVERY_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$RECOVERY_CODE") &&
+        RECOVERED_DIR=$(printf '%s' "$RECOVERY_RESPONSE" | json_get Result) && [[ -n "$RECOVERED_DIR" ]]; then
+        echo "WARN: boot reply was lost on PlayMode entry; using the session dir of that boot: $RECOVERED_DIR"
+        SESSION_DIR="$RECOVERED_DIR"
     else
-        RECOVERED_DIR=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return Client.Playtest.Core.PlaytestPaths.SessionDirectory;' | json_get Result)
-        if [[ -n "$RECOVERED_DIR" && "$RECOVERED_DIR" != "$SESSION_DIR_BEFORE_BOOT" ]]; then
-            echo "WARN: boot reply was lost on PlayMode entry; using the session dir of that boot: $RECOVERED_DIR"
-            SESSION_DIR="$RECOVERED_DIR"
-        else
-            # 取り直しが空か起動前と同じなら 1 回目は起動していないので回収せず理由を出す
-            # Empty or unchanged dir means the first boot never happened, so skip recovery and say why
-            echo "WARN: recovered session dir is empty or unchanged ($RECOVERED_DIR); not recovering"
-        fi
+        echo "WARN: no PlayMode session matches this boot request and story setting"
     fi
 fi
 # Windows(git bash)ではUnityが "C:\..." 形式の絶対パスを返すので、ドライブ文字始まりも絶対パスとして扱う
@@ -151,8 +146,15 @@ until [[ -f "$SESSION_DIR/ready.marker" ]]; do
 done
 echo "ready after ~${WAITED}s"
 
+# 本文を加工せず、排他したランナーで投入直前に起動を照合する
+# Verify the boot immediately before injecting the unwrapped body under the runner lock
+if ! MATCHING_BOOT=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$RECOVERY_CODE") ||
+    [[ $(printf '%s' "$MATCHING_BOOT" | json_get Result) != "$SESSION_DIR" ]]; then
+    echo "NG: scenario boot request or story setting no longer matches: $SESSION_DIR" >&2
+    exit 1
+fi
 echo "== inject scenario: $SCENARIO_FILE =="
-SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$(cat "$SCENARIO_FILE")")
+SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "${SCENARIO_CODE%.}")
 SCENARIO_STATUS=$?
 # コンパイルできないシナリオは1行も実行されていない。検証0件を緑に見せないよう専用の終了コードで止める
 # A scenario that does not compile ran zero lines; stop with a dedicated exit code so zero checks never look green

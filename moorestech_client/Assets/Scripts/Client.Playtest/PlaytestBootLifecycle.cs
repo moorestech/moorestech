@@ -1,3 +1,4 @@
+using System.IO;
 using Client.Game;
 using Client.Game.InGame.BugReport.Playtest;
 using Client.DebugSystem.Environment;
@@ -16,44 +17,40 @@ namespace Client.Playtest
 {
     internal static class PlaytestBootLifecycle
     {
-        private const string PendingBootKey = "Playtest_PendingBoot";
+        private const string BootRequestIdKey = "Playtest_BootRequestId";
+        private const string BootedWithoutStoryKey = "Playtest_BootedWithoutStory";
         private const string DebugEnvironmentTypeKey = "DebugEnvironmentTypeKey";
         private static bool _worldBootSceneHookRegistered;
         private static bool _environmentSceneHookRegistered;
 
-        internal static void PrepareLegacyBootSession(string serverDirectory, bool noSave)
+        internal static void PrepareLegacyBootSession(string serverDirectory, bool noSave, bool playStory, string requestId)
         {
-            // 従来入口はNoSave指定を保ち、前回の固定world設定だけを破棄する
-            // Preserve the legacy NoSave choice while discarding only stale fixed-world settings
-            SessionState.SetBool(SkipSaveLoadPlayModeSettings.SessionStateKey, noSave);
-
-            // Generated Playの残置フラグはworldDirectoryとmapModeを乗っ取るので明示解除する
-            // A leftover Generated Play flag hijacks worldDirectory and mapMode, so clear it explicitly
-            SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
+            PrepareCommonBootSession(serverDirectory, playStory, null);
             PlaytestWorldBootSession.Clear();
-            PrepareCommonBootSession(serverDirectory);
+            CommitBootSession(noSave, playStory, requestId, false);
         }
 
-        internal static void PrepareWorldBootSession(string serverDirectory, string worldDirectory, string mapMode, int seed)
+        internal static void PrepareWorldBootSession(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory, string requestId)
         {
-            // 不正modeは起動状態とcacheを変更する前に拒否する
-            // Reject an invalid mode before changing boot state or cache
             ValidateMapMode(mapMode);
-
-            // 固定worldはGuid一時パスへの上書きを止め、正式な起動設定をdomain reload越しに渡す
-            // Fixed-world boot disables the GUID temp-path override and carries official settings across domain reload
-            SessionState.SetBool(SkipSaveLoadPlayModeSettings.SessionStateKey, false);
-
-            // Generated Playの残置フラグは指定worldDirectoryとmapModeを乗っ取るので明示解除する
-            // A leftover Generated Play flag hijacks the requested worldDirectory and mapMode, so clear it explicitly
-            SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
+            PrepareCommonBootSession(serverDirectory, playStory, mapMode);
             PlaytestWorldBootSession.Save(serverDirectory, worldDirectory, mapMode, seed);
-            PrepareCommonBootSession(serverDirectory);
+            CommitBootSession(false, playStory, requestId, true);
+        }
 
-            // 固定QAはデバッグ環境設定を適用するため、共通準備で止めたbootstrapを戻す
-            // Fixed QA restores the bootstrap stopped by common setup so its debug environment is applied
-            SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
-            ConfigureFixedWorldDebugSettings(mapMode);
+        private static void CommitBootSession(bool noSave, bool playStory, string requestId, bool fixedWorld)
+        {
+            // ディスク準備の成功後にだけ、ドメインリロードを跨ぐ起動情報を公開する
+            // Publish boot state that survives domain reload only after disk preparation succeeds
+            SessionState.SetBool(SkipSaveLoadPlayModeSettings.SessionStateKey, noSave);
+            SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
+            SessionState.SetString(BootRequestIdKey, requestId);
+            SessionState.SetBool(BootedWithoutStoryKey, !playStory);
+
+            // 固定 QA はデバッグ環境を使い、通常の自動起動はデバッグオブジェクトを止める
+            // Fixed-world QA needs its debug environment, while ordinary automated boots disable debug objects
+            SessionState.SetBool("DebugObjectsBootstrap_Disabled", !fixedWorld);
+            PlaytestStartGateBypass.Apply();
         }
 
         internal static void ConfigureFixedWorldDebugSettings(string mapMode)
@@ -68,7 +65,6 @@ namespace Client.Playtest
             };
 
             DebugParameters.SaveInt(DebugEnvironmentTypeKey, (int)environmentType);
-            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, true);
         }
 
         internal static bool RestoreAfterDomainReload(bool isPlayingOrWillChangePlaymode)
@@ -80,7 +76,7 @@ namespace Client.Playtest
 
             // pending中のPlayModeだけを復元し、固定worldの場合に限ってsceneLoadedを購読する
             // Restore only a pending PlayMode boot and subscribe to sceneLoaded solely for fixed worlds
-            if (!SessionState.GetBool(PendingBootKey, false)) return false;
+            if (string.IsNullOrEmpty(SessionState.GetString(BootRequestIdKey, string.Empty))) return false;
             if (!isPlayingOrWillChangePlaymode) return false;
             if (!PlaytestWorldBootSession.IsPending()) return true;
 
@@ -91,15 +87,16 @@ namespace Client.Playtest
             return true;
         }
 
-        internal static bool IsWorldBootSceneHookRegistered()
-        {
-            return _worldBootSceneHookRegistered;
-        }
+        internal static bool IsWorldBootSceneHookRegistered() => _worldBootSceneHookRegistered;
 
-        internal static bool IsEnvironmentSceneHookRegistered()
-        {
-            return _environmentSceneHookRegistered;
-        }
+        internal static bool IsEnvironmentSceneHookRegistered() => _environmentSceneHookRegistered;
+
+        internal static bool WasBootedWithoutStory() => SessionState.GetBool(BootedWithoutStoryKey, false);
+
+        internal static bool MatchesBootRequest(string requestId, bool playStory) =>
+            !string.IsNullOrEmpty(requestId)
+            && SessionState.GetString(BootRequestIdKey, string.Empty) == requestId
+            && WasBootedWithoutStory() == !playStory;
 
         internal static bool ApplyFixedWorldEnvironment()
         {
@@ -129,45 +126,48 @@ namespace Client.Playtest
             // Clear boot state and subscriptions together so nothing leaks into normal play
             SessionState.SetBool(SkipSaveLoadPlayModeSettings.SessionStateKey, false);
             SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
-            SessionState.SetBool(PendingBootKey, false);
+            SessionState.EraseBool(BootedWithoutStoryKey);
+            SessionState.EraseString(BootRequestIdKey);
             SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
             PlaytestWorldBootSession.Clear();
             UnsubscribeWorldBootScene();
             UnsubscribeEnvironmentScene();
             EditorSceneManager.playModeStartScene = null;
-
             // このPlaytestが設定した隔離だけを外し、テストfixture側の隔離を守る
             // Clear only this playtest's isolation, preserving any test-fixture isolation
             var sessionDebugCache = PlaytestPaths.DebugCacheDirectory;
-            if (!string.IsNullOrEmpty(sessionDebugCache) && DebugParametersCacheDirectory.GetOverride() == sessionDebugCache)
-                DebugParametersCacheDirectory.SetOverride(null);
+            if (!string.IsNullOrEmpty(sessionDebugCache) && DebugParametersCacheDirectory.GetOverride() == sessionDebugCache) DebugParametersCacheDirectory.SetOverride(null);
         }
 
-        private static void PrepareCommonBootSession(string serverDirectory)
+        private static void PrepareCommonBootSession(string serverDirectory, bool playStory, string fixedWorldMapMode)
         {
-            SessionState.SetBool(PendingBootKey, true);
+            var sessionDirectory = PlaytestPaths.CreateSessionDirectory();
+            var debugCache = Path.Combine(sessionDirectory, "debug-cache");
+            DebugParametersCacheDirectory.CopyDefaultTo(debugCache);
 
-            // IngameDebugConsole等のPlaytestノイズを防ぐためdebug object生成を止める
-            // Stop debug object creation to prevent playtest noise such as IngameDebugConsole
-            SessionState.SetBool("DebugObjectsBootstrap_Disabled", true);
-
-            // DSLセッションには開始ゲートへ応答する者が居ない。印を置いてゲートを出さずに進ませる
-            // A DSL session has nobody to answer the start gates, so the mark lets the boot proceed without showing them
-            PlaytestStartGateBypass.Apply();
-            PlaytestPaths.ResetSession();
-
-            // 開発者設定を複製したセッション専用cacheへ切り替えてからmasterパスを書く
-            // Switch to a session-local copy of developer settings before writing the master path
-            DebugParametersCacheDirectory.CopyDefaultTo(PlaytestPaths.DebugCacheDirectory);
-            DebugParametersCacheDirectory.SetOverride(PlaytestPaths.DebugCacheDirectory);
-            if (!string.IsNullOrEmpty(serverDirectory))
-                DebugParameters.SaveString(ServerDirectory.DebugServerDirectorySettingKey, serverDirectory);
+            // ディスク書き込みに失敗したら、次の手動起動が今回のキャッシュを使わないように戻す
+            // Restore the cache override if disk writes fail so the next manual boot never inherits it
+            var previousOverride = DebugParametersCacheDirectory.GetOverride();
+            var configured = false;
+            try
+            {
+                DebugParametersCacheDirectory.SetOverride(debugCache);
+                DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, !playStory);
+                if (!string.IsNullOrEmpty(serverDirectory)) DebugParameters.SaveString(ServerDirectory.DebugServerDirectorySettingKey, serverDirectory);
+                if (fixedWorldMapMode != null) ConfigureFixedWorldDebugSettings(fixedWorldMapMode);
+                configured = true;
+            }
+            finally
+            {
+                if (!configured) DebugParametersCacheDirectory.SetOverride(previousOverride);
+            }
+            PlaytestPaths.SetSessionDirectory(sessionDirectory);
         }
 
         private static void ValidateMapMode(string mapMode)
         {
-            if (mapMode == WorldMapMode.Generated || mapMode == WorldMapMode.Template) return;
-            throw new System.ArgumentException($"Unknown map mode: '{mapMode}'", nameof(mapMode));
+            if (mapMode != WorldMapMode.Generated && mapMode != WorldMapMode.Template)
+                throw new System.ArgumentException($"Unknown map mode: '{mapMode}'", nameof(mapMode));
         }
 
         private static void HandleWorldBootSceneLoaded(Scene scene, LoadSceneMode mode)

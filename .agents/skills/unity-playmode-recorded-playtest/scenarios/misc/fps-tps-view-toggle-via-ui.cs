@@ -28,8 +28,7 @@ return PlaytestRunner.Run("fps-tps-view-toggle-via-ui", options, async p =>
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
-    await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "開幕スキットを抜けて GameScreen とメインカメラに戻る");
+    await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen に到達し、メインカメラが使える");
     p.WarpPlayer(new Vector3(4f, 33.5f, 5f));
     await p.PrepareBlockForUiPlacement("木のチェスト", 4);
 

@@ -26,9 +26,6 @@ return PlaytestRunner.Run("train-rail-connect-via-ui", options, async p =>
     // The camera faces north (+Z), so place the player to the south and the piers ahead (higher Z)
     p.WarpPlayer(new Vector3(10f, 33.5f, -3f));
 
-    // 開幕スキット(Story)を表示中はホットバー入力が効かないためSkipインテントで飛ばしGameScreenへ抜ける
-    // The opening skit (Story) blocks hotbar input, so skip it via the intent path and reach GameScreen
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 橋脚の建設コストとレール接続ツールの消費素材（補強棒材・鉄板）を用意し、ホットバー0/1へ割当てる

@@ -24,8 +24,6 @@ var options = new PlaytestRunOptions { Record = true };
 
 return PlaytestRunner.Run("cursor-tooltip-follows-crosshair", options, async p =>
 {
-    p.Note("開幕スキットを飛ばして自由行動へ入る");
-    await p.SkipOpeningSkit();
 
     // 小石へ照準してPickUpのツールチップ（左クリックで取得）を出す
     // Aim at a pebble to raise the PickUp tooltip ("Left-click to pick up")

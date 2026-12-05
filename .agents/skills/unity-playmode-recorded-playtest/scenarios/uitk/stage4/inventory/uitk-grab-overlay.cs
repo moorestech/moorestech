@@ -38,7 +38,6 @@ return PlaytestRunner.Run("uitk-grab-overlay", options, async p =>
     // 鉄インゴットを Web の参照と同じ個数だけ持って持ち物を開く（画面は未実装でも UI の状態と画面の判定は持ち物になる）
     // Give as many iron ingots as the Web reference holds and open the inventory (the screen is unimplemented, but UI state and routing become the inventory)
     const int GrabCount = 52;
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await p.GiveItem("鉄インゴット", GrabCount);
     await p.PressKey(Key.Tab);

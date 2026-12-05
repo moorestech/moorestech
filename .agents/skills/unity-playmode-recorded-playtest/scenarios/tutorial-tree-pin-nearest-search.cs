@@ -37,10 +37,7 @@ return PlaytestRunner.Run("tutorial-tree-pin-nearest-search", options, async p =
     var treeCandidates = MasterHolder.ChallengeMaster.ResolvePinTargets((MapObjectPinTutorialParam)pinTutorial.TutorialParam);
     var pinStore = WorldPinStateStore.Instance;
 
-    // 1. 先頭がカレントで、スキットを飛ばすと木ピンが出る
-    // 1. The first challenge is current and the tree pin shows once the skit is skipped
     await p.WaitForChallenge(first.ChallengeGuid, false, 30, "先頭チャレンジ（原木）がカレント");
-    await p.SkipOpeningSkit();
     await p.Until(() => pinStore.GetCurrent().Pins.Any(x => x.PinId == "map-object-pin" && x.TutorialGuid == pinTutorialGuid), 30f, "木ピンが先頭チャレンジの tutorialGuid で出た");
     await p.Screenshot("01-tree-pin");
 

@@ -41,13 +41,6 @@ return PlaytestRunner.Run("electric-wire-tool-pole-cycle-rotate-via-ui", options
     await p.SetupFlatGround();
     p.WarpPlayer(new Vector3(8f, 34f, -6f));
     await p.WaitSeconds(0.5f);
-    p.Note("開幕スキットをSkipインテントで飛ばす");
-    var skitStore = Client.Skit.UI.SkitPresentationStateStore.Instance;
-    await p.Until(() =>
-    {
-        var s = skitStore.GetCurrent();
-        return s != null && skitStore.TrySkip(s.SessionId, s.SceneRevision).Ok;
-    }, 30f, "開幕スキットのSkipインテントが受理される");
     await p.WaitUiState(UIStateEnum.GameScreen, 15f);
     // 3種の電柱を解放する（サイクル対象が2種以上ないと検証が空振りする）
     // Unlock all three pole types; with fewer than two the cycle assert would be vacuous

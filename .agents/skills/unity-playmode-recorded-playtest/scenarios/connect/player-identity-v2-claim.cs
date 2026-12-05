@@ -54,6 +54,5 @@ return PlaytestRunner.Run("player-identity-v2-claim", options, async p =>
     p.Assert(MasterHolder.ItemMaster.GetItemMaster(logItemGuid).Name == "原木", "指定GUIDはマスタ上の原木である");
     p.Assert(p.CountItem("原木") == 612, $"ID 2のメイン在庫に原木が612個 (actual={p.CountItem("原木")})");
 
-    await p.SkipOpeningSkitIfPlaying();
     await p.Screenshot("03-v2-claimed-id-2");
 });

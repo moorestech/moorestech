@@ -26,9 +26,6 @@ return PlaytestRunner.Run("skit-pause-menu-esc", options, async p =>
     var skitState = (SkitState)dictionary.GetState(UIStateEnum.Story);
     bool MenuOpen() => skitState.SubState == NestedPauseSubStateEnum.PauseMenuScreen;
 
-    // 起動時の開幕スキットが流れていれば先に飛ばす。重ねて起動すると先に終わった方が再生中の印を下ろし、Esc が通常のポーズへ行く
-    // Skip the boot opening skit first; starting a second one lets whichever ends first clear the playing flag, sending Esc to the normal pause
-    await p.SkipOpeningSkitIfPlaying();
     await p.WaitUiState(UIStateEnum.GameScreen, 30f);
     p.Note("開幕スキット(100_start_game)を直接起動する");
     skitManager.StartSkit("Vanilla/Skit/skits/100_start_game").Forget();

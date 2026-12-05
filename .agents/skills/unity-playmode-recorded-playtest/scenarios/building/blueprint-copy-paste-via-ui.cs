@@ -34,7 +34,6 @@ return PlaytestRunner.Run("blueprint-copy-paste-via-ui", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Hotbar.UnlockBlueprint();
 
     await p.PlaceBlockDirect("木のチェスト", new Vector3Int(2, 32, 2), BlockDirection.North);

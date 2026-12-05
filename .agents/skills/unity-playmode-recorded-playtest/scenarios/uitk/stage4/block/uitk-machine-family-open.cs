@@ -45,7 +45,6 @@ return PlaytestRunner.Run("uitk-machine-family-open", new PlaytestRunOptions { R
         // 1. 平地（-25〜25）の南端に 6 種を並べる（地形は照準を奪うので止める）
         // 1. Line up the six kinds along the south edge of the flat ground (-25..25); terrain steals the aim, so stop it
         await p.SetupFlatGround();
-        await p.SkipOpeningSkitIfPlaying();
         await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
         Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
         foreach (var target in targets) await p.PlaceBlockDirect(target.Name, target.Origin, BlockDirection.North);

@@ -38,12 +38,6 @@ return PlaytestRunner.Run("uitk-skit-compare", options, async p =>
     PlaytestGameViewOps.BringToFront();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
     var store = SkitPresentationStateStore.Instance;
-    var skitManager = Object.FindFirstObjectByType<Client.Game.Skit.SkitManager>(FindObjectsInactive.Include);
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.SkipOpeningSkitIfPlaying();
-    await p.Until(() => !skitManager.IsPlayingSkit && p.CurrentUiState == UIStateEnum.GameScreen, 60f, "開幕スキットが終わりゲーム画面");
-    await p.WaitSeconds(1f);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットも終わる");
     // 操作オーバーレイ（OnGUI）は参照キャプチャに無いので、撮る間は描かない
     // The operation overlay (OnGUI) is absent from the reference captures, so stop drawing it while shooting
     Object.FindFirstObjectByType<PlaytestOverlayView>().enabled = false;

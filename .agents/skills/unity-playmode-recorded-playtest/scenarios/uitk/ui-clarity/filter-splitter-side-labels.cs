@@ -29,7 +29,6 @@ return PlaytestRunner.Run("filter-splitter-side-labels", new PlaytestRunOptions 
     // Place the splitter facing east on flat ground (a non-north facing also shows the headings do not depend on facing)
     p.Note("出荷マスタのフィルター分岐器を東向きに置く");
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
     var splitterPos = new Vector3Int(-22, 32, -20);

@@ -26,7 +26,6 @@ return PlaytestRunner.Run("tier9-0-tier8-save-smoke", options, async p =>
 {
     // ロード直後の研究と解放を読み、リセットの効果と他の進行の残りを確かめる
     // Read research and unlocks right after loading to check the reset and that other progress remains
-    await p.SkipOpeningSkitIfPlaying();
     var research = await p.ReadCompletedResearch();
     var completed = research.Count;
     p.Note($"完了済みの研究 {completed} 件");

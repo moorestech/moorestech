@@ -43,7 +43,6 @@ return PlaytestRunner.Run("train-timetable-via-ui", new PlaytestRunOptions { Rec
         foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
         await p.SetupFlatGround();
         p.WarpPlayer(new Vector3(16f, 33.5f, 10f));
-        await p.SkipOpeningSkit();
         // スポーン付近の岩（マップオブジェクト）が駅の南端に重なり照準を遮るので消す
         // Hide map objects, since a rock near the spawn overlaps the station's south end and blocks the aim
         UnityEngine.Object.FindFirstObjectByType<Client.Game.InGame.Map.MapObject.MapObjectGameObjectDatastore>().SetActive(false);

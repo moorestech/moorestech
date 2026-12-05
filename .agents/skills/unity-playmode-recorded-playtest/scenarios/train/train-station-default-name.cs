@@ -37,9 +37,6 @@ return PlaytestRunner.Run("train-station-default-name", options, async p =>
             CreateFlatGround = false,
             SpawnPosition = new Vector3(96.5f, 101.5f, -50f),
         });
-        // テンプレートワールドではスキットが無い場合もゲーム画面へ進む。
-        // Continue to the game screen even when the template world has no opening skit.
-        await PlaytestSkitOps.SkipOpeningSkitIfPlaying(10f);
         await p.WaitUiState(UIStateEnum.GameScreen, 10f);
 
         // 鉱脈の配置はワールド生成で変わるので、石炭の鉱脈をサーバーから引き、その中心の左右 8 マスに駅(7x20)の中心を置く。半径32の走査で最も近い鉱脈が石炭になり、英語CSVのCoalを使う

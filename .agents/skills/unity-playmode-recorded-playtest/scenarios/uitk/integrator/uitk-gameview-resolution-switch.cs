@@ -11,7 +11,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("uitk-gameview-resolution-switch", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 横長の 2560×1080 へ切り替えて撮る

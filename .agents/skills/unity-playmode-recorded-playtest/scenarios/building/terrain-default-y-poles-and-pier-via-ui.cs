@@ -32,7 +32,6 @@ return PlaytestRunner.Run("terrain-default-y-poles-and-pier-via-ui", options, as
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     var tooltip = ClientDIContext.DIContainer.DIContainerResolver.Resolve<IMouseCursorTooltip>();
 
     // 歯車ポールの延長設置と電線ツールは接続ツールの解放状態も見るため先に解放し、電線素材も持たせる

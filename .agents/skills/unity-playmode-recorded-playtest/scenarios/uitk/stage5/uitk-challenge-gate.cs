@@ -68,12 +68,10 @@ return PlaytestRunner.Run("uitk-challenge-gate", new PlaytestRunOptions { Record
         await p.Until(() => initialized, 180f, "選択の後に初期化が完了する");
         p.Assert(Localize.GetCurrentLanguageCode() == "japanese", "日本語で始まる");
 
-        // 4. ゲーム画面まで進む。非前面の Editor は Story を抜けるのが遅いので先に待つ
-        // 4. Reach the game screen; an unfocused Editor leaves Story slowly, so wait for it first
+        // 4. Game View を前面に出し、ゲーム画面へ進む
+        // 4. Bring the Game View to the front and reach the game screen
         await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-        // Game View を表へ出し、Story のままなら飛ばし直して Story を抜ける（回数は Driver が Note に残す）
-        // Bring the Game View front and re-skip while in Story until it leaves (the Driver notes the rounds)
-        await p.SkipOpeningSkitUntilLeftStory();
+        Client.Playtest.Operations.Ui.PlaytestGameViewOps.BringToFront();
         await p.ExitToGameScreen();
 
         // 5. 解放済みの先頭カテゴリと最初の進行中を源から引く（uitk-challenge-list と同じ引き方）

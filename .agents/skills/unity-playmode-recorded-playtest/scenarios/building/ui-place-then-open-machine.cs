@@ -16,9 +16,6 @@ var ovenModelCenterOffset = new Vector3(1.5f, 1f, 1.5f); // 原点(南西角)か
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("ui-place-then-open-machine", options, async p =>
 {
-    // 開幕スキットは全UI入力を塞ぐため最初に飛ばす
-    // The opening skit blocks every UI input, so skip it first
-    await p.SkipOpeningSkit();
 
     // 原点の足場は自然地形のメサに埋もれ、メサが照準レイと近傍選定を奪うため、足場ごと誰もいない上空へ移す
     // The scaffold at the origin is buried in mesa terrain that steals both the aim ray and the nearby selection, so move it into empty sky

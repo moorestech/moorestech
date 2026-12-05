@@ -4,7 +4,6 @@
 // Uses only APIs that compile on both branches (room detection via WaitForCleanRoom, present on both)
 using System;
 using System.Reflection;
-using Client.Game.InGame.BackgroundSkit;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
 using Client.Playtest;
@@ -30,11 +29,8 @@ return PlaytestRunner.Run("pv-cleanroom", options, async p =>
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "言語 japanese を当てられる");
     await SetResolution720();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     p.HideMapObjects();
-    var backgroundSkit = Object.FindFirstObjectByType<BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     await p.WaitSeconds(2f);
     // 2. x・z 2〜11 を床と天井のパネル・周りのブロックの壁で閉じ、室内の南西に精密切断機を置く（前例 uitk-cleanroom-airfilter-heights）
     // 2. Close x/z 2..11 with panel floor/ceiling and block walls, and put a precision cutter in the south-west of the room (precedent uitk-cleanroom-airfilter-heights)

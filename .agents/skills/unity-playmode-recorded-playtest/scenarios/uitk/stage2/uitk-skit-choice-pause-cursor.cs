@@ -42,19 +42,11 @@ return PlaytestRunner.Run("uitk-skit-choice-pause-cursor", options, async p =>
 
     var store = SkitPresentationStateStore.Instance;
     var skitManager = Object.FindFirstObjectByType<Client.Game.Skit.SkitManager>(FindObjectsInactive.Include);
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
     var control = Object.FindFirstObjectByType<UIStateControl>();
     var dictionary = (UIStateDictionary)typeof(UIStateControl).GetField("_uiStateDictionary", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(control);
     var skitState = (SkitState)dictionary.GetState(UIStateEnum.Story);
     bool MenuOpen() => skitState.SubState == NestedPauseSubStateEnum.PauseMenuScreen;
 
-    // 開幕スキットと続く背景スキットを終わらせてから直接起動する（uitk-nested-pause-skit と同じ）
-    // Finish the opening skit and the background skit that follows before starting one directly (same as uitk-nested-pause-skit)
-    await p.SkipOpeningSkitIfPlaying();
-    p.Note($"飛ばした直後 timeScale={Time.timeScale} 再生中={skitManager.IsPlayingSkit} UI={p.CurrentUiState}");
-    await p.Until(() => !skitManager.IsPlayingSkit && p.CurrentUiState == UIStateEnum.GameScreen, 60f, "開幕スキットが終わりゲーム画面");
-    await p.WaitSeconds(1f);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit && !skitManager.IsPlayingSkit, 120f, "背景スキットも終わる");
 
     // 100_start_game に選択肢は無いので、選択肢を持つ sample_short を起動して選択肢まで送る
     // 100_start_game has no choices, so start sample_short, which has one, and advance to it

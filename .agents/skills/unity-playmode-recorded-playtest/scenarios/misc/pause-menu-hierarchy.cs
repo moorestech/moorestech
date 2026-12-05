@@ -34,7 +34,6 @@ return PlaytestRunner.Run("pause-menu-hierarchy", options, async p =>
     Client.Playtest.Operations.Ui.PlaytestGameViewOps.BringToFront();
     await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var pauseMenu = resolver.Resolve<PauseMenuStateService>();
     var captureSession = resolver.Resolve<BugReportCaptureSession>();

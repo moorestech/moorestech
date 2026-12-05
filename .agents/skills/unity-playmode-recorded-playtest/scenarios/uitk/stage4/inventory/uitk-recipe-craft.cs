@@ -27,7 +27,6 @@ return PlaytestRunner.Run("uitk-recipe-craft", new PlaytestRunOptions { Record =
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 解放済みで素材を 1 つも持っていないクラフトを選び、ちょうど 2 回分の素材を持たせる

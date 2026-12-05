@@ -33,7 +33,6 @@ var padPos = new Vector3Int(0, 32, 0);
 return PlaytestRunner.Run("tier9-4d-rocket-arrival-after-ascent", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形が台の手前に湧いて照準と画面を塞ぐので、地形の表示と生成を止める（tier9-4 と同じ）
     // Terrain spawns in front of the pad and blocks aim and view, so stop its display and spawning (same as tier9-4)

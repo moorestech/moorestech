@@ -28,7 +28,6 @@ var outsidePosition = new Vector3(3.5f, 33.5f, -3.5f); // ドア正面の室外�
 var uiPanelOrigin = new Vector3Int(6, 33, 1); // 壁パネル(5x5x1)を R で東向きに回して UI で置く東の壁。x=6・y33..37・z1..5 を占める
 return PlaytestRunner.Run("cleanroom-room-usability", new PlaytestRunOptions { Record = true }, async p =>
 {
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 15f, "GameScreenに到達");
     await p.SetupFlatGround();
     // 地形(メサ・岩・木)は足場を突き抜けて立ち位置・照準・画面を狂わせ、原点の遠い大物ほど遅れて生成されるので、スキットと同じ経路で地形の表示と生成を止める

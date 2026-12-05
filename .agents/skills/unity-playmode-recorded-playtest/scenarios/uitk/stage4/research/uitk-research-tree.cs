@@ -32,7 +32,6 @@ return PlaytestRunner.Run("uitk-research-tree", new PlaytestRunOptions { Record 
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 並びの先頭の根ノード（前提なし）を選び、消費アイテムを持たせる。先頭なので注目点（1 つ目の研究可能）になる

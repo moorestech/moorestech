@@ -38,7 +38,6 @@ return PlaytestRunner.Run("uitk-challenge-hud-resident-train", new PlaytestRunOp
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var root = GameUiRoot.Instance.GetRootElement();

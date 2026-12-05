@@ -34,7 +34,6 @@ return PlaytestRunner.Run("uitk-typography-compare", options, async p =>
     SemanticInput.EnsureDevices();
     foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
 

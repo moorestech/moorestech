@@ -4,6 +4,9 @@
 // 100_start_game has no choices; uitk-skit-choice-pause-cursor.cs (sample_short) covers them (D-2)
 // 枠は先頭チャレンジの tutorial で、伐採で原木 3 個に届くと消えるので採掘の前に見る（D-3）
 // The outline is the first challenge's tutorial and vanishes once chopping reaches 3 logs, so check it before mining (D-3)
+// 開幕スキットの自動発火を確かめるので、ストーリーを流して起動する（run-scenario.sh が起動前に読む）
+// This checks the auto-fired opening skit, so boot with stories playing (run-scenario.sh reads this before boot)
+// playtest-boot: play-story
 using System;
 using System.Collections.Generic;
 using System.Linq;

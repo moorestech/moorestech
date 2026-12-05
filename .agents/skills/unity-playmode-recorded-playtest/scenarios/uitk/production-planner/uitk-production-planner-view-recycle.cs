@@ -43,7 +43,7 @@ return PlaytestRunner.Run("uitk-production-planner-view-recycle", new PlaytestRu
     await UniTask.DelayFrame(3);
     p.Assert(keyReached && !Keyboard.current.f12Key.isPressed, "注入したキーの押下と解放が届く");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitUntilLeftStory();
+    Client.Playtest.Operations.Ui.PlaytestGameViewOps.BringToFront();
     await p.ExitToGameScreen();
     p.HideMapObjects();
     p.WarpPlayer(new Vector3(0f, PlaytestSetup.GroundTopY + 1.5f, 0f));

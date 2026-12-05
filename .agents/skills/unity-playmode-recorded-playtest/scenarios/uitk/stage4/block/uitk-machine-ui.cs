@@ -54,7 +54,6 @@ return PlaytestRunner.Run("uitk-machine-ui", new PlaytestRunOptions { Record = t
         // 1. 電気炉 2 台・発電機・電柱を置いて配線し、レシピを 2 つ解放する
         // 1. Place two furnaces, a generator and a pole, wire them, and unlock two recipes
         await p.SetupFlatGround();
-        await p.SkipOpeningSkitIfPlaying();
         await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
         // 地形（岩など）が照準を奪うので cleanroom-room-usability と同じく地形の表示と生成を止める
         // Terrain (rocks etc.) steals the aim, so stop its display and spawning like cleanroom-room-usability

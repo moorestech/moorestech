@@ -28,7 +28,6 @@ return PlaytestRunner.Run("quality-reviewed-lifecycle", new PlaytestRunOptions {
         Common.Debug.DebugParameters.SaveInt("DebugEnvironmentTypeKey", 0);
         DebugEnvironmentController.SetEnvironment(DebugEnvironmentType.Debug);
         await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { CreateFlatGround = false, SpawnPosition = new Vector3(659.5f, 96.6f, 606.5f) });
-        await p.SkipOpeningSkitIfPlaying();
         GraphicsQualityPreference.ApplyPreset(GraphicsQualityPreset.Medium);
         var origin = new Vector3Int(658, 96, 610);
         p.Assert(p.GetBlock(origin) == null, "蒸気機関の設置先は空");

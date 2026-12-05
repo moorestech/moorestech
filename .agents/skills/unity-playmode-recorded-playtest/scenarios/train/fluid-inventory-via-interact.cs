@@ -48,7 +48,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("fluid-inventory-via-interact", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.WaitUiState(UIStateEnum.GameScreen,60);
     // スポーン付近の岩（マップオブジェクト）が照準の線を遮るので消す
     // Hide map objects, since a rock near the spawn blocks the aim ray

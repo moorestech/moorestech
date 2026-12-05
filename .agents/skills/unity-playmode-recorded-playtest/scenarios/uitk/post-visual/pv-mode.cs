@@ -10,7 +10,6 @@ using Client.Game.InGame.Tutorial;
 using Client.Game.InGame.UI.Tooltip;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Feedback;
 using System.Reflection;
-using Client.Game.InGame.BackgroundSkit;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
 using Client.Playtest;
@@ -39,10 +38,7 @@ return PlaytestRunner.Run("pv-mode", options, async p =>
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "言語 japanese を当てられる");
     await SetResolution720();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
-    var backgroundSkit = Object.FindFirstObjectByType<BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     await p.WaitSeconds(2f);
     await p.Hotbar.UnlockConnectTool("電線");
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
