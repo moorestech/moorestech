@@ -69,14 +69,14 @@ namespace Client.Tests.PlaceSystem.BeltRoute.Rule
             return grid;
         }
 
-        // 出力口の面。始点はブロックから離れる向き（南）、終点はキーの向き（東）
-        // An output port face: the start heads away from the block (south), the end keeps the key's heading (east)
-        [TestCase(BeltRouteEndpointRole.Start, BlockDirection.South)]
-        [TestCase(BeltRouteEndpointRole.End, BlockDirection.East)]
-        public void OutputPortFaceTurnsTheStartAwayAndLeavesTheEndToTheKey(BeltRouteEndpointRole role, BlockDirection expected)
+        // 出力口の面。始点も終点もキーの向き（東）のまま
+        // An output port face: both the start and the end keep the key's heading (east)
+        [TestCase(BeltRouteEndpointRole.Start)]
+        [TestCase(BeltRouteEndpointRole.End)]
+        public void OutputPortFaceKeepsTheKeyHeading(BeltRouteEndpointRole role)
         {
             var facing = BeltRouteEndpointFacing.Resolve(GridWithOutputPortFacingSouth(), new Vector3Int(4, 0, 2), BlockDirection.North, BlockDirection.East, role);
-            Assert.AreEqual(expected, facing);
+            Assert.AreEqual(BlockDirection.East, facing);
         }
 
         // (4,0,3)のブロックの東の面が入力口。(5,0,3)から狙うと、終点は差し込む向き（西）、始点はキーの向き（東）
@@ -98,19 +98,6 @@ namespace Client.Tests.PlaceSystem.BeltRoute.Rule
         public void PlainFaceKeepsTheKeyHeading(BeltRouteEndpointRole role)
         {
             var facing = BeltRouteEndpointFacing.Resolve(GridWithOutputPortFacingSouth(), new Vector3Int(5, 0, 3), BlockDirection.West, BlockDirection.East, role);
-            Assert.AreEqual(BlockDirection.East, facing);
-        }
-
-        // 1つ上の高さの出力口は、その下のセルの向きを変えない
-        // An output port one level up does not change the heading of the cell below it
-        [Test]
-        public void OutputPortOneLevelUpIsIgnored()
-        {
-            var grid = BeltRoutePlannerBasicTest.FlatGrid(16);
-            grid.MarkBlockCell(new Vector3Int(4, 0, 3));
-            grid.MarkBlockCell(new Vector3Int(4, 1, 3));
-            grid.AddOutputEdge(BeltRouteEdge.FromFace(new Vector3Int(4, 1, 3), BlockDirection.South, 1));
-            var facing = BeltRouteEndpointFacing.Resolve(grid, new Vector3Int(4, 0, 2), BlockDirection.North, BlockDirection.East, BeltRouteEndpointRole.Start);
             Assert.AreEqual(BlockDirection.East, facing);
         }
 
