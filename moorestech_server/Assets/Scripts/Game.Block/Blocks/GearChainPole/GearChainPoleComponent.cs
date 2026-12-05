@@ -175,7 +175,7 @@ namespace Game.Block.Blocks.GearChainPole
             // Serialize and return chain connection information
             var stateDetail = new GearChainPoleStateDetail(ConnectionLinePartnerMessagePack.CreateArray(_chainLookup.Targets));
             var bytes = MessagePackSerializer.Serialize(stateDetail);
-            return new[] { new BlockStateDetail(GearChainPoleStateDetail.BlockStateDetailKey, bytes) };
+            return new[] { new BlockStateDetail(GearChainPoleStateDetail.BlockStateDetailKey, bytes, BlockStateDelivery.Everyone) };
         }
 
         public string SaveKey => nameof(GearChainPoleComponent);

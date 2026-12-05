@@ -162,7 +162,7 @@ namespace Game.Block.Blocks.SpaceElevator
             var progress = IsCarrying ? 1f - (float)_remainingClimbTicks / _climbTotalTicks : 0f;
             var status = ResolveStatus();
             var detail = new SpaceElevatorBaseStateDetail(IsConnected, _cableAvailability.PoolAmount, progress, status, _inventory.SelectedCargoItemId(), IsCarrying ? _climbingSatellite.Id : null, IsCarrying ? _climbingSatellite.Count : 0, _cableAvailability.RequiredCableCount);
-            return new[] { new BlockStateDetail(SpaceElevatorBaseStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
+            return new[] { new BlockStateDetail(SpaceElevatorBaseStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.Everyone) };
             #region Internal
             SpaceElevatorBaseStatus ResolveStatus()
             {

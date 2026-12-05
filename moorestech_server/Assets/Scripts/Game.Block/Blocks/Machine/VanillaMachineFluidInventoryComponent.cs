@@ -192,7 +192,7 @@ namespace Game.Block.Blocks.Machine
             var stateDetail = new FluidMachineInventoryStateDetail(inputTanks, outputTanks);
             var serialized = MessagePackSerializer.Serialize(stateDetail);
 
-            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, serialized) };
+            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, serialized, BlockStateDelivery.OpenScreenOnly) };
         }
     }
 }

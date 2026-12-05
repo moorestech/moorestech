@@ -1,35 +1,40 @@
-using System;
-using System.Buffers;
 using System.Collections.Generic;
 using Game.Block.Interface.State;
 using Game.Context;
+using Game.PlayerInventory.Interface.Subscription;
 using Game.World.Interface.DataStore;
-using MessagePack;
-using Server.Util.MessagePack;
 using UniRx;
 using UnityEngine;
 
 namespace Server.Event.EventReceive
 {
-    // tick内の状態変化を発生順に溜め、tick末尾に束ねて送信
-    // Queues block state changes in the order they happen and broadcasts them as one bundled event at tick end (ADR 0091)
+    // tick内の状態変化を発生順に溜め、tick末尾に束ねて送信。束に載せるのは前回から変わった項目だけ
+    // Queues block state changes in the order they happen and broadcasts them as one bundled event at tick end (ADR 0091); only the items changed since the last send are carried (ADR 0109)
     public class ChangeBlockStateEventPacket : IBootInitializable
     {
         public const string EventTag = "va:event:blockStatesTickBundle";
 
         private readonly EventProtocolProvider _eventProtocolProvider;
+        private readonly BlockStateChangeLedger _ledger = new();
 
-        // 位置ごとの最後に積んだペイロード（差分検知用）
-        // Last queued payload per position, for diff detection
-        private readonly Dictionary<Vector3Int, byte[]> _lastQueuedPayloads = new();
+        // 変わった項目の受け皿。毎回の確保を避けるため使い回す
+        // Receives the changed items; reused so no call allocates it
+        private readonly List<KeyValuePair<string, byte[]>> _changedItems = new();
 
         // tick末尾の送信まで溜める状態変化。同じ座標の途中の状態も発生順に残す
         // State changes held until the tick-end broadcast; intermediate states of a position are kept in order
         private readonly List<(Vector3Int pos, byte[] payload)> _pendingStates = new();
 
-        public ChangeBlockStateEventPacket(EventProtocolProvider eventProtocolProvider)
+        private readonly IInventorySubscriptionStore _inventorySubscriptionStore;
+        private readonly OpenScreenBlockStateQueue _openScreenQueue;
+        private readonly List<KeyValuePair<string, byte[]>> _everyoneItems = new();
+        private readonly List<KeyValuePair<string, byte[]>> _openScreenItems = new();
+
+        public ChangeBlockStateEventPacket(EventProtocolProvider eventProtocolProvider, IInventorySubscriptionStore inventorySubscriptionStore)
         {
             _eventProtocolProvider = eventProtocolProvider;
+            _inventorySubscriptionStore = inventorySubscriptionStore;
+            _openScreenQueue = new OpenScreenBlockStateQueue(inventorySubscriptionStore);
         }
 
         public void Load()
@@ -40,51 +45,53 @@ namespace Server.Event.EventReceive
             ServerContext.WorldBlockUpdateEvent.OnTickEndStatesCommitted.Subscribe(_ => BroadcastPendingStates());
         }
 
-        // 購読経路用。前回と同一ペイロードなら溜めない
-        // Subscription path: skip when the payload matches the last queued
+        // 購読経路用。前回から変わった項目だけを、全員向けと画面を開いた人向けに分けて溜める
+        // Subscription path: queues only the items changed since the last time, split into broadcast and open-screen deliveries
         public void QueueChangedState((BlockState state, WorldBlockData blockData) state)
         {
-            var (pos, payload) = SerializeState(state);
+            var pos = state.blockData.BlockPositionInfo.OriginalPos;
+            _ledger.TakeChanges(pos, state.state, _changedItems);
+            if (_changedItems.Count == 0) return;
+            BlockStateBundleWriter.SplitByDelivery(_changedItems, state.state, _everyoneItems, _openScreenItems);
+            if (0 < _everyoneItems.Count) _pendingStates.Add((pos, BlockStateBundleWriter.SerializeState(_everyoneItems, pos, BlockStateMessageKind.Changed)));
 
-            if (_lastQueuedPayloads.TryGetValue(pos, out var lastPayload) && payload.AsSpan().SequenceEqual(lastPayload)) return;
-
-            QueueState(pos, payload);
+            // silent-ok: 誰も画面を開いていないブロックの画面用の項目は送らない(ADR 0109 の裁定そのもの)。直列化もしない / OpenScreenBlockStateDeliveryTest・OpenScreenBlockStateAllocationTest
+            if (_openScreenItems.Count == 0 || !_inventorySubscriptionStore.HasBlockSubscribers(pos)) return;
+            _openScreenQueue.QueueChanges(pos, BlockStateBundleWriter.SerializeState(_openScreenItems, pos, BlockStateMessageKind.OpenScreen));
         }
 
-        // 初期pull経路専用。差分スキップ禁止
-        // Initial-pull path only: diff-skip is forbidden
+        // 初期pull経路専用。差分スキップをせず、全員向けの全項目を溜める(画面を開いた人向けの項目は載せない)
+        // Initial-pull path only: queues every broadcast item without the diff skip (open-screen items are not carried)
         public void QueueStateForInitialPull((BlockState state, WorldBlockData blockData) state)
         {
-            var (pos, payload) = SerializeState(state);
-            QueueState(pos, payload);
+            var pos = state.blockData.BlockPositionInfo.OriginalPos;
+            BlockStateBundleWriter.CollectAll(state.state, _changedItems);
+            BlockStateBundleWriter.SplitByDelivery(_changedItems, state.state, _everyoneItems, _openScreenItems);
+            _ledger.Remember(pos, state.state);
+
+            // 全員向けの項目が1つも無いブロックでも、空の全項目を送る(受け手が「全項目を受け取った」と分かるように)
+            // Even a block without any broadcast item sends an empty full state, so the receiver knows it has received one
+            _pendingStates.Add((pos, BlockStateBundleWriter.SerializeState(_everyoneItems, pos, BlockStateMessageKind.Full)));
         }
 
-        // tick末尾の通知で1回送る。変化0件なら送らない
-        // Sent once on the tick-end signal; nothing is sent for a tick without changes
+        // 画面を開いたプレイヤーへ、そのブロックの画面用の項目の現在値をtick末尾に1回送る
+        // Sends the current values of the block's open-screen items once, at the tick end, to the player who opened its screen
+        public void QueueOpenScreenStateForPlayer(int playerId, Vector3Int pos)
+        {
+            _openScreenQueue.QueueCurrentValueRequest(playerId, pos);
+        }
+
+        // tick末尾の通知で送る。全員向けは変化0件なら送らない。画面を開いた人向けはプレイヤーごとの束
+        // Sent on the tick-end signal; the broadcast is skipped when nothing changed, and open-screen deliveries go as one bundle per player
         private void BroadcastPendingStates()
         {
-            if (_pendingStates.Count == 0) return;
-
-            var payload = BuildBundlePayload(_pendingStates);
-            _pendingStates.Clear();
-            _eventProtocolProvider.AddBroadcastEvent(EventTag, payload);
-        }
-
-        // 溜めたバイト列を継ぎ、BlockStatesTickBundleMessagePackと同じバイト列を組む（1件1回のシリアライズで済ませるため）
-        // Splices the queued bytes into the exact bytes of BlockStatesTickBundleMessagePack, so each state is serialized only once
-        private static byte[] BuildBundlePayload(List<(Vector3Int pos, byte[] payload)> pendingStates)
-        {
-            var buffer = new ArrayBufferWriter<byte>();
-            var writer = new MessagePackWriter(buffer);
-
-            // 外箱は[States]の1要素配列、Statesは各BlockStateMessagePackの配列
-            // The outer object is the one-element array [States]; States is the array of BlockStateMessagePack
-            writer.WriteArrayHeader(1);
-            writer.WriteArrayHeader(pendingStates.Count);
-            foreach (var (_, statePayload) in pendingStates) writer.WriteRaw(statePayload);
-            writer.Flush();
-
-            return buffer.WrittenSpan.ToArray();
+            if (0 < _pendingStates.Count)
+            {
+                var payload = BlockStateBundleWriter.BuildBundle(_pendingStates);
+                _pendingStates.Clear();
+                _eventProtocolProvider.AddBroadcastEvent(EventTag, payload);
+            }
+            _openScreenQueue.Flush(_eventProtocolProvider, EventTag);
         }
 
         // ブロック削除時に差分記録と溜めた状態を掃除する。放置すると同座標に再設置された別ブロックへ旧状態が届きうる
@@ -101,71 +108,11 @@ namespace Server.Event.EventReceive
             ForgetPosition(properties.BlockData.BlockPositionInfo.OriginalPos);
         }
 
-        // 座標と、差分判定と送信で共用するバイト列を作る
-        // Builds the position and the bytes shared by diff detection and sending
-        private static (Vector3Int pos, byte[] payload) SerializeState((BlockState state, WorldBlockData blockData) state)
-        {
-            var pos = state.blockData.BlockPositionInfo.OriginalPos;
-            return (pos, MessagePackSerializer.Serialize(new BlockStateMessagePack(state.state, pos)));
-        }
-
-        // 差分記録と溜めた状態は必ず一緒に更新する
-        // The diff record and the pending state are always updated together
-        private void QueueState(Vector3Int pos, byte[] payload)
-        {
-            _lastQueuedPayloads[pos] = payload;
-            _pendingStates.Add((pos, payload));
-        }
-
         private void ForgetPosition(Vector3Int pos)
         {
-            _lastQueuedPayloads.Remove(pos);
+            _ledger.Forget(pos);
             _pendingStates.RemoveAll(pending => pending.pos == pos);
-        }
-    }
-
-    [MessagePackObject]
-    public class BlockStateMessagePack
-    {
-        /// <summary>
-        /// key Component key, value Component state
-        /// </summary>
-        [Key(0)] public Dictionary<string,byte[]> CurrentStateDetail { get; set; }
-
-        [Key(1)] public Vector3IntMessagePack Position { get; set; } // TODO ここをinstanceIdに変更する？
-
-        public TBlockState GetStateDetail<TBlockState>(string stateKey)
-        {
-            return CurrentStateDetail.GetStateDetail<TBlockState>(stateKey);
-        }
-
-        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public BlockStateMessagePack()
-        {
-        }
-
-        public BlockStateMessagePack(BlockState state, Vector3Int pos)
-        {
-            CurrentStateDetail = state.CurrentStateDetails;
-            Position = new Vector3IntMessagePack(pos);
-        }
-    }
-
-    // 1tick分の状態の束。発生順に並び、同じ座標が複数回載りうる。送信側はBuildBundlePayloadで同じバイト列を手組みする
-    // One tick's bundle of block states in the order they happened, possibly several per position; the sender hand-builds the same bytes in BuildBundlePayload
-    [MessagePackObject]
-    public class BlockStatesTickBundleMessagePack
-    {
-        [Key(0)] public BlockStateMessagePack[] States { get; set; }
-
-        [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
-        public BlockStatesTickBundleMessagePack()
-        {
-        }
-
-        public BlockStatesTickBundleMessagePack(BlockStateMessagePack[] states)
-        {
-            States = states;
+            _openScreenQueue.Forget(pos);
         }
     }
 }

@@ -127,10 +127,6 @@ namespace Client.Game.InGame.Context
                 BlockGameObjectColliderSetup.SetupColliders(blockObj);
 
                 blockObj.gameObject.SetActive(true);
-                var blockType = blockMasterElement.BlockType;
-                // 機械の場合はそのプロセッサを付与する
-                // If it's a machine, add the corresponding processor
-                if (IsCommonMachine(blockType)) block.gameObject.AddComponent<CommonMachineBlockStateChangeProcessor>();
                 // 電気系に描画プロセッサを付与
                 // Add the electric wire drawing processor to electric blocks
                 if (IsElectricWireConnectable(blockMasterElement.BlockParam)) block.gameObject.AddComponent<ElectricWireStateChangeProcessor>();
@@ -141,15 +137,6 @@ namespace Client.Game.InGame.Context
                 blockObj.Initialize(blockMasterElement, posInfo, blockInstanceId);
 
                 return blockObj;
-            }
-
-            bool IsCommonMachine(string type)
-            {
-                return type is
-                    BlockTypeConst.ElectricMiner or
-                    BlockTypeConst.ElectricMachine or
-                    BlockTypeConst.GearMachine or
-                    BlockTypeConst.GearMiner;
             }
 
             // 電力ワイヤーコネクターを持つブロックパラメータか判定する（サーバー共有Resolverに委譲）

@@ -118,7 +118,7 @@ namespace Game.Block.Blocks.Gear
             // The generator screen reads the fuel burn state; rpm and torque are read from the gear replica and are not carried here
             var network = ServerContext.GetService<IGearNetworkDatastore>().GetGearNetwork(BlockInstanceId);
             var powerGeneratorStateDetail = new PowerGeneratorStateDetail(_fuelService, network.CurrentGearNetworkInfo.OperatingRate);
-            return new[] { new BlockStateDetail(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(powerGeneratorStateDetail)) };
+            return new[] { new BlockStateDetail(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(powerGeneratorStateDetail), BlockStateDelivery.OpenScreenOnly) };
         }
     }
 }

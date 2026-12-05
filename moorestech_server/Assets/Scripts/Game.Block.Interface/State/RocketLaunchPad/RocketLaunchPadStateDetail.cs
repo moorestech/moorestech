@@ -35,7 +35,7 @@ namespace Game.Block.Interface.State
         public static BlockStateDetail CreateState(RocketLaunchPadPhase phase, RocketLaunchPadWaitReason waitReason, float progress, ItemId? selectedCargoItemId, ItemId? loadedCargoItemId)
         {
             var stateDetail = new RocketLaunchPadStateDetail(phase, waitReason, progress, selectedCargoItemId, loadedCargoItemId);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.Everyone);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

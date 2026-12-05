@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Game.PlayerInventory.Interface.Subscription;
 using Server.Util.MessagePack;
+using UnityEngine;
 
 namespace Game.PlayerInventory
 {
@@ -19,6 +20,10 @@ namespace Game.PlayerInventory
         // インベントリごとのサブスクライバーリストを保持
         // Hold subscriber list per inventory
         private readonly Dictionary<(InventoryType, string), HashSet<int>> _inventorySubscribers = new();
+
+        // ブロックの座標ごとの購読者数。HasBlockSubscribers が文字列のキーを作らずに答えるための索引
+        // Subscriber count per block position; the index that lets HasBlockSubscribers answer without building a string key
+        private readonly Dictionary<Vector3Int, int> _blockSubscriberCounts = new();
         
         
         public List<int> GetSubscribers(ISubInventoryIdentifier identifier)
@@ -53,7 +58,13 @@ namespace Game.PlayerInventory
             {
                 _inventorySubscribers[key] = new HashSet<int>();
             }
-            _inventorySubscribers[key].Add(playerId);
+
+            // 新しく購読者になったときだけ、座標ごとの数を増やす
+            // Count the position only when the player newly became a subscriber
+            if (!_inventorySubscribers[key].Add(playerId)) return;
+            if (identifier is not BlockInventorySubInventoryIdentifier blockIdentifier) return;
+            _blockSubscriberCounts.TryGetValue(blockIdentifier.Position, out var count);
+            _blockSubscriberCounts[blockIdentifier.Position] = count + 1;
         }
         
         public void Unsubscribe(int playerId, ISubInventoryIdentifier identifier)
@@ -69,11 +80,34 @@ namespace Game.PlayerInventory
             var key = CreateKey(identifier);
             if (!_inventorySubscribers.TryGetValue(key, out var subscribers)) return;
             
-            subscribers.Remove(playerId);
+            var removed = subscribers.Remove(playerId);
             if (subscribers.Count == 0)
             {
                 _inventorySubscribers.Remove(key);
             }
+
+            // 実際に購読者から外れたときだけ、座標ごとの数を減らす
+            // Decrease the position's count only when the player was actually removed
+            if (!removed || identifier is not BlockInventorySubInventoryIdentifier blockIdentifier) return;
+            var count = _blockSubscriberCounts[blockIdentifier.Position] - 1;
+            if (count == 0) _blockSubscriberCounts.Remove(blockIdentifier.Position);
+            else _blockSubscriberCounts[blockIdentifier.Position] = count;
+        }
+
+        public bool HasBlockSubscribers(Vector3Int position)
+        {
+            return _blockSubscriberCounts.ContainsKey(position);
+        }
+
+        public void UnsubscribeAll(int playerId)
+        {
+            // silent-ok: 何も購読していないプレイヤーの切断は消すものが無い / OpenScreenBlockStateLifecycleTest の切断のテスト
+            if (!_playerSubscriptions.TryGetValue(playerId, out var subscriptions)) return;
+
+            // Unsubscribe が集合を書き換えるので、写しを回す
+            // Iterate a copy, because Unsubscribe mutates the set
+            foreach (var identifier in new List<ISubInventoryIdentifier>(subscriptions)) Unsubscribe(playerId, identifier);
+            _playerSubscriptions.Remove(playerId);
         }
         
         

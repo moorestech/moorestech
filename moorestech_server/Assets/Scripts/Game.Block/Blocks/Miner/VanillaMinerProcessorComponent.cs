@@ -277,14 +277,14 @@ namespace Game.Block.Blocks.Miner
                 var processingRate = _defaultMiningTicks > 0 ? 1 - (float)_remainingTicks / _defaultMiningTicks : 0;
                 var stateDetail = new CommonMachineBlockStateDetail(_publishedPower.CurrentPower, _publishedPower.RequestPower, processingRate, _currentState.ToStr(), _lastMinerState.ToStr());
                 var stateDetailBytes = MessagePackSerializer.Serialize(stateDetail);
-                return new BlockStateDetail(CommonMachineBlockStateDetail.BlockStateDetailKey, stateDetailBytes);
+                return new BlockStateDetail(CommonMachineBlockStateDetail.BlockStateDetailKey, stateDetailBytes, BlockStateDelivery.OpenScreenOnly);
             }
             
             BlockStateDetail GetMinerBlockStateDetail()
             {
                 var stateDetail = new CommonMinerBlockStateDetail(_miningItems, GameUpdater.TicksToSeconds(_defaultMiningTicks));
                 var stateDetailBytes = MessagePackSerializer.Serialize(stateDetail);
-                return new BlockStateDetail(CommonMinerBlockStateDetail.BlockStateDetailKey, stateDetailBytes);
+                return new BlockStateDetail(CommonMinerBlockStateDetail.BlockStateDetailKey, stateDetailBytes, BlockStateDelivery.OpenScreenOnly);
             }
             
   #endregion

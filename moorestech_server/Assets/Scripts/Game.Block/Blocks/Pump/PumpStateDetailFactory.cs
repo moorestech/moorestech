@@ -15,7 +15,7 @@ namespace Game.Block.Blocks.Pump
             foreach (var entry in entries) pumpingFluids.Add(new PumpingFluidMessagePack(entry.FluidId, entry.PerSecond));
 
             var detail = new PumpBlockStateDetail(pumpingFluids);
-            return new BlockStateDetail(PumpBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail));
+            return new BlockStateDetail(PumpBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly);
         }
     }
 }

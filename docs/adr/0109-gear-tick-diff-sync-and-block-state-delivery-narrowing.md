@@ -96,3 +96,20 @@ Accepted
 - クライアント: 受信口→順序待ち→複製→検証器の一式で歯車ハッシュを通す。複製の食い違いで恒久停止。回転アニメが複製の値で回る。歯車のUIが複製から埋まる。
 - ブロック状態: 変わっていない項目が束に載らない。途中参加の初回は全項目。タンクと発電機の状態は画面を開いているプレイヤーにだけ届く。
 - 実測（前後・同じ計測用ワールド・無人クライアント）: 送信量の項目別内訳、GC回数、tickの止まり。結果は実装後にこの節へ追記する。
+
+- 実測（2026-12-04、テスターの `world_1`・ロード後18,914ブロック、同一PC・Windows）:
+  前は `4253a44620`（origin/master との merge-base）、後は `af08b15426`、マスタは両方 `84ca888b`。同じPC（Windows、Ryzen 9 9950X）で Unity Editor 6000.3.9f1 の PlayMode にサーバーのみを起動し、Windows Player の無人クライアント1台（`-batchmode -nographics --directConnect`）を `127.0.0.1:11568` へつないだ。各側で同じセーブの写しをロードし、クライアントの初期化から20秒後に計測開始。画面なしで60秒を2回ずつ。接続先のサーバー側イベント配信口（前回の `probe_start` 相当）で payload のみ計測。KB は 1,024 B で、個別リクエストへの応答、タグ等のエンベロープ、TCPの転送量は含まない。ブロック状態は束を計測後に復号し、各項目の値の長さをサーバーtick数で割った。tick間隔は `GameUpdater.Update` の開始時刻の差、GC は同じ60秒の `GC.CollectionCount(0)` の差。歯車の確保は別の約6秒の Profiler 窓で tick スレッドの `GearTickUpdater.Update` の確保バイト数と、同スレッド全体に占める割合。
+
+  | 項目 | 前（master）1回目 | 2回目 | 後（本PR）1回目 | 2回目 |
+  |---|---|---|---|---|
+  | サーバー→クライアント合計（KB/秒） | 948.929 | 980.053 | 12.800 | 12.652 |
+  | タグ別（KB/秒 / 件/秒） | `blockStatesTickBundle` 940.173 / 19.77<br>`gearNetworkTickDiff` 0.000 / 0.00<br>`gearNetworkRebuiltFullState` 0.000 / 0.00<br>`gearNetworkFullSnapshot` 0.000 / 0.00<br>`beltTransportTickDiff` 2.082 / 19.77<br>`fluidNetworkTickDiff` 4.073 / 19.77<br>`trainUnitTickDiffBundle` 2.601 / 19.78 | `blockStatesTickBundle` 971.186 / 19.78<br>`gearNetworkTickDiff` 0.000 / 0.00<br>`gearNetworkRebuiltFullState` 0.000 / 0.00<br>`gearNetworkFullSnapshot` 0.000 / 0.00<br>`beltTransportTickDiff` 2.373 / 19.78<br>`fluidNetworkTickDiff` 3.890 / 19.78<br>`trainUnitTickDiffBundle` 2.605 / 19.78 | `blockStatesTickBundle` 0.000 / 0.00<br>`gearNetworkTickDiff` 3.774 / 19.80<br>`gearNetworkRebuiltFullState` 0.000 / 0.00<br>`gearNetworkFullSnapshot` 0.000 / 0.00<br>`beltTransportTickDiff` 2.117 / 19.80<br>`fluidNetworkTickDiff` 4.113 / 19.80<br>`trainUnitTickDiffBundle` 2.797 / 19.80 | `blockStatesTickBundle` 0.000 / 0.00<br>`gearNetworkTickDiff` 3.782 / 19.80<br>`gearNetworkRebuiltFullState` 0.000 / 0.00<br>`gearNetworkFullSnapshot` 0.000 / 0.00<br>`beltTransportTickDiff` 2.357 / 19.80<br>`fluidNetworkTickDiff` 3.826 / 19.80<br>`trainUnitTickDiffBundle` 2.687 / 19.78 |
+  | ブロック状態の項目別（B/tick） | MachineBlock 12,199.74<br>ElectricWire 7,618.72<br>CommonMachine 6,169.33<br>FluidMachineInventory 2,508.39<br>GearStateData 1,220.86<br>FuelGearGenerator 1,554.91<br>PowerGenerator 1,409.12<br>GearToElectricGenerator 430.36<br>その他 293.32 | MachineBlock 12,876.11<br>ElectricWire 7,746.47<br>CommonMachine 6,458.20<br>FluidMachineInventory 2,453.76<br>GearStateData 1,287.20<br>FuelGearGenerator 1,573.98<br>PowerGenerator 1,423.25<br>GearToElectricGenerator 421.27<br>その他 285.97 | 0（項目なし） | 0（項目なし） |
+  | サーバー GC gen0（60秒） | 16 | 16 | 16 | 17 |
+  | サーバー tick 間隔 p99 / 最大（ms） | 156.31 / 188.22 | 148.04 / 175.61 | 127.32 / 162.27 | 134.77 / 159.12 |
+  | 歯車tickの確保（歯車 / tick スレッド） | 9,236,664 / 368,856,030 B（2.50%） | 9,054,103 / 367,386,940 B（2.46%） | 2,458,642 / 318,691,442 B（0.77%） | 2,528,386 / 306,372,242 B（0.83%） |
+  | 同期の恒久停止ログ | 0件 | 0件 | 0件 | 0件 |
+
+  機械画面を開いた回（後のみ、電気機械 `(371,97,542)`、60秒）は合計 13.908 KB/秒、ブロック状態の束 0.678 KB/秒・4.10 件/秒。画面用の状態 252 件はこの座標だけ。項目別は CommonMachine 8.16、MachineBlock 17.14、FluidMachineInventory 0.32 B/tick。恒久停止ログ 0 件。
+
+  残った通信は主に歯車・ベルト・流体の差分と列車の束。画面なしの合計は2回の平均で 964.5 → 12.7 KB/秒（98.7%減）。後のブロック状態の束は2回とも0件。参加時の全量は定常計測窓の対象外であり、表で0件でも初回送信が無いという意味ではない。後の実ワールドでは `GearTickUpdater.Update` 全体で 2,458,642・2,528,386 B の確保を観測した。この範囲には過負荷判定・発電機の毎tick駆動も入る。計算本体や状態の直列化の内訳はこの計測からは判別できない。GC 回数と tick 間隔は同一 PC で両プロセスを動かしたときの値。数値による合否判定は行わない。

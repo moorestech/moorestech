@@ -70,8 +70,8 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             // Clear the event queue
             sink.TakeAll();
 
-            var firstState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } });
-            var secondState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 2 } });
+            var firstState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }, new HashSet<string>());
+            var secondState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 2 } }, new HashSet<string>());
 
             changeBlockStateEventPacket.QueueChangedState((firstState, blockData));
             GameUpdater.UpdateOneTick();
@@ -162,7 +162,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
 
             // 再設置後も同一に見える状態（既定状態が偶然一致するケースを模す固定ペイロード）
             // A fixed state that looks identical after re-placement, mirroring a coincidentally-matching default state
-            var sharedState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } });
+            var sharedState = new BlockState(new Dictionary<string, byte[]> { ["dummy"] = new byte[] { 1 } }, new HashSet<string>());
 
             // tickで自ら状態を出さないチェストに置き、ダミー状態だけを見る
             // Use a chest, which raises no state of its own during a tick, so only the dummy states are observed

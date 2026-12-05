@@ -21,15 +21,30 @@ namespace Game.Block.Interface.Component
         public BlockStateDetail[] GetBlockStateDetails();
     }
     
+    // ブロック状態の項目1つの配り先。状態を出すコンポーネントが、その項目の読み手に合わせて宣言する
+    // The delivery target of one block-state item, declared by the component that reports it according to who reads the item
+    public enum BlockStateDelivery
+    {
+        // ワールド上の表示など、画面を開いていなくても読まれる項目。全員へ送る
+        // Read even without the screen open (world visuals etc.); sent to everyone
+        Everyone,
+
+        // そのブロックの画面だけが読む項目。画面を開いているプレイヤーにだけ送る
+        // Read only by the block's screen; sent only to players who have that screen open
+        OpenScreenOnly,
+    }
+
     public struct BlockStateDetail
     {
         public string Key { get; }
         public byte[] Value { get; }
-        
-        public BlockStateDetail(string key, byte[] value)
+        public BlockStateDelivery Delivery { get; }
+
+        public BlockStateDetail(string key, byte[] value, BlockStateDelivery delivery)
         {
             Key = key;
             Value = value;
+            Delivery = delivery;
         }
     }
 }

@@ -153,7 +153,7 @@ namespace Game.Block.Blocks.ElectricToGear
 
             var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
             var detail = new ElectricToGearGeneratorBlockStateDetail(SelectedIndex, chargeRate, new ElectricPower(_lastChargedPower), _batteryRemaining);
-            return new[] { new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
+            return new[] { new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly) };
         }
 
         // 出力確定状態の反転時のみ歯車網へ再計算を要求し、クライアントへも通知する

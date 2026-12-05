@@ -20,6 +20,7 @@ using UnityEngine;
 using System;
 using System.Linq;
 using Server.Protocol;
+using Server.Util.MessagePack;
 
 namespace Tests.CombinedTest.Server.PacketTest.Event
 {
@@ -63,6 +64,11 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             //電力tickは機械Updateより先に確定するため、プリロード不要で同tick内に満充電が観測できる
             //The electric tick settles before machine updates, so no preload is needed to observe a full charge within the tick
 
+            // 機械の進捗は画面を開いている人にだけ届くので、プレイヤー0が機械の画面を開いた状態にする
+            // Machine progress reaches only players with the screen open, so player 0 opens the machine's screen
+            var subscribe = new SubscribeInventoryProtocol.SubscribeInventoryRequestMessagePack(InventoryIdentifierMessagePack.CreateBlockMessage(pos), true);
+            packetResponse.GetPacketResponse(MessagePackSerializer.Serialize(subscribe), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(0));
+
             //最初にイベントをリクエストして、ブロードキャストを受け取れるようにする
             sink.TakeAll();
 
@@ -81,8 +87,11 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             foreach (var stateData in EventTestUtil.ExtractBlockStates(events))
             {
                 if ((Vector3Int)stateData.Position != machine.BlockPositionInfo.OriginalPos) continue;
-                latestStateData = stateData;
+                // 束には変わった項目だけが載るので、機械共通の項目が変わった件だけを見る
+                // The bundle carries only changed items, so look only at entries where the common machine item changed
                 var detail = stateData.GetStateDetail<CommonMachineBlockStateDetail>(CommonMachineBlockStateDetail.BlockStateDetailKey);
+                if (detail == null) continue;
+                latestStateData = stateData;
                 if (transitionStateData == null &&
                     detail.PreviousStateType == VanillaMachineBlockStateConst.IdleState &&
                     detail.CurrentStateType == VanillaMachineBlockStateConst.ProcessingState)

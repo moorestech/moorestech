@@ -11,10 +11,15 @@ namespace Game.Block.Interface.State
     public class BlockState
     {
         public readonly Dictionary<string, byte[]> CurrentStateDetails;
-        
-        public BlockState(Dictionary<string, byte[]> currentStateDetails)
+
+        // CurrentStateDetails のうち、画面を開いているプレイヤーにだけ送る項目の名前
+        // The names of the items in CurrentStateDetails that go only to players who have the block's screen open
+        public readonly HashSet<string> OpenScreenOnlyKeys;
+
+        public BlockState(Dictionary<string, byte[]> currentStateDetails, HashSet<string> openScreenOnlyKeys)
         {
             CurrentStateDetails = currentStateDetails;
+            OpenScreenOnlyKeys = openScreenOnlyKeys;
         }
     }
 }

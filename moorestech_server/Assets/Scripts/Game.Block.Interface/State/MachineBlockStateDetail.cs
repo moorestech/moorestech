@@ -42,7 +42,7 @@ namespace Game.Block.Interface.State
         public static BlockStateDetail CreateState(float processingRate, Guid machineRecipeGuid, Guid selectedRecipeGuid, bool isOutputSpaceShort)
         {
             var stateDetail = new MachineBlockStateDetail(processingRate, machineRecipeGuid, selectedRecipeGuid, isOutputSpaceShort);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.OpenScreenOnly);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

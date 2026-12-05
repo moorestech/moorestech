@@ -89,6 +89,7 @@ using Server.Event.Notification;
 using Server.Event.EventReceive.UnifiedInventoryEvent;
 using Server.Boot.Loop.PacketProcessing;
 using Server.Boot.Loop;
+using Server.Boot.Loop.PlayerSubscriptionCleanup;
 using Server.Protocol;
 using Server.Protocol.PacketResponse.Util.InventoryService;
 using Server.Util.MessagePack;
@@ -146,6 +147,7 @@ namespace Server.Boot.Composition
             services.AddSingleton<ChangeBlockStateEventPacket>();
             services.AddSingleton<MainInventoryUpdateEventPacket>();
             services.AddSingleton<UnifiedInventoryEventPacket>();
+            services.AddSingleton<DisconnectedPlayerSubscriptionCleaner>();
             services.AddSingleton<GrabInventoryUpdateEventPacket>();
             services.AddSingleton<EquipmentSlotUpdateEventPacket>();
             services.AddSingleton<EquipmentSelectedIndexUpdateEventPacket>();

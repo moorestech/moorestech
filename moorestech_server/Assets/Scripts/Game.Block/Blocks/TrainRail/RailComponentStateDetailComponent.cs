@@ -39,7 +39,7 @@ namespace Game.Block.Blocks.TrainRail
         public BlockStateDetail[] GetBlockStateDetails()
         {
             var bytes = SerializeStateDetail();
-            return new[] { new BlockStateDetail(RailBridgePierComponentStateDetail.StateDetailKey, bytes) };
+            return new[] { new BlockStateDetail(RailBridgePierComponentStateDetail.StateDetailKey, bytes, BlockStateDelivery.Everyone) };
         }
 
         public static Vector3 LoadRailDirection(Dictionary<string, object> componentStates)

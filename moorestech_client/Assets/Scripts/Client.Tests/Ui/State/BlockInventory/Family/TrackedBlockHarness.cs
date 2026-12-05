@@ -5,7 +5,6 @@ using Client.Ui.State.BlockDetail;
 using Game.Block.Interface;
 using MessagePack;
 using Mooresmaster.Model.BlocksModule;
-using Server.Event.EventReceive;
 using UniRx;
 using UnityEngine;
 
@@ -63,11 +62,11 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
             _roots.Clear();
         }
 
+        // 保持している状態の中身を丸ごと差し替える(状態処理も通知も呼ばない)
+        // Replaces the whole held state (calls no state processor nor notification)
         private static void SetStates(BlockGameObject block, Dictionary<string, byte[]> states)
         {
-#pragma warning disable CS0618
-            TestReflection.SetField(block, "_blockStateMessagePack", new BlockStateMessagePack { CurrentStateDetail = states });
-#pragma warning restore CS0618
+            TestReflection.GetField<HeldBlockState>(block, "_heldBlockState").State.CurrentStateDetail = states;
         }
     }
 }

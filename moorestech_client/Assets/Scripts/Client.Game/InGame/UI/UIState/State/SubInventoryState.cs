@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System;
 using System.Threading;
+using Client.Game.InGame.Block;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.Control;
 using Client.Game.InGame.Player;
@@ -27,6 +28,7 @@ namespace Client.Game.InGame.UI.UIState.State
         private readonly LocalPlayerInventoryController _localPlayerInventoryController;
         private readonly RightShortPressInputService _rightShortPressInputService;
         private readonly SubInventoryOutOfReachDetector _outOfReachDetector = new();
+        private readonly OpenScreenBlockStateGate _openScreenBlockStateGate = new();
 
         private CancellationTokenSource _loadInventoryCts;
         private SubInventoryLoader _loader;
@@ -126,6 +128,10 @@ namespace Client.Game.InGame.UI.UIState.State
             _loader = new SubInventoryLoader(new SubInventoryServerQuery(), CurrentSubInventorySource, _loadInventoryCts.Token);
             _loader.OnSubInventoryLoaded.Subscribe(ApplyInventory);
             InputManager.MouseCursorVisible(true);
+
+            // 購読を送るのと同じ場所で、このブロックが画面用の状態を受け取り始める(インベントリの応答を待たない。現在値の束が先に届くことがある)
+            // The block starts accepting open-screen state right where the subscription is sent (not waiting for the inventory response; the current-value bundle may arrive first)
+            _openScreenBlockStateGate.Open(ClientDIContext.BlockGameObjectDataStore, CurrentSubInventorySource);
             ClientContext.VanillaApi.SendOnly.SubscribeInventory(CurrentSubInventorySource.InventoryIdentifier, true);
             _loader.RequestRefresh();
 
@@ -158,6 +164,7 @@ namespace Client.Game.InGame.UI.UIState.State
             // インベントリ更新の購読を解除
             // Unsubscribe from inventory updates
             ClientContext.VanillaApi.SendOnly.SubscribeInventory(CurrentSubInventorySource.InventoryIdentifier, false);
+            _openScreenBlockStateGate.Close();
 
             // サブインベントリ登録を解除
             // Unregister sub inventory

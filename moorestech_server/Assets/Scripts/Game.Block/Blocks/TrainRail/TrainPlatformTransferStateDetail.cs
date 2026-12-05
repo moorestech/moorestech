@@ -4,8 +4,8 @@ using MessagePack;
 
 namespace Game.Block.Blocks.TrainRail
 {
-    // 貨物プラットフォームのロード/アンロード状態をクライアントへ伝送するためのStateDetail
-    // StateDetail used to broadcast the load/unload transfer mode of a train platform to the client
+    // 貨物プラットフォームのロード/アンロード状態。読み手はその画面だけなので、画面を開いている人にだけ送る
+    // The load/unload transfer mode of a train platform; only its screen reads it, so it goes only to players with that screen open
     [MessagePackObject]
     public class TrainPlatformTransferStateDetail
     {
@@ -21,7 +21,7 @@ namespace Game.Block.Blocks.TrainRail
         public static BlockStateDetail CreateState(TrainPlatformTransferComponent.TransferMode mode)
         {
             var stateDetail = new TrainPlatformTransferStateDetail(mode);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.OpenScreenOnly);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]
