@@ -29,17 +29,10 @@ case "$COMMAND" in
                 recovered_dir=""
                 expected_story="${FAKE_ACTIVE_PLAY_STORY:-$expected_story}"
                 expected_request="${FAKE_ACTIVE_BOOT_REQUEST:-$expected_request}"
-                if [[ "$CODE" == *"PlaytestRunner.Run"* ]]; then
-                    # 回収後に別の起動へ切り替わる場合も、同じコード片のガードで拒否する
-                    # Simulate a boot switch after recovery and enforce the same-snippet guard
-                    expected_story="${FAKE_INJECTION_PLAY_STORY:-$expected_story}"
+                # 最初の照合で応答喪失を回収し、投入直前にだけ起動が切り替わったものとする
+                # Recover the lost reply first, then simulate a boot switch just before injection
+                if [[ "$(grep -c 'return PlaytestBoot.RecoverBootSession' "$FAKE_ULOOP_CALL_LOG")" -gt "${FAKE_RECOVERY_MATCHES_BEFORE_INJECTION:-0}" ]]; then
                     expected_request="${FAKE_INJECTION_BOOT_REQUEST:-$expected_request}"
-                    if [[ "$CODE" == "if (string.IsNullOrEmpty(global::Client.Playtest.PlaytestBoot.RecoverBootSession(\"$expected_request\", $expected_story))) { return "* ]]; then
-                        cat "$FAKE_ULOOP_SCENARIO_RESPONSE"
-                    else
-                        echo '{"Success": true, "Result": "ERROR: scenario boot request or story setting no longer matches"}'
-                    fi
-                    exit 0
                 fi
                 if [[ "$CODE" == *"RecoverBootSession(\"$expected_request\", $expected_story);" ]]; then
                     recovered_dir="$FAKE_SESSION_DIR"
@@ -48,7 +41,16 @@ case "$COMMAND" in
             else
                 echo '{"Success": false, "ErrorMessage": "fake uloop: no accepted boot request"}'
             fi
-        elif [[ "$CODE" == *"PlaytestRunner.Run"* ]]; then cat "$FAKE_ULOOP_SCENARIO_RESPONSE"
+        elif [[ "$CODE" == *"PlaytestRunner.Run"* ]]; then
+            # 外側の投入中に別名パスで同じプロジェクトへの起動を試す
+            # Try to launch a second runner for the same project under an alias during injection
+            if [[ -n "${FAKE_COMPETING_RUNNER:-}" ]]; then
+                FAKE_COMPETING_RUNNER= FAKE_ULOOP_CALL_LOG="$FAKE_COMPETING_LOG" \
+                    bash "$FAKE_COMPETING_RUNNER" "$FAKE_COMPETING_PROJECT" "$FAKE_COMPETING_SCENARIO" "$FAKE_COMPETING_MASTER" \
+                    > "$FAKE_COMPETING_OUTPUT" 2>&1
+                printf '%s\n' "$?" > "$FAKE_COMPETING_STATUS"
+            fi
+            cat "$FAKE_ULOOP_SCENARIO_RESPONSE"
         elif [[ "$CODE" == *"pong:"* ]]; then echo '{"Success": true, "Result": "pong:False"}'
         elif [[ "$CODE" == *"master-load-ok"* && -n "${FAKE_ULOOP_DRYRUN_RESPONSE:-}" ]]; then cat "$FAKE_ULOOP_DRYRUN_RESPONSE"
         elif [[ "$CODE" == *"PrepareAndEnterPlayMode"* || "$CODE" == *"PrepareWorldAndEnterPlayMode"* ]]; then

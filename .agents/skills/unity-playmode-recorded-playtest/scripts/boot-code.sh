@@ -41,17 +41,13 @@ build_boot_recovery_code() {
     printf '%s\n' "using Client.Playtest; return PlaytestBoot.RecoverBootSession($request_literal, $2);"
 }
 
-build_scenario_injection_code() {
-    local request_literal body="$3"
-    request_literal=$(csharp_quote "$1") || return
+normalize_scenario_source() {
+    local body="$1"
 
-    # uloop の走査器が認識できるよう、先頭 BOM を除き単独 CR を LF にする
-    # Strip the leading BOM and convert lone CRs to LF for uloop's source scanner
+    # uloop の走査器が認識できる形に直し、元の行番号を保つ
+    # Normalize for uloop's source scanner while preserving original line numbers
     body=${body#$'\357\273\277'}
     body=${body//$'\r\n'/$'\n'}
     body=${body//$'\r'/$'\n'}
-
-    # 本文の副作用より前に、同じ EDC 呼び出しの中で起動を照合する
-    # Match the boot in the same EDC call before the scenario can have side effects
-    printf '%s\n%s\n' "if (string.IsNullOrEmpty(global::Client.Playtest.PlaytestBoot.RecoverBootSession($request_literal, $2))) { return \"ERROR: scenario boot request or story setting no longer matches\"; }" "$body"
+    printf '%s\n' "$body"
 }

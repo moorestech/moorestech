@@ -16,6 +16,7 @@ SCENARIO_FILE="${2:?scenario .cs file required}"
 source "$SCRIPT_DIR/fixed-world-environment.sh"
 source "$SCRIPT_DIR/edc-client.sh"
 source "$SCRIPT_DIR/boot-code.sh"
+source "$SCRIPT_DIR/project-run-lock.sh"
 
 # 固定worldの入力契約をmaster解決やpreflightより前に確定する
 # Resolve the fixed-world input contract before master resolution or preflight
@@ -29,6 +30,8 @@ if [[ "$FIXED_WORLD_ENVIRONMENT_STATUS" -eq 0 ]]; then
 else
     FIXED_WORLD_BOOT=false
 fi
+
+PROJECT_PATH=$(cd -- "$PROJECT_PATH" && pwd -P) || exit 1
 
 # masterピンworktreeを作業中プロジェクトの互換コミットから自動解決する（固定パスを持たない）
 # Resolve the pinned master worktree from the working project's own compat commit (no hardcoded path)
@@ -62,6 +65,8 @@ RESULT_TIMEOUT=420
 # Retry count for boot and scenario injection (no outside time limit, see EDC_NO_TIMEOUT_SECONDS)
 EDC_LONG_CALL_ATTEMPTS=8
 
+acquire_project_run_lock "$PROJECT_PATH" || exit 1
+
 echo "== preflight =="
 "$SCRIPT_DIR/preflight.sh" "$PROJECT_PATH" "$MASTER_DIR"
 PREFLIGHT_STATUS=$?
@@ -82,7 +87,8 @@ PLAY_STORY=$(scenario_play_story_literal "$SCENARIO_BODY") || {
 }
 BOOT_REQUEST_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 1
 BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$PLAY_STORY" "$FIXED_WORLD_BOOT" "$BOOT_REQUEST_ID") || exit 1
-SCENARIO_CODE=$(build_scenario_injection_code "$BOOT_REQUEST_ID" "$PLAY_STORY" "$SCENARIO_BODY") || exit 1
+SCENARIO_CODE=$(normalize_scenario_source "$SCENARIO_BODY") || exit 1
+RECOVERY_CODE=$(build_boot_recovery_code "$BOOT_REQUEST_ID" "$PLAY_STORY") || exit 1
 echo "== boot play mode (play-story: $PLAY_STORY) =="
 IS_PLAYING=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return UnityEditor.EditorApplication.isPlaying;' | json_get Result)
 if [[ "$IS_PLAYING" == "True" ]]; then
@@ -108,7 +114,6 @@ SESSION_DIR=$(printf '%s' "$BOOT_RESPONSE" | json_get Result)
 # PlayMode 突入で応答を失った場合は、要求 ID とストーリー選択が一致する起動だけを回収する
 # If PlayMode entry lost the reply, recover only a boot with matching request ID and story choice
 if [[ "$SESSION_DIR" == "ERROR: already playing" ]]; then
-    RECOVERY_CODE=$(build_boot_recovery_code "$BOOT_REQUEST_ID" "$PLAY_STORY") || exit 1
     if RECOVERY_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$RECOVERY_CODE") &&
         RECOVERED_DIR=$(printf '%s' "$RECOVERY_RESPONSE" | json_get Result) && [[ -n "$RECOVERED_DIR" ]]; then
         echo "WARN: boot reply was lost on PlayMode entry; using the session dir of that boot: $RECOVERED_DIR"
@@ -139,6 +144,13 @@ until [[ -f "$SESSION_DIR/ready.marker" ]]; do
 done
 echo "ready after ~${WAITED}s"
 
+# 本文を加工せず、排他したランナーで投入直前に起動を照合する
+# Verify the boot immediately before injecting the unwrapped body under the runner lock
+if ! MATCHING_BOOT=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$RECOVERY_CODE") ||
+    [[ $(printf '%s' "$MATCHING_BOOT" | json_get Result) != "$SESSION_DIR" ]]; then
+    echo "NG: scenario boot request or story setting no longer matches: $SESSION_DIR" >&2
+    exit 1
+fi
 echo "== inject scenario: $SCENARIO_FILE =="
 SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$SCENARIO_CODE")
 SCENARIO_STATUS=$?

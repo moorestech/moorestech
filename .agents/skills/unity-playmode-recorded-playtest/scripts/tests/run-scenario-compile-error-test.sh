@@ -83,8 +83,11 @@ done
 # 回収の成功後や起動応答の直接受領後でも、投入時の起動が違えば停止せず失敗する
 # Reject a switched boot at injection after either recovery or a direct reply, without stopping it
 for boot_response in "$WORK_DIR/already-playing.json" ""; do
-    FAKE_ULOOP_BOOT_RESPONSE="$boot_response" FAKE_INJECTION_BOOT_REQUEST=other-request run_runner "$WORK_DIR/success.json"
-    if [[ "$RUNNER_STATUS" -ne 1 || "$SCENARIO_CALLS" -ne 1 || "$RUNNER_OUTPUT" != *"ERROR: scenario boot request or story setting no longer matches"* ]] ||
+    recovery_matches=0
+    [[ -z "$boot_response" ]] || recovery_matches=1
+    FAKE_ULOOP_BOOT_RESPONSE="$boot_response" FAKE_RECOVERY_MATCHES_BEFORE_INJECTION="$recovery_matches" \
+        FAKE_INJECTION_BOOT_REQUEST=other-request run_runner "$WORK_DIR/success.json"
+    if [[ "$RUNNER_STATUS" -ne 1 || "$SCENARIO_CALLS" -ne 0 || "$RUNNER_OUTPUT" != *"NG: scenario boot request or story setting no longer matches"* ]] ||
         grep -q '^control-play-mode' "$FAKE_ULOOP_CALL_LOG"; then
         echo "FAIL: switched boot at injection: $RUNNER_OUTPUT"
         FAILURES=$((FAILURES + 1))
@@ -142,52 +145,7 @@ for play_story in false true; do
         expect_boot "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode(\"$WORK_DIR/master\", \"$WORK_DIR/world\", \"generated\", 7, $play_story"
 done
 
-# 保存形式を変えた本文も、宣言・using・実行文を同じ投入コードに保つ
-# Keep the declaration, using and executable statement in the injected snippet across file formats
-for newline in $'\r' $'\r\n'; do
-    bom=
-    [[ "$newline" != $'\r\n' ]] || bom=$'\357\273\277'
-    printf '%s// playtest-boot: play-story%susing Client.Playtest;%sreturn PlaytestRunner.Run("t", options, async p => {});%s' "$bom" "$newline" "$newline" "$newline" > "$WORK_DIR/scenario.cs"
-    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, true"
-    if ! grep -Fq '// playtest-boot: play-story using Client.Playtest; return PlaytestRunner.Run' "$FAKE_ULOOP_CALL_LOG"; then
-        echo "FAIL: scenario text was not normalized before injection"
-        FAILURES=$((FAILURES + 1))
-    fi
-done
-
-# 起動時の保存で宣言が変わっても、判定に使った本文を投入する
-# Inject the body used for the decision even if a save during boot changes the declaration
-play_story=false
-printf 'return PlaytestRunner.Run("original", options, async p => {});\n' > "$WORK_DIR/scenario.cs"
-FAKE_ULOOP_SCENARIO_FILE_TO_REWRITE="$WORK_DIR/scenario.cs" \
-    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, false"
-if ! grep -Fq 'PlaytestRunner.Run("rewritten"' "$WORK_DIR/scenario.cs" ||
-    ! grep -Fq 'return PlaytestRunner.Run("original", options, async p => {});' "$FAKE_ULOOP_CALL_LOG" ||
-    [[ "$SCENARIO_CALLS" -ne 1 ]]; then
-    echo "FAIL: scenario body changed during boot or the rewrite was not exercised"
-    cat "$FAKE_ULOOP_CALL_LOG"
-    FAILURES=$((FAILURES + 1))
-fi
-
-# 宣言の判定に失敗した場合も起動しない
-# A failed declaration check also blocks boot
-printf '\377' > "$WORK_DIR/scenario.cs"
-run_runner "$WORK_DIR/success.json"
-if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: scenario story declaration could not be read"* ]] ||
-    grep -q 'PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG"; then
-    echo "FAIL: invalid declaration input did not stop before boot: $RUNNER_OUTPUT"
-    FAILURES=$((FAILURES + 1))
-fi
-
-# 本文を取得できない場合は診断し、PlayMode を起動しない
-# Report an unreadable body without starting PlayMode
-rm "$WORK_DIR/scenario.cs"
-run_runner "$WORK_DIR/success.json"
-if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: scenario read failed"* ]] ||
-    grep -q 'PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG"; then
-    echo "FAIL: missing scenario did not stop before boot: $RUNNER_OUTPUT"
-    FAILURES=$((FAILURES + 1))
-fi
+source "$SCRIPT_DIR/scenario-input-cases.sh"
 
 if [[ "$FAILURES" -ne 0 ]]; then
     echo "FAILED: $FAILURES run-scenario checks"
