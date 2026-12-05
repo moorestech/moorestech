@@ -49,12 +49,14 @@ namespace Game.Block.Blocks.ElectricToGear
 
         private float _batteryRemaining;
         private float _lastChargedPower;
+        private float _displayChargeRate;
         private bool _isOutputting;
 
         // 最後に通知した時点の配る中身。動いた回だけ通知し、変化の無いtickは送らない(FuelGearGeneratorの_notified*と同じ形)
         // What was published at the last notification; notify only when it moved so unchanged ticks send nothing (same shape as FuelGearGenerator's _notified*)
         private float _notifiedLastChargedPower;
         private float _notifiedBatteryRemaining;
+        private float _notifiedDisplayChargeRate;
 
         private OutputModesElement CurrentMode => _param.OutputModes[SelectedIndex];
 
@@ -86,6 +88,7 @@ namespace Game.Block.Blocks.ElectricToGear
             if (saveData == null) return;
             SelectedIndex = Mathf.Clamp(saveData.SelectedIndex, 0, _param.OutputModes.Length - 1);
             _batteryRemaining = Mathf.Clamp(saveData.BatteryRemaining, 0f, BatteryCapacity);
+            _displayChargeRate = CalculateBatteryChargeRate();
         }
 
         // 電力tick後処理: 供給率に応じて充電し、満充電なら次の歯車tickの出力を確定する
@@ -97,14 +100,18 @@ namespace Game.Block.Blocks.ElectricToGear
             _lastChargedPower = Mathf.Min(RequestEnergy.AsPrimitive() * statistics.PowerRate, BatteryCapacity - _batteryRemaining);
             _batteryRemaining += _lastChargedPower;
 
+            // 歯車tickで消費する前の充電率を画面用に残す
+            // Keep the charge rate before the gear tick drains the battery for display
+            _displayChargeRate = CalculateBatteryChargeRate();
+
             // 浮動小数の充電誤差を許容して満充電を判定する
             // Full charge is judged with a small tolerance for floating point charge error
             var isFull = BatteryCapacity - BatteryCapacity * FullChargeToleranceRate <= _batteryRemaining;
             SetOutputting(isFull);
 
-            // 電源が落ちて充電が0になった回も、配る消費電力が動いたので通知する
-            // Also notify when charging drops to 0 after an outage, since the published consumed power moved
-            if (_lastChargedPower == _notifiedLastChargedPower && _batteryRemaining == _notifiedBatteryRemaining) return;
+            // 出力状態が同じでも、停電などで画面用の値が変われば通知する
+            // Notify when display values change, such as on power loss, even if the output state did not flip
+            if (_lastChargedPower == _notifiedLastChargedPower && _batteryRemaining == _notifiedBatteryRemaining && _displayChargeRate == _notifiedDisplayChargeRate) return;
             NotifyBlockStateChanged();
         }
 
@@ -131,6 +138,7 @@ namespace Game.Block.Blocks.ElectricToGear
 
             if (changed)
             {
+                _displayChargeRate = CalculateBatteryChargeRate();
                 ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
                 NotifyBlockStateChanged();
             }
@@ -151,10 +159,11 @@ namespace Game.Block.Blocks.ElectricToGear
         {
             BlockException.CheckDestroy(this);
 
-            var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
-            var detail = new ElectricToGearGeneratorBlockStateDetail(SelectedIndex, chargeRate, new ElectricPower(_lastChargedPower), _batteryRemaining);
+            var detail = new ElectricToGearGeneratorBlockStateDetail(SelectedIndex, _displayChargeRate, new ElectricPower(_lastChargedPower), _batteryRemaining);
             return new[] { new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly) };
         }
+
+        private float CalculateBatteryChargeRate() => _batteryRemaining / BatteryCapacity;
 
         // 出力確定状態の反転時のみ歯車網へ再計算を要求し、クライアントへも通知する
         // Only when the settled output state flips, request the gear network recalculation and notify the client
@@ -172,6 +181,7 @@ namespace Game.Block.Blocks.ElectricToGear
         {
             _notifiedLastChargedPower = _lastChargedPower;
             _notifiedBatteryRemaining = _batteryRemaining;
+            _notifiedDisplayChargeRate = _displayChargeRate;
             _onChangeBlockState.OnNext(Unit.Default);
         }
     }
