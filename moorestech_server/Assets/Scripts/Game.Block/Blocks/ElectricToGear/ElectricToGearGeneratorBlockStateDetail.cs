@@ -14,8 +14,8 @@ namespace Game.Block.Blocks.ElectricToGear
 
         [Key(7)] public int SelectedIndex { get; set; }
 
-        // 充電率（バッテリー残量 / 容量）
-        // Charge rate (battery remaining / capacity)
+        // 直近の電力tickで充電した直後の比率（ロード・モード変更時はクランプ後の残量 / 容量）
+        // Charge rate right after the latest electric tick (clamped remainder / capacity on load or mode change)
         [Key(8)] public float ElectricFulfillmentRate { get; set; }
 
         // 直近の電力tickで充電に消費した電力

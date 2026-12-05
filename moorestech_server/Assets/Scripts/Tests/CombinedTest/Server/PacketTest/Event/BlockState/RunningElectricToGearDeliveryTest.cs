@@ -1,5 +1,6 @@
 using System.Linq;
 using Game.Block.Blocks.ElectricToGear;
+using MessagePack;
 using NUnit.Framework;
 using UnityEngine;
 using static Tests.CombinedTest.Server.PacketTest.Event.ScreenOnlyReaderTestWorld;
@@ -35,18 +36,32 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
         [Test]
         public void 同じ機械を2人が開き片方が閉じても残った人には届き続ける()
         {
+            // 開いた直後の最新値は、歯車tickで残量を使い切っても満充電を示す
+            // The latest value on open reports a full charge even after the gear tick drains the battery
             _world.SetScreenOpen(OpenPlayerId, RunningElectricToGearPos, true);
             _world.SetScreenOpen(OtherPlayerId, RunningElectricToGearPos, true);
             AdvanceTicks(1);
-            Assert.IsTrue(Received(_world.Open, RunningElectricToGearPos, Key));
-            Assert.IsTrue(Received(_world.Other, RunningElectricToGearPos, Key));
+            AssertLatestChargeIsFull(_world.Open);
+            AssertLatestChargeIsFull(_world.Other);
 
-            // 片方が閉じた後も回り続けるので、残った人には毎tick届く
-            // It keeps running after one player closes, so the remaining player keeps receiving every tick
+            // 片方が閉じた後も、開いたままの人に届く最後の値は満充電
+            // After one player closes, the last value delivered to the remaining player still shows a full charge
             _world.SetScreenOpen(OpenPlayerId, RunningElectricToGearPos, false);
             AdvanceTicks(3);
             Assert.IsFalse(Received(_world.Open, RunningElectricToGearPos, Key), "the player who closed gets nothing");
-            Assert.IsTrue(Received(_world.Other, RunningElectricToGearPos, Key), "the player still open keeps receiving");
+            AssertLatestChargeIsFull(_world.Other);
+
+            #region Internal
+
+            void AssertLatestChargeIsFull(CapturedEventSink sink)
+            {
+                var merged = EventTestUtil.MergeBlockStates(StatesOf(sink), RunningElectricToGearPos);
+                Assert.IsTrue(merged.TryGetValue(Key, out var payload), "the player with the screen open receives the generator state");
+                var detail = MessagePackSerializer.Deserialize<ElectricToGearGeneratorBlockStateDetail>(payload);
+                Assert.AreEqual(1f, detail.ElectricFulfillmentRate, 0.001f, "the last delivered charge rate is full");
+            }
+
+            #endregion
         }
     }
 }

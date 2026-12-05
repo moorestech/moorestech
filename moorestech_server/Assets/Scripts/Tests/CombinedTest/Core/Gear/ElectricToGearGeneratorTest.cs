@@ -12,6 +12,7 @@ using Game.Gear.Common;
 using Game.Paths;
 using Game.SaveLoad;
 using Game.SaveLoad.Interface;
+using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
 using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
@@ -174,17 +175,35 @@ namespace Tests.CombinedTest.Core.Gear
             var gear = gearBlock.GetComponent<IGearEnergyTransformer>();
             var param = (ElectricToGearGeneratorBlockParam)MasterHolder.BlockMaster.GetBlockMaster(ForUnitTestModBlockId.TestElectricToGearGenerator).BlockParam;
             var mode0 = param.OutputModes[0];
-            ElectricWireTestUtil.WirePower(Vector3Int.zero, new Vector3Int(0, 0, 5), mode0.RequiredPower);
+            var powerSource = ElectricWireTestUtil.WirePower(Vector3Int.zero, new Vector3Int(0, 0, 5), mode0.RequiredPower);
 
-            // 電力 tick で満充電 → 歯車 tick で原点に選ばれる → 歯車 tick 末尾でバッテリー 0。それでも tick 末尾の読みは定格
-            // Charged full on the electric tick -> chosen as origin on the gear tick -> battery emptied at its end; the read at tick end is still the rated value
+            // 歯車tick末尾では実残量が0でも、定格RPMと充電直後の表示率を維持する
+            // At gear tick end, rated RPM and the post-charge display rate stay intact even with an empty battery
             for (var tick = 0; tick < 3; tick++)
             {
                 GameUpdater.UpdateOneTick();
                 Assert.AreEqual(0f, motor.GenerateRpm.AsPrimitive(), 0.001f, $"battery is spent by the end of tick {tick}");
                 Assert.AreEqual(mode0.Rpm, motor.CurrentRpm.AsPrimitive(), 0.001f, $"motor turns at the rated RPM at the end of tick {tick}");
                 Assert.Greater(gear.CurrentRpm.AsPrimitive(), 0f, $"the meshed gear turns at the end of tick {tick}");
+                var detail = ReadMotorDetail();
+                Assert.AreEqual(0f, detail.BatteryRemaining, $"actual battery remainder at the end of tick {tick}");
+                Assert.AreEqual(1f, detail.ElectricFulfillmentRate, 0.001f, $"displayed charge rate at the end of tick {tick}");
             }
+
+            // 停電で表示を0に戻し、半分の給電で50%まで戻ることを確かめる
+            // The display drops to zero on power loss and returns to 50% on half power
+            powerSource.SetPower(new ElectricPower(0f));
+            GameUpdater.UpdateOneTick();
+            Assert.AreEqual(0f, ReadMotorDetail().ElectricFulfillmentRate);
+            powerSource.SetPower(new ElectricPower(mode0.RequiredPower * 0.5f));
+            GameUpdater.UpdateOneTick();
+            Assert.AreEqual(0.5f, ReadMotorDetail().ElectricFulfillmentRate, 0.001f);
+
+            #region Internal
+
+            ElectricToGearGeneratorBlockStateDetail ReadMotorDetail() => MessagePackSerializer.Deserialize<ElectricToGearGeneratorBlockStateDetail>(motor.GetBlockStateDetails()[0].Value);
+
+            #endregion
         }
 
         [Test]
