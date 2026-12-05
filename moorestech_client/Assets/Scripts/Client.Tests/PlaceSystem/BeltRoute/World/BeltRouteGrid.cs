@@ -19,7 +19,6 @@ namespace Client.Tests.PlaceSystem.BeltRoute.World
         private readonly int[] _columnFloorY;
         private readonly HashSet<Vector3Int> _blockCells = new();
         private readonly HashSet<Vector3Int> _slopeHeads = new();
-        private readonly Dictionary<Vector3Int, int> _outputFaceBits = new();
         private readonly Dictionary<Vector3Int, int> _inputFaceBits = new();
 
         public BeltRouteGrid(Vector3Int min, Vector3Int size)
@@ -40,7 +39,13 @@ namespace Client.Tests.PlaceSystem.BeltRoute.World
         public void SetColumnFloor(int x, int z, int floorY) => _columnFloorY[(z - Min.z) * Size.x + (x - Min.x)] = floorY;
         public void MarkBlockCell(Vector3Int cell) => _blockCells.Add(cell);
         public void MarkSlopeHead(Vector3Int cell) => _slopeHeads.Add(cell);
-        public void AddOutputEdge(BeltRouteEdge edge) => BeltRouteFaceBits.Mark(edge, _outputFaceBits);
+
+        // 本番の世界と同じく出力辺は持たない
+        // Output edges are not kept, as in the live world
+        public void AddOutputEdge(BeltRouteEdge edge)
+        {
+        }
+
         public void AddInputEdge(BeltRouteEdge edge) => BeltRouteFaceBits.Mark(edge, _inputFaceBits);
 
         public bool IsBlockedByBlock(Vector3Int cell) => !Contains(cell) || _blockCells.Contains(cell);
@@ -53,7 +58,6 @@ namespace Client.Tests.PlaceSystem.BeltRoute.World
         }
 
         public bool IsSlopeHead(Vector3Int cell) => _slopeHeads.Contains(cell);
-        public int OutputFaceBits(Vector3Int cell) => _outputFaceBits.TryGetValue(cell, out var bits) ? bits : 0;
         public int InputFaceBits(Vector3Int cell) => _inputFaceBits.TryGetValue(cell, out var bits) ? bits : 0;
     }
 }

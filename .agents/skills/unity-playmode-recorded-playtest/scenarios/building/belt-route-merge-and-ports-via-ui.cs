@@ -1,8 +1,8 @@
 // ベルト経路の出力口まわりの通し検証（ADR 0103）。経路が既存の出力口の前を避けずに通って合流すること、
-// 始点で出力口の面を狙うとブロックから離れる向きになり、終点は入力口の面を狙ったときだけ差し込む向きになり他の面では R の向きのままになること、
+// 始点はどの面を狙っても R の向きのままで、終点は入力口の面を狙ったときだけ差し込む向きになり他の面では R の向きのままになること、
 // 終点が下り坂になること、分岐器と坂が通常ブロックと同じ単発設置になることを、実プレイヤーと同じキーマウス経路で確かめる
 // End-to-end check around outputs for belt routes (ADR 0103): a route passes in front of an existing output and merges,
-// a start aimed at an output face heads away from the block while an end heads in only on an input face and keeps the R heading on other faces,
+// a start keeps the R heading on every face while an end heads in only on an input face and keeps the R heading on other faces,
 // the end becomes a down slope, and splitters and slopes are placed singly like common blocks, all through the real key/mouse path
 using System.Linq;
 using Client.Playtest;
@@ -51,7 +51,7 @@ return PlaytestRunner.Run("belt-route-merge-and-ports-via-ui", options, async p 
     await p.Screenshot("01-merge");
 
     // ---------------------------------------------------------------- 2. 始点で出力口の面を狙う
-    p.Note("フェーズ2: 東向きミニチェストの出力口の面を始点に狙う。R を押さなくても始点はチェストから離れる東向きになる");
+    p.Note("フェーズ2: 東向きミニチェストの出力口の面を始点に狙う。始点は勝手に向きを変えず、R で合わせた東向きになる");
     var portChest = await p.PlaceBlockDirect("鉄のミニコンベアチェスト", new Vector3Int(2, 32, 6), BlockDirection.East);
     await p.WaitBlockGameObject(new Vector3Int(2, 32, 6));
     p.WarpPlayer(new Vector3(6f, 33.5f, 4.5f));
@@ -59,12 +59,12 @@ return PlaytestRunner.Run("belt-route-merge-and-ports-via-ui", options, async p 
     var beltsBeforePort = CountBelts();
     await p.OpenBuildMenuAndSelectBlock("ベルトコンベア");
     await p.AimAt(new Vector3(3f, 32.5f, 6.5f));
-    await p.ClickPlace();
-    await p.AimAt(PlaytestUiOps.PlaceAimPoint("ベルトコンベア", new Vector3Int(7, 32, 6), BlockDirection.North));
     await PlaytestBeltRouteOps.RotateTo(p, BlockDirection.North, BlockDirection.East);
     await p.ClickPlace();
+    await p.AimAt(PlaytestUiOps.PlaceAimPoint("ベルトコンベア", new Vector3Int(7, 32, 6), BlockDirection.East));
+    await p.ClickPlace();
     await p.Until(() => p.GetBlock(new Vector3Int(7, 32, 6)) != null, 15f, "出力口からの経路が置かれる");
-    p.Assert(ServerContext.WorldBlockDatastore.GetBlockDirection(new Vector3Int(3, 32, 6)) == BlockDirection.East, "出力口の前の始点は東向き（チェストから離れる向き）");
+    p.Assert(ServerContext.WorldBlockDatastore.GetBlockDirection(new Vector3Int(3, 32, 6)) == BlockDirection.East, "出力口の面を狙った始点は R の向き（東）");
     p.Assert(CountBelts() - beltsBeforePort == 5, $"始点が東向きなので一直線の5セル（実際 {CountBelts() - beltsBeforePort}）");
     await p.WaitBlockGameObject(new Vector3Int(7, 32, 6));
     await p.ExitToGameScreen();
