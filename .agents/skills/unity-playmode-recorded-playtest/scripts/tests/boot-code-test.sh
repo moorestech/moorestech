@@ -12,6 +12,8 @@ printf '// playtest-boot: play-story\nreturn null;\n' > "$WORK_DIR/declared.cs"
 printf '// playtest-boot: play-story \t\r\nreturn null;\r\n' > "$WORK_DIR/declared-crlf.cs"
 printf 'return null;\n' > "$WORK_DIR/plain.cs"
 printf '    // mentions // playtest-boot: play-story\n// playtest-boot: play-story continues\nreturn null;\n' > "$WORK_DIR/mention.cs"
+printf '    // playtest-boot: play-story\nreturn null;\n' > "$WORK_DIR/indented.cs"
+printf '// playtest-boot: PLAY-STORY\nreturn null;\n' > "$WORK_DIR/uppercase.cs"
 
 expect_equal() {
     if [[ "$2" != "$3" ]]; then
@@ -24,6 +26,8 @@ expect_equal "legacy plain" "$(build_boot_code /m "$WORK_DIR/plain.cs" false)" '
 expect_equal "legacy declared" "$(build_boot_code /m "$WORK_DIR/declared.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
 expect_equal "legacy declared crlf" "$(build_boot_code /m "$WORK_DIR/declared-crlf.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
 expect_equal "legacy mention only" "$(build_boot_code /m "$WORK_DIR/mention.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, false);'
+expect_equal "indented declaration ignored" "$(scenario_play_story_literal "$WORK_DIR/indented.cs")" false
+expect_equal "uppercase declaration ignored" "$(scenario_play_story_literal "$WORK_DIR/uppercase.cs")" false
 
 export PLAYTEST_WORLD_DIRECTORY=/w PLAYTEST_MAP_MODE=generated PLAYTEST_SEED=7
 expect_equal "world plain" "$(build_boot_code /m "$WORK_DIR/plain.cs" true)" 'using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode("/m", "/w", "generated", 7, false);'

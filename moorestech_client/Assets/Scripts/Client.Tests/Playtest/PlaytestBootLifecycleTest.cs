@@ -50,7 +50,6 @@ namespace Client.Tests.Playtest
             Assert.That(SessionState.GetBool("DebugObjectsBootstrap_Disabled", true), Is.False);
             Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
             Assert.That(DebugParameters.GetValueOrDefaultInt(DebugEnvironmentTypeKey, -1), Is.EqualTo(expectedEnvironmentType));
-            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey), Is.True);
             Assert.That(restored, Is.True);
             Assert.That(settings.ServerDataDirectory, Is.EqualTo("/master/server_v8"));
             Assert.That(settings.WorldDirectory, Is.EqualTo("/tmp/fixed-world"));
@@ -124,20 +123,6 @@ namespace Client.Tests.Playtest
             Assert.That(restoredWorld, Is.False);
             Assert.That(PlaytestBootLifecycle.IsWorldBootSceneHookRegistered(), Is.False);
             Assert.That(PlaytestBootLifecycle.IsEnvironmentSceneHookRegistered(), Is.False);
-        }
-
-        [TestCase(false, true)]
-        [TestCase(true, false)]
-        public void Prepare両入口_ストーリー可否を隔離cacheへ書く(bool playStory, bool expectedSuppressed)
-        {
-            // 開幕スキットの自動発火より前に、セッション専用cacheで可否を確定する
-            // Resolve the story choice in the session cache before the opening skit can fire
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, playStory);
-            Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
-            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(expectedSuppressed));
-            PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 0, playStory);
-            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(expectedSuppressed));
         }
 
         [Test]

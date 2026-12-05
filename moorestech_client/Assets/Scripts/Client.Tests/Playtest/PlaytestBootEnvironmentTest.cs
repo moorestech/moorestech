@@ -1,21 +1,91 @@
+using System;
+using System.IO;
+using System.Threading;
 using Client.DebugSystem.Environment;
+using Client.Game;
 using Client.Playtest;
+using Client.Playtest.Core;
+using Common.Debug;
+using Cysharp.Threading.Tasks;
 using Game.MapGeneration.Transfer;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace Client.Tests.Playtest
 {
     public class PlaytestBootEnvironmentTest
     {
+        private string _previousWorkingDirectory;
+        private string _previousDebugCacheOverride;
+        private string _fixtureRoot;
+
+        [SetUp]
+        public void SetUp()
+        {
+            // 既定キャッシュの相対パスを一時領域に向け、開発者の設定を隔離する
+            // Resolve the default relative cache path inside a temporary root
+            _previousWorkingDirectory = Directory.GetCurrentDirectory();
+            _previousDebugCacheOverride = DebugParametersCacheDirectory.GetOverride();
+            _fixtureRoot = Path.Combine(Path.GetTempPath(), $"playtest-boot-{Guid.NewGuid():N}");
+            var workingDirectory = Directory.CreateDirectory(Path.Combine(_fixtureRoot, "project")).FullName;
+            Directory.SetCurrentDirectory(workingDirectory);
+            DebugParametersCacheDirectory.SetOverride(null);
+        }
+
         [TearDown]
         public void TearDown()
         {
             PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
+            DebugParametersCacheDirectory.SetOverride(_previousDebugCacheOverride);
+            Directory.SetCurrentDirectory(_previousWorkingDirectory);
+            Directory.Delete(_fixtureRoot, true);
             DestroyRoot<DebugEnvironmentObjectRoot>();
             DestroyRoot<PureNatureEnvironmentObjectRoot>();
             DestroyRoot<OtherEnvironmentObjectRoot>();
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PrepareLegacyBootSession_複製したストーリー設定を上書きする(bool playStory)
+        {
+            // 複製元に逆の値を保存し、既定値や複製だけでは通らないようにする
+            // Seed the opposite value so neither the fallback nor the copy can satisfy the assertion
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, playStory);
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, playStory);
+
+            Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
+            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(!playStory));
+        }
+
+        [TestCase(WorldMapMode.Generated, false)]
+        [TestCase(WorldMapMode.Generated, true)]
+        [TestCase(WorldMapMode.Template, false)]
+        [TestCase(WorldMapMode.Template, true)]
+        public void PrepareWorldBootSession_複製したストーリー設定を上書きする(string mapMode, bool playStory)
+        {
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, playStory);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, 0, playStory);
+
+            Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
+            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(!playStory));
+        }
+
+        [Test]
+        public void SkipOpeningSkitIfPlaying_抑止起動では操作を記録せず即時失敗する()
+        {
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false);
+            var result = new PlaytestResult();
+            var driver = new PlaytestDriver(result, PlaytestPaths.SessionDirectory, CancellationToken.None);
+
+            // 待機へ入る前に同期的に失敗し、スキップ操作を残さない
+            // Fail synchronously before waiting, without recording a skip action
+            var skip = driver.SkipOpeningSkitIfPlaying();
+            Assert.That(skip.Status, Is.EqualTo(UniTaskStatus.Faulted));
+            var exception = Assert.Throws<InvalidOperationException>(() => skip.GetAwaiter().GetResult());
+            Assert.That(exception.Message, Does.Contain("ADR 0112").And.Contain("// playtest-boot: play-story"));
+            Assert.That(result.Timeline, Is.Empty);
         }
 
         [Test]

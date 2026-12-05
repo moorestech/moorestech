@@ -6,6 +6,7 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 RUNNER="$SCRIPT_DIR/../run-scenario.sh"
 WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
 FAILURES=0
 export PATH="$SCRIPT_DIR/fake-uloop:$PATH"
 export FAKE_ULOOP_CALL_LOG="$WORK_DIR/calls.log"
@@ -110,7 +111,27 @@ if [[ "$RUNNER_STATUS" -ne 0 || "$SCENARIO_CALLS" -ne 1 ]]; then
     FAILURES=$((FAILURES + 1))
 fi
 
-rm -rf "$WORK_DIR"
+# 宣言の有無ごとに、実際に送信した起動入口と全引数を照合する
+# Compare the boot entrypoint and every argument actually sent, with and without the declaration
+expect_boot() {
+    local expected="$1" actual
+    run_runner "$WORK_DIR/success.json"
+    actual=$(grep -E '^execute-dynamic-code :: using Client.Playtest; return PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG")
+    if [[ "$RUNNER_STATUS" -ne 0 || "$actual" != "execute-dynamic-code :: $expected" ]]; then
+        printf 'FAIL: boot status=%s\n  expected: %s\n  actual:   %s\n%s\n' "$RUNNER_STATUS" "$expected" "$actual" "$RUNNER_OUTPUT"
+        FAILURES=$((FAILURES + 1))
+    fi
+}
+
+for play_story in false true; do
+    if [[ "$play_story" == true ]]; then
+        printf '// playtest-boot: play-story\nreturn PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/scenario.cs"
+    fi
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, $play_story);"
+    PLAYTEST_WORLD_DIRECTORY="$WORK_DIR/world" PLAYTEST_MAP_MODE=generated PLAYTEST_SEED=7 \
+        expect_boot "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode(\"$WORK_DIR/master\", \"$WORK_DIR/world\", \"generated\", 7, $play_story);"
+done
+
 if [[ "$FAILURES" -ne 0 ]]; then
     echo "FAILED: $FAILURES run-scenario checks"
     exit 1

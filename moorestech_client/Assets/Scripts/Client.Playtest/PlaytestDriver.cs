@@ -119,8 +119,8 @@ namespace Client.Playtest
         public async UniTask CloseBuildMenuPanel() => await ClickUi("build-menu-close");
         public async UniTask WaitUiState(UIStateEnum state, float timeoutSeconds) => await PlaytestRecordedWaits.WaitUiState(_reporter, state, timeoutSeconds);
         public async UniTask OpenBuildMenuAndSelectBlock(string blockName) => await _reporter.Act($"ビルドメニューで選択: {blockName}", () => PlaytestBuildMenuOps.OpenBuildMenuAndSelectBlock(blockName));
-        // スキットが再生されないワールドでも落ちない版。再生されていれば飛ばし、されていなければそのまま進む
-        // Variant that tolerates worlds without an opening skit: skips it when it plays, moves on when it does not
+        // ストーリー抑止時は即時失敗。再生許可時は開幕スキットがあれば飛ばす
+        // Fails immediately when stories are suppressed. When enabled, skips the opening skit if present
         public async UniTask SkipOpeningSkitIfPlaying() => await _skit.SkipOpeningSkitIfPlaying();
         public async UniTask ExitToGameScreen() => await _reporter.Act("ゲーム画面へ戻る", PlaytestUiOps.ExitToGameScreen);
         public async UniTask AimAt(Vector3 worldPosition) => await _reporter.Act($"照準: {worldPosition}", () => PlaytestUiOps.AimAtWorldPosition(worldPosition));
