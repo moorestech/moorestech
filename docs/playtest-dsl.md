@@ -30,7 +30,7 @@ SKILL=.claude/skills/unity-playmode-recorded-playtest
 流れ: preflight → `PlaytestBoot.PrepareAndEnterPlayMode(masterDir, noSave:true, playStory, requestId)`（固定worldは `PrepareWorldAndEnterPlayMode(masterDir, worldDir, mapMode, seed, playStory, requestId)`）→
 ready.marker出現待ち（初期化完了イベント駆動、実測~26秒）→ シナリオをEDC 1回で投入 →
 result.json出現待ち → 表示（Successでexit 0）。
-`playStory` はシナリオの宣言行 `// playtest-boot: play-story` の有無で決まる。起動応答を失った場合は、ランナーが生成した `requestId` と `playStory` が一致するセッションだけを回収する。
+`playStory` はシナリオの宣言行 `// playtest-boot: play-story` の有無で決まる。ランナーは起動応答の回収時とシナリオ投入直前に、生成した `requestId` と `playStory` が一致するセッションを照合する。
 
 ## シナリオの書き方 / Writing scenarios
 
@@ -104,7 +104,7 @@ await p.ExitToGameScreen();
 
 プレイテストは開幕・途中・吹き出しのストーリーを流さずに起動する（ADR 0112）。
 開幕スキットの自動発火を確かめるシナリオは、`// playtest-boot: play-story` を行頭に書く。
-ランナーは PlayMode 起動前に宣言を読み取る。宣言したシナリオで開幕を飛ばすときは `SkipOpeningSkitIfPlaying()` を使う。開幕スキップを必須とする場合は、受理を最大30秒待ち、ゲーム画面への復帰を確認する `SkipOpeningSkit()` を使う。
+ランナーは PlayMode 起動前に宣言を読み取る。宣言したシナリオで開幕を飛ばすときは `SkipOpeningSkitIfPlaying()` を使う。開幕スキップを必須とする場合は、受理を最大30秒、ゲーム画面への復帰を最大15秒待つ `SkipRequiredOpeningSkit()` を使う。
 
 - 設置原点の照準は`PlaytestUiOps.PlaceAimPoint`（`Client.Playtest.Operations.Ui`名前空間）がCalcPlacePointを逆算（接地面上のフットプリント中心）
 - 足場は上面がy=32ちょうど（`SetupFlatGround`が保証）。プレビューの`Floor(hit.y)`がブロックグリッドと一致する条件

@@ -30,10 +30,10 @@ namespace Client.Playtest
             await _reporter.Act("開幕スキットを再生中なら飛ばす", () => PlaytestSkitOps.SkipOpeningSkitIfPlaying(PlaytestSkitOps.OptionalSkipTimeoutSeconds, _cancellationToken));
         }
 
-        public async UniTask SkipOpeningSkit()
+        public async UniTask SkipRequiredOpeningSkit()
         {
             EnsureStoryEnabled();
-            await _reporter.Act("開幕スキットを飛ばす", () => PlaytestSkitOps.SkipOpeningSkit(RequiredSkipTimeoutSeconds, GameScreenTimeoutSeconds, _cancellationToken));
+            await _reporter.Act("開幕スキットを飛ばす", () => PlaytestSkitOps.SkipRequiredOpeningSkit(RequiredSkipTimeoutSeconds, GameScreenTimeoutSeconds, _cancellationToken));
         }
 
         private static void EnsureStoryEnabled()

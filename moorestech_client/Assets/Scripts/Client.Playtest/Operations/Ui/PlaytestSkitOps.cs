@@ -17,7 +17,7 @@ namespace Client.Playtest.Operations.Ui
         // Upper bound for the optional skip so worlds without a skit do not stall
         internal const float OptionalSkipTimeoutSeconds = 10f;
 
-        internal static async UniTask SkipOpeningSkit(float skipTimeoutSeconds, float uiStateTimeoutSeconds, CancellationToken cancellationToken)
+        internal static async UniTask SkipRequiredOpeningSkit(float skipTimeoutSeconds, float uiStateTimeoutSeconds, CancellationToken cancellationToken)
         {
             var skitStore = SkitPresentationStateStore.Instance;
             var deadline = Time.realtimeSinceStartup + skipTimeoutSeconds;

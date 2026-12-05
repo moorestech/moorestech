@@ -563,7 +563,7 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 
 ### Task 6: moores-code-review で全ブランチレビュー
 
-レビュー反映後はシェル自己テスト 5 本で、起動中の保存後にも起動引数、ログ、投入本文が起動前の版に揃い、本文を読めない場合は起動しないことを確かめる。Unity はコンパイル後、`--filter-type regex --filter-value '^Client\.Tests\.Playtest\.'` で実行する。起動後のデバッグ値変更、宣言付き起動、EditMode 復帰後の通常起動の拒否条件を `PlaytestBootEnvironmentTest` で検証する。
+レビュー反映後はシェル自己テスト 5 本で、起動中の保存後にも起動引数、ログ、投入本文が起動前の版に揃い、本文を読めない場合は起動しないことを確かめる。クラス形式が元の行番号で投入され、先頭 BOM と単独 CR のシナリオが通り、同じプロジェクトの競合が拒否されることも確認する。Unity はコンパイル後、`--filter-type regex --filter-value '^Client\.Tests\.Playtest\.'` で実行する。起動後のデバッグ値変更、宣言付き起動、EditMode 復帰後の通常起動の拒否条件を `PlaytestBootEnvironmentTest` で検証する。
 
 - [ ] **Step 1:** 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）。Codex ホストでは同スキルの `references/codex-host.md` の runner で実行する。レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 5 の Step 1・Step 4 を反映後のバイナリで回し直してから完了とする。
 
@@ -588,6 +588,8 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 - プレイテストではデバッグシートの SkitPlaySettings を引き継がず、宣言の有無で必ず上書きする。出所: agent前提（ADR 0112 は「宣言したシナリオだけ流す」を決めており、開発者ごとの設定で結果が変わると同じシナリオが環境で割れるため。過去の planner-view-recycle で出なかった件もこの引き継ぎが原因の候補〈推測〉）
 - 抑止の経路（`SkitFireManager.PlaySkit` の早期 return）にログは足さない。出所: agent前提（ゲーム本体を変えない範囲。気づく経路は run-scenario.sh の `== boot play mode (play-story: …) ==` の行と、宣言を忘れたシナリオのスキット開始待ちタイムアウトの Error。EDC 直叩きでは呼ぶ人が bool を明示する）
 - 起動前に一度だけシナリオ本文を取得し、宣言判定・起動引数・ログ・EDC 投入で同じ版を使う。出所: レビュー D1 案A（起動中の保存で選択と本文がずれるため）
+- 同じプロジェクトではランナーをプリフライトから結果の回収・停止まで排他し、要求 ID と再生可否を投入直前に再照合する。元のクラス形式とトップレベル形式はどちらも通常の EDC 入口へ渡し、先頭 BOM と改行を投入前に正規化する。出所: 最終レビュー R2-C1（トップレベル文の追加がクラス形式と元の行番号を壊すため）
+- チュートリアルで必須の開幕スキップを `SkipRequiredOpeningSkit` に集約する。スキップ受理の30秒と画面復帰の15秒は維持し、汎用の旧名は廃止する。出所: 最終レビュー（発火が必須の検証でタイムアウトを曖昧にしないため）
 - 抑止起動の履歴は `SessionState` に保持し、EditMode 復帰で消す。旧 DSL の即時拒否は起動時の選択を使う。出所: レビュー D2 案A（実行中のデバッグ設定変更や通常 PlayMode が拒否条件に影響しないため）
 - 起動入口 2 か所の `AlreadyPlayingReply` 判定は既存の形を保つ。出所: agent前提
 - 既定抑止とストーリー検証用の例外の採択文を、裁定台帳の同じ決定に対応づける。出所: レビュー D3 案A
@@ -597,4 +599,4 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 - 過去の planner-view-recycle でストーリーが出なかった理由は未特定。Task 5 Step 4 の宣言付き 2 本が不安定（スキットが出たり出なかったり）なら、この件（共用 Editor に残る設定など）を疑い bd に記録する
 - 反証検査（2026-12-05）: Critical 1 件（`TrySkip` の手書きスキップループを持つ connect 5 本が Task 3 から漏れ、抑止後 30 秒で落ちる）→ Task 3 の削除対象・分類規則・確認 grep に追加。Warning 2 件（`placement-guided-tutorials.cs` の同じループ→削除対象へ／`SkipOpeningSkitUntilLeftStory` が副作用で Game View を前面化していた→`BringToFront()` を残す規則と Task 5 の確認を追加）。設計判断 0 件。出所: agent前提（ADR 0112 の決定どおりに直すだけ）
 - unityプレイ録画テストを含める（Task 5）。ランタイム挙動（ゲーム初期化時のスキット発火・録画の冒頭）に触れるため。
-- Task 3 の全数確認で `tutorial-opening-log-challenge.cs` も開幕スキットの出現・消失を検証すると確認した（UI testid `blocking-skit`）。5本目の宣言を足し、削除する DSL は `SkipOpeningSkitIfPlaying` に置き換えた。
+- Task 3 の全数確認で `tutorial-opening-log-challenge.cs` も開幕スキットの出現・消失を検証すると確認した（UI testid `blocking-skit`）。5本目の宣言を足した。必須の開幕スキップは `SkipRequiredOpeningSkit` で受理を30秒、ゲーム画面への復帰を15秒まで待つ。

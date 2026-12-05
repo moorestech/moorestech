@@ -122,7 +122,7 @@ namespace Client.Playtest
         // ストーリー抑止時は即時失敗
         // Fails immediately when stories are suppressed
         public async UniTask SkipOpeningSkitIfPlaying() => await _skit.SkipOpeningSkitIfPlaying();
-        public async UniTask SkipOpeningSkit() => await _skit.SkipOpeningSkit();
+        public async UniTask SkipRequiredOpeningSkit() => await _skit.SkipRequiredOpeningSkit();
         public async UniTask ExitToGameScreen() => await _reporter.Act("ゲーム画面へ戻る", PlaytestUiOps.ExitToGameScreen);
         public async UniTask AimAt(Vector3 worldPosition) => await _reporter.Act($"照準: {worldPosition}", () => PlaytestUiOps.AimAtWorldPosition(worldPosition));
         // 指定originに設置されるよう接地面上のフットプリント中心へ照準する（向きはNorth前提）
