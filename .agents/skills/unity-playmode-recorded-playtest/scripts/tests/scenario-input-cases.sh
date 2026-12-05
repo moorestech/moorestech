@@ -90,4 +90,3 @@ if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: scenario read failed"*
     echo "FAIL: missing scenario did not stop before boot: $RUNNER_OUTPUT"
     FAILURES=$((FAILURES + 1))
 fi
-
