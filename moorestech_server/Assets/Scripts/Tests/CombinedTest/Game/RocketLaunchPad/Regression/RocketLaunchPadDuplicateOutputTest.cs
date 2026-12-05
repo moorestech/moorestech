@@ -145,6 +145,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             var pad = RocketLaunchPadTestUtil.PlacePoweredPad(Vector3Int.zero, 100);
             RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.SatellitePayloadId, 1);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 40));
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             var inventory = pad.GetComponent<IOpenableBlockInventoryComponent>();
             Assert.AreEqual(RocketLaunchPadTestUtil.GetLayout(pad).TotalSlotCount, inventory.GetSlotSize());
             Assert.AreEqual(80, inventory.GetItem(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlots[0]).Count);
@@ -172,6 +173,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             inventory.SetItem(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlots[1], ForUnitTestItemId.ComputeDataId, 50);
             RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.SatellitePayloadId, 1);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 40));
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             Assert.AreEqual(ForUnitTestItemId.RocketFuelId, inventory.GetItem(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlots[0]).Id);
             Assert.AreEqual(50, inventory.GetItem(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlots[0]).Count);
             Assert.AreEqual(ForUnitTestItemId.ComputeDataId, inventory.GetItem(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlots[1]).Id);
