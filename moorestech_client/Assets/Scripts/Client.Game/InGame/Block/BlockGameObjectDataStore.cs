@@ -102,7 +102,7 @@ namespace Client.Game.InGame.Block
                 // Delete because the ID is different (also remove from BlockInstanceId dictionary)
                 var oldBlock = _blockObjectsDictionary[blockPosition];
                 ForgetFromIndexes(oldBlock);
-                Destroy(oldBlock.gameObject);
+                oldBlock.DestroyBlock(false).Forget();
                 _blockObjectsDictionary.Remove(blockPosition);
             }
             // 新しいブロックを設置
@@ -134,7 +134,7 @@ namespace Client.Game.InGame.Block
             if (!_blockObjectsDictionary.ContainsKey(blockPosition)) return;
 
             var block = _blockObjectsDictionary[blockPosition];
-            block.DestroyBlock().Forget();
+            block.DestroyBlock(true).Forget();
             ForgetFromIndexes(block);
             _blockObjectsDictionary.Remove(blockPosition);
             OccupancyRevision++;
