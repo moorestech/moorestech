@@ -70,10 +70,14 @@ PREFLIGHT_STATUS=$?
 if [[ "$PREFLIGHT_STATUS" -eq 2 ]]; then exit 2; fi
 if [[ "$PREFLIGHT_STATUS" -ne 0 ]]; then exit 1; fi
 
-# シナリオの宣言を起動コードに反映し、判定結果を記録する
-# Apply the scenario declaration to the boot snippet and log the decision
-BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$SCENARIO_FILE" "$FIXED_WORLD_BOOT") || exit 1
-PLAY_STORY=$(scenario_play_story_literal "$SCENARIO_FILE") || exit 1
+# 起動前に本文を確定し、同じ版の宣言と本文で実行する
+# Capture the scenario before boot so the declaration and injected body use the same version
+SCENARIO_BODY=$(cat "$SCENARIO_FILE") || {
+    echo "NG: scenario read failed: $SCENARIO_FILE" >&2
+    exit 1
+}
+PLAY_STORY=$(scenario_play_story_literal "$SCENARIO_BODY") || exit 1
+BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$PLAY_STORY" "$FIXED_WORLD_BOOT") || exit 1
 echo "== boot play mode (play-story: $PLAY_STORY) =="
 IS_PLAYING=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return UnityEditor.EditorApplication.isPlaying;' | json_get Result)
 if [[ "$IS_PLAYING" == "True" ]]; then
@@ -144,7 +148,7 @@ done
 echo "ready after ~${WAITED}s"
 
 echo "== inject scenario: $SCENARIO_FILE =="
-SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$(cat "$SCENARIO_FILE")")
+SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$SCENARIO_BODY")
 SCENARIO_STATUS=$?
 # コンパイルできないシナリオは1行も実行されていない。検証0件を緑に見せないよう専用の終了コードで止める
 # A scenario that does not compile ran zero lines; stop with a dedicated exit code so zero checks never look green

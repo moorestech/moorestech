@@ -6,11 +6,11 @@ PLAY_STORY_DECLARATION='// playtest-boot: play-story'
 
 csharp_quote() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 
-# 宣言行は末尾の空白と CR を許容する。ファイルの読み取り失敗は grep の診断と終了コードを返す
-# Allow trailing whitespace and CR on the declaration line and propagate grep diagnostics and status on read failure
+# 確定済みの本文を調べる。宣言行は末尾の空白と CR を許容する
+# Check the captured body, allowing trailing whitespace and CR on the declaration line
 scenario_play_story_literal() {
     local declaration_status
-    if grep -E "^${PLAY_STORY_DECLARATION}[[:space:]]*$" -- "$1" >/dev/null; then
+    if grep -E "^${PLAY_STORY_DECLARATION}[[:space:]]*$" <<< "$1" >/dev/null; then
         echo true
     else
         declaration_status=$?
@@ -24,10 +24,9 @@ scenario_play_story_literal() {
 # 固定worldの環境変数は呼び出し側で検証済み
 # The caller has already validated the fixed-world environment variables
 build_boot_code() {
-    local master_dir="$1" scenario_file="$2" fixed_world_boot="$3"
-    local master_literal play_story
+    local master_dir="$1" play_story="$2" fixed_world_boot="$3"
+    local master_literal
     master_literal=$(csharp_quote "$master_dir") || return
-    play_story=$(scenario_play_story_literal "$scenario_file") || return
     if [[ "$fixed_world_boot" == true ]]; then
         local world_literal map_mode_literal
         world_literal=$(csharp_quote "$PLAYTEST_WORLD_DIRECTORY") || return

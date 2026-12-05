@@ -117,7 +117,7 @@ expect_boot() {
     local expected="$1" actual
     run_runner "$WORK_DIR/success.json"
     actual=$(grep -E '^execute-dynamic-code :: using Client.Playtest; return PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG")
-    if [[ "$RUNNER_STATUS" -ne 0 || "$actual" != "execute-dynamic-code :: $expected" ]]; then
+    if [[ "$RUNNER_STATUS" -ne 0 || "$actual" != "execute-dynamic-code :: $expected" || "$RUNNER_OUTPUT" != *"== boot play mode (play-story: $play_story) =="* ]]; then
         printf 'FAIL: boot status=%s\n  expected: %s\n  actual:   %s\n%s\n' "$RUNNER_STATUS" "$expected" "$actual" "$RUNNER_OUTPUT"
         FAILURES=$((FAILURES + 1))
     fi
@@ -131,6 +131,30 @@ for play_story in false true; do
     PLAYTEST_WORLD_DIRECTORY="$WORK_DIR/world" PLAYTEST_MAP_MODE=generated PLAYTEST_SEED=7 \
         expect_boot "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode(\"$WORK_DIR/master\", \"$WORK_DIR/world\", \"generated\", 7, $play_story);"
 done
+
+# 起動時の保存で宣言が変わっても、判定に使った本文を投入する
+# Inject the body used for the decision even if a save during boot changes the declaration
+play_story=false
+printf 'return PlaytestRunner.Run("original", options, async p => {});\n' > "$WORK_DIR/scenario.cs"
+FAKE_ULOOP_SCENARIO_FILE_TO_REWRITE="$WORK_DIR/scenario.cs" \
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, false);"
+if ! grep -Fq 'PlaytestRunner.Run("rewritten"' "$WORK_DIR/scenario.cs" ||
+    ! grep -Fxq 'execute-dynamic-code :: return PlaytestRunner.Run("original", options, async p => {});' "$FAKE_ULOOP_CALL_LOG" ||
+    [[ "$SCENARIO_CALLS" -ne 1 ]]; then
+    echo "FAIL: scenario body changed during boot or the rewrite was not exercised"
+    cat "$FAKE_ULOOP_CALL_LOG"
+    FAILURES=$((FAILURES + 1))
+fi
+
+# 本文を取得できない場合は診断し、PlayMode を起動しない
+# Report an unreadable body without starting PlayMode
+rm "$WORK_DIR/scenario.cs"
+run_runner "$WORK_DIR/success.json"
+if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: scenario read failed"* ]] ||
+    grep -q 'PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG"; then
+    echo "FAIL: missing scenario did not stop before boot: $RUNNER_OUTPUT"
+    FAILURES=$((FAILURES + 1))
+fi
 
 if [[ "$FAILURES" -ne 0 ]]; then
     echo "FAILED: $FAILURES run-scenario checks"

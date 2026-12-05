@@ -28,6 +28,11 @@ case "$COMMAND" in
         elif [[ "$CODE" == *"pong:"* ]]; then echo '{"Success": true, "Result": "pong:False"}'
         elif [[ "$CODE" == *"master-load-ok"* && -n "${FAKE_ULOOP_DRYRUN_RESPONSE:-}" ]]; then cat "$FAKE_ULOOP_DRYRUN_RESPONSE"
         elif [[ "$CODE" == *"PrepareAndEnterPlayMode"* || "$CODE" == *"PrepareWorldAndEnterPlayMode"* ]]; then
+            # 起動中にエディターでシナリオを保存した場合を再現する
+            # Simulate saving the scenario in an editor while boot is in progress
+            if [[ -n "${FAKE_ULOOP_SCENARIO_FILE_TO_REWRITE:-}" ]]; then
+                printf '// playtest-boot: play-story\nreturn PlaytestRunner.Run("rewritten", options, async p => {});\n' > "$FAKE_ULOOP_SCENARIO_FILE_TO_REWRITE" || exit 1
+            fi
             if [[ -n "${FAKE_ULOOP_BOOT_RESPONSE:-}" ]]; then cat "$FAKE_ULOOP_BOOT_RESPONSE"
             else printf '{"Success": true, "Result": "%s"}\n' "$FAKE_SESSION_DIR"; fi
         elif [[ "$CODE" == *"master-load-ok"* ]]; then echo '{"Success": true, "Result": "master-load-ok"}'
