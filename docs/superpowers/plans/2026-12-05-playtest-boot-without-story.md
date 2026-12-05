@@ -517,7 +517,7 @@ git commit -m "使われなくなった開幕スキップの DSL を消し、録
 **Interfaces:**
 - Consumes: Task 1〜4 の全変更
 
-- [ ] **Step 1: 宣言なしのシナリオを録画付きで回す**
+- [x] **Step 1: 宣言なしのシナリオを録画付きで回す**
 
 `scenarios/building/` か `scenarios/connect/` から、Task 3 でスキップ呼び出しを消した短いシナリオを 1 本選び、scratch にコピーして `SetupDebugEnvironment` の**前**に次の 1 行を足す（測定用。コピーだけ変える）:
 
@@ -532,7 +532,7 @@ uloop control-play-mode --project-path ./moorestech_client --action stop
 ```
 Expected: 出力に `== boot play mode (play-story: false) ==`。result.json が `Success: true`、Timeline の `story-probe` 行が `skitMode=none`（または `null`）かつ `ui=GameScreen`。
 
-- [ ] **Step 2: 動画の冒頭を見る**
+- [x] **Step 2: 動画の冒頭を見る**
 
 Run:
 ```bash
@@ -541,27 +541,27 @@ ffmpeg -v error -y -ss 0.5 -i "$R/recording.mp4" -frames:v 1 "$R/frame-0.5s.png"
 ```
 Expected: `frame-0.5s.png` がゲーム画面（ホットバー・キー案内が出ていて、宇宙船・会話ウィンドウ・吹き出しが無い）。画像を開いて目で確かめる。
 
-- [ ] **Step 3: 同じシナリオを録画なしで回す**
+- [x] **Step 3: 同じシナリオを録画なしで回す**
 
 scratch のコピーの `Record = true` を `false` にして Step 1 と同じコマンドで回す。
 Expected: `Success: true`、`story-probe` 行が Step 1 と同じ。
 
-- [ ] **Step 4: 宣言ありのシナリオを録画付きで回す**
+- [x] **Step 4: 宣言ありのシナリオを録画付きで回す**
 
 `scenarios/misc/skit-opening-world-hidden.cs` と `scenarios/uitk/stage2/uitk-hud.cs` を scratch にコピーして回す（コピーは変えない）。
 Expected: 出力に `== boot play mode (play-story: true) ==`、どちらも `Success: true`。
 
-- [ ] **Step 5: Task 3 で書き換えた代表シナリオを回す**
+- [x] **Step 5: Task 3 で書き換えた代表シナリオを回す**
 
 `uitk/stage5/uitk-stage5-compare.cs`・`PlaytestSkitOps.SkipOpeningSkitIfPlaying` の直呼びを消した 1 本・`connect/electric-wire-tool-isolated-place-via-ui.cs`（TrySkip ループを消した 1 本）を、`Record = false` のコピーで回す。`uitk-stage5-compare.cs` は途中で止まらず進むこと（消した関数が持っていた timeScale の復帰待ちが無くても進むか）と、スクショが今のゲーム画面を写していることを開いて確かめる。止まる・古い画を撮るなら、`BringToFront()` の直後に `await p.Until(() => UnityEngine.Time.timeScale > 0f, 10f, "Game View を表へ出して時間が進む");` を足す。
 Expected: 全て `Success: true`（落ちたら Error の先頭行で、ストーリーが出ないことが原因かを確かめ、原因ならそのシナリオを Task 3 の規則で直してコミットする）。
 
-- [ ] **Step 6: 宣言なしで `p.SkipOpeningSkitIfPlaying()` を呼ぶと即座に落ちることを確かめる**
+- [x] **Step 6: 宣言なしで `p.SkipOpeningSkitIfPlaying()` を呼ぶと即座に落ちることを確かめる**
 
 Step 1 の scratch コピーの `SetupDebugEnvironment` の直後に `await p.SkipOpeningSkitIfPlaying();` を足し、`Record = false` で回す。
 Expected: `Success: false`、result.json の `Error` が `InvalidOperationException: この実行はストーリーを流さずに起動している（ADR 0112）…` で始まり、`StartedAt` から `FinishedAt` までが 10 秒の空待ちを含まない（Timeline に「開幕スキットを再生中なら飛ばす」の STEP が出ない）。
 
-- [ ] **Step 7: 結果を記録する**
+- [x] **Step 7: 結果を記録する**
 
 Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` のパスを `bd note moorestech-iu70w "<内容>"` に残す。テストで `Saves/` に作ったワールドがあれば `.agents/skills/unity-playmode-recorded-playtest/scripts/list-work-saves.sh` で探して消す。
 
