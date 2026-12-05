@@ -15,6 +15,7 @@ PROJECT_PATH="${1:?usage: run-scenario.sh <unity-project-path> <scenario.cs> [ma
 SCENARIO_FILE="${2:?scenario .cs file required}"
 source "$SCRIPT_DIR/fixed-world-environment.sh"
 source "$SCRIPT_DIR/edc-client.sh"
+source "$SCRIPT_DIR/boot-code.sh"
 
 # 固定worldの入力契約をmaster解決やpreflightより前に確定する
 # Resolve the fixed-world input contract before master resolution or preflight
@@ -61,8 +62,6 @@ RESULT_TIMEOUT=420
 # Retry count for boot and scenario injection (no outside time limit, see EDC_NO_TIMEOUT_SECONDS)
 EDC_LONG_CALL_ATTEMPTS=8
 
-csharp_quote() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
-
 echo "== preflight =="
 "$SCRIPT_DIR/preflight.sh" "$PROJECT_PATH" "$MASTER_DIR"
 PREFLIGHT_STATUS=$?
@@ -71,7 +70,11 @@ PREFLIGHT_STATUS=$?
 if [[ "$PREFLIGHT_STATUS" -eq 2 ]]; then exit 2; fi
 if [[ "$PREFLIGHT_STATUS" -ne 0 ]]; then exit 1; fi
 
-echo "== boot play mode =="
+# シナリオの宣言を起動コードに反映し、判定結果を記録する
+# Apply the scenario declaration to the boot snippet and log the decision
+BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$SCENARIO_FILE" "$FIXED_WORLD_BOOT") || exit 1
+PLAY_STORY=$(scenario_play_story_literal "$SCENARIO_FILE") || exit 1
+echo "== boot play mode (play-story: $PLAY_STORY) =="
 IS_PLAYING=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return UnityEditor.EditorApplication.isPlaying;' | json_get Result)
 if [[ "$IS_PLAYING" == "True" ]]; then
     # PlayMode中は必ず停止してから正規bootする。汚染セッション（前回クラッシュのNREスパム等）に
@@ -82,17 +85,6 @@ if [[ "$IS_PLAYING" == "True" ]]; then
     echo "play mode already running — stopping for a fresh boot"
     uloop control-play-mode --project-path "$PROJECT_PATH" --action stop >/dev/null 2>&1
     sleep 3
-fi
-# 検証済みの分類だけで固定worldと従来起動を切り替える
-# Switch between fixed-world and legacy boot using only the validated classification
-if [[ "$FIXED_WORLD_BOOT" == true ]]; then
-    MASTER_LITERAL=$(csharp_quote "$MASTER_DIR")
-    WORLD_LITERAL=$(csharp_quote "$PLAYTEST_WORLD_DIRECTORY")
-    MAP_MODE_LITERAL=$(csharp_quote "$PLAYTEST_MAP_MODE")
-    BOOT_CODE="using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode($MASTER_LITERAL, $WORLD_LITERAL, $MAP_MODE_LITERAL, $PLAYTEST_SEED);"
-else
-    MASTER_LITERAL=$(csharp_quote "$MASTER_DIR")
-    BOOT_CODE="using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode($MASTER_LITERAL, true);"
 fi
 SESSION_DIR_BEFORE_BOOT_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return Client.Playtest.Core.PlaytestPaths.SessionDirectory;')
 SESSION_DIR_BEFORE_BOOT_STATUS=$?
