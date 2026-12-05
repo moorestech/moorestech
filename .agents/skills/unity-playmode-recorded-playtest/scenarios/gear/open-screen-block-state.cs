@@ -55,7 +55,6 @@ return PlaytestRunner.Run("open-screen-block-state", new PlaytestRunOptions { Re
     SemanticInput.EnsureDevices();
     foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { SpawnPosition = viewPos });
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     p.HideMapObjects();
     p.Note("準備: 風車とシャフトを置いて石炭を入れる");

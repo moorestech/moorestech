@@ -10,9 +10,6 @@ using VContainer;
 return PlaytestRunner.Run("block-state-tick-bundle", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    // 開幕スキットは画面を塞ぐので先に飛ばす
-    // Skip the opening skit first since it covers the screen
-    await p.SkipOpeningSkit();
 
     // 束イベントの受信回数を数える
     // Count received bundle events

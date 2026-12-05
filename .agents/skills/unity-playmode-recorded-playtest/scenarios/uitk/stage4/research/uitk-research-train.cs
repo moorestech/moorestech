@@ -24,14 +24,9 @@ return PlaytestRunner.Run("uitk-research-train", options, async p =>
     SemanticInput.EnsureDevices();
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
-    // 裏タブの Game View は描画されず timeScale=0 のままスキットの Skip 送りが止まるので表へ出す（前例 uitk-opening-hud）
-    // A Game View behind a tab never renders and skit skip stalls at timeScale=0, so bring it to front (precedent uitk-opening-hud)
     PlaytestGameViewOps.BringToFront();
     await p.Until(() => 0f < Time.timeScale, 10f, "Recorderの初回フレーム取得でtimeScaleが戻る");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    // Game View を表へ出し、Story のままなら飛ばし直して Story を抜ける（回数は Driver が Note に残す）
-    // Bring the Game View front and re-skip while in Story until it leaves (the Driver notes the rounds)
-    await p.SkipOpeningSkitUntilLeftStory();
     await p.ExitToGameScreen();
 
     // 研究素材を渡し、研究ツリーで原始研究1を完了する

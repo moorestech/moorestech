@@ -23,9 +23,6 @@ return PlaytestRunner.Run("gear-chain-pole-via-ui", options, async p =>
     // The camera faces north (+Z), so place the player to the south; stand centered and far enough back for the wide X spread of 5 poles
     p.WarpPlayer(new Vector3(12f, 33.5f, -10f));
 
-    // 開幕スキット(Story)を表示中はホットバー入力が効かないためSkipインテントで飛ばしGameScreenへ抜ける
-    // The opening skit (Story) blocks hotbar input, so skip it via the intent path and reach GameScreen
-    await p.SkipOpeningSkit();
 
     // ポールの建設コストと、延長ごとに消費されるチェーン素材（鉄のワイヤー）の在庫を用意する
     // Stock the pole's construction cost and the chain material (iron wire) consumed by each extension

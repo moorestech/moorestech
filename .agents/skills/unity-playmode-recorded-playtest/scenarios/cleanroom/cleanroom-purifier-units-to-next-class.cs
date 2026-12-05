@@ -39,7 +39,6 @@ InputSystem.EnableDevice(Keyboard.current);
 InputSystem.EnableDevice(Mouse.current);
 return PlaytestRunner.Run("cleanroom-purifier-units-to-next-class", new PlaytestRunOptions { Record = true }, async p =>
 {
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 15f, "GameScreenに到達");
     p.Assert(Keyboard.current.enabled && Mouse.current.enabled && InputSystem.settings.backgroundBehavior == InputSettings.BackgroundBehavior.IgnoreFocus, $"入力環境: キーボードとマウスが有効 (focus={Application.isFocused})");
     await p.SetupFlatGround();

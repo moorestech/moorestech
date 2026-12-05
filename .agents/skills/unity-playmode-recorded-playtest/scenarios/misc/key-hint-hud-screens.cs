@@ -10,7 +10,6 @@ var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("key-hint-hud-screens", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
 
     var control = Object.FindFirstObjectByType<UIStateControl>();
 

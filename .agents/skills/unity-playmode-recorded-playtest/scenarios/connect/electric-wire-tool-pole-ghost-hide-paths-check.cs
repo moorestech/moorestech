@@ -28,13 +28,6 @@ return PlaytestRunner.Run("electric-wire-tool-pole-ghost-hide-paths-check", opti
     p.WarpPlayer(new Vector3(8f, 34f, -6f));
     await p.WaitSeconds(0.5f);
 
-    p.Note("開幕スキットをSkipインテントで飛ばす");
-    var skitStore = Client.Skit.UI.SkitPresentationStateStore.Instance;
-    await p.Until(() =>
-    {
-        var s = skitStore.GetCurrent();
-        return s != null && skitStore.TrySkip(s.SessionId, s.SceneRevision).Ok;
-    }, 30f, "開幕スキットのSkipインテントが受理される");
     await p.WaitUiState(UIStateEnum.GameScreen, 15f);
 
     var wireToolGuid = Guid.Parse("872372d5-2998-4fb7-826c-593ceeafcfb2");

@@ -48,7 +48,6 @@ return PlaytestRunner.Run("blueprint-koujyou2-self-hit", new PlaytestRunOptions 
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     if (mode == "controlled") await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Hotbar.UnlockBlueprint();
 
     // 原本BPを通常のライブラリとビルドメニューに登録する。

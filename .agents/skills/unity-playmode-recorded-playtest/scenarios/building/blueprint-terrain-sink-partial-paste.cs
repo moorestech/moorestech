@@ -46,7 +46,6 @@ return PlaytestRunner.Run("blueprint-terrain-sink-partial-paste", options, async
     deck.AddComponent<Client.Game.InGame.BlockSystem.GroundGameObject>();
     deck.layer = Client.Common.LayerConst.GroundLayer;
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { CreateFlatGround = false, SpawnPosition = new Vector3(5f, 161.5f, -4f) });
-    await p.SkipOpeningSkitIfPlaying();
     await p.Hotbar.UnlockBlueprint();
     const string Belt = "鉄の歯車ベルトコンベア";
     const string Splitter = "鉄の歯車ベルトコンベア分岐機";

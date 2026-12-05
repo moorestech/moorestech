@@ -28,7 +28,6 @@ if (!Keyboard.current.enabled || !Mouse.current.enabled || Vector2.Distance(Mous
 return PlaytestRunner.Run("build-preview-radius", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
 
     // サーバー直置きなので足場外でもよい。プレイヤーは足場内に立つ
     // Server-direct placement needs no floor; the player stays on the floor

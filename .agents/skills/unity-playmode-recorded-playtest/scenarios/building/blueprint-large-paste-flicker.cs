@@ -38,7 +38,6 @@ return PlaytestRunner.Run("blueprint-large-paste-flicker", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Hotbar.UnlockBlueprint();
     await p.UnlockBlock("木のチェスト");
 

@@ -48,10 +48,7 @@ return PlaytestRunner.Run("uitk-notification-keyhint-overlap", options, async p 
     // Restore the language and resolution even when an Assert fails midway
     try
     {
-        await p.SkipOpeningSkitIfPlaying();
         await p.ExitToGameScreen();
-        var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-        await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
         Object.FindFirstObjectByType<PlaytestOverlayView>().enabled = false;
         foreach (var (width, height) in new[] { (1280, 720), (2560, 1080) }) await Shoot(width, height);
     }

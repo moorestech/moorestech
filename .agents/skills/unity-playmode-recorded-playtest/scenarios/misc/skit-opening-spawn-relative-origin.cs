@@ -3,6 +3,9 @@ using Game.Context;
 // ワールドへ配置されること(ADR 0029)を、生成マップ上で実走検証する
 // Verify at runtime, on a generated map, that the opening skit's environment and camera
 // are placed relative to the spawn point (ADR 0029)
+// 開幕スキットの自動発火を確かめるので、ストーリーを流して起動する（run-scenario.sh が起動前に読む）
+// This checks the auto-fired opening skit, so boot with stories playing (run-scenario.sh reads this before boot)
+// playtest-boot: play-story
 using Client.Playtest;
 using Client.Skit.Skit;
 using Client.Skit.UI;
@@ -15,8 +18,6 @@ return PlaytestRunner.Run("skit-opening-spawn-relative-origin", options, async p
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
 
-    // 検証対象が開幕スキットの座標そのものなのでSkipOpeningSkitは呼ばない
-    // The opening skit's own coordinates are under test, so SkipOpeningSkit is deliberately not called
     p.Note("開幕スキットが再生されるのを待つ");
 
     var skitStore = SkitPresentationStateStore.Instance;

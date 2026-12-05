@@ -21,11 +21,8 @@ var options = new PlaytestRunOptions { Record = true };
 
 return PlaytestRunner.Run("vein-hand-mining-smoke", options, async p =>
 {
-    // 実ワールドのまま環境を整え、開幕スキットを飛ばしてゲーム画面へ戻す（前例 quality-fps-measure と同じ DSL）
-    // Set up on the real world, skip the opening skit and return to the game screen (same DSL as quality-fps-measure)
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { CreateFlatGround = false });
     await PlaytestUiOps.PrepareBackgroundInputAndWaitEnabled(p);
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 鉱脈の種類と露頭の件数はマスタとワールド生成で変わるので固定値にせず、マスタの全鉱脈が露頭を解決し露頭が生成されたことを見る（件数は記録する）

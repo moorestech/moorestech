@@ -22,7 +22,6 @@ return PlaytestRunner.Run("placement-reason-tooltip", options, async p =>
     // 素材不足行を検証するため無料設置はオフにする
     // Free placement is off so that the material-shortage line can be produced
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { FreeBlockPlacement = false, SpawnPosition = new Vector3(0, 33.5f, -8f) });
-    await p.SkipOpeningSkit();
 
     // 電線の自動接続は接続ツールの解放状態を見るため、電柱プレビューより前に解放しておく
     // Auto-wiring consults the connect tool's unlock state, so unlock it before any pole preview

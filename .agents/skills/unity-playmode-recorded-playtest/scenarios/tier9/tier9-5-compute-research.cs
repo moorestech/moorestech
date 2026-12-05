@@ -34,7 +34,6 @@ var qualityLv2Research = Guid.Parse("01a173a4-cfe2-769c-9b35-eabb655f9a8f"); // 
 return PlaytestRunner.Run("tier9-5-compute-research", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形(メサ・岩)が工作装置の手前に湧いて照準と画面を塞ぐので、地形の表示と生成を止める
     // Terrain (mesas, rocks) spawns in front of the workshop and blocks aim and view, so stop its display and spawning

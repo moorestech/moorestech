@@ -27,7 +27,6 @@ return PlaytestRunner.Run("uitk-worldpin-layer-compare", new PlaytestRunOptions 
     SemanticInput.EnsureDevices();
     foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     Localize.TrySetChosenLanguage("japanese");
     // 地形（岩など）が照準を奪うので uitk-machine-ui と同じく地形の表示を止める

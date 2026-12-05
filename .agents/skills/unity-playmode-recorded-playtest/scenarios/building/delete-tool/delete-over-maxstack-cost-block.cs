@@ -14,7 +14,6 @@ using UnityEngine.InputSystem;
 return PlaytestRunner.Run("delete-over-maxstack-cost-block", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
     await PlaytestUiOps.PrepareBackgroundInputAndWaitEnabled(p);
     p.HideMapObjects();
 

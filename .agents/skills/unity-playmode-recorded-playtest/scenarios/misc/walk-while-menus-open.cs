@@ -19,7 +19,6 @@ var ovenModelCenterOffset = new Vector3(1.5f, 1f, 1.5f);
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("walk-while-menus-open", options, async p =>
 {
-    await p.SkipOpeningSkit();
     await p.SetupFlatGround();
     GameObject.Find(flatGroundObjectName).transform.position = new Vector3(0f, testFieldTopY - 2f, 0f);
     p.WarpPlayer(new Vector3(0f, testFieldTopY + 1f, 0f));

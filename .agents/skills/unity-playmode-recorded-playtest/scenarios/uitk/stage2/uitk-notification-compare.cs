@@ -27,7 +27,6 @@ var options = new PlaytestRunOptions { Record = false };
 return PlaytestRunner.Run("uitk-notification-compare", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 参照の元データ（W/e2e/mock-host/topics/topicControls.ts の通知の 4 つ）と同じ順・同じ中身。研究完了はアイテム 1 のアイコン付き

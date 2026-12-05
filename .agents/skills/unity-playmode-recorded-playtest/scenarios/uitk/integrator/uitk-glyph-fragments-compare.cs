@@ -37,7 +37,6 @@ return PlaytestRunner.Run("uitk-glyph-fragments-compare", options, async p =>
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     Localize.TrySetChosenLanguage("japanese");
     await p.WaitSeconds(6f);

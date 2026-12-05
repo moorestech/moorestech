@@ -18,7 +18,6 @@ using VContainer;
 return PlaytestRunner.Run("delete-ctrl-deselect-and-hold-tiers", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkit();
     // 既存地形がカメラを覆わない上空へ足場とfixtureを揃える
     // Align the scaffold and fixture above terrain that would occlude the camera
     PlaytestSetup.CreateFlatGround().transform.position = new Vector3(0f, 198f, 0f);

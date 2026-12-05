@@ -24,7 +24,6 @@ var semiconductorResearch = Guid.Parse("019e3ad9-46e2-73fd-9555-8c1d0245d26d");
 return PlaytestRunner.Run("cleanroom-v2", options, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     p.WarpPlayer(new Vector3(3f, 33.5f, -5f));
     await p.RunOnServer("半導体製造の研究を前提ごと完了扱いにする", () => ServerContext.GetService<IResearchDataStore>().LoadResearchData(new ResearchSaveJsonObject { CompletedResearchGuids = WithPrerequisites(semiconductorResearch).Select(g => g.ToString()).ToList() }));

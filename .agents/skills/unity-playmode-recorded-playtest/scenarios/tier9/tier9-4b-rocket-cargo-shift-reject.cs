@@ -40,7 +40,6 @@ return PlaytestRunner.Run("tier9-4b-rocket-cargo-shift-reject", new PlaytestRunO
     // Let the virtual devices and the key release settle in the input system before any operation
     await UniTask.DelayFrame(3);
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen に戻った");
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
 

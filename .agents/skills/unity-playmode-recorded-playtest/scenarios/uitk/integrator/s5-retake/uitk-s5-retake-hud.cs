@@ -39,12 +39,9 @@ return PlaytestRunner.Run("uitk-s5-retake-hud", options, async p =>
     SemanticInput.EnsureDevices();
     foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     var languageBefore = Localize.GetCurrentLanguageCode();
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "撮影の言語 japanese を当てられる");
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     var overlay = Object.FindFirstObjectByType<PlaytestOverlayView>();
     overlay.enabled = false;
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;

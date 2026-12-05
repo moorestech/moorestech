@@ -38,7 +38,6 @@ return PlaytestRunner.Run("terrain-sink-normal-and-belt-via-ui", options, async 
     // Register the element query handler first so the tooltip's UITK rendering can be checked
     Client.Playtest.UiElements.PlaytestUiLocatorSession.Start();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var heightOffset = resolver.Resolve<PlacementHeightOffset>();
     var tooltip = resolver.Resolve<IMouseCursorTooltip>();

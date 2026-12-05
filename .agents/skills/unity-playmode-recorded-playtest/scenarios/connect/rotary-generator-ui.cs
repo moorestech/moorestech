@@ -15,7 +15,6 @@ using Client.Playtest.Operations;
 using Client.Playtest.UiElements;
 using Client.Common;
 using Core.Master;
-using Core.Update;
 using Cysharp.Threading.Tasks;
 using Game.Block.Blocks.Gear;
 using Game.Block.Blocks.GearToElectric;
@@ -38,11 +37,7 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     var largeSecond = new Vector3Int(4, 32, 8);
     var generatorPos = new Vector3Int(2, 32, 11);
     var minerPos = new Vector3Int(8, 32, 11);
-    // 平地と実プレイ視点を作り、開幕の入力遮断を解除する
-    // Create flat ground and the gameplay view, then clear the opening input gate
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    if (p.CurrentUiState == UIStateEnum.GameScreen) p.Note("開幕スキットは再生されず、既にゲーム画面にいる");
-    else await p.SkipOpeningSkit();
     InputSystem.AddDevice<Keyboard>();
     InputSystem.AddDevice<Mouse>();
     p.Note("専用仮想キーボードとマウスで実プレイ入力を送る");
@@ -60,8 +55,6 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     await p.Screenshot("rotary-generator-stopped");
     await p.ClickUi("block-inventory-close");
     await p.WaitUiState(UIStateEnum.GameScreen, 10f);
-    // 蒸気機関から二段の20対10歯噛合で40 RPMへ増速する
-    // Increase steam-engine speed to 40 RPM through two 20-to-10 tooth meshes
     p.Note("蒸気機関と二段増速歯車を直設置し、歯車網の連結を確認する");
     await p.PlaceBlockDirect("蒸気機関", steamPos, BlockDirection.North);
     await p.WaitSeconds(0.5f);
@@ -86,8 +79,6 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     var steamSupply = RefillSteamEveryTick();
     await p.Until(() => GeneratorRpm() >= 40f && ServerDetail().GenerationState == GearToElectricGenerationState.Idle, 90f, "40 RPM以上で需要なし待機");
     p.Assert(!fluid.IsPipeDisconnected, "蒸気補給が継続している");
-    // 実際のホットバーと電線ツールのクリック操作で需要を接続する
-    // Connect demand with the real hotbar and wire-tool click path
     p.Note("電気採掘機を設置し、電線ツールで発電機へ結線する");
     var minerBlock = await p.PlaceBlockDirect("電気採掘機", minerPos, BlockDirection.North);
     var minerObject = await p.WaitBlockGameObject(minerPos);
@@ -127,8 +118,6 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     await p.UntilUiElement("gear-to-electric-section", 15f);
     await VerifyPanel("発電中", true);
     await p.Screenshot("rotary-generator-generating");
-    // 需要を除いた次の電力tickで供給量がゼロへ戻ることを確認する
-    // Verify supply returns to zero on an electric tick after demand removal
     p.Note("採掘機を外し、開いたパネルが待機中と供給0へ同期することを確認する");
     p.Assert(await p.RemoveBlock(minerPos), "電力需要を撤去した");
     await p.Until(() => Detail().GenerationState == GearToElectricGenerationState.Idle &&

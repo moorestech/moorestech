@@ -28,9 +28,6 @@ var ovenModelCenterOffset = new Vector3(1.5f, 1f, 1.5f); // 原点(南西角)か
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("interact-key-unification", options, async p =>
 {
-    // 開幕スキットは全UI入力を塞ぐため、再生されていれば飛ばしてからGameScreen到達を待つ
-    // The opening skit blocks every UI input, so skip it when it plays and then wait for the game screen
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 15f, "GameScreenに到達");
 
     #region フェーズ1: 小石をF単押しで拾う / Phase 1: tap F to pick up a pebble

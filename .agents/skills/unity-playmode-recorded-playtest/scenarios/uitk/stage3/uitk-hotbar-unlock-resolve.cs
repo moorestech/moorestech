@@ -37,7 +37,6 @@ return PlaytestRunner.Run("uitk-hotbar-unlock-resolve", options, async p =>
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var hotbar = resolver.Resolve<ClientHotbarDatastore>();

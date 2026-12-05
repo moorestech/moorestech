@@ -19,7 +19,6 @@ return PlaytestRunner.Run("feedback-report-labels", new PlaytestRunOptions { Rec
     InputSystem.EnableDevice(Mouse.current);
     InputSystem.EnableDevice(Keyboard.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     p.Note("ポーズの報告画面で感想を選ぶ");
     // 文言検証の前提として既存の画面遷移窓口からポーズへ入る

@@ -36,18 +36,7 @@ return PlaytestRunner.Run("uitk-nested-pause-skit", options, async p =>
     var skitState = (SkitState)dictionary.GetState(UIStateEnum.Story);
     bool MenuOpen() => skitState.SubState == NestedPauseSubStateEnum.PauseMenuScreen;
 
-    // 自動再生中の開幕スキットを先に終わらせる。並走させると古い方の後片付けが再生中の印を下ろしゲーム画面へ戻る
-    // Finish the auto-played opening skit first; running two at once lets the old one's cleanup clear the playing flag and drop to the game screen
-    await p.SkipOpeningSkitIfPlaying();
-    p.Note($"飛ばした直後 timeScale={Time.timeScale} 再生中={skitManager.IsPlayingSkit} UI={p.CurrentUiState}");
-    await p.Until(() => !skitManager.IsPlayingSkit && p.CurrentUiState == UIStateEnum.GameScreen, 60f, "開幕スキットが終わりゲーム画面");
-    // 開幕チャレンジは続けて背景スキットを流し、その終了処理(End)が再生中スキットの送り待ちを取り消すので、終わるまで待つ
-    // The opening challenge chains a background skit whose End() cancels a running skit's advance wait, so wait for it to finish
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.WaitSeconds(1f);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit && !skitManager.IsPlayingSkit, 120f, "背景スキットも終わる");
 
-    // 開幕スキットを直接起動する
     // Start the opening skit directly
     p.Note("開幕スキットを起動する");
     skitManager.StartSkit("Vanilla/Skit/skits/100_start_game").Forget();

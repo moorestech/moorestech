@@ -38,7 +38,6 @@ return PlaytestRunner.Run("uitk-c2b-ime-mac", options, async p =>
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 日本語の表示でバグ報告を開く（Web の 1-bug-report.png と同じ状態）

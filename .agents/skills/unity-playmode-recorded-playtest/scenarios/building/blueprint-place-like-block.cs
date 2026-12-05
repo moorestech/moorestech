@@ -39,7 +39,6 @@ return PlaytestRunner.Run("blueprint-place-like-block", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Hotbar.UnlockBlueprint();
     await p.Hotbar.UnlockConnectTool("電線");
     await p.UnlockBlock("電柱");

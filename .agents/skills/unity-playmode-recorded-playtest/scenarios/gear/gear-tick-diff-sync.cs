@@ -47,7 +47,6 @@ return PlaytestRunner.Run("gear-tick-diff-sync", new PlaytestRunOptions { Record
     SemanticInput.EnsureDevices();
     foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig { SpawnPosition = viewPos });
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     p.HideMapObjects();
 

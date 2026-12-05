@@ -39,7 +39,6 @@ return PlaytestRunner.Run("uitk-hotbar-and-bp-modal", options, async p =>
     // 2. 木のチェスト・石窯を割り当て、列と枠 0 の埋まりを見る
     // 2. Assign the wooden chest and stone oven; check the row and slot 0 is filled
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await p.Hotbar.AssignHotbar(0, "木のチェスト");
     await p.Hotbar.AssignHotbar(1, "石窯");

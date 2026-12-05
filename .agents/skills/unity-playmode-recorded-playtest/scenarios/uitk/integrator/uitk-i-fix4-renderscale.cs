@@ -13,7 +13,6 @@ var options = new PlaytestRunOptions { Record = false };
 return PlaytestRunner.Run("uitk-i-fix4-renderscale", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await UniTask.DelayFrame(30);
     var document = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None).First(d => d.panelSettings != null && d.panelSettings.name.StartsWith("GameUiPanelSettings"));

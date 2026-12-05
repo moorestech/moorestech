@@ -46,9 +46,6 @@ return PlaytestRunner.Run("electric-wire-tool-extend-chain-via-ui", options, asy
     // The camera faces north (+Z), so put the player south and the poles ahead (higher Z)
     p.WarpPlayer(new Vector3(8f, 34f, -6f));
     await p.WaitSeconds(0.5f);
-    // 開幕スキットを飛ばしGameScreenへ抜ける
-    // Skip the opening skit and reach GameScreen
-    await p.SkipOpeningSkitIfPlaying();
     await p.WaitUiState(UIStateEnum.GameScreen, 15f);
     // 電柱の解放・建設コストと、電線ツールの解放・消費素材(銅のワイヤー)を用意する
     // Prepare pole unlock/cost and the wire tool unlock plus its material (銅のワイヤー)

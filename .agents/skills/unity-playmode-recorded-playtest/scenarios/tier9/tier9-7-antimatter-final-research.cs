@@ -35,7 +35,6 @@ var deuteriumGuid = Guid.Parse("01a167e9-21b2-7bb0-b6a3-0f17d349704e");
 return PlaytestRunner.Run("tier9-7-antimatter-final-research", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形(メサ・岩)が機械の手前に湧いて照準と画面を塞ぐので、地形の表示と生成を止める
     // Terrain (mesas, rocks) spawns in front of the machines and blocks aim and view, so stop its display and spawning

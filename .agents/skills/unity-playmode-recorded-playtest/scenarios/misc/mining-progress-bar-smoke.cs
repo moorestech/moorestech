@@ -16,9 +16,6 @@ var stoneVeinGuid = new Guid("735633b7-7aac-4fb8-8b42-022f6bfb9e53");
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("mining-progress-bar-smoke", options, async p =>
 {
-    // 開幕スキットは全UI入力を塞ぐため、再生されていれば飛ばす
-    // The opening skit blocks every UI input, so skip it when it plays
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 20f, "GameScreenに到達");
 
     p.Note("石の斧を装備枠1に装着する");

@@ -55,15 +55,9 @@ return PlaytestRunner.Run("uitk-stage5-compare", options, async p =>
     p.Assert(!(await PlaytestUiElementOps.FindUi("event-language-gate")).IsFound, "選択の後はゲートが無い");
     p.Assert(Localize.GetCurrentLanguageCode() == "japanese", "日本語で始まる");
 
-    // 3. ゲーム画面へ進み、参照に無い背景スキットの字幕とチュートリアルの枠を消す（前例 uitk-challenge-list）
-    // 3. Reach the game screen and drop the background-skit subtitle and tutorial outlines absent from the reference (precedent uitk-challenge-list)
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    // Game View を表へ出し、Story のままなら飛ばし直して Story を抜ける（回数は Driver が Note に残す）
-    // Bring the Game View front and re-skip while in Story until it leaves (the Driver notes the rounds)
-    await p.SkipOpeningSkitUntilLeftStory();
+    PlaytestGameViewOps.BringToFront();
     await p.ExitToGameScreen();
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     foreach (var challenge in MasterHolder.ChallengeMaster.ChallengeCategoryMasterElements.SelectMany(c => c.Challenges)) TutorialPresentationStateStore.Instance.EndSession(challenge.ChallengeGuid);
 
     // 4. T でチャレンジ一覧を開き、中央寄せの動きが止まってから撮る

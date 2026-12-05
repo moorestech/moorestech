@@ -36,7 +36,6 @@ return PlaytestRunner.Run("uitk-tutorial-cues", options, async p =>
     InputSystem.EnableDevice(Mouse.current);
 
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     var root = GameUiRoot.Instance.GetRootElement();
     p.Assert(root.Q("tutorial-overlay") != null && root.Q("key-control-hint-hud") != null && root.Q("world-pin-overlay") != null, "Tutorial の 3 画面が DI で組まれて木に載っている");

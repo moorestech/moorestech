@@ -25,7 +25,6 @@ return PlaytestRunner.Run("uitk-challenge-hud-resident", new PlaytestRunOptions 
     // 木のチェストは研究で解放されるので無料設置（全解放）の足場で始める（前例 uitk-mode-hud-and-tooltip）
     // The wooden chest is research-locked, so start on the free-placement scaffold (precedent uitk-mode-hud-and-tooltip)
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await p.Hotbar.AssignHotbar(0, "木のチェスト");
     var root = GameUiRoot.Instance.GetRootElement();

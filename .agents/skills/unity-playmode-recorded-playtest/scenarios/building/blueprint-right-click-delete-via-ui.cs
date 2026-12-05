@@ -32,7 +32,6 @@ return PlaytestRunner.Run("blueprint-right-click-delete-via-ui", options, async 
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var library = resolver.Resolve<ClientBlueprintLibrary>();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
 
     // 2. 木のチェストを置き、BP コピーで範囲を打って BP『delbp』を作る（前例 uitk-hotbar-and-bp-modal の手順 6）

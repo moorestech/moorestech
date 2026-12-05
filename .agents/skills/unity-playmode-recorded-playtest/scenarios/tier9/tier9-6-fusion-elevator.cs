@@ -29,13 +29,11 @@ using Mooresmaster.Model.BlocksModule;
 using Server.Protocol.PacketResponse.Util.ElectricWire.Connection;
 using UnityEngine;
 using UnityEngine.InputSystem;
-
 var research = new[] { "01a16291-4094-7369-a87f-5dfe2197d25e", "019e3af0-297f-726e-8a02-0a8518124e6d" }.Select(Guid.Parse).ToArray(); // 軌道エレベーターの建設・核融合炉
 var (reactorPos, elevatorPos) = (new Vector3Int(-20, 32, 0), new Vector3Int(2, 32, 0));
 return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形(メサ・岩)が炉と拠点の手前に湧いて照準と画面を塞ぐので、地形の表示と生成を止める
     // Terrain (mesas, rocks) spawns in front of the reactor and base and blocks aim and view, so stop its display and spawning
@@ -46,7 +44,6 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     var (payloadGuid, computeDataId) = (Guid.Parse("f6dd7835-0845-4877-87d0-b719d037ae7d"), PlaytestItemOps.ResolveItemId("計算データ")); // ICチップLv1
     var baseParam = (SpaceElevatorBaseBlockParam)MasterHolder.BlockMaster.Blocks.Data.Single(block => block.Name == "宇宙エレベーター拠点").BlockParam;
     var (payloadId, countPerClimb) = (MasterHolder.ItemMaster.GetItemId(payloadGuid), baseParam.CarriedPayloads.Single(x => x.PayloadItemGuid == payloadGuid).CountPerClimb);
-
     // 軌道エレベーターの建設と核融合炉を前提ごと完了扱いにし、拠点が研究から解放されたことを確かめる
     // Mark orbital elevator construction and fusion reactor done with prerequisites, then confirm the base is unlocked by research
     await p.RunOnServer("軌道エレベーターの建設と核融合炉を前提ごと完了扱いにする", () => ServerContext.GetService<IResearchDataStore>().LoadResearchData(new ResearchSaveJsonObject { CompletedResearchGuids = WithPrerequisites(research).Select(g => g.ToString()).ToList() }));
@@ -54,7 +51,6 @@ return PlaytestRunner.Run("tier9-6-fusion-elevator", new PlaytestRunOptions { Re
     var baseUnlocked = false;
     await p.RunOnServer("サーバーの判定結果を読む", () => baseUnlocked = ServerContext.GetService<IGameUnlockStateDataController>().BlockUnlockStateInfos[Guid.Parse("01a162aa-cec0-738c-93c5-f58adc87fa7f")].IsUnlocked);
     p.Assert(baseUnlocked, "軌道エレベーターの建設で拠点が解放された");
-
     // 核融合炉に重水素を入れて開き、稼働表示と燃料タンクを確かめる
     // Fuel the fusion reactor with deuterium, open it and check the operating display and fuel tank
     p.Note("核融合炉に重水素を入れて開き、発電の稼働表示と燃料タンクが出ることを確かめる");

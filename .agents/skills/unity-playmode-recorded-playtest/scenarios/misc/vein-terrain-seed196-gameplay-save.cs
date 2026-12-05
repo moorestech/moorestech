@@ -37,7 +37,6 @@ var options = new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 3
 return PlaytestRunner.Run("vein-terrain-seed196-gameplay-save", options, async p =>
 {
     await BringGameViewToFront();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen, 20f, "GameScreenに到達");
     var inputSettings = InputSystem.settings;
     var (savedBackground, savedEditorInput) = (inputSettings.backgroundBehavior, inputSettings.editorInputBehaviorInPlayMode);

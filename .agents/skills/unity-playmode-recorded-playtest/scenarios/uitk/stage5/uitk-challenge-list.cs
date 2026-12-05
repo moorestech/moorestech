@@ -31,14 +31,9 @@ return PlaytestRunner.Run("uitk-challenge-list", new PlaytestRunOptions { Record
     InputSystem.EnableDevice(Keyboard.current);
     InputSystem.EnableDevice(Mouse.current);
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
-    // 参照は日本語で撮るので言語を固定し、参照に無い背景スキットの字幕が消えるまで待つ（前例 uitk-stage2-compare）
-    // References are in Japanese, so pin the language and wait out the background skit subtitle absent from them (precedent uitk-stage2-compare)
     Localize.TrySetChosenLanguage("japanese");
     p.Assert(Localize.GetCurrentLanguageCode() == "japanese", "言語が日本語");
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     var root = GameUiRoot.Instance.GetRootElement();
 
     // 解放済みの先頭カテゴリと、マスタの順で最初の進行中を源から引く（Web の categories[0] と findChallengeInitialFocusNode）

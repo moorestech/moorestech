@@ -36,13 +36,11 @@ inputSettings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorI
 InputSystem.EnableDevice(Mouse.current);
 InputSystem.EnableDevice(Keyboard.current);
 var control = ClientDIContext.DIContainer.DIContainerResolver.Resolve<UIStateControl>();
-// 開幕スキットの開始が遅れることがあるため、ゲーム画面に着くまで飛ばしを繰り返す
-// The opening skit may start late, so keep skipping until the game screen is reached
-var skitDeadline = Time.realtimeSinceStartup + 60f;
+var gameScreenDeadline = Time.realtimeSinceStartup + 60f;
 while (control.CurrentState != UIStateEnum.GameScreen)
 {
-    if (skitDeadline < Time.realtimeSinceStartup) throw new System.Exception("ゲーム画面に着きません: " + control.CurrentState);
-    await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitIfPlaying(3f);
+    if (gameScreenDeadline < Time.realtimeSinceStartup) throw new System.Exception("ゲーム画面に着きません: " + control.CurrentState);
+    await UniTask.DelayFrame(1);
 }
 await Client.Playtest.Input.SemanticInput.TapKey(Key.Escape);
 await UniTask.DelayFrame(5);
@@ -61,7 +59,6 @@ return PlaytestRunner.Run("unsent-report-export", new PlaytestRunOptions { Recor
     dock.GetType().GetProperty("selected", flags).SetValue(dock, panes.IndexOf(gameView));
     await p.Until(() => Time.timeScale > 0f, 15f, "録画開始後のゲーム進行");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Screenshot("01-gameplay");
 
     // プレイヤーと同じくEscapeでポーズし、日本語表示にしてバグ報告画面を開く

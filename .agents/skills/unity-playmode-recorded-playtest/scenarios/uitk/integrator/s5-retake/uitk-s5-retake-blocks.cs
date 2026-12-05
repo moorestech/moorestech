@@ -36,14 +36,11 @@ return PlaytestRunner.Run("uitk-s5-retake-blocks", new PlaytestRunOptions { Reco
     var shotPrefix = "uitk";
     await PlaytestUiOps.PrepareBackgroundInputAndWaitEnabled(p);
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
     var languageBefore = Localize.GetCurrentLanguageCode();
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "撮影の言語 japanese を当てられる");
-    var backgroundSkit = UnityEngine.Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     foreach (var challenge in MasterHolder.ChallengeMaster.ChallengeCategoryMasterElements.SelectMany(c => c.Challenges)) TutorialPresentationStateStore.Instance.EndSession(challenge.ChallengeGuid);
     var overlay = UnityEngine.Object.FindFirstObjectByType<PlaytestOverlayView>();
     overlay.enabled = false;

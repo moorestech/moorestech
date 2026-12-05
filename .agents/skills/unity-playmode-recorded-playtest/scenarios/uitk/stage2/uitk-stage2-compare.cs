@@ -41,12 +41,7 @@ return PlaytestRunner.Run("uitk-stage2-compare", options, async p =>
     // References are in Japanese; another scenario (uitk-notification-compare) leaves the Editor in English, so pin it before shooting
     Localize.TrySetChosenLanguage("japanese");
     p.Assert(Localize.GetCurrentLanguageCode() == "japanese", "言語が日本語");
-    // 開幕スキットと背景スキットを抜け、参照に無い操作オーバーレイを切る（前例 uitk-skit-compare）
-    // Leave the opening and background skits and turn off the operation overlay absent from the references (precedent uitk-skit-compare)
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     Object.FindFirstObjectByType<PlaytestOverlayView>().enabled = false;
     await p.Hotbar.UnlockConnectTool("電線");
     await p.Until(() => Camera.main != null, 10f, "MainCameraの起動");

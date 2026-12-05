@@ -1,5 +1,8 @@
 // 常駐 HUD（S2-hud）: ゲーム画面の HUD・採掘進捗・インベントリとポーズの幕を UITK で出して録画する
 // Resident HUDs (S2-hud): show the game-screen HUDs, mining progress and the inventory and pause backdrops in UITK and record them
+// 開幕スキットの自動発火を確かめるので、ストーリーを流して起動する（run-scenario.sh が起動前に読む）
+// This checks the auto-fired opening skit, so boot with stories playing (run-scenario.sh reads this before boot)
+// playtest-boot: play-story
 using System;
 using System.Collections.Generic;
 using System.Linq;

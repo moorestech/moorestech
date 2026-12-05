@@ -33,15 +33,6 @@ return PlaytestRunner.Run("uitk-skit", options, async p =>
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
     var store = SkitPresentationStateStore.Instance;
     var skitManager = Object.FindFirstObjectByType<Client.Game.Skit.SkitManager>(FindObjectsInactive.Include);
-    var backgroundSkit = Object.FindFirstObjectByType<Client.Game.InGame.BackgroundSkit.BackgroundSkitManager>(FindObjectsInactive.Include);
-
-    // 開幕スキットと続く背景スキットを終わらせてから直接起動する（xcvd の回避。uitk-nested-pause-skit と同じ）
-    // Finish the opening skit and the background skit that follows before starting one directly (xcvd workaround, same as uitk-nested-pause-skit)
-    await p.SkipOpeningSkitIfPlaying();
-    p.Note($"飛ばした直後 timeScale={Time.timeScale} 再生中={skitManager.IsPlayingSkit} UI={p.CurrentUiState}");
-    await p.Until(() => !skitManager.IsPlayingSkit && p.CurrentUiState == UIStateEnum.GameScreen, 60f, "開幕スキットが終わりゲーム画面");
-    await p.WaitSeconds(1f);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit && !skitManager.IsPlayingSkit, 120f, "背景スキットも終わる");
 
     p.Note("開幕スキットを直接起動する");
     skitManager.StartSkit("Vanilla/Skit/skits/100_start_game").Forget();

@@ -4,7 +4,6 @@
 // Uses only APIs that compile on both branches (only testids present on both: main-slot, pause-menu-open-*)
 using System;
 using System.Reflection;
-using Client.Game.InGame.BackgroundSkit;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
 using Client.Playtest;
@@ -28,11 +27,8 @@ return PlaytestRunner.Run("pv-menus", options, async p =>
     p.Assert(Localize.TrySetChosenLanguage("japanese"), "言語 japanese を当てられる");
     await SetResolution720();
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.ExitToGameScreen();
     p.HideMapObjects();
-    var backgroundSkit = Object.FindFirstObjectByType<BackgroundSkitManager>(FindObjectsInactive.Include);
-    await p.Until(() => !backgroundSkit.IsPlayingSkit, 120f, "背景スキットが終わる");
     await p.WaitSeconds(2f);
     // 2. 持ち物に 3 種を入れて開く（参照の持ち物の形に近い数）
     // 2. Put three kinds into the inventory and open it

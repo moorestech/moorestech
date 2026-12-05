@@ -38,7 +38,6 @@ var speedOnlyMachineRecipe = Guid.Parse("01a167f3-bd8b-7732-badd-8c1a011f7c26");
 return PlaytestRunner.Run("quality-research-unlocks-items", new PlaytestRunOptions { Record = true, ScenarioTimeoutSeconds = 120f }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
 
     // 前提の閉包に速度モジュールの研究が入らないことを先に確かめる（入ると速度側の解放で通ってしまう）

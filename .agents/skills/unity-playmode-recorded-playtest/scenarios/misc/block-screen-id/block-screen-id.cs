@@ -29,7 +29,6 @@ return PlaytestRunner.Run("block-screen-id", new PlaytestRunOptions { Record = t
     // 足場上に対象を一つずつ置き、岩で照準を遮られないようにする
     // Place each target on the scaffold and keep rocks from occluding the aim.
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "ゲーム画面とカメラが有効");
     PlaytestSetup.SetMapObjectsVisible(false);
     p.Note($"入力の疎通を確認する (focus={Application.isFocused}, keyboard={Keyboard.current.enabled}, mouse={Mouse.current.enabled})");

@@ -39,7 +39,6 @@ var productRecipes = new (string recipe, string product)[]
 return PlaytestRunner.Run("tier9-2-modules", new PlaytestRunOptions { Record = true }, async p =>
 {
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen とメインカメラに戻った");
     // 地形(メサ・岩)が組立機の手前に湧いて照準と画面を塞ぐので、地形の表示と生成を止める
     // Terrain (mesas, rocks) spawns in front of the assemblers and blocks aim and view, so stop its display and spawning

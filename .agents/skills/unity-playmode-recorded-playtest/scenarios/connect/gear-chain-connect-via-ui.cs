@@ -21,9 +21,6 @@ return PlaytestRunner.Run("gear-chain-connect-via-ui", options, async p =>
     // The camera faces north (+Z), so place the player to the south and the poles ahead (higher Z)
     p.WarpPlayer(new Vector3(5f, 33.5f, -3f));
 
-    // 開幕スキット(Story)を表示中はホットバー入力が効かないためSkipインテントで飛ばしGameScreenへ抜ける
-    // The opening skit (Story) blocks hotbar input, so skip it via the intent path and reach GameScreen
-    await p.SkipOpeningSkit();
 
     // ホットバー1=ポール、2=チェーン接続ツール。両方ともホットバー割当前にアンロックが要る（ブロックと接続ツールは別枠）
     // Hotbar 1 = pole, 2 = chain connect tool. Both need unlocking before hotbar assignment (blocks and connect tools use separate unlock buckets)

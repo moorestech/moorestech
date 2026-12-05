@@ -44,7 +44,6 @@ return PlaytestRunner.Run("uitk-train-inventory", new PlaytestRunOptions { Recor
         SemanticInput.EnsureDevices();
         foreach (var device in new InputDevice[] { Keyboard.current, Mouse.current }) InputSystem.EnableDevice(device);
         await p.SetupFlatGround();
-        await p.SkipOpeningSkitIfPlaying();
         await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
         // スポーン付近の岩（マップオブジェクト）が照準を遮るので消す
         // Hide map objects, since a rock near the spawn blocks the aim

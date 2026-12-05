@@ -38,7 +38,6 @@ return PlaytestRunner.Run("uitk-block-special-panels", new PlaytestRunOptions { 
     // 平地の南端に 7 種を間隔を空けて並べる（地形は照準を奪うので止める）
     // Line up the seven kinds with gaps along the south edge of the flat ground (terrain steals the aim, so stop it)
     await p.SetupFlatGround();
-    await p.SkipOpeningSkitIfPlaying();
     await p.Until(() => p.CurrentUiState == UIStateEnum.GameScreen && Camera.main != null, 15f, "GameScreen");
     UnityEngine.Object.FindFirstObjectByType<MapObjectGameObjectDatastore>().SetActive(false);
     var (splitterPos, e2gPos, polePos, beltPos) = (new Vector3Int(-22, 32, -20), new Vector3Int(-18, 32, -20), new Vector3Int(-12, 32, -20), new Vector3Int(-8, 32, -20));

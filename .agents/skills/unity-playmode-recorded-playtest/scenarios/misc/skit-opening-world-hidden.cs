@@ -1,5 +1,8 @@
 // 開幕スキットの世界非表示カットで露頭がmapObjectと一緒に消えることを実走確認する
 // Verify at runtime that outcrops hide together with map objects during the opening skit's world-hidden cut
+// 開幕スキットの自動発火を確かめるので、ストーリーを流して起動する（run-scenario.sh が起動前に読む）
+// This checks the auto-fired opening skit, so boot with stories playing (run-scenario.sh reads this before boot)
+// playtest-boot: play-story
 using Client.Game.InGame.Map.Outcrop;
 using Client.Playtest;
 using Client.Skit.UI;
@@ -12,8 +15,6 @@ return PlaytestRunner.Run("skit-opening-world-hidden", options, async p =>
 {
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
 
-    // 検証対象が開幕スキットそのものなのでSkipOpeningSkitは呼ばない
-    // The opening skit itself is under test, so SkipOpeningSkit is deliberately not called
     p.Note("開幕スキットをオート送りで宇宙カットまで進める");
 
     var skitStore = SkitPresentationStateStore.Instance;

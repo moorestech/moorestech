@@ -21,9 +21,6 @@ using UniRx;
 Client.Playtest.Operations.Ui.PlaytestUiOps.PrepareBackgroundInput();
 await UniTask.DelayFrame(3);
 var control = ClientDIContext.DIContainer.DIContainerResolver.Resolve<UIStateControl>();
-// 開幕スキット中（Story）は Esc でポーズが開かないので、先に飛ばしてゲーム画面に着くのを待つ
-// Esc cannot open the pause during the opening skit (Story), so skip it first and wait for the game screen
-await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitIfPlaying(10f);
 var gameScreenDeadline = Time.realtimeSinceStartup + 30f;
 while (control.CurrentState != UIStateEnum.GameScreen && Time.realtimeSinceStartup < gameScreenDeadline) await UniTask.Yield();
 if (control.CurrentState != UIStateEnum.GameScreen) throw new System.Exception("Escape入力の事前検証の前にゲーム画面へ着かない: " + control.CurrentState);
@@ -44,7 +41,6 @@ return PlaytestRunner.Run("developer-report-delivery", new PlaytestRunOptions { 
     dock.GetType().GetProperty("selected", flags).SetValue(dock, panes.IndexOf(gameView));
     await p.Until(() => Time.timeScale > 0f, 15f, "録画開始後のゲーム進行");
     await p.SetupDebugEnvironment(new PlaytestEnvironmentConfig());
-    await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitIfPlaying(3f);
     await p.Screenshot("01-gameplay");
     var resolver = ClientDIContext.DIContainer.DIContainerResolver;
     var menu = resolver.Resolve<PauseMenuStateService>();
