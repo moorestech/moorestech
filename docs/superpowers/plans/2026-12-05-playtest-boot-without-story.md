@@ -569,9 +569,9 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 
 ### Task 7: PR を作り、セッションを閉じられる状態にする
 
-- [ ] **Step 1:** セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。PR の報告ページには Task 5 の `frame-0.5s.png` と宣言なしシナリオの recording.mp4 を載せる（載せ先と手順は `CLAUDE.local.macmini.md`「PR の成果物の載せ先」と `~/hermes-agent/data/services/pr-review/publish/README.md`）。
-- [ ] **Step 2:** PR 作成後、wiki の録画プレイテストの手順（「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」と答えている項目）を直す: `~/brain/bin/wiki-ask "moorestech の録画プレイテストは ADR 0112 でストーリーを流さずに起動するようになった。SetupDebugEnvironment 直後の SkipOpeningSkit() は不要になり API は削除。開幕スキットを確かめるシナリオは行頭に // playtest-boot: play-story を書く（run-scenario.sh が起動前に読む）。PR: <PR URL>。録画プレイテストの手順の答えをこれに合わせて直して"`
-- [ ] **Step 3:** `bd close moorestech-iu70w --reason "<PR URL>"`。PR を出したら `moores-wt rm playtest-auto-skip-opening-skit` で worktree と Editor を畳む（未 push があれば拒否されるので、その場合は push してから）。
+- [x] **Step 1:** セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。PR の報告ページには Task 5 の `frame-0.5s.png` と宣言なしシナリオの recording.mp4 を載せる（載せ先と手順は `CLAUDE.local.macmini.md`「PR の成果物の載せ先」と `~/hermes-agent/data/services/pr-review/publish/README.md`）。
+- [x] **Step 2:** PR 作成後、wiki の録画プレイテストの手順（「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」と答えている項目）を直す: `~/brain/bin/wiki-ask "moorestech の録画プレイテストは ADR 0112 でストーリーを流さずに起動するようになった。SetupDebugEnvironment 直後の SkipOpeningSkit() は不要になり API は削除。開幕スキットを確かめるシナリオは行頭に // playtest-boot: play-story を書く（run-scenario.sh が起動前に読む）。PR: <PR URL>。録画プレイテストの手順の答えをこれに合わせて直して"`
+- [x] **Step 3:** `bd close moorestech-iu70w --reason "<PR URL>"`。PR を出したら `moores-wt rm playtest-auto-skip-opening-skit` で worktree と Editor を畳む（未 push があれば拒否されるので、その場合は push してから）。
 
 ---
 
