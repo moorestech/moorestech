@@ -76,6 +76,9 @@ namespace Client.Tests.Playtest
         public void SkipOpeningSkitIfPlaying_抑止起動では操作を記録せず即時失敗する()
         {
             PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false);
+            // 起動後に抑止を解除しても、発火済みのはずだった開幕を待たない
+            // Turning suppression off after boot must not wait for the missed opening skit
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, false);
             var result = new PlaytestResult();
             var driver = new PlaytestDriver(result, PlaytestPaths.SessionDirectory, CancellationToken.None);
 
@@ -84,6 +87,29 @@ namespace Client.Tests.Playtest
             var exception = Assert.Throws<InvalidOperationException>(() => skip.GetAwaiter().GetResult());
             Assert.That(exception.Message, Does.Contain("ADR 0112").And.Contain("// playtest-boot: play-story"));
             Assert.That(result.Timeline, Is.Empty);
+        }
+
+        [Test]
+        public void WasBootedWithoutStory_宣言付き起動では後から抑止しても拒否しない()
+        {
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, true);
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, true);
+
+            Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.False);
+        }
+
+        [Test]
+        public void WasBootedWithoutStory_EditMode復帰後の通常起動へ抑止を持ち越さない()
+        {
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false);
+            Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.True);
+
+            // EditMode 復帰後、開発者のデバッグ設定で抑止された通常 PlayMode を想定する
+            // After returning to Edit Mode, model normal Play Mode with suppression enabled by the developer
+            PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, true);
+
+            Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.False);
         }
 
         [Test]

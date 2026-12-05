@@ -17,6 +17,7 @@ namespace Client.Playtest
     internal static class PlaytestBootLifecycle
     {
         private const string PendingBootKey = "Playtest_PendingBoot";
+        private const string BootedWithoutStoryKey = "Playtest_BootedWithoutStory";
         private const string DebugEnvironmentTypeKey = "DebugEnvironmentTypeKey";
         private static bool _worldBootSceneHookRegistered;
         private static bool _environmentSceneHookRegistered;
@@ -36,8 +37,6 @@ namespace Client.Playtest
 
         internal static void PrepareWorldBootSession(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory)
         {
-            // 不正modeは起動状態とcacheを変更する前に拒否する
-            // Reject an invalid mode before changing boot state or cache
             ValidateMapMode(mapMode);
 
             // 固定worldはGuid一時パスへの上書きを止め、正式な起動設定をdomain reload越しに渡す
@@ -90,15 +89,11 @@ namespace Client.Playtest
             return true;
         }
 
-        internal static bool IsWorldBootSceneHookRegistered()
-        {
-            return _worldBootSceneHookRegistered;
-        }
+        internal static bool IsWorldBootSceneHookRegistered() => _worldBootSceneHookRegistered;
 
-        internal static bool IsEnvironmentSceneHookRegistered()
-        {
-            return _environmentSceneHookRegistered;
-        }
+        internal static bool IsEnvironmentSceneHookRegistered() => _environmentSceneHookRegistered;
+
+        internal static bool WasBootedWithoutStory() => SessionState.GetBool(BootedWithoutStoryKey, false);
 
         internal static bool ApplyFixedWorldEnvironment()
         {
@@ -129,6 +124,7 @@ namespace Client.Playtest
             SessionState.SetBool(SkipSaveLoadPlayModeSettings.SessionStateKey, false);
             SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
             SessionState.SetBool(PendingBootKey, false);
+            SessionState.EraseBool(BootedWithoutStoryKey);
             SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
             PlaytestWorldBootSession.Clear();
             UnsubscribeWorldBootScene();
@@ -144,7 +140,10 @@ namespace Client.Playtest
 
         private static void PrepareCommonBootSession(string serverDirectory, bool playStory)
         {
+            // デバッグ設定を書き換えても起動時の選択はドメインリロード越しに保つ
+            // Preserve the original boot choice across domain reloads and later debug changes
             SessionState.SetBool(PendingBootKey, true);
+            SessionState.SetBool(BootedWithoutStoryKey, !playStory);
 
             // IngameDebugConsole等のPlaytestノイズを防ぐためdebug object生成を止める
             // Stop debug object creation to prevent playtest noise such as IngameDebugConsole
