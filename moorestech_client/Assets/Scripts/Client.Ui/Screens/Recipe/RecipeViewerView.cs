@@ -1,3 +1,6 @@
+using UniRx;
+using Client.Ui.State.ProductionPlanner.Commands;
+using Client.Ui.Components.Controls;
 using Client.Ui.Components.Panels;
 using Client.Ui.Foundation.Layout;
 using Client.Ui.Foundation.Text;
@@ -16,6 +19,7 @@ namespace Client.Ui.Screens.Recipe
     public sealed class RecipeViewerView : VisualElement
     {
         private const string SelectedClass = "recipe-viewer--selected";
+        private readonly IProductionPlannerEntryCommands _entryCommands;
         private readonly RecipeEntryPartsContext _context;
         private readonly LocalizedLabel _hint;
         private readonly VisualElement _content;
@@ -23,11 +27,13 @@ namespace Client.Ui.Screens.Recipe
         private bool _shownHasRecipes;
         private RecipeViewerViewModel _latest = RecipeViewerNoSelection.Instance;
         private bool _shown = true;
+        private System.Threading.CancellationTokenSource _lifetime = new();
         private RecipeEntryList _list;
 
-        public RecipeViewerView(RecipeEntryPartsContext context)
+        public RecipeViewerView(RecipeEntryPartsContext context, IProductionPlannerEntryCommands entryCommands)
         {
             _context = context;
+            _entryCommands = entryCommands;
             AddToClassList("recipe-viewer");
             var panel = new GamePanel("recipe-viewer", GamePanelFrame.Craft);
 
@@ -40,6 +46,14 @@ namespace Client.Ui.Screens.Recipe
             _hint.SetText(new UiText(LocalizationKeys.Ui.Recipe.SelectItemHint));
             _content = new VisualElement();
             _content.AddToClassList("recipe-viewer__content");
+
+            // 未選択でも開ける（ADR 0108）
+            // Allow opening without item selection (ADR 0108).
+            var openPlan = new FormButton("recipe-viewer-open-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.OpenPlan), FormButtonVariant.Subtle);
+            openPlan.AddToClassList("recipe-viewer__open-plan");
+            openPlan.OnClicked.Subscribe(_ => _entryCommands.OpenPlanner(_lifetime.Token));
+            panel.Add(openPlan);
+
             panel.Add(_hint);
             panel.Add(_content);
             Add(panel);
@@ -53,8 +67,8 @@ namespace Client.Ui.Screens.Recipe
             // silent-ok: 隠れている間は覚えるだけ（出し直しで組む）/ RecipeViewerViewTest の隠して出し直す件が見る
             if (!_shown) return;
 
-            // 未選択は案内だけ、選択ありは高さを切り替えて中身を出す（Web height 300 / 432.983）
-            // No selection shows the hint only; a selection switches the height and shows the content (Web height 300 / 432.983)
+            // Web参照の高さは300と432.983
+            // The web reference uses heights of 300 and 432.983.
             var selected = vm as RecipeViewerItemSelected;
             EnableInClassList(SelectedClass, selected != null);
             UiDisplay.SetShown(_hint, selected == null);
@@ -81,6 +95,13 @@ namespace Client.Ui.Screens.Recipe
                 var header = new ItemHeaderView();
                 header.SetName(_context.Content.ItemName(selected.ItemId));
                 _content.Add(header);
+                // 解放判定と拒否通知はコマンド側
+                // The command checks unlocks and reports rejection.
+                var planButton = new FormButton("recipe-viewer-add-to-plan", new UiText(LocalizationKeys.Ui.ProductionPlanner.AddToPlan), FormButtonVariant.Subtle);
+                planButton.AddToClassList("recipe-viewer__add-to-plan");
+                var itemId = selected.ItemId;
+                planButton.OnClicked.Subscribe(_ => _entryCommands.AddTargetAndOpen(itemId, _lifetime.Token));
+                _content.Add(planButton);
 
                 // レシピが無ければ「レシピ無し」、あれば列（Web の Stack gap sm）
                 // "No recipes" when empty, otherwise the list (the Web Stack gap sm)
@@ -103,6 +124,15 @@ namespace Client.Ui.Screens.Recipe
 
         public void SetShown(bool shown)
         {
+            if (_shown != shown)
+            {
+                if (shown) _lifetime = new System.Threading.CancellationTokenSource();
+                else
+                {
+                    _lifetime.Cancel();
+                    _lifetime.Dispose();
+                }
+            }
             _shown = shown;
             UiDisplay.SetShown(this, shown);
             if (shown)

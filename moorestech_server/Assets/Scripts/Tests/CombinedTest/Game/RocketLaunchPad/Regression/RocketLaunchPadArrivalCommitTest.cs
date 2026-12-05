@@ -88,9 +88,9 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             using var sub = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(_ =>
             {
                 arrivalCount++;
-                Assert.AreEqual(RocketLaunchPadPhase.ReadyToLaunch, RocketLaunchPadTestUtil.ReadState(processor).Phase);
-                Assert.AreEqual(4, processor.GetRefundItems().Count);
-                Assert.IsFalse(ServerContext.GetService<RocketLaunchHistory>().HasLaunchedOnce);
+                Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(processor).Phase);
+                Assert.AreEqual(1, processor.GetRefundItems().Count);
+                Assert.IsTrue(ServerContext.GetService<RocketLaunchHistory>().HasLaunchedOnce);
             });
             var elevator = SpaceElevatorTestUtil.PlaceBase(new Vector3Int(20, 0, 0), ForUnitTestItemId.TestElevatorSatellite);
             var connect = new ConnectEntry(elevator);
@@ -100,10 +100,21 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             Assert.AreEqual(int.MaxValue - 100, pool.Amount);
             GameUpdater.UpdateOneTick();
             Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(processor).Phase);
-            Assert.IsEmpty(processor.GetRefundItems());
-            Assert.AreEqual(0, RocketLaunchPadSaveTestUtil.Capture(pad).CargoPayload.Count);
+
+            // 上昇中は積荷だけを持ち、到着はまだ起きない
+            // During ascent only the payload is held and arrival has not happened yet
+            var ascentRefunds = processor.GetRefundItems();
+            Assert.AreEqual(1, ascentRefunds.Count);
+            Assert.AreEqual(ForUnitTestItemId.TestElevatorCable, ascentRefunds[0].Id);
+            Assert.AreEqual(50, ascentRefunds[0].Count);
+            Assert.AreEqual(50, RocketLaunchPadSaveTestUtil.Capture(pad).CargoPayload.Count);
+            Assert.AreEqual(0, arrivalCount);
+            Assert.AreEqual(int.MaxValue - 100, pool.Amount);
             Assert.IsTrue(ServerContext.GetService<RocketLaunchHistory>().HasLaunchedOnce);
-            processor.Update();
+
+            // 上昇し終えたtickで到着する
+            // Arrival happens on the tick the ascent ends
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             Assert.AreEqual(1, arrivalCount);
             Assert.AreEqual(int.MaxValue - 50, pool.Amount);
         }
@@ -121,7 +132,13 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
                 LogAssert.Expect(LogType.Warning, new Regex("ケーブルプールの容量不足"));
                 Assert.DoesNotThrow(() => GameUpdater.UpdateOneTick());
             }
-            else processor.Update();
+            else
+            {
+                // 実撤去の前に上昇へ移す
+                // Move to ascent before real removal
+                processor.Update();
+                Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(processor).Phase);
+            }
 
             // 実撤去で未受理の積荷と資材を返す
             // Exercise real removal and refund only unaccepted materials and cables
@@ -130,41 +147,13 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             services.GetRequiredService<TickEndPacketQueue>().Enqueue(new RemoveEntry(packet));
             GameUpdater.UpdateOneTick();
             Assert.IsFalse(ServerContext.WorldBlockDatastore.Exists(Vector3Int.zero));
-            Assert.AreEqual(reject ? 50 : 0, Count(ForUnitTestItemId.TestElevatorCable));
+            Assert.AreEqual(50, Count(ForUnitTestItemId.TestElevatorCable));
             Assert.AreEqual(reject ? 2 : 0, Count(ForUnitTestItemId.RocketCaseId));
             Assert.AreEqual(reject ? 3 : 0, Count(ForUnitTestItemId.RocketFuelId));
             Assert.AreEqual(reject ? 1 : 0, Count(ForUnitTestItemId.RocketComputerId));
 
             #region Internal
             int Count(ItemId id) => inventory.InventoryItems.Where(i => i.Id == id).Sum(i => i.Count);
-            #endregion
-        }
-
-        [Test]
-        public void InventoryInvalidatedDuringArrivalSurvivesUntilNextAdvance()
-        {
-            SpaceElevatorTestUtil.CreateServer();
-            var pad = Prepare();
-            var processor = pad.GetComponent<RocketLaunchPadProcessorComponent>();
-            var inventory = pad.GetComponent<IOpenableBlockInventoryComponent>();
-            using var sub = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(_ =>
-            {
-                Assert.AreEqual(RocketLaunchPadPhase.ReadyToLaunch, RocketLaunchPadTestUtil.ReadState(processor).Phase);
-                inventory.InsertItem(ForUnitTestItemId.RocketFuelId, 1);
-            });
-            processor.Update();
-
-            // 通知中に増えた世代の保持を検証
-            // Observe that normal completion did not consume an inventory change made during notification
-            var sequence = Field(processor, "_sequence");
-            Assert.AreNotEqual(Field(sequence, "_waitGeneration"), Field(sequence, "_processedWaitGeneration"));
-            var nextGeneration = Field(sequence, "_waitGeneration");
-            processor.Update();
-            Assert.AreEqual(nextGeneration, Field(sequence, "_processedWaitGeneration"));
-
-            #region Internal
-            object Field(object target, string name) => target.GetType().GetField(name,
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(target);
             #endregion
         }
 

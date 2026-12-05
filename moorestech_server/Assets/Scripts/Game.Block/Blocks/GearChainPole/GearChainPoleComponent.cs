@@ -10,6 +10,7 @@ using Game.Block.Interface.Extension;
 using UnityEngine;
 using Game.Context;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Core.Item.Interface;
 using MessagePack;
 using Mooresmaster.Model.BlocksModule;
@@ -50,10 +51,10 @@ namespace Game.Block.Blocks.GearChainPole
             _chainLookup = chainConnections;
             _chainMutation = chainConnections;
             _param = param;
+            SimConsumption = GearSimConsumption.FromMaster(param.GearConsumption);
             BlockInstanceId = blockInstanceId;
             _gearService = new SimpleGearService(this, connectorComponent);
-            _gearService.BlockStateChange.Subscribe(_ => _onChangeBlockState.OnNext(Unit.Default));
-            
+
             _componentStates = componentStates;
             ServerContext.GetService<IGearNetworkDatastore>().AddGear(this);
         }
@@ -150,17 +151,15 @@ namespace Game.Block.Blocks.GearChainPole
             // コネクタはBlockComponentManagerが別コンポーネントとして破棄するため、ここでは破棄しない
             // The connector is destroyed separately by BlockComponentManager, so it must not be destroyed here
             _chainMutation.Clear();
-            _gearService.Destroy();
             _onChangeBlockState.Dispose();
             IsDestroy = true;
         }
 
-        public Torque GetRequiredTorque(RPM rpm, bool isClockwise)
-        {
-            // マスタ設定のgearConsumptionに従って必要トルクを算出（baseTorque=0で消費ゼロ維持可能）
-            // Calculate required torque from gearConsumption master (baseTorque=0 keeps zero consumption)
-            return GearConsumptionCalculator.CalcRequiredTorque(_param.GearConsumption, rpm);
-        }
+        // チェーンポールは要求倍率を持たない(常に1)。要求トルクはマスタの gearConsumption の式どおり
+        // A chain pole has no request rate (always 1); its required torque follows the master gearConsumption formula
+        public GearSimConsumption SimConsumption { get; }
+        public float TorqueRequestRate => 1f;
+        public Torque GetRequiredTorque(RPM rpm, bool isClockwise) => new(GearSimTorqueFormula.CalcConsumerTorque(SimConsumption, rpm.AsPrimitive(), TorqueRequestRate));
 
         public BlockInstanceId BlockInstanceId { get; }
 
@@ -170,22 +169,13 @@ namespace Game.Block.Blocks.GearChainPole
         public Torque CurrentTorque => _gearService.CurrentTorque;
         public bool IsCurrentClockwise => _gearService.IsCurrentClockwise;
 
-        public void NotifyStateChanged()
-        {
-            _gearService.NotifyStateChanged();
-        }
-
         public BlockStateDetail[] GetBlockStateDetails()
         {
             // チェーン接続情報をシリアライズして返す
             // Serialize and return chain connection information
             var stateDetail = new GearChainPoleStateDetail(ConnectionLinePartnerMessagePack.CreateArray(_chainLookup.Targets));
             var bytes = MessagePackSerializer.Serialize(stateDetail);
-            return new[]
-            {
-                new(GearChainPoleStateDetail.BlockStateDetailKey, bytes),
-                _gearService.GetBlockStateDetail(),
-            };
+            return new[] { new BlockStateDetail(GearChainPoleStateDetail.BlockStateDetailKey, bytes, BlockStateDelivery.Everyone) };
         }
 
         public string SaveKey => nameof(GearChainPoleComponent);

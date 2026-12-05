@@ -1,3 +1,4 @@
+using Client.Starter.Registration.GameUi.Screens.ProductionPlanner;
 using Client.Input.Pointer;
 using Client.Starter.Registration.GameUi.Hud;
 using Client.Starter.Registration.GameUi.Shared;
@@ -7,6 +8,7 @@ using Client.Ui.Foundation.Input;
 using Client.Ui.Foundation.Root;
 using Client.Ui.Screens.BlockInventory.Parts;
 using Client.Ui.State.BlockInventory.Fluid;
+using Client.Ui.State.BlockInventory.Gear;
 using Client.Ui.State.BlockInventory.Panel;
 using Client.Ui.State.BlockInventory.SlotRestriction;
 using Client.Ui.State.BlockInventory.Special.Cargo;
@@ -66,6 +68,9 @@ namespace Client.Starter.Registration
             // Fluids of the tracked block; taken by machine and train sections
             builder.Register<FluidNetworkReplicaReader>(Lifetime.Singleton).As<IFluidReplicaReader>();
             builder.RegisterEntryPoint<BlockFluidSlotsModel>().As<IBlockFluidSlotsModel>();
+            // 追跡ブロックの歯車の回転・歯車網の集計（機械・採掘機・特殊族の区画が受ける）
+            // The tracked block's gear rotation and gear network aggregate; taken by machine, miner and special sections
+            builder.Register<GearNetworkReplicaReader>(Lifetime.Singleton).As<IGearReplicaReader>();
 
             // 画面登録区画: 1行ずつ呼び出しを足す
             // Screen registration section: add one call per line
@@ -90,6 +95,7 @@ namespace Client.Starter.Registration
             NotificationGameUiRegistration.Register(builder);
             SkitGameUiRegistration.Register(builder);
             ChallengeGameUiRegistration.Register(builder);
+            ProductionPlannerGameUiRegistration.Register(builder);
         }
     }
 }

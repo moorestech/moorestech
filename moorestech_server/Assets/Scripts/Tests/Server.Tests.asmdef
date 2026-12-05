@@ -2,6 +2,7 @@
     "name": "Server.Tests",
     "rootNamespace": "",
     "references": [
+        "Game.ProductionPlan",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "ClassLibrary",

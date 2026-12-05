@@ -27,6 +27,12 @@ namespace Client.Network.API.Requests
             var response = await _packetExchangeManager.GetPacketResponse<PlayerInventoryResponseProtocol.PlayerInventoryResponseProtocolMessagePack>(request, ct);
             // 装備と選択インデックスも落とさず変換する
             // Preserve equipment and the selected index during conversion
+            ct.ThrowIfCancellationRequested();
+            if (response == null)
+            {
+                UnityEngine.Debug.LogWarning("Player inventory request received no valid response.");
+                return null;
+            }
             return new PlayerInventoryResponse(response);
         }
 
@@ -39,8 +45,10 @@ namespace Client.Network.API.Requests
             // Carry transport failures to the screen instead of keeping stale inventory
             if (reason != PacketWaitCompletionReason.Received)
             {
+                // サブ在庫は既存の取得結果を使い、診断には実際の通信理由を残す
+                // Preserve existing sub-inventory results while logging the actual transport reason
                 var result = reason == PacketWaitCompletionReason.Timeout ? InventoryRequestResult.Timeout : InventoryRequestResult.DeserializeFailed;
-                UnityEngine.Debug.LogWarning($"Inventory request failed: {result}");
+                UnityEngine.Debug.LogWarning($"Inventory request failed: {reason}");
                 return new InventoryResponse(identifier, new List<IItemStack>(), new List<FluidMessagePack>(), result);
             }
             return new InventoryResponse(response.Identifier, CreateStacks(response.Items), response.Fluids.ToList(), response.Result);

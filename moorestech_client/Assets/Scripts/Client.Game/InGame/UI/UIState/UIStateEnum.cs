@@ -14,5 +14,6 @@
         Debug,
         TrainHUDScreen,
         BuildMenu,
+        ProductionPlanner,
     }
 }

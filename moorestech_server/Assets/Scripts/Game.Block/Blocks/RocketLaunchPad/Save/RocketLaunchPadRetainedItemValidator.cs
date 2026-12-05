@@ -26,7 +26,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 
             // 破損段階の補正と実在積荷を分ける
             // Separate corrupt-stage recovery from retaining existing loaded cargo
-            var holdsCargo = save.Phase.HasValue && RocketLaunchPadSaveConverter.HoldsCargo((RocketLaunchPadPhase)save.Phase.Value);
+            var holdsCargo = RocketLaunchPadCargoShapes.OfSave(save) != RocketLaunchPadCargoShape.None;
             if (!holdsCargo || save.CargoPayload == null || save.CargoMaterials == null || save.CargoMaterials.Any(item => item == null))
                 return; // silent-ok: 構造破損は既存の段階復元が補正 / RestoreStageが理由を警告する
             if (IsPhysical(save.CargoPayload, out _) && !RocketLaunchPadSaveConverter.CanCreate(save.CargoPayload)) Fail("cargoPayload", save.CargoPayload);
@@ -37,10 +37,14 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 
         internal static bool IsRetainableCargo(RocketLaunchPadSaveJsonObject save, RocketLaunchPadSlotLayout layout)
         {
-            if (save.CargoPayload == null || save.CargoMaterials == null || save.CargoMaterials.Any(item => item == null)) return false;
+            if (!save.Phase.HasValue || save.CargoPayload == null || save.CargoMaterials == null || save.CargoMaterials.Any(item => item == null)) return false;
             if (!IsPhysical(save.CargoPayload, out var id) || !layout.TryGetPayloadRequirement(id, out var payload) || save.CargoPayload.Count != payload.Count ||
                 !RocketLaunchPadSaveConverter.CanCreate(save.CargoPayload) || !save.CargoMaterials.All(RocketLaunchPadSaveConverter.CanCreate)) return false;
             var actual = save.CargoMaterials.Where(item => 0 < item.Count).ToList();
+
+            // 上昇中は資材を使い切っているので、資材が残っていれば壊れたセーブとして扱う
+            // Materials are consumed during ascent, so any remaining material marks the save as broken
+            if (RocketLaunchPadCargoShapes.OfSave(save) == RocketLaunchPadCargoShape.PayloadOnly) return actual.Count == 0;
             return actual.Count == layout.Materials.Count && layout.Materials.All(required =>
                 actual.Count(item => IsPhysical(item, out var materialId) && materialId == required.ItemId && item.Count == required.Count) == 1);
         }

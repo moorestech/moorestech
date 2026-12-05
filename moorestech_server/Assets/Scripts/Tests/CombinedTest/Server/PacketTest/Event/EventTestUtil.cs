@@ -5,6 +5,7 @@ using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
 using Server.Event;
 using Server.Event.EventReceive;
+using UnityEngine;
 
 namespace Tests.CombinedTest.Server.PacketTest.Event
 {
@@ -40,6 +41,19 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
                 states.AddRange(MessagePackSerializer.Deserialize<BlockStatesTickBundleMessagePack>(eventMessage.Payload).States);
             }
             return states;
+        }
+
+        // その座標に届いた項目を、届いた順に上書きした結果を返す(クライアントが保持する状態と同じ)
+        // Returns the items delivered for the position overwritten in arrival order (the same as the state a client holds)
+        public static Dictionary<string, byte[]> MergeBlockStates(List<BlockStateMessagePack> states, Vector3Int pos)
+        {
+            var merged = new Dictionary<string, byte[]>();
+            foreach (var state in states)
+            {
+                if ((Vector3Int)state.Position != pos) continue;
+                foreach (var detail in state.CurrentStateDetail) merged[detail.Key] = detail.Value;
+            }
+            return merged;
         }
     }
 

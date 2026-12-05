@@ -57,7 +57,7 @@ namespace Client.Tests.UIState.DragDelete.Completion
             sender.Respond(1, Response(true, RemoveTrainCarFailureReason.None));
             AssertFinal(later, DeleteCompletionKind.Succeeded, null);
             Assert.AreEqual(DeleteCompletionKind.Pending, lost[^1].Kind);
-            sender.Respond(0, (null, PacketWaitCompletionReason.Timeout));
+            sender.Respond(0, PacketExchangeResult<RemoveTrainCarResponseMessagePack>.NotReceived(PacketWaitCompletionReason.Timeout));
             AssertFinal(lost, DeleteCompletionKind.Rejected, LocalizationKeys.Ui.Delete.UnknownError);
         }
 
@@ -108,25 +108,25 @@ namespace Client.Tests.UIState.DragDelete.Completion
             Assert.AreEqual(reason, results[^1].DenyReason);
         }
 
-        private static (RemoveTrainCarResponseMessagePack, PacketWaitCompletionReason) Response(bool isSuccess, RemoveTrainCarFailureReason reason)
+        private static PacketExchangeResult<RemoveTrainCarResponseMessagePack> Response(bool isSuccess, RemoveTrainCarFailureReason reason)
         {
-            return (new RemoveTrainCarResponseMessagePack(isSuccess, reason), PacketWaitCompletionReason.Received);
+            return PacketExchangeResult<RemoveTrainCarResponseMessagePack>.Received(new RemoveTrainCarResponseMessagePack(isSuccess, reason));
         }
 
         private sealed class Sender : ITrainCarRemovalSender
         {
             internal readonly List<TrainCarInstanceId> Sent = new();
-            private readonly List<UniTaskCompletionSource<(RemoveTrainCarResponseMessagePack, PacketWaitCompletionReason)>> _responses = new();
+            private readonly List<UniTaskCompletionSource<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>> _responses = new();
 
-            public UniTask<(RemoveTrainCarResponseMessagePack response, PacketWaitCompletionReason reason)> RemoveTrain(TrainCarInstanceId id, CancellationToken ct)
+            public UniTask<PacketExchangeResult<RemoveTrainCarResponseMessagePack>> RemoveTrain(TrainCarInstanceId id, CancellationToken ct)
             {
                 Sent.Add(id);
-                var source = new UniTaskCompletionSource<(RemoveTrainCarResponseMessagePack, PacketWaitCompletionReason)>();
+                var source = new UniTaskCompletionSource<PacketExchangeResult<RemoveTrainCarResponseMessagePack>>();
                 _responses.Add(source);
                 return source.Task;
             }
 
-            internal void Respond(int index, (RemoveTrainCarResponseMessagePack, PacketWaitCompletionReason) response) => _responses[index].TrySetResult(response);
+            internal void Respond(int index, PacketExchangeResult<RemoveTrainCarResponseMessagePack> response) => _responses[index].TrySetResult(response);
         }
     }
 }

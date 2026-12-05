@@ -18,7 +18,8 @@ namespace Client.Ui.State.Routing
             return current switch
             {
                 UIStateEnum.GameScreen => requested == UIStateEnum.PlayerInventory,
-                UIStateEnum.PlayerInventory => requested == UIStateEnum.GameScreen,
+                UIStateEnum.PlayerInventory => requested == UIStateEnum.GameScreen || requested == UIStateEnum.ProductionPlanner,
+                UIStateEnum.ProductionPlanner => requested == UIStateEnum.PlayerInventory,
                 UIStateEnum.SubInventory => requested == UIStateEnum.GameScreen,
                 UIStateEnum.BuildMenu => requested == UIStateEnum.GameScreen,
                 UIStateEnum.ResearchTree => requested == UIStateEnum.GameScreen,

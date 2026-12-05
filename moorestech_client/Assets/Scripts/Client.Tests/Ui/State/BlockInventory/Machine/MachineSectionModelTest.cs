@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using Client.Game.InGame.Block;
 using Client.Tests.Common;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Tests.Ui.State.BlockInventory.Family;
 using Client.Tests.Ui.State.BlockInventory.Machine.Detail;
 using Client.Tests.Ui.State.BlockInventory.PanelModel;
@@ -23,6 +24,7 @@ using UniRx;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 
 namespace Client.Tests.Ui.State.BlockInventory.Machine
 {
@@ -36,6 +38,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
         private TrackedBlockHarness _harness;
         private ReactiveProperty<BlockInventoryPanelState> _panel;
         private MachineSectionModel _model;
+        private FakeGearReplicaReader _gearReplica;
 
         [SetUp]
         public void SetUp()
@@ -46,7 +49,8 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
             // レシピ源は Initialize しない（空の表のまま）
             // The recipe source is not initialized (stays an empty table)
             var recipeSource = new UnlockedMachineRecipeSource(null, null, null);
-            _model = new MachineSectionModel(_harness.Tracker, new FakePanelSource(_panel), recipeSource, new FixedStackLimit(), new FakeFluidReplicaReader());
+            _gearReplica = new FakeGearReplicaReader();
+            _model = new MachineSectionModel(_harness.Tracker, new FakePanelSource(_panel), recipeSource, new FixedStackLimit(), new FakeFluidReplicaReader(), _gearReplica);
             _model.Initialize();
         }
 
@@ -92,8 +96,9 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
         {
             var master = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMachineParam and not IGearConsumptionParam);
             var block = MachineBlockWith(master, 0.5f);
-            var gear = new GearStateDetail(true, 5f, 2.4f, GearRole.Consumer);
-            _harness.ReplaceStates(block, Common(), (MachineBlockStateDetail.BlockStateDetailKey, Machine(0.5f)), (GearStateDetail.BlockStateDetailKey, gear));
+            var gear = new GearRotationReading(true, 5f, 2.4f, GearRole.Consumer);
+            _harness.ReplaceStates(block, Common(), (MachineBlockStateDetail.BlockStateDetailKey, Machine(0.5f)));
+            _gearReplica.SetGear(block.BlockInstanceId, gear, GearNetworkInfo.CreateEmpty());
             _harness.Track(block);
 
             LogAssert.Expect(LogType.Error, new Regex("has no IGearConsumptionParam"));
@@ -105,6 +110,25 @@ namespace Client.Tests.Ui.State.BlockInventory.Machine
             _panel.Value = BlockInventoryPanelState.Closed;
             LogAssert.Expect(LogType.Error, new Regex("has no IGearConsumptionParam"));
             _panel.Value = MachinePanel(MachineTestDetails.DefaultInstanceId);
+        }
+
+        [Test]
+        public void 置いた直後に電力の行で組んだ歯車機械は複製に入った回に歯車駆動で組み直される()
+        {
+            // 置いた直後は歯車の複製に居ないので、画面を開くと電力駆動で組まれる
+            // Right after placement the block is not in the gear replica, so opening the screen builds it as electric
+            var master = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMachineParam and IGearConsumptionParam);
+            var block = MachineBlockWith(master, 0.5f);
+            _harness.Track(block);
+            _panel.Value = MachinePanel(MachineTestDetails.DefaultInstanceId);
+            Assert.IsTrue(_model.Current.Value.TryGetPresent(out var beforeReplica));
+            Assert.IsFalse(beforeReplica.Detail.GearDriven, "複製に入る前は電力駆動");
+
+            // 複製に入ったら、状態更新もパネルの組み直しも無しに歯車駆動へ組み直される
+            // Once it enters the replica, it is rebuilt as gear-driven without any state update or panel rebuild
+            _gearReplica.SetGear(block.BlockInstanceId, new GearRotationReading(true, 5f, 2f, GearRole.Consumer), GearNetworkInfo.CreateEmpty());
+            Assert.IsTrue(_model.Current.Value.TryGetPresent(out var afterReplica));
+            Assert.IsTrue(afterReplica.Detail.GearDriven, "複製に入った回に歯車駆動で組み直されるべき");
         }
 
         private BlockGameObject MachineBlockWith(BlockMasterElement master, float progress)

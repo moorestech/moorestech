@@ -3,12 +3,12 @@
         {
             "key": "moorestech_master",
             "relativePath": "../moorestech_master",
-            "commitHash": "4e5f167f39fda53014b92eeae0b39b38a6dc3582"
+            "commitHash": "b7c632858e160c01e4a3ad97763b881cab081c78"
         },
         {
             "key": "moorestech_client_private",
             "relativePath": "moorestech_client/Assets/PersonalAssets/moorestech-client-private",
-            "commitHash": "d0c0760ef2cead91a60c0e8b0daaf4a6b4552611"
+            "commitHash": "78e1f86c49406b99e621c073c6c0e0b382bddd39"
         }
     ]
 }

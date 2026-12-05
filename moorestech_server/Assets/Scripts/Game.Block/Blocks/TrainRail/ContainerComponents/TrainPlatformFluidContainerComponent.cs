@@ -170,7 +170,7 @@ namespace Game.Block.Blocks.TrainRail.ContainerComponents
                 ? new FluidMessagePack(FluidMaster.EmptyFluidId, 0, _capacity)
                 : new FluidMessagePack(Container.Container.FluidId, Container.Container.Amount, Container.Container.Capacity);
             var detail = new FluidMachineInventoryStateDetail(new List<FluidMessagePack>(), new List<FluidMessagePack> { tank });
-            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
+            return new[] { new BlockStateDetail(FluidMachineInventoryStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly) };
         }
 
         private void NotifyFluidChanged()

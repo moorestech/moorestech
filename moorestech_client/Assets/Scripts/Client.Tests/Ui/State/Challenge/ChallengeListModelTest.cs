@@ -1,3 +1,8 @@
+using Client.Game.InGame.Tutorial;
+using Client.Ui.State.Challenge;
+using Client.Ui.State.Tutorial.Overlay;
+using Client.Skit.UI;
+using Client.Ui.State.SkitPresence;
 using System;
 using System.Linq;
 using Client.Game.InGame.UI.UIState;
@@ -106,6 +111,38 @@ namespace Client.Tests.Ui.State.Challenge
             var afterUnlock = AsSelected(_model.Current.Value);
             CollectionAssert.AreEqual(new[] { Source.Category1, Source.Category2 }, afterUnlock.CategoryGuids);
             Assert.AreEqual(Source.Category2, afterUnlock.Selected.Guid);
+        }
+
+        [Test]
+        public void 生産計画ではHUDと案内を隠し持ち物に戻ると途中の進行を反映する()
+        {
+            new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
+            _host = new GameObject("PlannerVisibilityTest");
+            var states = new[] { UIStateEnum.ChallengeList, UIStateEnum.ProductionPlanner, UIStateEnum.PlayerInventory };
+            var routing = UiRoutingStateTestFactory.CreateSwitchable(_host, states[0], states, out _control);
+            _source = new Source();
+            var hud = new CurrentChallengeHudModel(_source.Progress, new BlockingSkitPresence(new SkitPresentationStateStore()), routing);
+            var store = new TutorialPresentationStateStore();
+            store.BeginSession(Guid.NewGuid());
+            store.AddDragGuide("first", "destination");
+            var overlay = new TutorialOverlayModel(store, routing);
+            hud.Initialize();
+            overlay.Initialize();
+            Assert.IsTrue(hud.Current.Value.Shown);
+            Assert.AreEqual(1, overlay.Current.Value.DragGuides.Count);
+
+            // 背後の進行を更新しても、計画を開いている間は表示されない
+            // Updating progress behind the open planner must not reveal either overlay
+            UiRoutingStateTestFactory.Transit(_control, UIStateEnum.ProductionPlanner);
+            _source.CompleteTest2();
+            store.AddDragGuide("second", "destination");
+            Assert.IsFalse(hud.Current.Value.Shown);
+            Assert.AreSame(TutorialOverlayViewModel.Empty, overlay.Current.Value);
+
+            UiRoutingStateTestFactory.Transit(_control, UIStateEnum.PlayerInventory);
+            Assert.IsTrue(hud.Current.Value.Shown);
+            Assert.AreEqual(1, hud.Current.Value.Objectives.Count);
+            Assert.AreEqual(2, overlay.Current.Value.DragGuides.Count);
         }
 
         private void Build(bool selectionFirst)

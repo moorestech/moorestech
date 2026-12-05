@@ -11,7 +11,10 @@ namespace Client.Starter.Initialization.Refusal
     {
         internal static PlayerStartRefusal ToRefusal(InitialHandshakeAttempt attempt)
         {
-            return new PlayerStartRefusal(ToDisplayKey(attempt.Rejection), attempt.LogReason);
+            var key = attempt.IsInitialDataFetchFailed
+                ? LocalizationKeys.Ui.Loading.InitializationFailed
+                : ToDisplayKey(attempt.Rejection);
+            return new PlayerStartRefusal(key, attempt.LogReason);
         }
 
         private static LocalizationKey ToDisplayKey(HandshakeRejection rejection)

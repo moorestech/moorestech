@@ -9,6 +9,7 @@ using Game.Block.Blocks.ElectricToGear;
 using Game.Block.Blocks.GearToElectric;
 using Game.Block.Interface.State;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 
 namespace Client.Ui.State.BlockInventory.Special.Source
 {
@@ -43,12 +44,12 @@ namespace Client.Ui.State.BlockInventory.Special.Source
             #endregion
         }
 
-        public static GearDetail Generator(GearStateDetail gear)
+        public static GearDetail Generator(GearRotationReading gear)
         {
             return GearDetail.Generator(UiNumberFormat.FromServerFloat(gear.CurrentRpm), UiNumberFormat.FromServerFloat(gear.CurrentTorque));
         }
 
-        public static GearDetail Consumer(GearStateDetail gear, double baseRpm)
+        public static GearDetail Consumer(GearRotationReading gear, double baseRpm)
         {
             return GearDetail.Consumer(UiNumberFormat.FromServerFloat(gear.CurrentRpm), UiNumberFormat.FromServerFloat(gear.CurrentTorque), baseRpm);
         }
@@ -60,12 +61,12 @@ namespace Client.Ui.State.BlockInventory.Special.Source
 
         // 入口は 1 枠で選んだ積荷だけを受け（未選択は何も受けない）、出口は先頭から連番
         // One inlet slot accepting only the selected cargo (nothing when unselected) and consecutive outlets from the first output slot
-        public static SpaceElevatorDetail SpaceElevator(SpaceElevatorBaseStateDetail state, int satelliteSlot, int firstOutputSlot, int outputSlotCount, int cablesPerElevator, OrbitalCargoDetail cargo)
+        public static SpaceElevatorDetail SpaceElevator(SpaceElevatorBaseStateDetail state, int satelliteSlot, int firstOutputSlot, int outputSlotCount, OrbitalCargoDetail cargo)
         {
             var outputs = new List<int>(outputSlotCount);
             for (var i = 0; i < outputSlotCount; i++) outputs.Add(firstOutputSlot + i);
             var inletBindings = OrbitalCargoSlotBinding.ElevatorShiftBindings(satelliteSlot, cargo.SelectedCargoItemId);
-            return new SpaceElevatorDetail(new[] { satelliteSlot }, outputs, inletBindings, state.IsConnected, state.CablePoolAmount, cablesPerElevator, state.ClimbProgress, state.Status, cargo);
+            return new SpaceElevatorDetail(new[] { satelliteSlot }, outputs, inletBindings, state.IsConnected, state.CablePoolAmount, state.RequiredCableCount, state.ClimbProgress, state.Status, cargo);
         }
     }
 }

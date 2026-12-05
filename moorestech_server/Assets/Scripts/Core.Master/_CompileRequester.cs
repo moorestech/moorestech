@@ -5,5 +5,5 @@ public class CompileRequester
 {
 // スキーマ更新時はこの印もcommit
 // Commit this marker with schema changes
-    private const string dummyText = "60-0A-C0-FE-72-4F-4F-DF-03-72-BB-25-C6-9A-FD-F9";
+    private const string dummyText = "DB-57-BC-5D-1A-65-C0-66-90-14-68-54-3B-B9-DF-50";
 }

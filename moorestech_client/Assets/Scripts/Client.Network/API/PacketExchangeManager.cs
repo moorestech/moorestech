@@ -62,29 +62,32 @@ namespace Client.Network.API
                 }
             }
 
-            void DispatchPacket(byte[] data)
+            #endregion
+        }
+
+        private void DispatchPacket(byte[] data)
+        {
+            ProtocolPacketHeader header;
+            using (EventDispatchProfilerMarkers.ReadPacketHeader.Auto()) header = ProtocolPacketHeader.Read(data);
+
+            // イベントpushはSequenceId照合ではなくイベントストリームへ流す
+            // Route pushed events to the event stream instead of sequence matching
+            if (header.IsEventStream)
             {
-                ProtocolPacketHeader header;
-                using (EventDispatchProfilerMarkers.ReadPacketHeader.Auto()) header = ProtocolPacketHeader.Read(data);
-
-                // イベントpushはSequenceId照合ではなくイベントストリームへ流す
-                // Route pushed events to the event stream instead of sequence matching
-                if (header.IsEventStream)
-                {
-                    EventStreamMessagePack eventPacket;
-                    using (EventDispatchProfilerMarkers.DeserializeEventStream.Auto()) eventPacket = MessagePackSerializer.Deserialize<EventStreamMessagePack>(data);
-                    using (EventDispatchProfilerMarkers.RouteEvent.Auto()) _eventPacketSubject.OnNext(eventPacket.Event);
-                    return;
-                }
-
-                using var routeResponseScope = EventDispatchProfilerMarkers.RouteResponse.Auto();
-                var sequence = header.SequenceId;
-                if (!_responseWaiters.ContainsKey(sequence)) return;
-                _responseWaiters[sequence].WaitSubject.OnNext((data, PacketWaitCompletionReason.Received));
-                _responseWaiters.Remove(sequence);
+                EventStreamMessagePack eventPacket;
+                using (EventDispatchProfilerMarkers.DeserializeEventStream.Auto()) eventPacket = MessagePackSerializer.Deserialize<EventStreamMessagePack>(data);
+                using (EventDispatchProfilerMarkers.RouteEvent.Auto()) _eventPacketSubject.OnNext(eventPacket.Event);
+                return;
             }
 
-            #endregion
+            using var routeResponseScope = EventDispatchProfilerMarkers.RouteResponse.Auto();
+            var sequence = header.SequenceId;
+            if (!_responseWaiters.ContainsKey(sequence)) return;
+            // 失敗応答を待機側へ区別して通知
+            // Notify the waiter of server failure separately.
+            var reason = header.IsRequestFailure ? PacketWaitCompletionReason.RequestFailed : PacketWaitCompletionReason.Received;
+            _responseWaiters[sequence].WaitSubject.OnNext((data, reason));
+            _responseWaiters.Remove(sequence);
         }
 
         private async UniTask TimeOutUpdate()
@@ -124,16 +127,22 @@ namespace Client.Network.API
         [CanBeNull]
         public async UniTask<TResponse> GetPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
         {
-            var (response, _) = await GetPacketResponseWithReason<TResponse>(request, ct);
-            return response;
+            var result = await GetPacketResult<TResponse>(request, ct);
+            return result.Response;
         }
 
         // UIの期限と独立して、同じsequenceの最終応答を保持する
         // Retain the final response for the same sequence independently of the UI deadline
-        public async UniTask<TResponse> GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
+        internal UniTask<PacketExchangeResult<TResponse>> GetFinalPacketResponse<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
         {
-            var (response, _) = await GetPacketResponseWithReason<TResponse>(request, ct, 0);
-            return response;
+            return WaitResult<TResponse>(request, ct, 0);
+        }
+
+        // 共通期限で待ち、サーバーの失敗の種類まで受け取る
+        // Wait with the shared deadline and receive the server failure kind as well
+        internal UniTask<PacketExchangeResult<TResponse>> GetPacketResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct) where TResponse : ProtocolMessagePackBase
+        {
+            return WaitResult<TResponse>(request, ct, (int)ResponseTimeout.TotalSeconds);
         }
 
         // 完了理由が必要な呼び出し元向け（タイムアウトを区別したい場合に使う）
@@ -145,52 +154,22 @@ namespace Client.Network.API
 
         public async UniTask<(TResponse response, PacketWaitCompletionReason reason)> GetPacketResponseWithReason<TResponse>(ProtocolMessagePackBase request, CancellationToken ct, int timeoutSeconds) where TResponse : ProtocolMessagePackBase
         {
-            SendPacket();
+            var result = await WaitResult<TResponse>(request, ct, timeoutSeconds);
+            return (result.Response, result.Reason);
+        }
 
-            return await WaitReceive();
+        private async UniTask<PacketExchangeResult<TResponse>> WaitResult<TResponse>(ProtocolMessagePackBase request, CancellationToken ct, int timeoutSeconds) where TResponse : ProtocolMessagePackBase
+        {
+            // 送信→同じIDで待機登録→理由別に復号
+            // Send, register by the same ID, then decode by reason.
+            _sequenceId++;
+            request.SequenceId = _sequenceId;
+            _packetSender.Send(request);
 
-            #region Internal
-
-            void SendPacket()
-            {
-                _sequenceId++;
-                request.SequenceId = _sequenceId;
-                _packetSender.Send(request);
-            }
-
-            async UniTask<(TResponse response, PacketWaitCompletionReason reason)> WaitReceive()
-            {
-                var responseWaiter = new ResponseWaiter(new Subject<(byte[] data, PacketWaitCompletionReason reason)>(), timeoutSeconds);
-                _responseWaiters.Add(_sequenceId, responseWaiter);
-
-                var (data, reason) = await responseWaiter.WaitSubject.ToUniTask(true, ct);
-                if (reason == PacketWaitCompletionReason.Timeout)
-                {
-                    // サーバーが指定秒数以内に応答しなかった
-                    // The server did not respond within the requested timeout window
-                    Debug.Log($"Packet timed out. Tag:{request.Tag}");
-                    return (null, PacketWaitCompletionReason.Timeout);
-                }
-
-                // 非受信理由を復号せず呼出元へ返す
-                // Preserve non-receipt reasons for callers without decoding the payload
-                if (reason != PacketWaitCompletionReason.Received) return (null, reason);
-
-                try
-                {
-                    var deserialized = MessagePackSerializer.Deserialize<TResponse>(data);
-                    return (deserialized, PacketWaitCompletionReason.Received);
-                }
-                catch (Exception e)
-                {
-                    // デシリアライズ失敗は MessagePack 例外でしか検出できないため、ここだけ try-catch を許容する
-                    // Catch is localized here because deserialization errors are surfaced only as exceptions from MessagePack
-                    Debug.LogError($"デシリアライズに失敗しました。Tag:{request.Tag}\n{e.Message}\n{e.StackTrace}");
-                    return (null, PacketWaitCompletionReason.DeserializeFailed);
-                }
-            }
-
-            #endregion
+            var responseWaiter = new ResponseWaiter(new Subject<(byte[] data, PacketWaitCompletionReason reason)>(), timeoutSeconds);
+            _responseWaiters.Add(_sequenceId, responseWaiter);
+            var (data, reason) = await responseWaiter.WaitSubject.ToUniTask(true, ct);
+            return PacketWaitResultDecoder.Decode<TResponse>(request.Tag, data, reason);
         }
     }
 }

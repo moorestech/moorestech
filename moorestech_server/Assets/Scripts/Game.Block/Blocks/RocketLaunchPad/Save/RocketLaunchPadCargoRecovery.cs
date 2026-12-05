@@ -20,7 +20,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
             var save = BlockComponentStateReader.Read<RocketLaunchPadSaveJsonObject>(states, typeof(RocketLaunchPadProcessorComponent).FullName);
             var extraInputs = save.InputItems?.Count(item => item != null && 0 < item.Count && RocketLaunchPadSaveConverter.CanCreate(item) && !layout.TryGetInputSlot(item.ToItemStack().Id, out _)) ?? 0;
             var extraOutputs = save.OutputItems?.Skip(layout.OutputSlotCount).Count(item => item != null && 0 < item.Count) ?? 0;
-            var hasValidPhase = save.Phase.HasValue && RocketLaunchPadSaveConverter.HoldsCargo((RocketLaunchPadPhase)save.Phase.Value);
+            var hasValidPhase = RocketLaunchPadCargoShapes.OfSave(save) != RocketLaunchPadCargoShape.None;
             var cargo = hasValidPhase && RocketLaunchPadRetainedItemValidator.IsRetainableCargo(save, layout) ? 0 : Cargo(save).Count(item => item != null && 0 < item.Count && RocketLaunchPadSaveConverter.CanCreate(item));
             return layout.TotalSlotCount + extraInputs + extraOutputs + cargo;
         }

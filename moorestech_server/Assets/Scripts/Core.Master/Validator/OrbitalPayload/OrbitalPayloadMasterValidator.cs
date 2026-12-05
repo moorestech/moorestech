@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Mooresmaster.Model.ItemsModule;
-using Core.Master.Validator.Item;
 
 namespace Core.Master.Validator.OrbitalPayload
 {
@@ -26,18 +25,11 @@ namespace Core.Master.Validator.OrbitalPayload
 
             string ValidatePayloadItem(OrbitalPayloadMasterElement payload)
             {
-                // 積荷は実在し、表に1回だけ載り、1便ぶんが1スロットに収まる
-                // A payload must exist, appear once, and fit one launch into a single slot
+                // 積荷は実在・表に1回・単位が正。個数の検証は打ち上げ口側
+                // Payload exists, listed once, positive unit; counts are checked per launch site
                 if (!itemByGuid.TryGetValue(payload.PayloadItemGuid, out var item)) return $"[ItemMaster.orbitalPayloads] unknown payloadItemGuid:{payload.PayloadItemGuid}\n";
                 if (!seenPayloads.Add(payload.PayloadItemGuid)) return $"[ItemMaster.orbitalPayloads] duplicate payload:{item.Name}\n";
-                if (payload.CountPerLaunch < 1) return $"[ItemMaster.orbitalPayloads] {item.Name} countPerLaunch must be >= 1 (was {payload.CountPerLaunch})\n";
-
-                // 発射台は積荷1種につき1スロットなので、レベル1のスタック上限を超える1便は積めない
-                // A launch pad has one slot per payload, so a launch above the level-1 stack limit can never be loaded
-                // silent-ok: テーブル欠落・段数0のテーブルは ItemStackLevelTableValidator が報告する / マスタ読込時のエラーログで開発者が気づく
-                var firstLevelStack = ItemStackLevelTableValidator.GetInitialStackLimit(items, payload.PayloadItemGuid);
-                if (firstLevelStack == null) return "";
-                return firstLevelStack < payload.CountPerLaunch ? $"[ItemMaster.orbitalPayloads] {item.Name} countPerLaunch {payload.CountPerLaunch} exceeds level-1 stack {firstLevelStack}\n" : "";
+                return payload.UnitCount < 1 ? $"[ItemMaster.orbitalPayloads] {item.Name} unitCount must be >= 1 (was {payload.UnitCount})\n" : "";
             }
 
             string ValidateOutput(OrbitalPayloadMasterElement payload, OrbitalArrivalOutputElement output)

@@ -38,7 +38,7 @@ namespace Client.Tests.Ui.Screens.Inventory.Support
             {
                 // UIStateControlTest.CreateDictionary と同じ反射で、指定の画面だけを入れる
                 // Same reflection as UIStateControlTest.CreateDictionary, holding only the given screens
-                var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null);
+                var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null);
                 var field = typeof(UIStateDictionary).GetField("_stateDictionary", BindingFlags.Instance | BindingFlags.NonPublic);
                 var dictionary = (Dictionary<UIStateEnum, IUIState>)field.GetValue(result);
                 foreach (var state in states) dictionary[state] = new IdleUiState();

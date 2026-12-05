@@ -8,6 +8,7 @@ using Game.Block.Interface;
 using Game.Block.Interface.Extension;
 using Game.Context;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Game.World.Interface.DataStore;
 using Microsoft.Extensions.DependencyInjection;
 using Mooresmaster.Model.BlocksModule;
@@ -168,7 +169,8 @@ namespace Tests.CombinedTest.Core.Gear
             }
 
             public Torque GetRequiredTorque(RPM rpm, bool isClockwise) => CurrentTorque;
-            public void NotifyStateChanged() { }
+            public GearSimConsumption SimConsumption => GearSimConsumption.None;
+            public float TorqueRequestRate => 1f;
             public List<GearConnect> GetGearConnects() => new();
             public void Destroy() => IsDestroy = true;
         }

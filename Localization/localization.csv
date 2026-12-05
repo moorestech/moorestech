@@ -152,6 +152,7 @@ ui.notification.gearChainConnectConnectionLimit,Chain connection failed: connect
 ui.notification.gearChainConnectNoItem,Chain connection failed: not enough chain materials,Chain connection failed: not enough chain materials,チェーンの素材が足りないため張れませんでした,Kettenverbindung fehlgeschlagen: nicht genug Kettenmaterial,체인 연결 실패: 체인 재료가 부족합니다
 ui.notification.itemEarned,{itemName} +{count},{itemName} +{count},{itemName} +{count},{itemName} +{count},{itemName} +{count}
 ui.notification.unknownMessage,Unknown notification: {messageId},Unknown notification: {messageId},不明な通知: {messageId},Unbekannte Benachrichtigung: {messageId},알 수 없는 알림: {messageId}
+ui.notification.saveMigrationPartialRestore,Restored save with omissions. Blocks: {blockCount}. Item stacks: {itemStackCount}. Research: {researchCount}. Skipped production plans ({planCount}): {details},Restored save with omissions. Blocks: {blockCount}. Item stacks: {itemStackCount}. Research: {researchCount}. Skipped production plans ({planCount}): {details},セーブを部分復元しました。除外したブロック{blockCount}個・アイテム{itemStackCount}枠・研究{researchCount}件。除外した生産計画{planCount}件：{details},Spielstand teilweise wiederhergestellt. Entfernte Blöcke: {blockCount}. Gegenstandsstapel: {itemStackCount}. Forschungen: {researchCount}. Übersprungene Produktionspläne ({planCount}): {details},"저장 데이터를 일부 복원했습니다. 제외한 블록 {blockCount}개, 아이템 묶음 {itemStackCount}개, 연구 {researchCount}개. 제외한 생산 계획 {planCount}개: {details}"
 ui.notification.saveMigrationMissingMasterPruned,"Removed data missing from this version: {blockCount} blocks, {itemStackCount} item stacks, {researchCount} research","Removed data missing from this version: {blockCount} blocks, {itemStackCount} item stacks, {researchCount} research",このバージョンに無くなったデータを取り除きました: ブロック{blockCount}個・アイテム{itemStackCount}枠・研究{researchCount}件,"Nicht mehr vorhandene Daten entfernt: {blockCount} Blöcke, {itemStackCount} Gegenstandsstapel, {researchCount} Forschungen","이 버전에 없는 데이터를 제거했습니다: 블록 {blockCount}개, 아이템 스택 {itemStackCount}개, 연구 {researchCount}개"
 ui.notification.undoRestoreSkipped,Undo could not restore {count} removed objects,Undo could not restore {count} removed objects,元に戻せなかった撤去物が{count}件あります,{count} entfernte Objekte konnten nicht wiederhergestellt werden,되돌리지 못한 철거물이 {count}개 있습니다
 ui.pauseMenu.title,Pause Menu,Pause Menu,ポーズメニュー,Pausenmenü,일시정지 메뉴
@@ -240,6 +241,7 @@ ui.delete.railHasVehicle,A vehicle is on this rail.,A vehicle is on this rail.,�
 ui.delete.blockDeleteFailed,Failed to delete the block.,Failed to delete the block.,ブロックを削除できませんでした。,Der Block konnte nicht entfernt werden.,블록을 삭제하지 못했습니다.
 ui.delete.stationInternalRail,Rails inside a station cannot be deleted.,Rails inside a station cannot be deleted.,駅内部のレールは削除できません。,Gleise innerhalb eines Bahnhofs können nicht entfernt werden.,역 내부의 레일은 삭제할 수 없습니다.
 ui.delete.unknownError,Unknown error,Unknown error,不明なエラー,Unbekannter Fehler,알 수 없는 오류
+ui.delete.itemStackLimitExceeded,The number of items to return exceeds one stack's limit.,The number of items to return exceeds one stack's limit.,返却するアイテムの数が1スタックの上限を超えたため撤去できませんでした。,Die Anzahl der zurückzugebenden Gegenstände überschreitet das Stapellimit.,반환할 아이템 수가 한 묶음의 상한을 넘어 철거할 수 없습니다.
 ui.delete.cablePoolFull,The cable pool is full. Connect another base to make room before removing.,The cable pool is full. Connect another base to make room before removing.,返却先のケーブルプールが満杯です。別の拠点を接続して空きを作ってから撤去してください。,Der Kabelvorrat ist voll. Verbinde vor dem Entfernen eine weitere Basis um Platz zu schaffen.,반환할 케이블 풀이 가득 찼습니다. 다른 기지를 연결해 공간을 확보한 뒤 철거하세요.
 ui.delete.inventoryFull,Inventory is full. Make room for the refunded items before removing.,Inventory is full. Make room for the refunded items before removing.,インベントリがいっぱいです。返却されるアイテムの空きを作ってから撤去してください。,Das Inventar ist voll. Schaffe Platz für die zurückerstatteten Gegenstände.,인벤토리가 가득 찼습니다. 반환될 아이템의 공간을 확보한 뒤 철거하세요.
 ui.keyHint.key.tab,Tab,Tab,Tab,Tab,Tab
@@ -482,12 +484,18 @@ ui.blockInventory.blockInfoNotFetched,{target}: loading...,{target}: loading...,
 ui.blockInventory.blockInfoTransportFailed,{target}: no reply from the server (retrying),{target}: no reply from the server (retrying),{target}: サーバーから応答がありません（再試行中）,{target}: keine Antwort vom Server (neuer Versuch läuft),{target}: 서버 응답이 없습니다 (재시도 중)
 ui.blockInventory.blockInfoUnreadable,{target}: received data could not be read (retrying),{target}: received data could not be read (retrying),{target}: 受け取った情報を読めません（再試行中）,{target}: empfangene Daten unlesbar (neuer Versuch läuft),{target}: 받은 정보를 읽을 수 없습니다 (재시도 중)
 ui.blockInventory.blockInfoUnsupportedTarget,{target}: not available for this block,{target}: not available for this block,{target}: このブロックでは表示できません,{target}: für diesen Block nicht verfügbar,{target}: 이 블록에서는 표시할 수 없습니다
+ui.blockInventory.screenRequiresElectricNetwork,{target}: This block cannot connect to the power network.,{target}: This block cannot connect to the power network.,{target}: このブロックは電力網に接続できません。,{target}: Dieser Block kann nicht an das Stromnetz angeschlossen werden.,{target}: 이 블록은 전력망에 연결할 수 없습니다.
+ui.blockInventory.screenRequiresElectricToGear,{target}: This block cannot convert electricity into gear power.,{target}: This block cannot convert electricity into gear power.,{target}: このブロックは電力を歯車の動力に変換できません。,{target}: Dieser Block kann Strom nicht in Zahnradantrieb umwandeln.,{target}: 이 블록은 전력을 기어 동력으로 변환할 수 없습니다.
+ui.blockInventory.screenRequiresItemFiltering,{target}: This block cannot filter items by output.,{target}: This block cannot filter items by output.,{target}: このブロックはアイテムを搬出口ごとに振り分けられません。,{target}: Dieser Block kann Gegenstände nicht nach Ausgang filtern.,{target}: 이 블록은 아이템을 배출구별로 분류할 수 없습니다.
+ui.blockInventory.screenRequiresRocketLaunch,{target}: This block cannot launch rockets.,{target}: This block cannot launch rockets.,{target}: このブロックはロケットを打ち上げられません。,{target}: Dieser Block kann keine Raketen starten.,{target}: 이 블록은 로켓을 발사할 수 없습니다.
+ui.blockInventory.screenRequiresTrainPlatform,{target}: This block has no train station or transfer platform.,{target}: This block has no train station or transfer platform.,{target}: このブロックには駅や列車との移送機能がありません。,{target}: Dieser Block hat keinen Bahnhof oder Umschlagplatz.,{target}: 이 블록에는 역이나 열차 환적 기능이 없습니다.
+ui.blockInventory.screenRequiresSpaceElevator,{target}: This block cannot operate a space elevator.,{target}: This block cannot operate a space elevator.,{target}: このブロックは宇宙エレベーターを稼働できません。,{target}: Dieser Block kann keinen Weltraumaufzug betreiben.,{target}: 이 블록은 우주 엘리베이터를 가동할 수 없습니다.
 ui.blockInventory.blockInfoVanished,{target}: the block no longer exists,{target}: the block no longer exists,{target}: ブロックが見つかりません,{target}: Block existiert nicht mehr,{target}: 블록을 찾을 수 없습니다
 ui.blockInventory.cleanRoomInfoLabel,Room,Room,部屋の状態,Raum,방 상태
 ui.blockInventory.cleanRoomYieldInfoLabel,Draw details,Draw details,抽選の中身,Ziehungsdetails,추첨 내용
 ui.blockInventory.machineInputStallInfoLabel,Inflow stall,Inflow stall,搬入停止の理由,Zufuhrstopp,반입 정지 이유
 ui.blockInventory.spaceElevatorConnect,Connect,Connect,接続する,Verbinden,연결
-ui.blockInventory.spaceElevatorPool,Cable pool: {pool} / {required},Cable pool: {pool} / {required},ケーブルのプール: {pool} / 必要 {required},Kabelvorrat: {pool} / {required},케이블 풀: {pool} / {required}
+ui.blockInventory.spaceElevatorPool,Cable pool: {pool} / next base needs {required},Cable pool: {pool} / next base needs {required},ケーブルのプール: {pool} / 次の1基に必要 {required},Kabelvorrat: {pool} / nächste Basis braucht {required},케이블 풀: {pool} / 다음 기지에 필요 {required}
 ui.blockInventory.spaceElevatorStatusInsufficientCable,Not enough cable. Launch graphene cables to fill the pool,Not enough cable. Launch graphene cables to fill the pool,ケーブルが足りません。グラフェンケーブルを打ち上げてプールを満たしてください,Nicht genug Kabel. Starte Graphenkabel,케이블이 부족합니다. 그래핀 케이블을 발사하세요
 ui.blockInventory.spaceElevatorStatusReadyToConnect,Not connected; ready to connect,Not connected; ready to connect,未接続（接続できます）,Nicht verbunden; bereit,연결 안 됨 (연결 가능)
 ui.blockInventory.spaceElevatorStatusWaitingSatellite,Waiting for a full launch of IC chips,Waiting for a full launch of IC chips,ICチップが1便ぶんそろうのを待っています,Warte auf eine volle Startladung IC-Chips,IC 칩이 한 번 운송분만큼 모이기를 기다리는 중
@@ -540,3 +548,67 @@ ui.commandRejected.screenCloseRefused,Could not close this screen right now,Coul
 ui.commandRejected.hotbarSelectNotAccepted,The hotbar cannot be selected on this screen,The hotbar cannot be selected on this screen,この画面ではホットバーを選べません,Die Schnellleiste kann auf diesem Bildschirm nicht ausgewählt werden,이 화면에서는 단축바를 선택할 수 없습니다
 ui.commandRejected.modalResponseStale,This dialog is already closed,This dialog is already closed,このダイアログはすでに閉じています,Dieser Dialog ist bereits geschlossen,이 대화 상자는 이미 닫혔습니다
 ui.commandRejected.skitIntentRejected,The conversation did not accept that operation,The conversation did not accept that operation,会話がその操作を受け付けませんでした,Das Gespräch hat diese Aktion nicht angenommen,대화가 그 조작을 받아들이지 않았습니다
+ui.productionPlanner.title,Production plan,Production plan,生産計画,Produktionsplan,생산 계획
+ui.productionPlanner.tabGraph,Graph,Graph,グラフ,Graph,그래프
+ui.productionPlanner.tabMergedList,Totals,Totals,合算一覧,Summe,합산 목록
+ui.productionPlanner.tabTree,Tree,Tree,ツリー,Baum,트리
+ui.productionPlanner.tabRawTable,Raw materials,Raw materials,原料表,Rohstoffe,원료표
+ui.productionPlanner.closeHint,Esc / right-click to close,Esc / right-click to close,Esc / 右クリックで閉じる,Esc / Rechtsklick zum Schließen,Esc / 우클릭으로 닫기
+ui.productionPlanner.newPlan,New plan,New plan,新しい計画,Neuer Plan,새 계획
+ui.productionPlanner.rename,Rename,Rename,名前を変更,Umbenennen,이름 변경
+ui.productionPlanner.delete,Delete,Delete,削除,Löschen,삭제
+ui.productionPlanner.newPlanTitle,Name the new plan,Name the new plan,新しい計画の名前,Name des neuen Plans,새 계획 이름
+ui.productionPlanner.renamePlanTitle,Rename the plan,Rename the plan,計画の名前を変更,Plan umbenennen,계획 이름 변경
+ui.productionPlanner.nameConfirm,OK,OK,決定,OK,확인
+ui.productionPlanner.deletePlanTitle,Delete this plan?,Delete this plan?,この計画を削除しますか？,Diesen Plan löschen?,이 계획을 삭제할까요?
+ui.productionPlanner.deletePlanConfirm,Delete,Delete,削除する,Löschen,삭제
+ui.productionPlanner.defaultPlanName,Plan {number},Plan {number},計画 {number},Plan {number},계획 {number}
+ui.productionPlanner.noPlan,No plans yet. Create one with 'New plan' or 'Add to production plan' in the recipe viewer,No plans yet. Create one with 'New plan' or 'Add to production plan' in the recipe viewer,計画がありません。「新しい計画」か、レシピビューアの「生産計画に追加」で作れます,Noch keine Pläne. Erstelle einen mit „Neuer Plan“ oder „Zum Produktionsplan hinzufügen“ in der Rezeptansicht,계획이 없습니다. '새 계획' 또는 레시피 뷰어의 '생산 계획에 추가'로 만들 수 있습니다
+ui.productionPlanner.addToPlan,Add to production plan,Add to production plan,生産計画に追加,Zum Produktionsplan hinzufügen,생산 계획에 추가
+ui.productionPlanner.openPlan,Open production plan,Open production plan,生産計画を開く,Produktionsplan öffnen,생산 계획 열기
+ui.productionPlanner.perMinute,{value}/min,{value}/min,{value}/分,{value}/min,{value}/분
+ui.productionPlanner.machineCount,{count} machines ({exact}),{count} machines ({exact}),{count}台（{exact}）,{count} Maschinen ({exact}),{count}대 ({exact})
+ui.productionPlanner.unresolvedMaterial,Unknown material {id},Unknown material {id},不明な素材 {id},Unbekanntes Material {id},알 수 없는 재료 {id}
+ui.commandRejected.productionPlanInvalid,The plan could not be saved,The plan could not be saved,計画を保存できませんでした,Der Plan konnte nicht gespeichert werden,계획을 저장할 수 없습니다
+ui.commandRejected.productionPlanNotFound,The plan was already deleted,The plan was already deleted,計画はすでに削除されています,Der Plan wurde bereits gelöscht,계획이 이미 삭제되었습니다
+ui.commandRejected.productionPlanProcessesFull,The plan has reached its process settings limit,The plan has reached its process settings limit,工程設定の件数が上限に達しています,Das Limit für Prozesseinstellungen ist erreicht,공정 설정 수가 한도에 도달했습니다
+ui.commandRejected.productionPlanNodePositionsFull,All saved node positions are in use,All saved node positions are in use,保存できる箱の位置が上限に達し、すべて使用中です,Alle speicherbaren Knotenpositionen sind belegt,저장 가능한 노드 위치가 모두 사용 중입니다
+ui.commandRejected.productionPlanAlreadyExists,A plan with this ID already exists,A plan with this ID already exists,同じIDの計画がすでに存在します,Ein Plan mit dieser ID existiert bereits,같은 ID의 계획이 이미 있습니다
+ui.commandRejected.productionPlanTooMany,This world has too many plans,This world has too many plans,このワールドの計画が多すぎます,Diese Welt hat zu viele Pläne,이 월드에 계획이 너무 많습니다
+ui.commandRejected.productionPlanRequestFailed,The production plan request could not be completed,The production plan request could not be completed,生産計画の操作を完了できませんでした,Die Anfrage zum Produktionsplan konnte nicht abgeschlossen werden,생산 계획 요청을 완료할 수 없습니다
+ui.commandRejected.productionPlanTargetLocked,This item is not unlocked yet,This item is not unlocked yet,このアイテムはまだ解放されていません,Dieser Gegenstand ist noch nicht freigeschaltet,이 아이템은 아직 해금되지 않았습니다
+ui.commandRejected.productionPlanTargetNotProducible,No unlocked machine can make this item,No unlocked machine can make this item,このアイテムを作れる解放済みの機械がありません,Kein freigeschalteter Apparat kann diesen Gegenstand herstellen,이 아이템을 만들 수 있는 해금된 기계가 없습니다
+ui.commandRejected.productionPlanTargetsFull,This plan already has the most targets it can hold (32),This plan already has the most targets it can hold (32),この計画の目標は上限（32）に達しています,Dieser Plan hat bereits die maximale Anzahl an Zielen (32),이 계획의 목표가 상한(32)에 도달했습니다
+ui.commandRejected.productionPlanNameTooLong,The plan name is too long (up to 40 characters),The plan name is too long (up to 40 characters),計画の名前が長すぎます（40 字まで）,Der Planname ist zu lang (höchstens 40 Zeichen),계획 이름이 너무 깁니다(40자까지)
+ui.productionPlanner.supplied,Supplied {value}/min,Supplied {value}/min,供給 {value}/分,Geliefert {value}/min,공급 {value}/분
+ui.productionPlanner.locked,Not unlocked,Not unlocked,未解放,Nicht freigeschaltet,미해금
+ui.productionPlanner.surplus,Surplus {value}/min,Surplus {value}/min,余剰 {value}/分,Überschuss {value}/min,잉여 {value}/분
+ui.productionPlanner.beltCount,{count} belts,{count} belts,ベルト {count}本,{count} Bänder,벨트 {count}개
+ui.productionPlanner.noBelt,No belt unlocked,No belt unlocked,ベルト未解放,Kein Band freigeschaltet,벨트 미해금
+ui.productionPlanner.regenerationRoundLimit,Recycling amounts did not settle (numbers are estimates),Recycling amounts did not settle (numbers are estimates),再生する量が定まりませんでした（数値は目安）,Die Recyclingmengen sind nicht stabil (Werte sind Schätzungen),재생량이 수렴하지 않았습니다(수치는 참고값)
+ui.productionPlanner.notConverged,Recipes loop and could not be fully calculated (numbers are estimates),Recipes loop and could not be fully calculated (numbers are estimates),レシピが循環していて計算しきれません（数値は目安）,Rezepte sind zyklisch und nicht vollständig berechenbar (Werte sind Schätzungen),레시피가 순환해 끝까지 계산할 수 없습니다(수치는 참고값)
+ui.productionPlanner.electricPower,Power {value} W,Power {value} W,必要電力 {value} W,Strom {value} W,필요 전력 {value} W
+ui.productionPlanner.gearPower,Gear power {total} ({detail}),Gear power {total} ({detail}),歯車動力 {total}（{detail}）,Zahnradleistung {total} ({detail}),기어 동력 {total} ({detail})
+ui.productionPlanner.noGearPower,Gear power: none,Gear power: none,歯車動力なし,Keine Zahnradleistung,기어 동력 없음
+ui.productionPlanner.showPower,Show power,Show power,電力も表示,Strom anzeigen,전력 표시
+ui.productionPlanner.totalMachines,Total {count} machines,Total {count} machines,合計 {count}台,Gesamt {count} Maschinen,합계 {count}대
+ui.productionPlanner.suppliedShort,Supplied,Supplied,供給,Geliefert,공급
+ui.productionPlanner.cycle,(loops back),(loops back),（循環）,(Zyklus),(순환)
+ui.productionPlanner.powerWatts,{value} W,{value} W,{value} W,{value} W,{value} W
+ui.productionPlanner.powerGear,Torque {torque} @ {rpm} rpm,Torque {torque} @ {rpm} rpm,トルク {torque} @ {rpm} rpm,Drehmoment {torque} @ {rpm} U/min,토크 {torque} @ {rpm} rpm
+ui.productionPlanner.treeTruncated,Only the first {count} rows are shown,Only the first {count} rows are shown,先頭 {count} 行まで表示しています,Nur die ersten {count} Zeilen werden angezeigt,처음 {count}개 행만 표시합니다
+ui.productionPlanner.receivedByproductPerMinute,{value}/min from by-products,{value}/min from by-products,副産物から {value}/分,{value}/min aus Nebenprodukten,부산물에서 {value}/분
+ui.productionPlanner.byproductSource,By-product source,By-product source,副産物の供給元,Nebenproduktquelle,부산물 공급원
+ui.productionPlanner.targets,Targets (per minute),Targets (per minute),目標（毎分）,Ziele (pro Minute),목표(분당)
+ui.productionPlanner.addTarget,+ Add target,+ Add target,＋目標を追加,+ Ziel hinzufügen,+ 목표 추가
+ui.productionPlanner.beltType,Belt type,Belt type,ベルトの種類,Bandtyp,벨트 종류
+ui.productionPlanner.beltAuto,Auto ({name}),Auto ({name}),自動（{name}）,Automatisch ({name}),자동({name})
+ui.productionPlanner.processSettings,Process settings,Process settings,工程の設定,Prozesseinstellungen,공정 설정
+ui.productionPlanner.stopHere,Don't calculate this item,Don't calculate this item,このアイテムを計算しない,Diesen Gegenstand nicht berechnen,이 아이템은 계산하지 않음
+ui.productionPlanner.autoBadge,Auto,Auto,自動,Automatisch,자동
+ui.productionPlanner.autoChoice,Auto,Auto,自動,Automatisch,자동
+ui.productionPlanner.recycled,Recycled,Recycled,再生,Recycelt,재생
+ui.productionPlanner.targetSearchPlaceholder,Search items,Search items,品目を検索,Gegenstände suchen,아이템 검색
+ui.productionPlanner.targetPickerEmpty,No items can be added,No items can be added,追加できる品目はありません,Keine Gegenstände hinzufügbar,추가할 수 있는 아이템이 없습니다
+ui.productionPlanner.beltLockedFixed,{name} (locked; calculated with auto),{name} (locked; calculated with auto),{name}（未解放のため自動で計算）,{name} (gesperrt; automatisch berechnet),{name}(미해금이라 자동으로 계산)
+ui.productionPlanner.automaticCycleFallback,No non-looping recipe; calculated with a looping one,No non-looping recipe; calculated with a looping one,循環しないレシピが無いため、循環するレシピで計算,Kein nicht-zyklisches Rezept; mit zyklischem Rezept berechnet,순환하지 않는 레시피가 없어 순환 레시피로 계산

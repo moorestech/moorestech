@@ -76,7 +76,13 @@ namespace Client.Ui.State.Notification.Text
             var values = new List<LocalizationTextParam>(resolvedParams.Count + 1);
             foreach (var param in resolvedParams)
             {
-                if (param.Name != "messageId") values.Add(param);
+                if (param.Name == "messageId") continue;
+                // 復元明細に含まれるセーブ値を文字どおりに表示する
+                // Display save values in restoration details as literal text.
+                if (messageId == "saveMigration.partialRestore" && param.Name == "details")
+                    values.Add(new LocalizationTextParam(param.Name, UiText.EscapeLiteral(param.Value)));
+                else
+                    values.Add(param);
             }
             values.Add(new LocalizationTextParam("messageId", messageId));
             return values;

@@ -19,7 +19,14 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor.GearPole
         {
             // サーバーが返した個別応答だけを成功とする
             // Only an individual server response confirms success
-            var response = await ClientContext.VanillaApi.Response.Removal.DisconnectGearChain(posA, posB, Application.exitCancellationToken);
+            var result = await ClientContext.VanillaApi.Response.Removal.DisconnectGearChain(posA, posB, Application.exitCancellationToken);
+            if (result.TryGetServerFailure(out var failureKind))
+            {
+                Debug.LogWarning($"[ConnectionDelete] server failed the removal ({failureKind}): {key}");
+                return new DeleteCompletion(key, DeleteCompletionKind.Rejected, RequestFailureDeleteReason.ToLocalizationKey(failureKind));
+            }
+
+            var response = result.Response;
             if (response == null) return new DeleteCompletion(key, DeleteCompletionKind.Unconfirmed, LocalizationKeys.Ui.Delete.UnknownError);
             if (response.IsSuccess) return new DeleteCompletion(key, DeleteCompletionKind.Succeeded, null);
             var reason = response.Error == nameof(Server.Protocol.PacketResponse.Util.GearChain.GearChainDisconnectFailureReason.InventoryFull) ? LocalizationKeys.Ui.Delete.InventoryFull : LocalizationKeys.Ui.Delete.UnknownError;

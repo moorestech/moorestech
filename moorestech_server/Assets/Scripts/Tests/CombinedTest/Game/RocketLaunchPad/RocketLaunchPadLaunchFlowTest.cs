@@ -53,7 +53,16 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             Assert.IsFalse(ServerContext.GetService<RocketLaunchHistory>().HasLaunchedOnce);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 2));
             Assert.IsTrue(ServerContext.GetService<RocketLaunchHistory>().HasLaunchedOnce);
-            CollectionAssert.AreEqual(new[] { 100, 50 }, inventory.InventoryItems.Skip(RocketLaunchPadTestUtil.GetLayout(pad).OutputSlotStart).Select(item => item.Count));
+
+            // 打ち上げ中はまだ成果を出さない
+            // No outputs while the rocket is still ascending
+            var outputStart = RocketLaunchPadTestUtil.GetLayout(pad).OutputSlotStart;
+            CollectionAssert.AreEqual(new[] { 0, 0 }, inventory.InventoryItems.Skip(outputStart).Select(item => item.Count));
+
+            // 上昇し終えると待機へ戻り、成果が出力口に入る
+            // After the ascent ends the pad returns to idle and the outputs appear
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
+            CollectionAssert.AreEqual(new[] { 100, 50 }, inventory.InventoryItems.Skip(outputStart).Select(item => item.Count));
         }
 
         [Test]

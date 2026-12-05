@@ -6,6 +6,7 @@ using Game.Train.Unit;
 using MessagePack;
 using Microsoft.Extensions.DependencyInjection;
 using Server.Protocol.PacketResponse;
+using Server.Protocol.RequestFailure;
 using UnityEngine;
 
 namespace Server.Protocol
@@ -55,7 +56,6 @@ namespace Server.Protocol
             _packetResponseDictionary.Add(BlockStateProtocol.ProtocolTag, new BlockStateProtocol(serviceProvider));
             _packetResponseDictionary.Add(RequestBlockStateProtocol.ProtocolTag, new RequestBlockStateProtocol(serviceProvider));
             _packetResponseDictionary.Add(DebugBlockInfoRequestProtocol.ProtocolTag, new DebugBlockInfoRequestProtocol(serviceProvider));
-            _packetResponseDictionary.Add(GetGearNetworkInfoProtocol.ProtocolTag, new GetGearNetworkInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetElectricNetworkInfoProtocol.ProtocolTag, new GetElectricNetworkInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetCleanRoomInfoProtocol.ProtocolTag, new GetCleanRoomInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetCleanRoomYieldInfoProtocol.ProtocolTag, new GetCleanRoomYieldInfoProtocol(serviceProvider));
@@ -87,44 +87,109 @@ namespace Server.Protocol
             _packetResponseDictionary.Add(ConnectSpaceElevatorProtocol.ProtocolTag, new ConnectSpaceElevatorProtocol(serviceProvider));
             _packetResponseDictionary.Add(BlueprintProtocol.ProtocolTag, new BlueprintProtocol(serviceProvider));
             _packetResponseDictionary.Add(HotbarProtocol.ProtocolTag, new HotbarProtocol(serviceProvider));
+            _packetResponseDictionary.Add(ProductionPlanEditProtocol.ProtocolTag, new ProductionPlanEditProtocol(serviceProvider));
+            _packetResponseDictionary.Add(ProductionPlanListProtocol.ProtocolTag, new ProductionPlanListProtocol(serviceProvider));
         }
         
         public List<byte[]> GetPacketResponse(byte[] payload, PacketResponseContext context)
         {
-            ProtocolMessagePackBase request = null;
-            ProtocolMessagePackBase response = null;
+            int? sequenceId = null;
+            // 通信境界で要求の復号・実行と応答のシリアライズを隔離する
+            // Isolate request decoding, execution and response serialization at the network boundary
             try
             {
-                request = MessagePackSerializer.Deserialize<ProtocolMessagePackBase>(payload);
+                // 本体の検証より先に応答先を確定する
+                // Capture the response sequence ID before validating the payload body
+                var fieldCount = ProtocolMessagePackBase.ReadFieldCount(payload, out var reader);
+                var hasStringTag = reader.NextMessagePackType == MessagePackType.String;
+                var tag = hasStringTag ? reader.ReadString() : null;
+
                 // 身元未確定の接続から届く操作は送り手を決められないため破棄する
                 // Drop operations before the connection identifies their sender
-                if (request.Tag == InitialHandshakeProtocol.ProtocolTag)
+                var isHandshake = tag == InitialHandshakeProtocol.ProtocolTag;
+                if (!isHandshake && !context.PlayerId.HasValue)
                 {
-                    response = _initialHandshake.GetResponse(payload, context);
-                }
-                else if (!context.PlayerId.HasValue)
-                {
-                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{request.Tag}");
+                    Debug.LogWarning($"[PacketResponseCreator] 未紐づけの接続からの要求を無視しました tag:{tag ?? "<invalid>"}");
                     return new List<byte[]>();
                 }
-                else
-                {
-                    response = _packetResponseDictionary[request.Tag].GetResponse(payload, context.PlayerId.Value);
-                }
+
+                // Tagの型が不正でも、次のIDを読めれば失敗を返す
+                // Preserve the sequence ID when the tag has the wrong type
+                if (!hasStringTag) SkipValues(ref reader, 1, false);
+                sequenceId = reader.ReadInt32();
+                if (!hasStringTag) throw new MessagePackSerializationException("Request Tag must be a string.");
+                if (int.MaxValue < fieldCount) throw new MessagePackSerializationException("Request field count exceeds Int32.MaxValue.");
+                SkipValues(ref reader, fieldCount - 2, true);
+
+                var response = isHandshake
+                    ? _initialHandshake.GetResponse(payload, context)
+                    : _packetResponseDictionary[tag].GetResponse(payload, context.PlayerId.Value);
+
+                // silent-ok: 通知型のプロトコルは応答を返す契約がない / 呼び出し元で通知として送信する
+                if (response == null) return new List<byte[]>();
+
+                response.SequenceId = sequenceId.Value;
+                var responseBytes = MessagePackSerializer.Serialize(Convert.ChangeType(response, response.GetType()));
+                return new List<byte[]> { responseBytes };
             }
             catch (Exception e)
             {
                 // TODO ログ基盤
                 // TODO logging infrastructure
                 Debug.LogError($"PacketResponseCreator Error:{e.Message}\n{e.StackTrace}");
+
+                // 復号できたSequenceIdで失敗を通知し、要求の待機を解除する
+                // Report the failure with the decoded sequence ID to complete the request
+                // silent-ok: SequenceIdが無ければ応答先を特定できない / 直上のLogErrorで開発者が気づく
+                if (!sequenceId.HasValue) return new List<byte[]>();
+                var failure = new RequestFailureResponseMessagePack(RequestFailureClassifier.Classify(e), sequenceId.Value);
+                return new List<byte[]> { MessagePackSerializer.Serialize(failure) };
             }
+        }
 
-            if (response == null) return new List<byte[]>();
+        private static void SkipValues(ref MessagePackReader reader, long remaining, bool validatePayloadDepth)
+        {
+            // 本文は要求の配列を深さ1とし、復号前にMessagePackの安全上限を適用する
+            // Count the request array as depth one and apply MessagePack's safe depth limit before decoding the body
+            Span<long> parentCounts = validatePayloadDepth
+                ? stackalloc long[MessagePackSecurity.UntrustedData.MaximumObjectGraphDepth - 1]
+                : Span<long>.Empty;
+            var depth = 0;
+            while (0 < remaining || 0 < depth)
+            {
+                if (remaining == 0)
+                {
+                    remaining = parentCounts[--depth];
+                    continue;
+                }
 
-            response.SequenceId = request.SequenceId;
-            var responseBytes = MessagePackSerializer.Serialize(Convert.ChangeType(response, response.GetType()));
+                remaining--;
+                long childCount;
+                switch (reader.NextMessagePackType)
+                {
+                    case MessagePackType.Array:
+                        childCount = reader.ReadArrayHeader();
+                        break;
+                    case MessagePackType.Map:
+                        childCount = 2L * reader.ReadMapHeader();
+                        break;
+                    default:
+                        reader.Skip();
+                        continue;
+                }
 
-            return new List<byte[]> { responseBytes };
+                // 不正なTagは復号せず、反復走査で直後のSequenceIdまで進める
+                // Traverse an invalid tag without decoding it to reach the following sequence ID
+                if (!validatePayloadDepth)
+                {
+                    remaining += childCount;
+                    continue;
+                }
+
+                if (depth == parentCounts.Length) throw new MessagePackSerializationException("Request nesting exceeds the MessagePack depth limit.");
+                parentCounts[depth++] = remaining;
+                remaining = childCount;
+            }
         }
     }
 }

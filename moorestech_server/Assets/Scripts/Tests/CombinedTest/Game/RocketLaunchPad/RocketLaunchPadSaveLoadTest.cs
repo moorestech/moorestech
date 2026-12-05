@@ -68,7 +68,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
         }
 
         [Test]
-        public void 正常な打ち上げ中は残期間と成果を保存し到着を再通知しない()
+        public void 打ち上げ中は積荷を保存し読み直して上昇し終えたtickで到着する()
         {
             var (_, services) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var pad = RocketLaunchPadTestUtil.PlacePoweredPad(Vector3Int.zero, 100);
@@ -80,10 +80,11 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             processor.RequestLaunch();
             GameUpdater.RunFrames(3);
 
-            // 発射中の実ワールドを別DIへ保存往復
-            // Round-trip the real world into a separate DI container during launch
+            // 発射中の実ワールドを別DIへ保存往復する。積荷1件だけを持ち、成果はまだ出ていない
+            // Round-trip the real world during launch; only the payload is held and no output exists yet
             var save = JObject.Parse(SaveLoadJsonTestHelper.AssembleSaveJson(services));
             var before = RocketLaunchPadSaveTestUtil.State(save);
+            Assert.AreEqual((int)RocketLaunchPadPhase.Launching, before["phase"].Value<int>());
             var remainingTicks = GameUpdater.SecondsToTicks(before["remainingSeconds"].Value<double>());
             Assert.Greater(remainingTicks, 2u);
             var (_, restoredServices) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
@@ -93,26 +94,32 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             var loaded = ServerContext.WorldBlockDatastore.GetBlock(Vector3Int.zero);
             var restored = loaded.GetComponent<RocketLaunchPadProcessorComponent>();
             var after = JObject.FromObject(RocketLaunchPadSaveTestUtil.Capture(loaded));
-            Assert.IsTrue(JToken.DeepEquals(before, after));
-            Assert.AreEqual(0, after["cargoPayload"]["count"].Value<int>());
+            Assert.IsTrue(JToken.DeepEquals(before, after), $"before={before}\nafter={after}");
+            Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(restored).Phase);
+            Assert.AreEqual(1, after["cargoPayload"]["count"].Value<int>());
             Assert.IsEmpty((JArray)after["cargoMaterials"]);
-            Assert.AreEqual(150, after["outputItems"].Sum(item => item["count"].Value<int>()));
+            var refunds = restored.GetRefundItems();
+            Assert.AreEqual(1, refunds.Count);
+            Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, refunds[0].Id);
+            Assert.AreEqual(1, refunds[0].Count);
+            Assert.AreEqual(0, after["outputItems"].Sum(item => item["count"].Value<int>()));
             Assert.AreEqual(0, arrivals);
 
-            // 残り期間を1tickずつ観測し、最後のtickでだけIdleへ戻る
-            // Observe each remaining tick and return to Idle only on the final tick
+            // 残り期間を1tickずつ観測し、最後のtickでだけ到着して成果が出る
+            // Observe each remaining tick; arrival and outputs happen only on the final tick
             for (var i = 1u; i < remainingTicks; i++)
             {
                 GameUpdater.RunFrames(1);
                 Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(restored).Phase);
-                var current = RocketLaunchPadSaveTestUtil.Capture(loaded);
-                Assert.AreEqual(remainingTicks - i, GameUpdater.SecondsToTicks(current.RemainingSeconds.Value));
+                Assert.AreEqual(remainingTicks - i, GameUpdater.SecondsToTicks(RocketLaunchPadSaveTestUtil.Capture(loaded).RemainingSeconds.Value));
+                Assert.AreEqual(0, arrivals);
             }
             GameUpdater.RunFrames(1);
             Assert.AreEqual(RocketLaunchPadPhase.Idle, RocketLaunchPadTestUtil.ReadState(restored).Phase);
-            Assert.AreEqual(0, arrivals);
+            Assert.AreEqual(1, arrivals);
             Assert.AreEqual(150, RocketLaunchPadSaveTestUtil.Capture(loaded).OutputItems.Sum(item => item.Count));
-            TestContext.WriteLine($"Launching保存復元 remainingTicks={remainingTicks}, outputs=150, replayedArrivals={arrivals}");
+            Assert.IsEmpty(restored.GetRefundItems());
+            TestContext.WriteLine($"Launching保存復元 remainingTicks={remainingTicks}, outputs=150, arrivals={arrivals}");
         }
 
         [Test]

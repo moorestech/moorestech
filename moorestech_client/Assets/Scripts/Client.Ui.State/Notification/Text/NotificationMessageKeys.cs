@@ -82,6 +82,7 @@ namespace Client.Ui.State.Notification.Text
             ["denied.blueprintCreate.EmptyArea"] = LocalizationKeys.Ui.Notification.BlueprintCreateEmptyArea,
             ["denied.blueprintCreate.InvalidRequest"] = LocalizationKeys.Ui.Notification.BlueprintCreateInvalidRequest,
             ["denied.blueprintCreate.Unknown"] = LocalizationKeys.Ui.Notification.BlueprintCreateUnknown,
+            ["saveMigration.partialRestore"] = LocalizationKeys.Ui.Notification.SaveMigrationPartialRestore,
             ["saveMigration.missingMasterPruned"] = LocalizationKeys.Ui.Notification.SaveMigrationMissingMasterPruned,
         };
 

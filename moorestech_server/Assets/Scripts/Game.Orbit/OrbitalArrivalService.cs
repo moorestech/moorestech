@@ -2,25 +2,26 @@ using System;
 using System.Collections.Generic;
 using Core.Item.Interface;
 using Core.Master;
+using Core.Master.OrbitalPayload;
 using Game.Context;
-using System.Linq;
+using Mooresmaster.Model.ItemsModule;
 using UniRx;
 
 namespace Game.Orbit
 {
-    // 積荷表から打ち上げ成果を決め、軌道到着を流す
-    // Decides arrival outputs from the payload table and publishes orbital arrivals
+    // 積荷表のレートで成果を決め到着を流す。個数は打ち上げ口が決める
+    // Decides outputs by the table rate and publishes arrivals; launch sites decide counts
     public class OrbitalArrivalService : IOrbitalArrivalService
     {
         public IObservable<OrbitalArrival> OnOrbitalArrival => _onOrbitalArrival;
 
         private readonly Subject<OrbitalArrival> _onOrbitalArrival = new();
-        private readonly Dictionary<ItemId, (int CountPerLaunch, (ItemId ItemId, int Count)[] ArrivalOutputs)> _payloadByItemId = new();
+        private readonly Dictionary<ItemId, OrbitalPayloadMasterElement> _payloadByItemId = new();
 
         public OrbitalArrivalService()
         {
             foreach (var payload in MasterHolder.ItemMaster.Items.OrbitalPayloads)
-                _payloadByItemId.Add(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), (payload.CountPerLaunch, payload.ArrivalOutputs.Select(output => (MasterHolder.ItemMaster.GetItemId(output.ItemGuid), output.Count)).ToArray()));
+                _payloadByItemId.Add(MasterHolder.ItemMaster.GetItemId(payload.PayloadItemGuid), payload);
         }
 
         public bool IsOrbitalPayload(ItemId itemId)
@@ -30,40 +31,28 @@ namespace Game.Orbit
 
         public IReadOnlyList<IItemStack> PreviewArrivalOutputs(ItemId payloadItemId, int payloadCount)
         {
-            var payload = FindPayload();
+            var scaledOutputs = OrbitalPayloadRate.ScaledOutputs(FindPayload(), payloadCount);
 
             // 全成果を整数範囲で検証し、部分的な成果生成を防ぐ
             // Validate every output count before creating any output stacks
-            var launchCount = payloadCount / payload.CountPerLaunch;
-            var outputCounts = new List<int>();
-            foreach (var output in payload.ArrivalOutputs)
+            foreach (var output in scaledOutputs)
             {
-                var totalCount = (long)output.Count * launchCount;
-                if (int.MaxValue < totalCount)
-                    throw new ArgumentOutOfRangeException(nameof(payloadCount), payloadCount, $"打ち上げ成果の個数が整数範囲を超えます ItemId:{payloadItemId} OutputItemGuid:{output.ItemId} TotalCount:{totalCount} MaxCount:{int.MaxValue}");
-                outputCounts.Add((int)totalCount);
+                if (int.MaxValue < output.Count)
+                    throw new ArgumentOutOfRangeException(nameof(payloadCount), payloadCount, $"打ち上げ成果の個数が整数範囲を超えます ItemId:{payloadItemId} OutputItemId:{output.ItemId} TotalCount:{output.Count} MaxCount:{int.MaxValue}");
             }
 
             // スタック上限を超える成果を分割する
             // Split validated outputs at the stack limit
             var outputs = new List<IItemStack>();
-            var outputIndex = 0;
-            foreach (var output in payload.ArrivalOutputs)
-            {
-                var outputItemId = output.ItemId;
-                outputs.AddRange(ServerContext.ItemStackFactory.CreateSplitStacks(outputItemId, outputCounts[outputIndex]));
-                outputIndex++;
-            }
+            foreach (var output in scaledOutputs) outputs.AddRange(ServerContext.ItemStackFactory.CreateSplitStacks(output.ItemId, (int)output.Count));
             return outputs;
 
             #region Internal
 
-            (int CountPerLaunch, (ItemId ItemId, int Count)[] ArrivalOutputs) FindPayload()
+            OrbitalPayloadMasterElement FindPayload()
             {
                 if (!_payloadByItemId.TryGetValue(payloadItemId, out var found))
                     throw new InvalidOperationException($"積荷表に無いアイテムの打ち上げ成果を求められました ItemId:{payloadItemId}");
-                if (payloadCount <= 0 || payloadCount % found.CountPerLaunch != 0)
-                    throw new ArgumentException($"積荷の個数が1便の個数の正の整数倍ではありません ItemId:{payloadItemId} Count:{payloadCount} CountPerLaunch:{found.CountPerLaunch}");
                 return found;
             }
 

@@ -1,0 +1,121 @@
+/* 右の列: 見出し・目標の行・ベルト・工程の設定 */
+/* Side column: headings, target rows, belts, process settings */
+.plan-side__scroll-content {
+    padding-right: var(--mantine-spacing-md);
+}
+
+.plan-side__heading {
+    margin-top: var(--mantine-spacing-sm);
+    margin-bottom: var(--mantine-spacing-xs);
+}
+
+.plan-side__target-row,
+.plan-side__belt,
+.plan-side__candidate-line,
+.plan-side__module-slots {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-side__target-row {
+    margin-bottom: var(--mantine-spacing-xs);
+}
+
+.plan-side__icon,
+.plan-side__candidate-icon {
+    width: 24px;
+    height: 24px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-side__target-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+}
+
+.plan-side__target-field {
+    width: 72px;
+}
+
+.plan-side__belts {
+    align-items: stretch;
+}
+
+.plan-side__belt.form-button {
+    height: auto;
+    min-height: var(--button-height-sm);
+    flex-shrink: 0;
+}
+
+.plan-side__belt .plan-side__icon {
+    flex-shrink: 0;
+}
+
+.plan-side__process {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.plan-side__process-title {
+    font-size: var(--mantine-font-size-lg);
+}
+
+.plan-side__candidate {
+    margin-top: var(--mantine-spacing-xs);
+}
+
+.plan-side__candidates--dimmed {
+    opacity: 0.5;
+}
+
+.plan-side__candidate.plan-side__candidate-detail {
+    height: auto;
+    padding: var(--mantine-spacing-xs);
+    align-items: stretch;
+}
+
+.plan-side__candidate-line,
+.plan-side__module-slots {
+    flex-wrap: wrap;
+}
+
+.plan-side__candidate-name {
+    flex-grow: 1;
+    min-width: 0;
+    white-space: normal;
+}
+
+.plan-side__candidate-formula {
+    align-self: stretch;
+    min-width: 0;
+    white-space: normal;
+    -unity-text-align: upper-left;
+}
+
+.plan-side__auto-badge {
+    margin-left: var(--mantine-spacing-xs);
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-side__module-slot {
+    width: 40px;
+    height: 40px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+/* 「＋目標を追加」で開く品目一覧。右の列の中で高さを抑えてスクロールさせる */
+/* Item list opened by "+ Add target"; height-capped inside the side column and scrollable */
+.plan-side__picker {
+    margin-top: var(--mantine-spacing-xs);
+}
+
+.plan-side__picker-list {
+    max-height: 240px;
+    margin-top: var(--mantine-spacing-xs);
+}
+
+.plan-side__picker-row {
+    margin-bottom: 2px;
+}

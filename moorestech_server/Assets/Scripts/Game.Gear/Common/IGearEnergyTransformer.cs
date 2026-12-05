@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.Block.Interface;
 using Game.Block.Interface.Component;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.GearConnectOptionModule;
 using Mooresmaster.Model.GearModule;
 
@@ -15,11 +16,12 @@ namespace Game.Gear.Common
         public Torque CurrentTorque { get; }
         public bool IsCurrentClockwise { get; }
 
-        public Torque GetRequiredTorque(RPM rpm, bool isClockwise);
+        // 要求トルクの式の係数と、今の要求倍率。歯車網の作り直しがこの2つを読んで計算へ写す
+        // The required-torque coefficients and the current request rate; a gear network rebuild reads both into the simulation
+        public GearSimConsumption SimConsumption { get; }
+        public float TorqueRequestRate { get; }
 
-        // tick計算後、再計算されたnetworkのgearに対しGearTickUpdaterが呼ぶ。クライアントへ状態変化を通知する
-        // Called by GearTickUpdater after tick calculation for gears in recalculated networks; notifies clients of the state change
-        public void NotifyStateChanged();
+        public Torque GetRequiredTorque(RPM rpm, bool isClockwise);
 
         public List<GearConnect> GetGearConnects();
     }

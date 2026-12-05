@@ -1,0 +1,86 @@
+/* グラフはタブの中身いっぱい、下の帯の上 */
+/* The graph fills the tab content above the footer */
+.plan-graph {
+    flex-grow: 1;
+}
+
+.plan-graph__warning {
+    color: var(--mantine-color-red-text);
+}
+
+/* 箱: 中心を点に据える。台数と素材名を大きく、毎分は小さく */
+/* Box: centered on its point; count and material name large, per minute small */
+.plan-node-card {
+    width: 190px;
+    translate: -50% -50%;
+    padding: var(--mantine-spacing-xs);
+    border-width: 1px;
+    border-color: var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-sm);
+    background-color: var(--mantine-color-dark-7);
+}
+
+.plan-node-card--target {
+    border-color: var(--mantine-color-blue-text);
+}
+
+.plan-node-card--selected {
+    border-width: 2px;
+    border-color: var(--mantine-color-green-text);
+}
+
+.plan-node-card__head,
+.plan-node-card__material {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-node-card__icon {
+    width: 28px;
+    height: 28px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-node-card__count,
+.plan-node-card__name {
+    font-size: var(--mantine-font-size-lg);
+}
+
+.plan-node-card__machine-name,
+.plan-node-card__per-minute {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-node-card__surplus {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+}
+
+.plan-node-card__cycle {
+    white-space: normal;
+    color: var(--mantine-color-red-text);
+    font-size: var(--mantine-font-size-xs);
+}
+
+/* 使用済み品を素材へ戻す工程の札 */
+/* Badge for a process that turns spent items back into material. */
+.plan-node-card__recycled {
+    color: var(--mantine-color-green-text);
+    font-size: var(--mantine-font-size-xs);
+}
+
+.plan-graph__edge-label {
+    align-items: center;
+    padding: 0 var(--mantine-spacing-xs);
+    background-color: var(--mantine-color-dark-8);
+    border-radius: var(--mantine-radius-xs);
+}
+
+.plan-graph__edge-label .plan-graph__edge-label-text {
+    white-space: nowrap;
+}
+
+.production-planner__power {
+    margin-right: var(--mantine-spacing-lg);
+}

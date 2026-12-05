@@ -51,8 +51,8 @@ namespace Client.Tests.EditModeInPlayingTest.Hostless
 
             for (var i = 0; i < 120 && !ReferenceEquals(tracker.TrackedBlock, blockGameObject); i++) await UniTask.Yield();
             Assert.AreSame(blockGameObject, tracker.TrackedBlock, "サブインベントリを開いてもブロックを追跡しない");
-            for (var i = 0; i < 600 && networkCache.Electric == null && networkCache.GearNetwork == null; i++) await UniTask.Yield();
-            Assert.IsTrue(networkCache.Electric != null || networkCache.GearNetwork != null, "開いたブロックのネットワーク情報を取得しない");
+            for (var i = 0; i < 600 && networkCache.Electric == null; i++) await UniTask.Yield();
+            Assert.IsTrue(networkCache.Electric != null, "開いたブロックのネットワーク情報を取得しない");
 
             // 閉じたら追跡とネットワーク情報を手放す
             // Closing releases the tracking and the network info
@@ -61,7 +61,6 @@ namespace Client.Tests.EditModeInPlayingTest.Hostless
             for (var i = 0; i < 120 && tracker.TrackedBlock != null; i++) await UniTask.Yield();
             Assert.IsNull(tracker.TrackedBlock);
             Assert.IsNull(networkCache.Electric);
-            Assert.IsNull(networkCache.GearNetwork);
             Assert.IsNull(networkCache.FilterSplitter);
             Debug.Log("[HostlessBlockDetail] tracking, networks and close verified");
 

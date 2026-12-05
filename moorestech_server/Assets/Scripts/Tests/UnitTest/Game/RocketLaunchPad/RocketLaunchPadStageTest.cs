@@ -38,10 +38,18 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
         }
 
         [Test]
-        public void 残りゼロの進行段階は作れない()
+        public void 残りゼロの建造段階は作れず打ち上げ中の残りゼロは到着待ちとして作れる()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new BuildingStage(CreateCargo(), 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new LaunchingStage(0));
+            // 打ち上げ中の残り0は上昇し終えた到着待ち（宇宙エレベーター昇降機の頂上待ちと同じ）
+            // Zero remaining while launching is the post-ascent arrival wait (as the climber waits at the top)
+            Assert.AreEqual(0u, new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 0).RemainingTicks);
+        }
+
+        [Test]
+        public void 積荷の無い打ち上げ中段階は作れない()
+        {
+            Assert.Throws<ArgumentException>(() => new LaunchingStage(ServerContext.ItemStackFactory.CreatEmpty(), 1));
         }
 
         [Test]
@@ -51,7 +59,7 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
             RocketLaunchPadStage building = new BuildingStage(cargo, 10);
             RocketLaunchPadStage awaitingLaunch = new AwaitingLaunchCommandStage(cargo);
             RocketLaunchPadStage ready = new ReadyToLaunchStage(cargo);
-            RocketLaunchPadStage launching = new LaunchingStage(20);
+            RocketLaunchPadStage launching = new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 20);
 
             // 撤去返却と時間進行は段階の型から判別する
             // Removal refunds and time progression are determined from stage types
@@ -76,13 +84,29 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
         }
 
         [Test]
+        public void 各段階は持つ積荷を返す()
+        {
+            var cargo = CreateCargo();
+            var payload = ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1);
+
+            // 打ち上げ前は積荷と資材、打ち上げ中は積荷だけ、それ以外は空
+            // Payload and materials before launch, payload only during ascent, empty otherwise
+            CollectionAssert.AreEqual(cargo.AllItems(), new BuildingStage(cargo, 1).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(cargo.AllItems(), new AwaitingLaunchCommandStage(cargo).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(cargo.AllItems(), new ReadyToLaunchStage(cargo).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(new[] { payload }, new LaunchingStage(payload, 1).CargoOnBoard().AllItems());
+            Assert.IsEmpty(IdleStage.Instance.CargoOnBoard().AllItems());
+            Assert.IsEmpty(AwaitingBuildCommandStage.Instance.CargoOnBoard().AllItems());
+        }
+
+        [Test]
         public void 各段階は固定した通信とセーブの段階値を返す()
         {
             var cargo = CreateCargo();
             RocketLaunchPadStage[] stages =
             {
                 IdleStage.Instance, AwaitingBuildCommandStage.Instance, new BuildingStage(cargo, 1),
-                new AwaitingLaunchCommandStage(cargo), new ReadyToLaunchStage(cargo), new LaunchingStage(1),
+                new AwaitingLaunchCommandStage(cargo), new ReadyToLaunchStage(cargo), new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 1),
             };
 
             // セーブ済みの整数値と型の対応を固定する
@@ -122,6 +146,16 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
                     Assert.IsFalse(method.IsAbstract);
                     Assert.AreEqual(type, method.DeclaringType);
                 }
+            }
+
+            // 積荷の所在は中間基底が継承してよいため、抽象契約と非抽象の実装だけを確かめる
+            // Cargo location may be inherited from an intermediate base, so check only abstract contract and concrete implementation
+            Assert.IsTrue(baseType.GetMethod("CargoOnBoard", BindingFlags.NonPublic | BindingFlags.Instance).IsAbstract);
+            foreach (var type in stageTypes)
+            {
+                var method = type.GetMethod("CargoOnBoard", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.IsFalse(method.IsAbstract);
+                Assert.AreNotEqual(baseType, method.DeclaringType);
             }
         }
 

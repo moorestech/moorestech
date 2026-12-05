@@ -23,7 +23,7 @@ namespace Game.Block.Blocks.Gear
         // 燃料が時間で減り枯渇検知が要るため毎tick駆動が必要
         // Needs per-tick driving because fuel depletes over time and exhaustion must be detected
         public bool RequiresContinuousTick => true;
-        public new IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
+        public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
 
         // ギア生成に必要な子コンポーネントとサービスを集約して保持する
         // Hold child components and services required to drive gear generation
@@ -31,6 +31,12 @@ namespace Game.Block.Blocks.Gear
         private readonly FuelGearGeneratorFuelService _fuelService;
         private readonly FuelGearGeneratorStateService _stateService;
         private readonly Subject<Unit> _onChangeBlockState;
+
+        // 直前に状態の変化を告げたときの中身(燃料の残り・燃料の総量・負荷率)。配る中身が動いたtickだけ告げるために持つ
+        // The contents (fuel remaining, fuel total, load rate) as of the last state-change notice; kept so only ticks that move the delivered contents notify
+        private uint _notifiedRemainingFuelTicks;
+        private uint _notifiedCurrentFuelTicks;
+        private float _notifiedOperatingRate;
 
         // コンストラクタで依存コンポーネントを受け取り、初期状態を整える
         // Accept dependent components via constructor and set up the initial generator state
@@ -77,18 +83,24 @@ namespace Game.Block.Blocks.Gear
         {
             BlockException.CheckDestroy(this);
 
-            var changed = _stateService.TryUpdate(networkLoadRate, out var newRpm, out var newTorque);
+            _stateService.TryUpdate(networkLoadRate, out var newRpm, out var newTorque);
+
+            // 出力の値が実際に動いたtickは必ず網へ知らせる。網は知らされた値だけで計算するので、閾値未満の変化も落とさない
+            // Every tick the output value actually moves is reported to the network; the network computes only from reported values, so sub-threshold moves are not dropped
+            var outputMoved = newRpm.AsPrimitive() != GenerateRpm.AsPrimitive() || newTorque.AsPrimitive() != GenerateTorque.AsPrimitive();
             GenerateRpm = newRpm;
             GenerateTorque = newTorque;
+            if (outputMoved) ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
 
-            // 出力が実際に変化したtickだけ所属networkへ再配分を要求する
-            // Request redistribution for the owning network only on ticks where output actually changed
-            if (changed) ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
-
-            if (changed || newRpm.AsPrimitive() > 0f)
-            {
-                _onChangeBlockState.OnNext(Unit.Default);
-            }
+            // 配っている中身(燃料の残り・燃料の総量・負荷率)が動いたtickだけ、状態の変化を告げる
+            // Announce a state change only on ticks where the delivered contents (fuel remaining, fuel total, load rate) moved
+            var remainingFuelTicks = _fuelService.RemainingFuelTicks;
+            var currentFuelTicks = _fuelService.CurrentFuelTicks;
+            if (remainingFuelTicks == _notifiedRemainingFuelTicks && currentFuelTicks == _notifiedCurrentFuelTicks && networkLoadRate == _notifiedOperatingRate) return;
+            _notifiedRemainingFuelTicks = remainingFuelTicks;
+            _notifiedCurrentFuelTicks = currentFuelTicks;
+            _notifiedOperatingRate = networkLoadRate;
+            _onChangeBlockState.OnNext(Unit.Default);
         }
 
         public object GetSaveState()
@@ -98,39 +110,15 @@ namespace Game.Block.Blocks.Gear
             return saveData;
         }
 
-        public new BlockStateDetail[] GetBlockStateDetails()
+        public BlockStateDetail[] GetBlockStateDetails()
         {
             BlockException.CheckDestroy(this);
-            
+
+            // 燃料の燃え具合は発電機の画面が読む。回転数・トルクは歯車の複製から読まれるのでここには載せない
+            // The generator screen reads the fuel burn state; rpm and torque are read from the gear replica and are not carried here
             var network = ServerContext.GetService<IGearNetworkDatastore>().GetGearNetwork(BlockInstanceId);
-            var fuelGearGeneratorDetail = CreateFuelGearGeneratorStateDetail();
-            var powerGeneratorDetail = CreatePowerGeneratorStateDetail();
-            
-            const int addCount = 2;
-            var baseDetails = base.GetBlockStateDetails();
-            var result = new BlockStateDetail[baseDetails.Length + addCount];
-            result[0] = fuelGearGeneratorDetail;
-            result[1] = powerGeneratorDetail;
-            
-            Array.Copy(baseDetails, 0, result, addCount, baseDetails.Length);
-            return result;
-            
-            #region Internal
-            
-            BlockStateDetail CreateFuelGearGeneratorStateDetail()
-            {
-                var gearGenerator = new FuelGearGeneratorBlockStateDetail(_stateService, _fluidComponent, GenerateIsClockwise);
-                return new BlockStateDetail(FuelGearGeneratorBlockStateDetail.FuelGearGeneratorBlockStateDetailKey, MessagePackSerializer.Serialize(gearGenerator));
-            }
-            
-            BlockStateDetail CreatePowerGeneratorStateDetail()
-            {
-                var operatingRate = network.CurrentGearNetworkInfo.OperatingRate;
-                var powerGeneratorStateDetail = new PowerGeneratorStateDetail(_fuelService, operatingRate);
-                return new BlockStateDetail(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(powerGeneratorStateDetail));
-            }
-            
-            #endregion
+            var powerGeneratorStateDetail = new PowerGeneratorStateDetail(_fuelService, network.CurrentGearNetworkInfo.OperatingRate);
+            return new[] { new BlockStateDetail(PowerGeneratorStateDetail.StateDetailKey, MessagePackSerializer.Serialize(powerGeneratorStateDetail), BlockStateDelivery.OpenScreenOnly) };
         }
     }
 }

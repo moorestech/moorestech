@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -11,6 +12,8 @@ namespace Client.Playtest.Overlay
     {
         public static readonly PlaytestOverlayState State = new();
         private static PlaytestOverlayView _view;
+        private static int _hiddenCaptures;
+        private static bool _previouslyEnabled;
 
         public static void EnsureCreatedAndReset()
         {
@@ -19,8 +22,36 @@ namespace Client.Playtest.Overlay
             State.Reset();
             if (!Application.isPlaying || _view != null) return;
             var overlayObject = new GameObject("PlaytestOverlay");
-            Object.DontDestroyOnLoad(overlayObject);
+            UnityEngine.Object.DontDestroyOnLoad(overlayObject);
             _view = overlayObject.AddComponent<PlaytestOverlayView>();
+        }
+
+        public static IDisposable HideForScreenshot()
+        {
+            // Viewのない撮影はカウントを変えずに拒否する
+            // Reject captures without a view before changing the counter.
+            if (_view == null) throw new InvalidOperationException("The playtest overlay has not been initialized.");
+            if (_hiddenCaptures == 0)
+            {
+                _previouslyEnabled = _view.enabled;
+                _view.enabled = false;
+            }
+            _hiddenCaptures++;
+            return new HiddenCapture();
+        }
+
+        private sealed class HiddenCapture : IDisposable
+        {
+            private bool _released;
+
+            public void Dispose()
+            {
+                // キャンセルと撮影完了の両方が呼んでも一度だけ返し、最後の撮影が元へ戻す
+                // Release once across both cancellation and completion; the last capture restores the original state.
+                if (_released) return;
+                _released = true;
+                if (--_hiddenCaptures == 0) _view.enabled = _previouslyEnabled;
+            }
         }
 
         public static void PushStep(string text) => State.PushLog(PlaytestOverlayLogKind.Step, text);

@@ -13,17 +13,19 @@ namespace Tests.Util
     // Reads GearNetworkDatastore internals from tests without triggering a flush
     public static class GearNetworkDatastoreReflectionTestUtil
     {
-        private const BindingFlags InstanceFlags = BindingFlags.NonPublic | BindingFlags.Instance;
+        private const BindingFlags InstanceFlags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 
+        // 適用済みの網(網の配列と実体の対応)。作り直しのたびに別の個体になる
+        // The applied binding (graph arrays plus object binding); a different instance after every rebuild
         public static object GetTopologyMap(GearNetworkDatastore datastore)
         {
-            return GetRequiredField<object>(datastore, "_topologyMap");
+            return GetRequiredField<object>(datastore, "_binding");
         }
 
         public static IReadOnlyDictionary<GearNetworkId, GearNetwork> GetNetworksWithoutFlush(GearNetworkDatastore datastore)
         {
-            var topologyMap = GetTopologyMap(datastore);
-            return GetRequiredField<Dictionary<GearNetworkId, GearNetwork>>(topologyMap, "_gearNetworks");
+            var networks = GetRequiredField<GearNetwork[]>(GetTopologyMap(datastore), "Networks");
+            return networks.ToDictionary(network => network.NetworkId);
         }
 
         public static GearNetwork GetSingleNetworkWithoutFlush(GearNetworkDatastore datastore)

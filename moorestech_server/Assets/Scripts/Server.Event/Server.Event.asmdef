@@ -2,6 +2,7 @@
   "name": "Server.Event",
   "rootNamespace": "",
   "references": [
+        "Game.ProductionPlan",
     "MessagePack.Annotations",
     "MessagePack",
     "Core.Inventory",
@@ -29,6 +30,7 @@
     "Game.Paths",
     "Game.Block",
     "Game.Fluid",
+    "Game.Gear",
     "Core.BeltTransport"
   ],
   "includePlatforms": [],

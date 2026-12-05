@@ -1,10 +1,13 @@
 using System.Linq;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Ui.State.BlockInventory.Family;
 using Client.Ui.State.BlockInventory.Family.Models;
 using Core.Master;
 using Game.Block.Blocks.Machine;
 using Game.Block.Blocks.PowerGenerator;
 using Game.Block.Interface.State;
+using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using Server.Boot;
@@ -36,7 +39,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
         public void 採掘機は詳細_common_IMinerParamの3つが揃わないとAbsent()
         {
             var minerMaster = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMinerParam);
-            var model = new MinerDetailModel(_harness.Tracker);
+            var model = new MinerDetailModel(_harness.Tracker, new FakeGearReplicaReader());
             model.Initialize();
             var miner = new CommonMinerBlockStateDetail(new System.Collections.Generic.List<Core.Item.Interface.IItemStack>(), 2);
             var common = Common();
@@ -57,6 +60,28 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
 
             _harness.Track(null);
             Assert.IsFalse(model.Current.Value.IsPresent, "閉");
+        }
+
+        [Test]
+        public void 置いた直後に電力の行で組んだ歯車採掘機は複製に入った回に歯車駆動で組み直される()
+        {
+            // 置いた直後は歯車の複製に居ないので、電力駆動で組まれる
+            // Right after placement the block is not in the gear replica, so it is built as electric
+            var gearMinerMaster = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMinerParam and IGearConsumptionParam);
+            var gearReplica = new FakeGearReplicaReader();
+            var model = new MinerDetailModel(_harness.Tracker, gearReplica);
+            model.Initialize();
+            var miner = new CommonMinerBlockStateDetail(new System.Collections.Generic.List<Core.Item.Interface.IItemStack>(), 2);
+            var block = _harness.CreateBlock(Position, gearMinerMaster, (CommonMinerBlockStateDetail.BlockStateDetailKey, miner), (CommonMachineBlockStateDetail.BlockStateDetailKey, Common()));
+            _harness.Track(block);
+            Assert.IsTrue(model.Current.Value.TryGetPresent(out var beforeReplica));
+            Assert.IsFalse(beforeReplica.GearDriven, "複製に入る前は電力駆動");
+
+            // 複製に入ったら、状態更新が無くても歯車駆動へ組み直される
+            // Once it enters the replica, it is rebuilt as gear-driven even without a state update
+            gearReplica.SetGear(block.BlockInstanceId, new GearRotationReading(true, 5f, 2f, GearRole.Consumer), GearNetworkInfo.CreateEmpty());
+            Assert.IsTrue(model.Current.Value.TryGetPresent(out var afterReplica));
+            Assert.IsTrue(afterReplica.GearDriven, "複製に入った回に歯車駆動で組み直されるべき");
         }
 
         [Test]

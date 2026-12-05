@@ -4,6 +4,7 @@ using System.Linq;
 using Mooresmaster.Model.BlocksModule;
 using Core.Master.Validator.Block;
 using Core.Master.Validator.Block.FilterSplitter;
+using Core.Master.Validator.Block.Screen;
 
 namespace Core.Master.Validator
 {

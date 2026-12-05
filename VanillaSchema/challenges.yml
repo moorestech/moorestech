@@ -268,6 +268,7 @@ properties:
                   - ResearchTree
                   - TrainHUDScreen
                   - BuildMenu
+                  - ProductionPlanner
                   default: GameScreen
                 - key: keyName
                   type: string

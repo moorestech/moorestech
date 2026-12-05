@@ -9,6 +9,7 @@
 ## 1. 画面の構成
 - 全画面の UI は作らない。すべて浮いたパネルかモーダル。世界が透けて見えるのが前提で、画面全体を不透明な面で塗らない
 - 例外: 研究画面だけ、半透明の `GamePanel` が持ち物の右隣から画面右端まで・上端から下端までを占めてよい（面は半透明。持ち物とは重ならない）。研究画面では持ち物を舞台の左余白ごと画面左端へ寄せ（`UiScreenTraits.CollapsesStageLeftPadding`）、ホットバー・装備 HUD は描かない
+- 例外: 生産計画（`Client.Ui/Screens/ProductionPlanner`）は工程のグラフと右の列を同時に見るため、持ち物を出さず舞台いっぱいに出す（ADR 0108）。
 - 例外: 出展モードの言語選択ゲートだけ、全画面を不透明な黒で塗ってよい（ADR 0040）。スキットの暗転も例外
 - 背景の暗転は `Screens/Shell/` の `ScreenBackdropPresenter` の 1 枚だけが担う。各パネルが自分で画面を暗くしない
 - 常時の縁のヴィネットは実画面の全面（`Screens/Shell/ScreenVignette`）が担う。舞台（1280×720）へ置かない
@@ -29,9 +30,11 @@
 - 中身の量で寸法が決まるパネル（チェスト等）は、余白がフェード幅より狭い辺を安全帯のトークン（`--block-panel-right-safe-area`・`--block-panel-bottom-safe-area`）で補う
 - 題の上下の 2 本線（題を付けた枠）は「一覧の置き場」（インベントリ・クラフトレシピ一覧・ブロックインベントリ）だけ。詳細・小さな浮き窓・モーダル・HUD には題の線を付けない
 - 題の行の右端の副次アクションは `GamePanel.SetTitleAction` の置き場だけ。本文の先頭や末尾へ置かない
-- ポーズ・設定・バグ報告・トースト・モーダル・チャレンジの画面は `DialogFrame` 等のダイアログの枠を使う。面を `GamePanel` に統一しない
-- モーダルは中央に置き、幕は宿主 `UiModalHost`（`Foundation/Modal/`）の 1 枚だけ（画面の幕と二重にしない）。確認・入力の定型モーダルは `Screens/Modal/` の `ModalScreenPresenter`・`ModalView` を通す
-- モーダルの本文の下に項目ごとの値を並べるときは、要求の `ModalRequest.Rows`（`ModalTableRow` の項目名と値）で載せ、`ModalView` が「項目名の行と、その下に字下げした値の行」の2行1組で描く。罫線・列そろえの表・セルの枠は作らない。使い手は「失敗率の改善方法」のモーダル（ADR 0105 §4。ユーザー裁定 2026-11-19「上げるとどうなるかは別UIでボタンで見せるようにして…差分を見せて」・2026-11-20「B. 小窓が重なる」「モーダルのほうがわかりやすい」）
+- ポーズ・設定・バグ報告・トースト・確認と入力のモーダル・チャレンジの画面は `DialogFrame` 等のダイアログの枠を使う。面を `GamePanel` に統一しない
+- モーダルは中央に置き、幕は宿主 `UiModalHost`（`Foundation/Modal/`）の 1 枚だけ（画面の幕と二重にしない）。確認・入力の定型モーダルは `Screens/Modal/` の `ModalScreenPresenter`・`ModalDialogView` を通す
+- モーダルの本文の下に項目ごとの値を並べるときは、要求の `ModalRequest.Rows`（`ModalTableRow` の項目名と値）で載せ、`ModalTableView` が `GamePanel` の Craft 枠（題の罫線なし）の中に「項目名の行と、その下に字下げした値の行」の2行1組で描く。罫線・列そろえの表・セルの枠は作らない。閉じるボタンは本文の下に右寄せの `PanelActionButton` で置く（題の行を持たないので、題の行の右端の置き場は使わない）。使い手は「失敗率の改善方法」のモーダル（ADR 0105 §4。ユーザー裁定 2026-11-19「上げるとどうなるかは別UIでボタンで見せるようにして…差分を見せて」・2026-11-20「B. 小窓が重なる」「モーダルのほうがわかりやすい」）
+- モーダルを要求する側は、自分の寿命の `CancellationToken` を `ModalRequestService` の要求に渡す。画面から開くモーダルはその画面が出ている間だけ生きるトークン（機械の画面は `BlockInventoryScreenLifetime.ShownToken`）を渡し、画面が閉じたら一緒に閉じる。閉じる判定を呼び手ごとに書かない。どの画面にも属さないモーダルは、開いている間だけ生きる `CancellationTokenSource` を呼び手が持ち、要求より先に作ってそのトークンを渡し、閉じるときに `Cancel` する（前例 `BlueprintNameInputModalBridge`。戻り値を受け取ってから閉じ方を決めると、通知の途中で閉じられたとき閉じる対象がまだ無い）。`CancellationToken.None` は渡さない（ADR 0105 §4）。応答を `await` する呼び手は、戻り値の持ち手を `using var` で受けてスコープに持たせる（応答前に例外で抜けてもモーダルを残さない）。応答を待たない呼び手（前例 `CleanRoomYieldImprovementModalBridge`）は持ち手を受けない（`using` するとその場で閉じる）
+- 舞台族の画面から開くモーダルの中身は `UiModalHost.ShowAtStageScale` で載せ、開いた画面と同じ大きさにする。倍率を中身の側で掛け直さない。確認・入力のダイアログは `Show`（実画面 px）のまま
 
 ## 4. スロットとグリッド
 - アイテム・ブロック・液体の 1 マスは `Components/Slots` の部品だけ（`ItemSlot`・`BlockSlot`・`FluidSlot`・`FluidAmountSlot`・素の枠は `SlotFrame`）。並べるのは `SlotGrid`（既定 9 列）。例外は常時 HUD（ホットバー・装備 HUD。1 列の固定長）とレシピ行（`RecipeRow`）

@@ -21,13 +21,13 @@ namespace Client.Network.API.Identity
             // 身元を送り、サーバーの採番を受け取る
             // Send identity and receive the server-assigned player ID
             var request = new InitialHandshakeProtocol.RequestInitialHandshakeMessagePack(playerIdentity);
-            var initialHandShake = await packetExchangeManager.GetPacketResponse<InitialHandshakeProtocol.ResponseInitialHandshakeMessagePack>(request, ct);
+            var (initialHandShake, reason) = await packetExchangeManager.GetPacketResponseWithReason<InitialHandshakeProtocol.ResponseInitialHandshakeMessagePack>(request, ct);
 
-            // タイムアウト・デシリアライズ失敗はnullで返る。そのまま参照すると起動が無言でNREで落ちる
-            // A timeout or a failed deserialization returns null; dereferencing it would drop the boot into a silent NRE
-            if (initialHandShake == null)
+            // 失敗時の応答はnullなので、拒否内容を読む前に起動元へ失敗理由を返す
+            // Return the wait failure before reading rejection details from a missing response
+            if (reason != PacketWaitCompletionReason.Received)
             {
-                return Refuse("ハンドシェイク応答が届きませんでした（タイムアウトまたはデシリアライズ失敗）");
+                return Refuse($"ハンドシェイクに失敗しました（{reason}）");
             }
 
             // 拒否応答からは初期データ取得へ進まない
@@ -50,7 +50,7 @@ namespace Client.Network.API.Identity
 
             //必要なデータを取得する
             // Fetch all required resources
-            var responses = await UniTask.WhenAll(
+            var (mapObjects, worldData, inventory, challenges, unlockState, playedSkitIds, researchNodeStates, mapLayout) = await UniTask.WhenAll(
                 api.World.GetMapObjectInfo(ct),
                 api.World.GetWorldData(ct),
                 api.Inventory.GetMyPlayerInventory(ct),
@@ -58,14 +58,24 @@ namespace Client.Network.API.Identity
                 api.Progression.GetUnlockState(ct),
                 api.Progression.GetPlayedSkitIds(ct),
                 api.Progression.GetResearchNodeStates(ct),
-                api.World.GetMapData(ct));
+                api.World.GetMapDataWithReason(ct));
 
-            // 地図応答が届かない起動は理由を示して拒否し、地形取得へnullを渡さない
-            // Refuse a boot without a map response explicitly instead of passing null to terrain fetching
-            if (responses.Item8 == null)
-                return Refuse("地図レイアウト応答が届きませんでした（再試行後もタイムアウトまたはデシリアライズ失敗）");
+            // 必須応答が欠けた要求名を起動元へ渡す
+            // Report the missing required response to the bootstrapper
+            if (mapObjects == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetMapObjectInfo の取得に失敗しました");
+            if (worldData == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetWorldData の取得に失敗しました");
+            if (inventory == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetMyPlayerInventory の取得に失敗しました");
+            if (challenges == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetChallengeResponse の取得に失敗しました");
+            if (unlockState == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetUnlockState の取得に失敗しました");
+            if (playedSkitIds == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetPlayedSkitIds の取得に失敗しました");
+            if (researchNodeStates == null) return InitialHandshakeAttempt.InitialDataFetchFailed("GetResearchNodeStates の取得に失敗しました");
 
-            return InitialHandshakeAttempt.Succeeded(new InitialHandshakeResponse(initialHandShake, responses));
+            // 地形取得がレイアウトを参照するため、地図応答が欠けたら起動を拒否する
+            // Refuse startup without a map response because terrain fetching requires its layout
+            if (mapLayout.response == null) return Refuse($"地図レイアウト取得に失敗しました（{mapLayout.reason}）");
+
+            return InitialHandshakeAttempt.Succeeded(new InitialHandshakeResponse(initialHandShake,
+                (mapObjects, worldData, inventory, challenges, unlockState, playedSkitIds, researchNodeStates, mapLayout.response)));
 
             #region Internal
 

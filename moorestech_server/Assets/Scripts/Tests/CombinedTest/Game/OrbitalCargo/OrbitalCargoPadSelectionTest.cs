@@ -123,7 +123,15 @@ namespace Tests.CombinedTest.Game.OrbitalCargo
             Assert.AreEqual(ForUnitTestItemId.CablePayloadId, state.SelectedCargoItemId);
             Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, state.LoadedCargoItemId);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 60));
+
+            // 打ち上げ中も今の便の積荷は元の積荷のまま届き、軌道到着で空になる
+            // While launching the current flight still reports the original cargo, cleared on orbital arrival
+            var launching = RocketLaunchPadTestUtil.ReadState(processor);
+            Assert.AreEqual(ForUnitTestItemId.CablePayloadId, launching.SelectedCargoItemId);
+            Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, launching.LoadedCargoItemId);
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
             Assert.AreEqual(ForUnitTestItemId.SatellitePayloadId, arrivals.Single().PayloadItemId);
+            Assert.IsNull(RocketLaunchPadTestUtil.ReadState(processor).LoadedCargoItemId);
 
             // 次の便は新しい種類で積む
             // The next flight loads the new kind

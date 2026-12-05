@@ -1,15 +1,16 @@
 using System;
 using Game.EnergySystem;
-using Game.Gear.Common;
 using MessagePack;
 
 namespace Game.Block.Blocks.ElectricToGear
 {
+    // 回転生成機の画面が読む充電と出力モードの状態。回転数・トルクは歯車の複製から読むので載せない
+    // The charge and output-mode state read by the rotation generator screen; rpm and torque are read from the gear replica and are not carried
     [Serializable]
     [MessagePackObject]
-    public class ElectricToGearGeneratorBlockStateDetail : GearStateDetail
+    public class ElectricToGearGeneratorBlockStateDetail
     {
-        public new const string BlockStateDetailKey = "ElectricToGearGenerator";
+        public const string BlockStateDetailKey = "ElectricToGearGenerator";
 
         [Key(7)] public int SelectedIndex { get; set; }
 
@@ -23,15 +24,7 @@ namespace Game.Block.Blocks.ElectricToGear
 
         [Key(10)] public float BatteryRemaining { get; set; }
 
-        public ElectricToGearGeneratorBlockStateDetail(
-            bool isClockwise,
-            RPM currentRpm,
-            Torque currentTorque,
-            int selectedIndex,
-            float chargeRate,
-            ElectricPower consumedPower,
-            float batteryRemaining) :
-            base(isClockwise, currentRpm.AsPrimitive(), currentTorque.AsPrimitive(), GearRole.Generator)
+        public ElectricToGearGeneratorBlockStateDetail(int selectedIndex, float chargeRate, ElectricPower consumedPower, float batteryRemaining)
         {
             SelectedIndex = selectedIndex;
             ElectricFulfillmentRate = chargeRate;

@@ -1,5 +1,5 @@
 using System;
-using Game.Gear.Common;
+using Game.Gear.Simulation;
 using UnityEngine;
 
 namespace Client.Game.InGame.BlockSystem.StateProcessor
@@ -38,16 +38,16 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor
             animator.enabled = enabled && _savedAnimatorEnabled;
         }
 
-        public override void Rotate(GearStateDetail gearStateDetail, float deltaTime)
+        public override void Rotate(GearRotationReading gearRotation, float deltaTime)
         {
             if (animator == null) return;
 
             // 速度の大きさはAnimator.speed、方向はSpeed Multiplierパラメータに分離する(負のAnimator.speedは非サポートのため)
             // Split magnitude into Animator.speed and direction into the multiplier parameter (negative Animator.speed is unsupported)
-            var rpmRate = gearStateDetail.CurrentRpm / 60f;
+            var rpmRate = gearRotation.CurrentRpm / 60f;
             animator.speed = Mathf.Abs(rpm60Speed * rpmRate);
 
-            var direction = CalculateDirection(gearStateDetail.IsClockwise, directionMode, isReverse, defaultPlayDirection);
+            var direction = CalculateDirection(gearRotation.IsClockwise, directionMode, isReverse, defaultPlayDirection);
             if (HasDirectionParameter()) animator.SetFloat(DirectionParameterName, direction);
         }
 

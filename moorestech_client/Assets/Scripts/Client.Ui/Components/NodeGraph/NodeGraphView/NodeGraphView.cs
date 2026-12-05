@@ -15,8 +15,8 @@ namespace Client.Ui.Components.NodeGraph
     /// Node graph with pan, zoom and inertia (research tree, challenge list); web: web@6248097123/src/shared/treeView/TreeView.tsx
     /// </summary>
     /// <remarks>
-    /// ビューポートは View の寿命で保たれる（Web の viewportStore がセッション内で保つのと同じ寿命）。一度でも視点が動いた後に非表示から戻すと、Web の復元と同じく初回の中央寄せと寸法の追従をしない。カードは押下を捕まえない・止めない（Button・Clickable を使わない）ので、カード上の押下もパンになり、タップは OnNodeTapped で受ける（Web TreeView.tsx と同じ）
-    /// The viewport lives as long as the View (the same lifetime as the Web viewportStore within a session). Once the view has moved, coming back from hidden skips initial centering and resize-follow like the Web restore. Cards never capture or stop presses (do not use Button or Clickable), so a press on a card also pans and taps arrive on OnNodeTapped (same as the Web TreeView.tsx)
+    /// ビューポートは View の寿命で保たれる（Web の viewportStore がセッション内で保つのと同じ寿命）。一度でも視点が動いた後に非表示から戻すと、Web の復元と同じく初回の中央寄せと寸法の追従をしない。カードは押下を捕まえない・止めない（Button・Clickable を使わない）ので、既定ではカード上の押下もパンになり、タップは OnNodeTapped で受ける（Web TreeView.tsx と同じ）
+    /// The viewport lives as long as the View (the same lifetime as the Web viewportStore within a session). Once the view has moved, coming back from hidden skips initial centering and resize-follow like the Web restore. Cards never capture or stop presses (do not use Button or Clickable), so a press on a card pans by default and taps arrive on OnNodeTapped (same as the Web TreeView.tsx)
     /// </remarks>
     public sealed class NodeGraphView : VisualElement
     {
@@ -25,6 +25,7 @@ namespace Client.Ui.Components.NodeGraph
         private readonly VisualElement _canvas;
         private readonly NodeGraphScene _scene;
         private readonly NodeGraphPanController _pan;
+        private readonly NodeGraphNodeDragger _dragger;
         private readonly NodeGraphPointerFeedback _pointerFeedback;
         private readonly Subject<string> _onNodeTapped = new();
         private bool _viewportHeld;
@@ -40,6 +41,7 @@ namespace Client.Ui.Components.NodeGraph
         private NodeGraphContent _shownContent;
 
         public IObservable<string> OnNodeTapped => _onNodeTapped;
+        public IObservable<NodeGraphNodeMove> OnNodeMoved => _dragger.OnNodeMoved;
 
         public NodeGraphView(string testIdPrefix, IUiOsCursor osCursor)
         {
@@ -60,7 +62,8 @@ namespace Client.Ui.Components.NodeGraph
             // 押下とパンは Foundation の UiPressGesture、手のカーソルは Foundation の OS カーソル、ホイール・寸法・つまみは自分で受ける
             // Press and pan use Foundation UiPressGesture, the hand cursor the Foundation OS cursor; wheel, size and knobs are handled here
             _pointerFeedback = new NodeGraphPointerFeedback(this, osCursor);
-            _pan = new NodeGraphPanController(this, _pointerFeedback);
+            _dragger = new NodeGraphNodeDragger(_scene);
+            _pan = new NodeGraphPanController(this, _pointerFeedback, _dragger);
             RegisterCallback<WheelEvent>(OnWheel);
             RegisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             RegisterCallback<CustomStyleResolvedEvent>(OnCustomStyleResolved);
@@ -70,12 +73,31 @@ namespace Client.Ui.Components.NodeGraph
         {
             // silent-ok: 前回と同じ形なら組み直さない（カードの中身は画面側が描き直し済み） / NodeGraphContentShapeTest が形の比較を、各画面の L1 が視点の保持を見る
             if (_shownContent != null && content.HasSameShapeAs(_shownContent)) return;
+            // 箱を動かせる View では、境界の広がりで画面上の絵が動かないよう視点で打ち消す
+            // On node-draggable views, offset the viewport so growing bounds do not shift the picture on screen
+            var originBefore = _scene.ToCanvasPoint(Vector2.zero);
+            _scene.SetContent(content, _shownContent);
             _shownContent = content;
-            _scene.Rebuild(content.Nodes);
+            var shift = originBefore - _scene.ToCanvasPoint(Vector2.zero);
+            if (_dragger.IsEnabled && shift != Vector2.zero) PanBy(shift * _viewport.Scale);
+            // ドラッグ中の作り直し（他者の編集の放送）でも箱を指に付けたままにする
+            // Keep a box under the pointer when a rebuild (someone else's edit broadcast) arrives mid-drag
+            _dragger.ReapplyAfterRebuild();
             _initialFocus = content.InitialFocus;
             CenterOnInitialFocusOnce();
         }
 
+        // 箱のドラッグを有効にする（研究・チャレンジは呼ばない）
+        // Enable node dragging (research and challenges never call this)
+        public void EnableNodeDrag() => _dragger.Enable();
+
+        public void ResetInitialFocus()
+        {
+            _pan.CancelGlide();
+            _hasCentered = _viewportHeld = _hasMovedViewport = false;
+        }
+
+        internal float ViewportScale => _viewport.Scale;
         internal void PanBy(Vector2 delta)
         {
             SetViewport(new NodeGraphViewport(_viewport.X + delta.x, _viewport.Y + delta.y, _viewport.Scale));

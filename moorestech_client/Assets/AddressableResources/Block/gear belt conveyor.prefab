@@ -9,7 +9,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1176225577623974415}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: LOD1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -368,7 +368,7 @@ GameObject:
   - component: {fileID: 1625887436104042036}
   - component: {fileID: 4141793577411731335}
   - component: {fileID: 1592760886226733639}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Cube_4
   m_TagString: Untagged
   m_Icon: {fileID: 0}

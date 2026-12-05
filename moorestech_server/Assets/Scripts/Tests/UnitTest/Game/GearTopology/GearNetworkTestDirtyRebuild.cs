@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using Core.Update;
 using Game.Block.Interface;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
+using Mooresmaster.Model.GearConnectOptionModule;
 using NUnit.Framework;
 using Tests.Util;
 
@@ -93,17 +95,16 @@ namespace Tests.UnitTest.Game.GearTopology
 
             public static void ConnectEachOther(FakeGear a, FakeGear b)
             {
-                a._connections.Add(new GearConnect(b, default, default));
-                b._connections.Add(new GearConnect(a, default, default));
+                a._connections.Add(new GearConnect(b, new GearConnectOption(false, null), new GearConnectOption(false, null)));
+                b._connections.Add(new GearConnect(a, new GearConnectOption(false, null), new GearConnectOption(false, null)));
             }
+
+            public GearSimConsumption SimConsumption => GearSimConsumption.None;
+            public float TorqueRequestRate => 1f;
 
             public Torque GetRequiredTorque(RPM rpm, bool isClockwise)
             {
                 return new Torque(0);
-            }
-
-            public void NotifyStateChanged()
-            {
             }
 
             public List<GearConnect> GetGearConnects()

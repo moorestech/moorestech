@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -72,7 +73,7 @@ namespace Client.Game.InGame.BlockSystem.StateProcessor
                 // Execute simulation
                 if (simulator.isSimulating && simulator.targetProcessor != null)
                 {
-                    var state = new GearStateDetail(
+                    var state = new GearRotationReading(
                         simulator.simulateIsClockwise,
                         simulator.simulateRpm,
                         0,

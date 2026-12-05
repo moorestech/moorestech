@@ -8,6 +8,7 @@ using Client.Game.InGame.Environment.Terrain;
 using Client.Game.InGame.GraphicsQuality.Appliers;
 using Client.Game.InGame.Construction;
 using Client.Game.InGame.Hotbar;
+using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.MachineUpgrade;
 using Client.Game.InGame.Map.Outcrop;
 using Client.Game.InGame.Map.MapObject;
@@ -79,9 +80,11 @@ namespace Client.Starter.Initialization
             var craftCapDatastore = resolver.Resolve<IClientLevelInheritanceCraftCapMutation>();
             foreach (var craftCap in _serverResult.HandshakeResponse.LevelInheritanceCraftCaps) craftCapDatastore.Apply(craftCap.FamilyBaseItemGuid, craftCap.Level);
 
-            // BP割当の解決元をログイン時に1度満たす。ビルドメニュー入場までBP枠が未解決に見えるのを防ぐ
-            // Fill the blueprint assignments' resolution source once at login so blueprint slots are not unresolved until the build menu is opened
-            await resolver.Resolve<ClientBlueprintLibrary>().Refresh(default);
+            // 独立した一覧要求を同時に開始し、両方の初期状態が決まってから放送を適用する
+            // Start both independent list requests before waiting, then apply buffered broadcasts
+            var blueprints = resolver.Resolve<ClientBlueprintLibrary>().Refresh(exitToken);
+            var plans = resolver.Resolve<ClientProductionPlanStore>().EnsureComplete(exitToken);
+            await UniTask.WhenAll(blueprints, plans.AsUniTask());
 
             // イベント適用開始を地形構築より前へ戻し、未生成個体宛イベントが捨てられる窓を地形構築時間分広げない（ADR#15）
             // Start event application before terrain build so the drop window for not-yet-spawned targets never widens by build time (ADR#15)

@@ -34,7 +34,7 @@ namespace Tests.UnitTest.Core.Master.SpaceElevator
             var counts = second == 0 ? new[] { first } : new[] { first, second };
             MasterHolder.Load(Create(capacity, counts, slots, true));
             var reward = ForUnitTestItemId.TestElevatorReward;
-            Assert.AreEqual(slots, MasterHolder.ItemMaster.CountRequiredSlotsAtLevelOne(counts.Select(count => (reward, count))));
+            Assert.AreEqual(slots, MasterHolder.ItemMaster.CountRequiredSlotsAtLevelOne(counts.Select(count => (reward, (long)count))));
 
         }
 

@@ -10,7 +10,7 @@ namespace Game.Gear.Common
         void AddGear(IGearEnergyTransformer gear);
         void RemoveGear(IGearEnergyTransformer gear);
         void MarkTopologyDirty();
-        void NotifyGeneratorOutputChanged(IGearEnergyTransformer generator);
+        void NotifyGeneratorOutputChanged(IGearGenerator generator);
         void NotifyConsumerDemandChanged(IGearEnergyTransformer consumer);
         void RegisterOverloadTickTarget(IGearOverloadTickTarget target);
         void UnregisterOverloadTickTarget(IGearOverloadTickTarget target);

@@ -1,3 +1,4 @@
+using Client.Ui.State.ProductionPlanner.Commands;
 using Client.Ui.Content;
 using Client.Ui.Foundation.Stage.Columns;
 using Client.Ui.Screens.Recipe.Parts;
@@ -22,13 +23,13 @@ namespace Client.Ui.Screens.Recipe
         private readonly ItemListView _itemList;
         private readonly SerialDisposable _modelSubscription = new();
 
-        public RecipeScreenPresenter(StageColumnsLayout columns, UiRoutingState routing, RecipeScreenModel model, GameContentPresentation content, IRecipeCommands commands, RecipeItemSelection selection)
+        public RecipeScreenPresenter(StageColumnsLayout columns, UiRoutingState routing, RecipeScreenModel model, GameContentPresentation content, IRecipeCommands commands, RecipeItemSelection selection, IProductionPlannerEntryCommands entryCommands)
         {
             _columns = columns;
             _routing = routing;
             _model = model;
             var context = new RecipeEntryPartsContext(content, commands, selection);
-            _viewer = new RecipeViewerView(context);
+            _viewer = new RecipeViewerView(context, entryCommands);
             _itemList = new ItemListView(content, selection);
         }
 

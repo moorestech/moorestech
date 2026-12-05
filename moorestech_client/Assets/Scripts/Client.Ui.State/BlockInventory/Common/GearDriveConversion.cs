@@ -1,25 +1,28 @@
 using Client.Game.InGame.Block;
+using Client.Ui.State.BlockInventory.Gear;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.BlocksModule;
 
 namespace Client.Ui.State.BlockInventory.Common
 {
     /// <summary>
-    /// 歯車の状態とマスタの param から歯車駆動の種類を読む 1 か所（族・機械の Model、特殊族の Reader が共有する）。純関数で、異常はログでなく結果に載せ、どう縮退するかは呼び手が決める
-    /// The single reader of the gear-drive kind from the gear state and master param (shared by family/machine models and the special reader); pure: an anomaly is returned in the result and each caller chooses its fallback
+    /// 歯車の複製とマスタの param から歯車駆動の種類を読む 1 か所（族・機械の Model、特殊族の Reader が共有する）。純関数で、異常はログでなく結果に載せ、どう縮退するかは呼び手が決める
+    /// The single reader of the gear-drive kind from the gear replica and master param (shared by family/machine models and the special reader); pure: an anomaly is returned in the result and each caller chooses its fallback
     /// </summary>
     public static class GearDriveConversion
     {
-        public static GearDriveReading Read(BlockGameObject block, object param)
+        public static GearDriveReading Read(BlockGameObject block, object param, IGearReplicaReader gearReplica)
         {
-            return Read(block.GetStateDetail<GearStateDetail>(GearStateDetail.BlockStateDetailKey), param);
+            var isGear = gearReplica.TryReadGear(block.BlockInstanceId, out var gear);
+            return Read(isGear, gear, param);
         }
 
-        public static GearDriveReading Read(GearStateDetail gear, object param)
+        public static GearDriveReading Read(bool isGear, GearRotationReading gear, object param)
         {
-            // 詳細が無ければ電力駆動
-            // No detail means electric
-            if (gear == null) return GearDriveReading.Electric();
+            // 歯車の複製に居なければ電力駆動
+            // Not in the gear replica means electric
+            if (!isGear) return GearDriveReading.Electric();
             if (gear.Role == GearRole.Generator) return GearDriveReading.Generator();
 
             // 消費側の param 無しは食い違い

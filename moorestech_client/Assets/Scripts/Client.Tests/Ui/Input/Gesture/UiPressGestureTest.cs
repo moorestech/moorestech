@@ -64,6 +64,17 @@ namespace Client.Tests.Ui.Input.Gesture
         }
 
         [Test]
+        public void 解放位置への最終移動で外れたら中断だけを通知する()
+        {
+            var start = _child.worldBound.center;
+            _handler.DetachOnMove = _pad;
+            simulate.MouseDown(start, MouseButton.LeftMouse);
+            simulate.MouseUp(start + new Vector2(10f, 0f), MouseButton.LeftMouse);
+            simulate.FrameUpdate();
+            CollectionAssert.AreEqual(new[] { "start", "move:10,0|10,0", "abort:True" }, _handler.Calls);
+        }
+
+        [Test]
         public void 右ボタンの押下は無視し捕捉もしない()
         {
             simulate.MouseDown(_child.worldBound.center, MouseButton.RightMouse);

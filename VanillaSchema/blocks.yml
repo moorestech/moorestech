@@ -247,9 +247,8 @@ properties:
     - key: blockPrefabAddressablesPath
       type: string
       optional: true
-    - key: openable
-      type: boolean
-      default: false
+    - key: blockScreen
+      type: string
     - key: blockParam
       switch: ./blockType
       cases:
@@ -1153,6 +1152,22 @@ properties:
             - key: count
               type: integer
               default: 1
+        # 1便で運ぶ積荷と個数。並びがそのまま積荷枠の並びになる。個数は積荷表のunitCountの倍数
+        # Payloads and per-launch counts; the order is the payload slot order. Counts are multiples of the table's unitCount
+        - key: launchPayloads
+          type: array
+          overrideCodeGeneratePropertyName: RocketLaunchPayloadElement
+          items:
+            type: object
+            properties:
+            - key: payloadItemGuid
+              type: uuid
+              foreignKey:
+                schemaId: items
+                foreignKeyIdPath: /data/[*]/itemGuid
+                displayElementPath: /data/[*]/name
+            - key: countPerLaunch
+              type: integer
         - key: outputSlotCount
           type: integer
           default: 4
@@ -1174,23 +1189,36 @@ properties:
         - IInventoryConnectors
         - IElectricWireConnectParam
         properties:
-        - key: carriedPayloadItemGuids
+        # 1回の昇降で運ぶ積荷と個数。個数は積荷表のunitCountの倍数で、入口1枠に収まる
+        # Payloads and per-climb counts; counts are multiples of the table's unitCount and fit one inlet slot
+        - key: carriedPayloads
           type: array
+          overrideCodeGeneratePropertyName: SpaceElevatorCarriedPayloadElement
           items:
-            type: uuid
-            foreignKey:
-              schemaId: items
-              foreignKeyIdPath: /data/[*]/itemGuid
-              displayElementPath: /data/[*]/name
+            type: object
+            properties:
+            - key: payloadItemGuid
+              type: uuid
+              foreignKey:
+                schemaId: items
+                foreignKeyIdPath: /data/[*]/itemGuid
+                displayElementPath: /data/[*]/name
+            - key: countPerClimb
+              type: integer
         - key: cableItemGuid
           type: uuid
           foreignKey:
             schemaId: items
             foreignKeyIdPath: /data/[*]/itemGuid
             displayElementPath: /data/[*]/name
-        - key: cablesPerElevator
+        # 1基目の接続に要るケーブル。次の1基は接続済みの数だけ倍率を掛ける（ADR 0110）
+        # Cables for the first connection; each connected base multiplies the next by the multiplier (ADR 0110)
+        - key: firstElevatorCableCount
           type: integer
-          default: 1000
+          default: 10000
+        - key: cableCountMultiplierPerConnectedElevator
+          type: integer
+          default: 2
         - key: climbSeconds
           type: number
           default: 600

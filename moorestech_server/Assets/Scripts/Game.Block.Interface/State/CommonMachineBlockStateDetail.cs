@@ -52,7 +52,7 @@ namespace Game.Block.Interface.State
         public static BlockStateDetail CreateState(float currentPower, float requestPower, float processingRate, string currentStateType, string previousStateType)
         {
             var stateDetail = new CommonMachineBlockStateDetail(currentPower, requestPower, processingRate, currentStateType, previousStateType);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.OpenScreenOnly);
         } 
         
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

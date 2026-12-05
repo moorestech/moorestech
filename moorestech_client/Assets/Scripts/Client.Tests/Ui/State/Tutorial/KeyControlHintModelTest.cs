@@ -56,7 +56,7 @@ namespace Client.Tests.Ui.State.Tutorial
 
         private static UIStateDictionary CreateDictionary()
         {
-            var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null);
+            var result = new UIStateDictionary(null, null, null, null, null, null, null, null, null, null, null, null, null);
             var states = TestReflection.GetField<Dictionary<UIStateEnum, IUIState>>(result, "_stateDictionary");
             states[UIStateEnum.GameScreen] = new IdleUIState();
             states[UIStateEnum.TrainHUDScreen] = new IdleUIState();

@@ -41,19 +41,20 @@ namespace Game.Block.Blocks.ElectricToGear
         // Demand only the power still missing from the one-tick battery
         public ElectricPower RequestEnergy => new(Mathf.Max(0f, BatteryCapacity - _batteryRemaining));
 
-        public new IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
+        public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
         public int SelectedIndex { get; private set; }
 
         private readonly ElectricToGearGeneratorBlockParam _param;
         private readonly Subject<Unit> _onChangeBlockState = new();
 
-        // 基底（ギア網）の状態変化を自前のSubjectへ転送する購読。基底Destroyに破棄フックが無いため明示破棄はしない
-        // Subscription forwarding base (gear-network) state changes into our Subject; not disposed explicitly since base Destroy has no hook
-        private readonly IDisposable _baseStateForward;
-
         private float _batteryRemaining;
         private float _lastChargedPower;
         private bool _isOutputting;
+
+        // 最後に通知した時点の配る中身。動いた回だけ通知し、変化の無いtickは送らない(FuelGearGeneratorの_notified*と同じ形)
+        // What was published at the last notification; notify only when it moved so unchanged ticks send nothing (same shape as FuelGearGenerator's _notified*)
+        private float _notifiedLastChargedPower;
+        private float _notifiedBatteryRemaining;
 
         private OutputModesElement CurrentMode => _param.OutputModes[SelectedIndex];
 
@@ -70,7 +71,6 @@ namespace Game.Block.Blocks.ElectricToGear
             _param = param;
             SelectedIndex = 0;
             _batteryRemaining = 0f;
-            _baseStateForward = base.OnChangeBlockState.Subscribe(_ => _onChangeBlockState.OnNext(Unit.Default));
         }
 
         // セーブ復元用コンストラクタ。indexは範囲へ、バッテリー残量は0から容量の範囲へクランプする
@@ -101,7 +101,11 @@ namespace Game.Block.Blocks.ElectricToGear
             // Full charge is judged with a small tolerance for floating point charge error
             var isFull = BatteryCapacity - BatteryCapacity * FullChargeToleranceRate <= _batteryRemaining;
             SetOutputting(isFull);
-            if (0f < _lastChargedPower) _onChangeBlockState.OnNext(Unit.Default);
+
+            // 電源が落ちて充電が0になった回も、配る消費電力が動いたので通知する
+            // Also notify when charging drops to 0 after an outage, since the published consumed power moved
+            if (_lastChargedPower == _notifiedLastChargedPower && _batteryRemaining == _notifiedBatteryRemaining) return;
+            NotifyBlockStateChanged();
         }
 
         // 出力tick: 1tick分のバッテリーを全て消費して定格出力し、残量を0にする
@@ -128,7 +132,7 @@ namespace Game.Block.Blocks.ElectricToGear
             if (changed)
             {
                 ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
-                _onChangeBlockState.OnNext(Unit.Default);
+                NotifyBlockStateChanged();
             }
             return true;
         }
@@ -143,34 +147,13 @@ namespace Game.Block.Blocks.ElectricToGear
             };
         }
 
-        public new BlockStateDetail[] GetBlockStateDetails()
+        public BlockStateDetail[] GetBlockStateDetails()
         {
             BlockException.CheckDestroy(this);
 
-            var baseDetails = base.GetBlockStateDetails();
-            var result = new BlockStateDetail[baseDetails.Length + 1];
-            result[0] = CreateDetail();
-            Array.Copy(baseDetails, 0, result, 1, baseDetails.Length);
-            return result;
-
-            #region Internal
-
-            BlockStateDetail CreateDetail()
-            {
-                var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
-                var detail = new ElectricToGearGeneratorBlockStateDetail(
-                    IsCurrentClockwise,
-                    CurrentRpm,
-                    CurrentTorque,
-                    SelectedIndex,
-                    chargeRate,
-                    new ElectricPower(_lastChargedPower),
-                    _batteryRemaining);
-                var serialized = MessagePackSerializer.Serialize(detail);
-                return new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, serialized);
-            }
-
-            #endregion
+            var chargeRate = BatteryCapacity <= 0f ? 0f : _batteryRemaining / BatteryCapacity;
+            var detail = new ElectricToGearGeneratorBlockStateDetail(SelectedIndex, chargeRate, new ElectricPower(_lastChargedPower), _batteryRemaining);
+            return new[] { new BlockStateDetail(ElectricToGearGeneratorBlockStateDetail.BlockStateDetailKey, MessagePackSerializer.Serialize(detail), BlockStateDelivery.OpenScreenOnly) };
         }
 
         // 出力確定状態の反転時のみ歯車網へ再計算を要求し、クライアントへも通知する
@@ -180,6 +163,15 @@ namespace Game.Block.Blocks.ElectricToGear
             if (_isOutputting == isOutputting) return;
             _isOutputting = isOutputting;
             ServerContext.GetService<IGearNetworkDatastore>().NotifyGeneratorOutputChanged(this);
+            NotifyBlockStateChanged();
+        }
+
+        // どの経路の通知でも配った中身を覚え、次の変化判定の基準にする
+        // Every notification path records what it published as the baseline for the next change check
+        private void NotifyBlockStateChanged()
+        {
+            _notifiedLastChargedPower = _lastChargedPower;
+            _notifiedBatteryRemaining = _batteryRemaining;
             _onChangeBlockState.OnNext(Unit.Default);
         }
     }

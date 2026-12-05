@@ -9,6 +9,8 @@ namespace Client.Ui.State.Challenge
     /// </summary>
     public sealed class CurrentChallengeHudViewModel
     {
+        internal static readonly CurrentChallengeHudViewModel Hidden = new(System.Array.Empty<UiText>(), false);
+
         public IReadOnlyList<UiText> Objectives { get; }
         public bool Shown { get; }
 

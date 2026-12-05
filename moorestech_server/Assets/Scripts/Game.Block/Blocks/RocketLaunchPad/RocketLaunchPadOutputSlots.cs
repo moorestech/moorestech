@@ -34,21 +34,18 @@ namespace Game.Block.Blocks.RocketLaunchPad
 
         public bool CanAcceptArrival(ItemId itemId, int count)
         {
-            return _cablePool.CanAcceptArrival(itemId, count) && TrySimulate(_arrivalService.PreviewArrivalOutputs(itemId, count), out _);
+            return CableFits(itemId, count) && TrySimulate(_arrivalService.PreviewArrivalOutputs(itemId, count), out _);
         }
 
         public bool TryCompleteArrival(ItemId itemId, int count, out RocketLaunchPadWaitReason denyReason)
         {
             // プール不足は積荷を保持して待つ
             // Keep cargo and wait when the cable pool cannot accept the entire arrival
-            if (!_cablePool.CanAcceptArrival(itemId, count))
+            if (!CableFits(itemId, count))
             {
-                if (!_waitingForCableCapacity) Debug.LogWarning($"ケーブルプールの容量不足で到着を待機します amount:{_cablePool.Amount} count:{count}");
-                _waitingForCableCapacity = true;
                 denyReason = RocketLaunchPadWaitReason.OutputFull;
                 return false;
             }
-            _waitingForCableCapacity = false;
 
             // 到着受理後に模擬配置を確定
             // Determine placement before notification and commit that placement after acceptance
@@ -67,6 +64,20 @@ namespace Game.Block.Blocks.RocketLaunchPad
             }
             denyReason = RocketLaunchPadWaitReason.None;
             return true;
+        }
+
+        private bool CableFits(ItemId itemId, int count)
+        {
+            // ケーブルプールの容量不足は待機の始まりで1回だけ警告する
+            // Warn once at the start of a wait caused by cable pool capacity
+            if (_cablePool.CanAcceptArrival(itemId, count))
+            {
+                _waitingForCableCapacity = false;
+                return true;
+            }
+            if (!_waitingForCableCapacity) Debug.LogWarning($"ケーブルプールの容量不足で到着を待機します amount:{_cablePool.Amount} count:{count}");
+            _waitingForCableCapacity = true;
+            return false;
         }
 
         private bool TrySimulate(IReadOnlyList<IItemStack> outputs, out List<IItemStack> simulated)

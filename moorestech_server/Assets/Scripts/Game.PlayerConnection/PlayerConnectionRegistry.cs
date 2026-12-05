@@ -24,12 +24,10 @@ namespace Game.PlayerConnection
 
         public void Unregister(int playerId)
         {
-            // リスト更新と切断通知を 1 ロックで原子的に行う。Unregister は接続ごとの受信スレッドから並行で呼ばれ、
-            // 排他ロック内の OnNext なら Subject.OnNext（並行呼び出し非対応）の競合も同時に防げる。
-            // Update the set and fire the disconnect notification atomically under one lock.
-            // Unregister runs concurrently on per-connection threads; OnNext inside the exclusive lock avoids the Subject race.
             lock (_lock)
             {
+                // 集合の更新と切断通知を1ロックで行う。Unregister は tick 末尾の入力適用(ITickEndPacketEntry.Process)からだけ呼ばれ、切断の購読者(購読の掃除など)は tick スレッドで動く
+                // Update the set and fire the disconnect notification under one lock; Unregister is called only from tick-end input application (ITickEndPacketEntry.Process), so disconnect subscribers (e.g. subscription cleanup) run on the tick thread
                 // 登録済み playerId の切断だけを通知する。
                 // Notify only when a registered player actually disconnects.
                 if (_connectedPlayerIds.Remove(playerId))

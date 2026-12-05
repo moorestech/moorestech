@@ -14,11 +14,14 @@ namespace Tests.CombinedTest.Server.PacketTest.ConnectionGate
 {
     public class PacketResponseCreatorUnboundGateTest
     {
-        [Test]
-        public void 未紐づけ接続の要求はログを残して無視するTest()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void 未紐づけ接続の要求はログを残して無視するTest(bool hasMissingField)
         {
             var (packet, _) = new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var payload = MessagePackSerializer.Serialize(new GetChallengeInfoProtocol.RequestChallengeMessagePack());
+
+            if (hasMissingField) payload[0] = MessagePackCode.MinFixArray + 3;
 
             // 接続元が未確定なら要求の種別と拒否理由を記録する
             // Record the request tag and rejection reason when the sender is unknown

@@ -1,12 +1,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
+using Client.Tests.Ui.State.BlockInventory.Common;
 using Client.Ui.State.BlockInventory.Family.Models;
 using Core.Master;
 using Game.Block.Blocks.Machine;
 using Game.Block.Blocks.PowerGenerator;
 using Game.Block.Interface.State;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.BlocksModule;
 using NUnit.Framework;
 using Server.Boot;
@@ -23,6 +25,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
     public class FamilyDetailAnomalyTest
     {
         private static readonly Vector3Int Position = new(1, 0, 1);
+        private readonly FakeGearReplicaReader _gearReplica = new();
         private TrackedBlockHarness _harness;
 
         [SetUp]
@@ -59,13 +62,14 @@ namespace Client.Tests.Ui.State.BlockInventory.Family
         [Test]
         public void 採掘機の歯車の不整合は状態変化で繰り返しても1回で_閉じて開き直すと再び出る()
         {
-            var model = new MinerDetailModel(_harness.Tracker);
+            var model = new MinerDetailModel(_harness.Tracker, _gearReplica);
             model.Initialize();
             var minerMaster = MasterHolder.BlockMaster.Blocks.Data.First(b => b.BlockParam is IMinerParam and not IGearConsumptionParam);
             var miner = new CommonMinerBlockStateDetail(new List<Core.Item.Interface.IItemStack>(), 2);
             var common = new CommonMachineBlockStateDetail(40, 100, 0.25f, VanillaMachineBlockStateConst.ProcessingState, VanillaMachineBlockStateConst.IdleState);
-            var gear = new GearStateDetail(true, 5f, 2.4f, GearRole.Consumer);
-            var block = _harness.CreateBlock(Position, minerMaster, (CommonMinerBlockStateDetail.BlockStateDetailKey, miner), (CommonMachineBlockStateDetail.BlockStateDetailKey, common), (GearStateDetail.BlockStateDetailKey, gear));
+            var gear = new GearRotationReading(true, 5f, 2.4f, GearRole.Consumer);
+            var block = _harness.CreateBlock(Position, minerMaster, (CommonMinerBlockStateDetail.BlockStateDetailKey, miner), (CommonMachineBlockStateDetail.BlockStateDetailKey, common));
+            _gearReplica.SetGear(block.BlockInstanceId, gear, GearNetworkInfo.CreateEmpty());
 
             LogAssert.Expect(LogType.Error, new Regex("has no IGearConsumptionParam"));
             _harness.Track(block);

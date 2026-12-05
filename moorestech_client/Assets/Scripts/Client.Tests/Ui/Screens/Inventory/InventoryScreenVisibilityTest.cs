@@ -54,6 +54,7 @@ namespace Client.Tests.Ui.Screens.Inventory
 
         [TestCase(UIStateEnum.PlayerInventory, true)]
         [TestCase(UIStateEnum.ResearchTree, true)]
+        [TestCase(UIStateEnum.ProductionPlanner, false)]
         [TestCase(UIStateEnum.BuildMenu, false)]
         public void 持ち物パネルは掴める画面だけに出て出ている間だけ描く(UIStateEnum state, bool shown)
         {
@@ -72,6 +73,7 @@ namespace Client.Tests.Ui.Screens.Inventory
 
         [TestCase(UIStateEnum.GameScreen, true)]
         [TestCase(UIStateEnum.ResearchTree, false)]
+        [TestCase(UIStateEnum.ProductionPlanner, false)]
         [TestCase(UIStateEnum.BuildMenu, true)]
         public void 装備HUDは常駐HUDの画面だけに出る(UIStateEnum state, bool shown)
         {

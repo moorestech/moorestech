@@ -10,6 +10,7 @@ using Client.Game.InGame.BlockSystem.StateProcessor;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.Map.NearestSearch;
 using Core.Master;
+using Core.Master.Validator.Block.Screen;
 using Cysharp.Threading.Tasks;
 using Game.Block.Interface;
 using Mooresmaster.Model.BlocksModule;
@@ -44,7 +45,7 @@ namespace Client.Game.InGame.Block
         private List<VisualEffect> _visualEffects = new();
         private BlockPreviewOnlyObjectsView _previewOnlyObjectsView;
         public bool IsPlayingPlaceAnimation { get; private set; }
-        private BlockStateMessagePack _blockStateMessagePack;
+        private readonly HeldBlockState _heldBlockState = new();
         private bool _isShaderAnimating;
         // 索引の構築時に1度だけ読まれる座標。ブロックは動かないので設置位置をそのまま返す
         // The position read once when the index is built; blocks never move, so the placed position is returned as is
@@ -59,6 +60,7 @@ namespace Client.Game.InGame.Block
         public void Initialize(BlockMasterElement blockMasterElement, BlockPositionInfo posInfo, BlockInstanceId blockInstanceId)
         {
             BlockPosInfo = posInfo;
+            _heldBlockState.SetPosition(posInfo.OriginalPos);
             BlockId = MasterHolder.BlockMaster.GetBlockId(blockMasterElement.BlockGuid);
             BlockInstanceId = blockInstanceId;
             BlockMasterElement = blockMasterElement;
@@ -74,9 +76,9 @@ namespace Client.Game.InGame.Block
                 child.Init(this);
                 DeleteTarget ??= child;
             }
-            // 開けるブロックのみインタラクト面を初期化
-            // Initialize the interact face only for openable blocks
-            if (blockMasterElement.Openable)
+            // None以外は操作可能
+            // Enable interaction for non-None screens.
+            if (BlockScreens.IsOpenable(blockMasterElement))
             {
                 Interactable = gameObject.AddComponent<BlockInteractable>();
                 Interactable.Initialize(this);
@@ -141,21 +143,31 @@ namespace Client.Game.InGame.Block
             await _rendererShaderAnimation.RemoveAnimation();
             Destroy(gameObject);
         }
-        // 届いた状態を全プロセッサへ渡す。例外は隔離しない（ADR 0091）
-        // Passes an arrived state to every processor; exceptions are not isolated here (ADR 0091)
+        // 届いた項目を保持している状態へ項目単位で上書きし、上書き後の全体を全プロセッサへ渡す。例外は隔離しない（ADR 0091）
+        // Overwrites the held state item by item with the arrived items, then passes the merged whole to every processor; exceptions are not isolated here (ADR 0091)
         internal void ApplyBlockState(BlockStateMessagePack state)
         {
-            foreach (var processor in BlockStateChangeProcessors)
+            if (!_heldBlockState.TryMerge(state)) return;
+
+            // 全項目を1回受け取るまでは状態処理を呼ばない(変わった項目だけが先に届いても、項目の欠けた状態を渡さない)
+            // No state processor runs until one full state has arrived (items-only arrivals must not hand processors a state with items missing)
+            // silent-ok: 全項目は表示物の生成時に必ず要求してある(Initialize の RequestBlockState)ので、その返答で呼び始める / 録画テストの電線・チェーンの表示で気づく
+            if (_heldBlockState.HasReceivedFull)
             {
-                using (BlockStateProfilerMarkers.ForProcessor(processor).Auto()) processor.OnChangeState(state);
+                foreach (var processor in BlockStateChangeProcessors)
+                {
+                    using (BlockStateProfilerMarkers.ForProcessor(processor).Auto()) processor.OnChangeState(_heldBlockState.State);
+                }
             }
-            _blockStateMessagePack = state;
-            _onBlockStateChanged.OnNext(state);
+
+            _onBlockStateChanged.OnNext(_heldBlockState.State);
         }
+        public void BeginOpenScreenState() => _heldBlockState.BeginOpenScreen();
+        public void EndOpenScreenState() => _heldBlockState.EndOpenScreen();
         public TBlockState GetStateDetail<TBlockState>(string stateKey)
         {
-            return _blockStateMessagePack == null ? default : _blockStateMessagePack.GetStateDetail<TBlockState>(stateKey);
-        } 
+            return _heldBlockState.State.GetStateDetail<TBlockState>(stateKey);
+        }
         private void SetVfxActive(bool isActive)
         {
             foreach (var vfx in _visualEffects) vfx.gameObject.SetActive(isActive);

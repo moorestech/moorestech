@@ -49,9 +49,9 @@ namespace Server.Protocol.PacketResponse
         public class GetTrainTimetableResponse : ProtocolMessagePackBase
         {
             // Timetable が null なら対象列車は存在しない。bool Found との二重表現を避け、
-            // 「見つからない」は Timetable 全体の null 一本で表す（GetGearNetworkInfoProtocol と同型）
+            // 「見つからない」は Timetable 全体の null 一本で表す（GetElectricNetworkInfoProtocol と同型）
             // Timetable == null means the train does not exist. Avoids a double representation with a bool Found;
-            // "not found" is expressed solely by a whole-object null on Timetable (mirrors GetGearNetworkInfoProtocol)
+            // "not found" is expressed solely by a whole-object null on Timetable (mirrors GetElectricNetworkInfoProtocol)
             [Key(2)] public TrainTimetableMessagePack Timetable { get; set; }
 
             [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

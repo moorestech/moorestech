@@ -37,11 +37,13 @@ namespace Client.Game.InGame.Train.Network.Diagnostics
         public readonly uint ServerBeltHash;
         public readonly uint LocalFluidHash;
         public readonly uint ServerFluidHash;
+        public readonly uint LocalGearHash;
+        public readonly uint ServerGearHash;
 
         public bool HasMismatch =>
-            LocalTrainHash != ServerTrainHash || LocalRailHash != ServerRailHash || LocalBeltHash != ServerBeltHash || LocalFluidHash != ServerFluidHash;
+            LocalTrainHash != ServerTrainHash || LocalRailHash != ServerRailHash || LocalBeltHash != ServerBeltHash || LocalFluidHash != ServerFluidHash || LocalGearHash != ServerGearHash;
 
-        public TrainSynchronizationHashComparison(uint localTrain, uint serverTrain, uint localRail, uint serverRail, uint localBelt, uint serverBelt, uint localFluid, uint serverFluid)
+        public TrainSynchronizationHashComparison(uint localTrain, uint serverTrain, uint localRail, uint serverRail, uint localBelt, uint serverBelt, uint localFluid, uint serverFluid, uint localGear, uint serverGear)
         {
             LocalTrainHash = localTrain;
             ServerTrainHash = serverTrain;
@@ -51,6 +53,8 @@ namespace Client.Game.InGame.Train.Network.Diagnostics
             ServerBeltHash = serverBelt;
             LocalFluidHash = localFluid;
             ServerFluidHash = serverFluid;
+            LocalGearHash = localGear;
+            ServerGearHash = serverGear;
         }
     }
 

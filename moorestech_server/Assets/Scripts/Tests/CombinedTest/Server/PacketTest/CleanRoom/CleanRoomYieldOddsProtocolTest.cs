@@ -57,8 +57,8 @@ namespace Tests.CombinedTest.Server.PacketTest.CleanRoom
             Assert.AreEqual(-0.140922, view.Improvements[0].FailedRateDelta, Tolerance);
             Assert.IsTrue(view.Improvements[1].TryGetAddQualityModule(out var secondTier));
             Assert.AreEqual(2, secondTier);
-            Assert.That(view.Improvements[1].LevelRateDeltas, Is.EqualTo(new[] { -0.376748, 0.450245, 0.073080 }).Within(Tolerance));
-            Assert.AreEqual(-0.146577, view.Improvements[1].FailedRateDelta, Tolerance);
+            Assert.That(view.Improvements[1].LevelRateDeltas, Is.EqualTo(new[] { -0.130141, 0.203638, 0.031979 }).Within(Tolerance));
+            Assert.AreEqual(-0.105476, view.Improvements[1].FailedRateDelta, Tolerance);
 
             // どの行の Lv別差分も、同じ応答の最終の内訳と同じ長さ（クライアントが Lv に当てる約束）
             // Every row's per-level deltas match the length of the same response's final odds (the contract the client relies on to map levels)

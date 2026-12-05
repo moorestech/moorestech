@@ -3,6 +3,7 @@ using Client.Game.InGame.ColliderStreaming.Block;
 using Client.Game.InGame.BlockSystem.StateProcessor;
 using Client.Game.InGame.BeltTransport.Network;
 using Client.Game.InGame.FluidNetwork.Network;
+using Client.Game.InGame.GearNetwork.Network;
 using Client.Game.InGame.Block.GearRotation;
 using Client.Game.InGame.GraphicsQuality.Appliers;
 using Client.Game.InGame.Block.Preview;
@@ -16,6 +17,7 @@ using Client.Game.InGame.BugReport.Submit;
 using Client.Game.InGame.Construction;
 using Client.Game.InGame.Context;
 using Client.Game.InGame.Hotbar;
+using Client.Game.InGame.ProductionPlan;
 using Client.Game.InGame.MachineUpgrade;
 using Client.Game.InGame.Player;
 using Client.Game.InGame.Playtest.Progress;
@@ -87,6 +89,9 @@ namespace Client.Starter.Registration
             // Register state subscriptions for hotbar and remaining placements
             builder.Register<ClientHotbarDatastore>(Lifetime.Singleton);
             builder.RegisterEntryPoint<HotbarNetworkEventHandler>();
+            builder.Register<ClientProductionPlanStore>(Lifetime.Singleton);
+            builder.RegisterEntryPoint<ProductionPlanNetworkEventHandler>();
+            builder.Register<VanillaProductionPlanEditSender>(Lifetime.Singleton).As<IProductionPlanEditSender>();
             builder.Register<ClientRemainingPlacementCountDatastore>(Lifetime.Singleton)
                 .AsSelf().As<IRemainingPlacementCountReader>();
             builder.RegisterEntryPoint<RemainingPlacementCountEventHandler>();
@@ -108,7 +113,6 @@ namespace Client.Starter.Registration
 
             // presenterと索引cacheを登録
             // Register event-driven presenters and index caches
-            builder.RegisterEntryPoint<CommonMachineBlockStateChangeProcessor>();
             // 周期取得は持たず、生成時にハンドシェイクの全量を適用して設置・撤去イベントを購読するだけなので、起動時に1度解決する
             // Holds no polling; it applies the handshake full state and subscribes to place/remove events on construction, so it is resolved once at startup
             builder.Register<WorldDataHandler>(Lifetime.Singleton);
@@ -131,6 +135,7 @@ namespace Client.Starter.Registration
             builder.RegisterEntryPoint<TrainFullSnapshotEventNetworkHandler>().AsSelf();
             builder.RegisterEntryPoint<BeltTransportEventNetworkHandler>();
             builder.RegisterEntryPoint<FluidNetworkEventNetworkHandler>();
+            builder.RegisterEntryPoint<GearNetworkEventNetworkHandler>();
             // 時刻表はtick同期の外でUI用に保持する
             // Keep timetables for the UI outside the tick-synchronized path
             builder.Register<ClientTrainTimetableDatastore>(Lifetime.Singleton).As<IClientTrainTimetableLookup>().As<IClientTrainTimetableMutator>().AsSelf();

@@ -17,25 +17,25 @@ namespace Tests.CombinedTest.Game.SpaceElevator
         [Test]
         public void ユーザー原文の手順で接続と撤去の返却が働く()
         {
-            // 1エレベーター100本。200本打ち上げて2基接続、50本足しても3基目は接続できない
-            // 100 per elevator: launch 200 and connect two; adding 50 still cannot connect a third
+            // 2基接続後は50本足しても3基目（400）不可
+            // After two bases, adding 50 still cannot connect a third (400)
             var (_, provider) = CreateServer();
             var service = ServerContext.GetService<SpaceElevatorConnectionService>();
             var pool = ServerContext.GetService<SpaceElevatorCablePool>();
             var first = PlaceBase(new Vector3Int(0, 0, 0), ForUnitTestItemId.TestElevatorSatellite);
             var second = PlaceBase(new Vector3Int(10, 0, 0), ForUnitTestItemId.TestElevatorSatellite);
             var third = PlaceBase(new Vector3Int(20, 0, 0), ForUnitTestItemId.TestElevatorSatellite);
-            LaunchCables(200);
+            LaunchCables(300);
             Assert.AreEqual(SpaceElevatorConnectResult.Connected, service.Connect(first));
             Assert.AreEqual(SpaceElevatorConnectResult.Connected, service.Connect(second));
             LaunchCables(50);
             Assert.AreEqual(SpaceElevatorConnectResult.InsufficientCable, service.Connect(third));
             Assert.AreEqual(50, pool.Amount);
 
-            // 接続済みの1基を撤去すると150になり、3基目が接続できる
-            // Removing one connected base makes 150, and the third can connect
+            // 撤去で200戻り250、3基目は200で接続
+            // Removal refunds 200 to 250; the third connects for 200
             ServerContext.WorldBlockDatastore.RemoveBlock(new Vector3Int(10, 0, 0), BlockRemoveReason.ManualRemove);
-            Assert.AreEqual(150, pool.Amount);
+            Assert.AreEqual(250, pool.Amount);
             Assert.AreEqual(SpaceElevatorConnectResult.Connected, service.Connect(third));
             Assert.AreEqual(50, pool.Amount);
         }
@@ -75,6 +75,7 @@ namespace Tests.CombinedTest.Game.SpaceElevator
             LaunchCables(150);
             var detail = ReadDetail(elevatorBase);
             Assert.AreEqual(150, detail.CablePoolAmount);
+            Assert.AreEqual(100, detail.RequiredCableCount);
             Assert.AreEqual(SpaceElevatorBaseStatus.ReadyToConnect, detail.Status);
         }
 

@@ -61,7 +61,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Rocket
         }
 
         [Test]
-        public void 出力口の成果も撤去で戻る()
+        public void 打ち上げ中の撤去は積荷だけを返す()
         {
             var (packet, services) = CreateServer();
             ServerContext.GetService<RocketLaunchHistory>().RecordLaunch();
@@ -69,8 +69,31 @@ namespace Tests.CombinedTest.Server.PacketTest.Rocket
             RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.SatellitePayloadId, 1);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 40));
 
-            // 消費済みの資材は返さず、開ける出力口の成果だけ返す
-            // Return the openable output contents without refunding consumed materials
+            // 消費済みの資材と未到着の成果は返さず、軌道に届いていない積荷だけ返す
+            // Refund only the payload that has not reached orbit, not consumed materials nor outputs
+            var inventory = GetInventory(services);
+            ClearInventory(inventory);
+            packet.GetPacketResponse(CreateRemovePayload(Vector3Int.zero), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(PlayerId));
+            Assert.IsFalse(ServerContext.WorldBlockDatastore.Exists(Vector3Int.zero));
+            Assert.AreEqual(1, GetItemCount(inventory, ForUnitTestItemId.SatellitePayloadId));
+            Assert.AreEqual(0, GetItemCount(inventory, ForUnitTestItemId.ComputeDataId));
+            Assert.AreEqual(0, GetItemCount(inventory, ForUnitTestItemId.RocketCaseId));
+            Assert.AreEqual(0, GetItemCount(inventory, ForUnitTestItemId.RocketFuelId));
+            Assert.AreEqual(0, GetItemCount(inventory, ForUnitTestItemId.RocketComputerId));
+        }
+
+        [Test]
+        public void 到着後の出力口の成果は撤去で戻る()
+        {
+            var (packet, services) = CreateServer();
+            ServerContext.GetService<RocketLaunchHistory>().RecordLaunch();
+            var pad = RocketLaunchPadTestUtil.PlacePoweredPad(Vector3Int.zero, 100);
+            RocketLaunchPadTestUtil.SelectCargoAndFillOneLaunch(pad, ForUnitTestItemId.SatellitePayloadId, 1);
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 40));
+            Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
+
+            // 到着済みなら成果だけが開けるスロットとして返る
+            // After arrival only the outputs come back as openable slots
             var inventory = GetInventory(services);
             ClearInventory(inventory);
             packet.GetPacketResponse(CreateRemovePayload(Vector3Int.zero), Tests.Util.PlayerIdentity.BoundPacketContext.Bind(PlayerId));

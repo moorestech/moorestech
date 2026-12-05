@@ -1,7 +1,5 @@
 using System;
-using Client.Game.InGame.BeltTransport.Cover;
-using Client.Game.InGame.BeltTransport.View;
-using Client.Game.InGame.FluidNetwork.View;
+using Client.Game.InGame.TickSync;
 using Client.Game.InGame.Train.Network;
 using Client.Game.InGame.Train.View;
 using Core.Update;
@@ -46,9 +44,7 @@ namespace Client.Game.InGame.Train.Unit
         private readonly ITrainUnitHashTickGate _hashTickGate;
         private readonly TrainUnitFutureMessageBuffer _futureMessageBuffer;
         private readonly TrainUnitVisualUpdateSystem _visualUpdateSystem;
-        private readonly BeltItemObjectPresenter _beltItemObjectPresenter;
-        private readonly BeltMergeCellCoverPresenter _beltMergeCellCoverPresenter;
-        private readonly FluidPipeWaterLevelPresenter _fluidPipeWaterLevelPresenter;
+        private readonly TickSyncedViewPresenters _tickSyncedViewPresenters;
 
         private double _estimatedClientTick;
         private double _targetSlackTicks = MinTargetSlackTicks;
@@ -64,17 +60,13 @@ namespace Client.Game.InGame.Train.Unit
             ITrainUnitHashTickGate hashTickGate,
             TrainUnitFutureMessageBuffer futureMessageBuffer,
             TrainUnitVisualUpdateSystem visualUpdateSystem,
-            BeltItemObjectPresenter beltItemObjectPresenter,
-            BeltMergeCellCoverPresenter beltMergeCellCoverPresenter,
-            FluidPipeWaterLevelPresenter fluidPipeWaterLevelPresenter)
+            TickSyncedViewPresenters tickSyncedViewPresenters)
         {
             _tickState = tickState;
             _hashTickGate = hashTickGate;
             _futureMessageBuffer = futureMessageBuffer;
             _visualUpdateSystem = visualUpdateSystem;
-            _beltItemObjectPresenter = beltItemObjectPresenter;
-            _beltMergeCellCoverPresenter = beltMergeCellCoverPresenter;
-            _fluidPipeWaterLevelPresenter = fluidPipeWaterLevelPresenter;
+            _tickSyncedViewPresenters = tickSyncedViewPresenters;
         }
 
         public void Tick()
@@ -153,17 +145,9 @@ namespace Client.Game.InGame.Train.Unit
             // Pass the simulator-estimated render tick to the visual update system for all TrainUnits
             _visualUpdateSystem.UpdateAll(_estimatedClientTick, _tickState.GetTick());
 
-            // ベルト上のアイテムの表示は列車の描画更新の後に同じ順で更新する(複製が進んだ回だけ作り直す)
-            // Belt item display updates after the train visuals in this same fixed order (rebuilt only when the replica advanced)
-            _beltItemObjectPresenter.UpdateAll();
-
-            // 合流マスの覆いはアイテム表示の後に同じ順で更新する(複製が進んだ回に合流マスを取り直す)
-            // Merge-cell covers update after the item display in this same fixed order (merge cells re-read when the replica advanced)
-            _beltMergeCellCoverPresenter.UpdateAll();
-
-            // パイプの水位は流体の複製が進んだ回だけ、同じ順で押し込む
-            // Pipe water levels are pushed in this same fixed order, only when the fluid replica advanced
-            _fluidPipeWaterLevelPresenter.UpdateAll();
+            // 複製を見る表示(ベルトのアイテム・合流マスの覆い・パイプの水位・歯車の回転)は列車の描画更新の後に、決まった順で更新する
+            // Replica-backed views (belt items, merge-cell covers, pipe water levels, gear rotations) update after the train visuals in a fixed order
+            _tickSyncedViewPresenters.UpdateAll();
 
             #region Internal
 

@@ -1,3 +1,5 @@
+using Client.Tests.Ui.TestDoubles;
+using Client.Ui.State.ProductionPlanner.Commands;
 using System;
 using Client.Tests.Ui.Content;
 using Client.Tests.Ui.State.Recipe;
@@ -61,5 +63,16 @@ namespace Client.Tests.Ui.Screens.Recipe
             var clip = view.Q<ProgressArrowGlyph>($"craft-progress-arrow-{guid}").Q(className: "progress-arrow-glyph__fill-clip");
             return clip.style.width.value.value / (ProgressArrowGlyphPath.ArrowSpan / ProgressArrowGlyphPath.ViewBoxWidth * 100f);
         }
+    }
+    /// <summary>
+    /// 入口で押した品目を記録
+    /// Records the item pressed at the planner entry.
+    /// </summary>
+    public sealed class RecordingEntryCommands : CommandRecorder<ItemId>, IProductionPlannerEntryCommands
+    {
+        public int OpenCount { get; private set; }
+
+        public void AddTargetAndOpen(ItemId itemId, System.Threading.CancellationToken lifetime) => Record(itemId);
+        public void OpenPlanner(System.Threading.CancellationToken lifetime) => OpenCount++;
     }
 }

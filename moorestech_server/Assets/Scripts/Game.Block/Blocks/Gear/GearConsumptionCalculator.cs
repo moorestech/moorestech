@@ -1,5 +1,6 @@
 using Game.EnergySystem;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using Mooresmaster.Model.GearConsumptionModule;
 using UnityEngine;
 
@@ -11,12 +12,7 @@ namespace Game.Block.Blocks.Gear
     {
         public static Torque CalcRequiredTorque(GearConsumption consumption, RPM currentRpm)
         {
-            if (currentRpm.AsPrimitive() < consumption.MinimumRpm) return new Torque(0);
-            if (consumption.BaseRpm <= 0f) return new Torque(0);
-
-            var x = currentRpm.AsPrimitive() / consumption.BaseRpm;
-            var exp = x <= 1f ? consumption.TorqueExponentUnder : consumption.TorqueExponentOver;
-            return new Torque(consumption.BaseTorque * Mathf.Pow(x, exp));
+            return new Torque(GearSimTorqueFormula.CalcRequiredTorque(GearSimConsumption.FromMaster(consumption), currentRpm.AsPrimitive()));
         }
 
         // 要求トルク率は需要側と同じ上限として効く。1を超える要求も供給・稼働率へ届く

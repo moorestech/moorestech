@@ -1,0 +1,76 @@
+/* 表の行: 台数と素材名を大きく、毎分は小さく */
+/* Table rows: count and material name large, per minute small */
+.plan-table__header {
+    flex-direction: row;
+    justify-content: flex-end;
+    flex-shrink: 0;
+}
+
+.plan-table__rows {
+    flex-grow: 1;
+    min-height: 0;
+}
+
+.plan-table__row,
+.plan-tree__row {
+    flex-direction: row;
+    align-items: center;
+    padding: var(--mantine-spacing-xs) 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--mantine-color-default-border);
+}
+
+.plan-table__material,
+.plan-table__machine,
+.plan-tree__item {
+    flex-direction: row;
+    align-items: center;
+}
+
+.plan-table__material {
+    width: 40%;
+}
+
+.plan-table__machine {
+    width: 25%;
+}
+
+.plan-table__material-icon,
+.plan-table__machine-icon {
+    width: 28px;
+    height: 28px;
+    margin-right: var(--mantine-spacing-xs);
+}
+
+.plan-table__name,
+.plan-table__count {
+    font-size: var(--mantine-font-size-lg);
+}
+
+.plan-table__per-minute,
+.plan-table__power,
+.plan-table__notice {
+    font-size: var(--mantine-font-size-xs);
+    color: var(--mantine-color-dimmed);
+    margin-left: var(--mantine-spacing-sm);
+}
+
+.plan-table__total {
+    flex-shrink: 0;
+    font-size: var(--mantine-font-size-lg);
+    -unity-text-align: middle-right;
+    margin-top: var(--mantine-spacing-sm);
+}
+
+.plan-tree__guide {
+    width: var(--mantine-spacing-lg);
+    flex-shrink: 0;
+    color: var(--mantine-color-dimmed);
+    -unity-text-align: middle-center;
+}
+
+.plan-tree__item > .plan-table__machine,
+.plan-tree__item > .plan-table__material {
+    width: auto;
+    margin-left: var(--mantine-spacing-md);
+}

@@ -22,6 +22,9 @@ namespace Server.Util.MessagePack
         // 流体網の全量ハッシュ。ベルトと同じtickの値で、間引きtickはuint.MaxValueのダミー
         // The fluid network full-state hash for the same tick as the belt; uint.MaxValue as a dummy on skipped ticks
         [Key(7)] public uint FluidNetworkHash { get; set; }
+        // 歯車網の全量ハッシュ。流体と同じtickの値で、間引きtickはuint.MaxValueのダミー
+        // The gear network full-state hash for the same tick as the fluid; uint.MaxValue as a dummy on skipped ticks
+        [Key(8)] public uint GearNetworkHash { get; set; }
 
         [Obsolete("Reserved for MessagePack.")]
         public TrainUnitTickDiffBundleMessagePack()
@@ -36,6 +39,7 @@ namespace Server.Util.MessagePack
             uint railGraphHash,
             uint beltTransportHash,
             uint fluidNetworkHash,
+            uint gearNetworkHash,
             IReadOnlyList<TrainUpdateService.TrainTickDiffData> diffs)
         {
             ServerTick = serverTick;
@@ -45,6 +49,7 @@ namespace Server.Util.MessagePack
             RailGraphHash = railGraphHash;
             BeltTransportHash = beltTransportHash;
             FluidNetworkHash = fluidNetworkHash;
+            GearNetworkHash = gearNetworkHash;
             Diffs = BuildDiffs(diffs);
         }
 

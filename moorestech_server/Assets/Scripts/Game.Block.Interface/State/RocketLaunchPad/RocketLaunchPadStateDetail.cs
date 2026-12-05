@@ -18,8 +18,8 @@ namespace Game.Block.Interface.State
         // 次の便から積む積荷。未選択なら null
         // The cargo loaded from the next flight; null while unselected
         [Key(3)] public ItemId? SelectedCargoItemId { get; }
-        // 建造中〜打ち上げ待ちの便が積んでいる積荷。積んだ便が無ければ null。選び直した後は SelectedCargoItemId と違う値になる
-        // The payload of the flight from building to awaiting launch; null without one, and it differs from SelectedCargoItemId after a reselection
+        // 建造中〜軌道到着までの便が積んでいる積荷。積んだ便が無ければ null。選び直した後は SelectedCargoItemId と違う値になる
+        // The payload of the flight from building until orbital arrival; null without one, and it differs from SelectedCargoItemId after a reselection
         [Key(4)] public ItemId? LoadedCargoItemId { get; }
 
         [SerializationConstructor]
@@ -35,7 +35,7 @@ namespace Game.Block.Interface.State
         public static BlockStateDetail CreateState(RocketLaunchPadPhase phase, RocketLaunchPadWaitReason waitReason, float progress, ItemId? selectedCargoItemId, ItemId? loadedCargoItemId)
         {
             var stateDetail = new RocketLaunchPadStateDetail(phase, waitReason, progress, selectedCargoItemId, loadedCargoItemId);
-            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail));
+            return new BlockStateDetail(BlockStateDetailKey, MessagePackSerializer.Serialize(stateDetail), BlockStateDelivery.Everyone);
         }
 
         [Obsolete("デシリアライズ用のコンストラクタです。基本的に使用しないでください。")]

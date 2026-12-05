@@ -52,7 +52,7 @@ namespace Client.Ui.State.BlockInventory.Special.Text
 
         public static UiText SpaceElevatorPool(SpaceElevatorDetail detail)
         {
-            return With(LocalizationKeys.Ui.BlockInventory.SpaceElevatorPool, Param("pool", detail.CablePoolAmount.ToString()), Param("required", detail.CablesPerElevator.ToString()));
+            return With(LocalizationKeys.Ui.BlockInventory.SpaceElevatorPool, Param("pool", detail.CablePoolAmount.ToString()), Param("required", detail.RequiredCableCountForNextBase.ToString()));
         }
 
         private static LocalizationTextParam Param(string name, string value)

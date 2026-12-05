@@ -1,4 +1,5 @@
 using System;
+using Core.Master.Validator.Block.Screen;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Feedback;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Ground;
 using Client.Game.InGame.BlockSystem.PlaceSystem.Util;
@@ -42,10 +43,10 @@ namespace Client.Tests.PlaceSystem.Ground.Entry
         }
 
         [Test]
-        public void RayEntryPassesThroughBlocksOutsidePlacementMode()
+        public void RayEntryPassesThroughBlocksWhenNoIndexIsRegistered()
         {
-            // 索引にブロックがあっても、設置モード外（走査対象なし）なら照準は素通りして地面に当たる（ADR 0100 決定6）
-            // Even with a block in the index, outside placement mode (no traversal target) the aim passes through to the ground (ADR 0100 decision 6)
+            // 走査対象が未登録なら照準は素通りして地面に当たる
+            // With no traversal target registered the aim passes through to the ground
             CreateFace();
             PlacementAimTargetCells.Disable();
             var result = PlaceSystemUtil.ResolveFootprintGroundedRayHitBlockPosition(PlacementCamera, 0, BlockDirection.North, CreateWidePole(), out var cell, out var surfaceType);
@@ -83,7 +84,7 @@ namespace Client.Tests.PlaceSystem.Ground.Entry
         private static BlockMasterElement CreateWidePole()
         {
             return new BlockMasterElement(0, Guid.Empty, "WidePole", "TestBlockType", null, 1, null, "テスト", "テスト", 0, false,
-                new Vector3Int(3, 4, 3), null, false, null);
+                new Vector3Int(3, 4, 3), null, BlockScreenIds.None, null);
         }
     }
 }

@@ -33,11 +33,11 @@ namespace Client.Network.API.Requests
 
         // 削除ツールは表示期限後も同一個体への最終応答を待つ
         // The delete tool awaits the final instance response beyond its UI deadline
-        public async UniTask<RemoveBlockProtocol.RemoveBlockResponseMessagePack> BlockRemoveIfInstanceAwaitFinal(
+        public UniTask<PacketExchangeResult<RemoveBlockProtocol.RemoveBlockResponseMessagePack>> BlockRemoveIfInstanceAwaitFinal(
             Vector3Int pos, BlockInstanceId expectedInstanceId, CancellationToken ct)
         {
             var request = new RemoveBlockProtocol.RemoveBlockProtocolMessagePack(pos, expectedInstanceId);
-            return await _packetExchangeManager.GetFinalPacketResponse<RemoveBlockProtocol.RemoveBlockResponseMessagePack>(request, ct);
+            return _packetExchangeManager.GetFinalPacketResponse<RemoveBlockProtocol.RemoveBlockResponseMessagePack>(request, ct);
         }
 
         // ElectricToGear の出力モードを切り替える

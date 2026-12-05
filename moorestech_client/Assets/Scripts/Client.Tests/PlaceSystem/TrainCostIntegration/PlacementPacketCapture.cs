@@ -21,6 +21,7 @@ namespace Client.Tests.PlaceSystem.TrainCostIntegration
     {
         internal readonly VanillaApi Api;
         internal readonly Dictionary<int, ResponseWaiter> Waiters = new();
+        private readonly PacketExchangeManager _exchange;
         private readonly Socket _peer;
         private readonly ServerCommunicator _communicator;
         private readonly Subject<EventMessagePack> _events = new();
@@ -41,18 +42,16 @@ namespace Client.Tests.PlaceSystem.TrainCostIntegration
 
             // EditModeでは常駐受信ループを起動せず、実要求送信に必要な状態だけ用意する
             // Avoid perpetual receive loops in EditMode while retaining the real request-sending path
-            var exchange = (PacketExchangeManager)FormatterServices.GetUninitializedObject(typeof(PacketExchangeManager));
-            TestReflection.SetField(exchange, "_packetSender", sender);
-            TestReflection.SetField(exchange, "_responseWaiters", Waiters);
-            TestReflection.SetField(exchange, "_eventPacketSubject", _events);
-            Api = new VanillaApi(exchange, sender, _communicator);
+            _exchange = (PacketExchangeManager)FormatterServices.GetUninitializedObject(typeof(PacketExchangeManager));
+            TestReflection.SetField(_exchange, "_packetSender", sender);
+            TestReflection.SetField(_exchange, "_responseWaiters", Waiters);
+            TestReflection.SetField(_exchange, "_eventPacketSubject", _events);
+            Api = new VanillaApi(_exchange, sender, _communicator);
 
             // 空要求を送って観測系自体が働くことを先に固定する
             // Prove the capture works before asserting that placement emits no request
             Api.SendOnly.PlaceBlock(new List<PlaceInfo>(), BlockPlacementWiring.AutoConnect);
-            Assert.IsTrue(_peer.Poll(1000000, SelectMode.SelectRead));
-            var probe = new byte[_peer.Available];
-            Assert.Greater(_peer.Receive(probe), 0);
+            ReadRequest();
         }
 
         internal byte[] ReadRequest()
@@ -69,6 +68,14 @@ namespace Client.Tests.PlaceSystem.TrainCostIntegration
                 var packets = parser.Parse(bytes, count).ToList();
                 if (packets.Count != 0) return packets.Single();
             }
+        }
+
+        internal void DispatchReceivedPacket(byte[] packet)
+        {
+            // EditModeのテストではプレイヤーループを待たず、本番と同じ振り分けを呼ぶ
+            // Exercise production dispatch without waiting on a player loop in EditMode
+            var dispatch = typeof(PacketExchangeManager).GetMethod("DispatchPacket", BindingFlags.Instance | BindingFlags.NonPublic);
+            dispatch.Invoke(_exchange, new object[] { packet });
         }
 
         internal void AssertNoRequest()

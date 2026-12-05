@@ -2,6 +2,7 @@
     "name": "Client.Ui.State",
     "rootNamespace": "",
     "references": [
+        "Game.ProductionPlan",
         "Client.Game",
         "Client.Input",
         "Client.PlaytestReceiver",

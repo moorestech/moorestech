@@ -39,3 +39,23 @@
 .node-graph__node > * {
     flex-shrink: 0;
 }
+
+/* ラベル層をキャンバスいっぱいに広げ、各ラベルは中身の寸法で測って中点に合わせる */
+/* Fill the canvas with the label layer, then measure each label by its content and center it at the midpoint */
+.node-graph__label-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.node-graph__edge-label {
+    position: absolute;
+    align-items: center;
+    translate: -50% -50%;
+}
+
+.node-graph__edge-label > * {
+    flex-shrink: 0;
+}

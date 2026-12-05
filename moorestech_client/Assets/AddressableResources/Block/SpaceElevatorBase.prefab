@@ -11,7 +11,7 @@ GameObject:
   - component: {fileID: 1027246165124070675}
   - component: {fileID: 5498244517739137291}
   - component: {fileID: 738824474915406348}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Cable
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -101,7 +101,7 @@ GameObject:
   - component: {fileID: 1455051095215754696}
   - component: {fileID: 8209421381093190382}
   - component: {fileID: 3470636102903052389}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Base
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -191,7 +191,7 @@ GameObject:
   - component: {fileID: 1959839472448225550}
   - component: {fileID: 6594599905553980333}
   - component: {fileID: 2890772940860996112}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Anchor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -281,7 +281,7 @@ GameObject:
   - component: {fileID: 812854970951632588}
   - component: {fileID: 6453255807149943523}
   - component: {fileID: 625533683921251757}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Climber
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -370,7 +370,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3374130313290922097}
   - component: {fileID: 4026731494473381866}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: SpaceElevatorBase
   m_TagString: Untagged
   m_Icon: {fileID: 0}

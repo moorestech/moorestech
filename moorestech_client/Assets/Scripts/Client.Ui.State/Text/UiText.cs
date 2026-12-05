@@ -68,6 +68,10 @@ namespace Client.Ui.State.Text
             return new UiText(UiTextSource.Content, default, Array.Empty<LocalizationTextParam>(), key, null, null, null);
         }
 
+        // 表示時だけ山括弧をタグとして読めなくする
+        // Break markup delimiters only in the displayed copy.
+        public static string EscapeLiteral(string value) => value.Replace("<", "<\u2060");
+
         // サーバーのモーダル要求の題・本文・ボタン文言など、送り手が解決済みの文。訳さない
         // Text the sender already resolved (server modal titles, bodies, button labels); never translated
         public static UiText FromVerbatim(string text)

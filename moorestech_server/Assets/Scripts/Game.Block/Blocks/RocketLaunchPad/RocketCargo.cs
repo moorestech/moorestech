@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Core.Item.Interface;
+using Game.Context;
 
 namespace Game.Block.Blocks.RocketLaunchPad
 {
@@ -20,6 +21,13 @@ namespace Game.Block.Blocks.RocketLaunchPad
 
         // 欠損マスタの刈り込みで空になった資材は返さない
         // Materials emptied by missing-master pruning are not refunded
+        // 積荷を持たない段階が返す空の積荷
+        // Empty cargo returned by stages that hold nothing
+        internal static RocketCargo CreateEmpty()
+        {
+            return new RocketCargo(ServerContext.ItemStackFactory.CreatEmpty(), new List<IItemStack>());
+        }
+
         public IEnumerable<IItemStack> AllItems()
         {
             return Materials.Prepend(Payload).Where(item => 0 < item.Count);

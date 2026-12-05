@@ -1,5 +1,10 @@
+using System;
 using System.Linq;
-using Game.Block.Blocks.CleanRoom.Machine.Yield;
+using Game.Block.Blocks.CleanRoom.Machine.OutputRewrite;
+using Game.Block.Blocks.Machine.Module;
+using Game.Block.Interface.Component;
+using Mooresmaster.Model.CleanRoomModule;
+using Mooresmaster.Model.ItemsModule;
 using NUnit.Framework;
 
 namespace Tests.UnitTest.Game.CleanRoomYield
@@ -8,12 +13,12 @@ namespace Tests.UnitTest.Game.CleanRoomYield
     {
         // v8 のクラスA→D（品質倍率・ダイ損失率）
         // v8 classes A to D (quality multiplier, die loss rate)
-        private static readonly (double qualityMultiplier, double dieLossRate)[] ClassRows =
+        private static readonly (float qualityMultiplier, float dieLossRate)[] ClassRows =
         {
-            (1.0, 0.15),
-            (0.75, 0.3),
-            (0.5, 0.45),
-            (0.25, 0.6),
+            (1.0f, 0.15f),
+            (0.75f, 0.3f),
+            (0.5f, 0.45f),
+            (0.25f, 0.6f),
         };
 
         // v8の品質Tier別ダイ表
@@ -30,11 +35,11 @@ namespace Tests.UnitTest.Game.CleanRoomYield
 
         // v8の品質効果値（添字=Tier）
         // v8 quality module effect values for Lv1-5 (index = tier)
-        private static readonly double[] EffectValueByTier = { 0, 0.04, 0.06, 0.08, 0.10, 0.12 };
+        private static readonly float[] EffectValueByTier = { 0f, 0.04f, 0.06f, 0.08f, 0.10f, 0.12f };
 
-        private const double QualityApproachScale = 0.1335;
-        private const double MaxLossReduction = 0.8;
         private const int MaxModuleCount = 24;
+        private static readonly DicingsElement DicingData = new(0, Guid.Empty, Guid.Empty, Guid.Empty, 1, 0.8f, 0.1335f,
+            TierTables.Select((table, index) => new QualityTierDieTablesElement(index, table.levels, table.failed)).ToArray());
 
         [Test]
         public void V8ClassCNineLv1ModulesMatchesTodayTest()
@@ -112,26 +117,76 @@ namespace Tests.UnitTest.Game.CleanRoomYield
             // Adding one Lv5 to eight Lv4 (top tier switches 4 to 5) never lowers the good total, for every class
             foreach (var classRow in ClassRows)
             {
-                var eightLv4 = GoodDieSharesForEffectSum(classRow, 4, EffectValueByTier[4] * 8).Sum();
-                var eightLv4PlusLv5 = GoodDieSharesForEffectSum(classRow, 5, EffectValueByTier[4] * 8 + EffectValueByTier[5]).Sum();
+                var eightLv4 = GoodDieSharesForSlots(classRow, (4, 8)).Sum();
+                var eightLv4PlusLv5 = GoodDieSharesForSlots(classRow, (4, 8), (5, 1)).Sum();
                 Assert.Less(eightLv4, eightLv4PlusLv5, $"class {classRow}");
             }
         }
 
-        // 本番の式でウェハー1枚あたりの良品割合を出す
-        // Run the production formulas (approach weight, then loss and table blend) for the good-die share per diced wafer by level
-        private static double[] GoodDieShares((double qualityMultiplier, double dieLossRate) classRow, int tier, int moduleCount)
+        [Test]
+        public void MixedModulesGainGoodAndUpperLevelDiesWithQualityImprovementsTest()
         {
-            return GoodDieSharesForEffectSum(classRow, tier, EffectValueByTier[tier] * moduleCount);
+            // Lv1とLv2を混ぜた状態で、部屋の昇格とLv2追加を確かめる
+            // Check a room upgrade and one additional Lv2 module in a mixed loadout
+            var classB = GoodDieSharesForSlots(ClassRows[1], (1, 8), (2, 1));
+            var classA = GoodDieSharesForSlots(ClassRows[0], (1, 8), (2, 1));
+            var moreLv2 = GoodDieSharesForSlots(ClassRows[0], (1, 8), (2, 2));
+            Assert.Greater(classA.Sum(), classB.Sum());
+            Assert.Greater(classA.Skip(1).Sum(), classB.Skip(1).Sum());
+            Assert.Greater(moreLv2.Sum(), classA.Sum());
+            Assert.Greater(moreLv2.Skip(1).Sum(), classA.Skip(1).Sum());
         }
 
-        // 最高Tierと効果合計を別々に渡して良品割合を出す
-        // Same as above but with the top tier and the summed module effect given separately (mixed-tier slots)
-        private static double[] GoodDieSharesForEffectSum((double qualityMultiplier, double dieLossRate) classRow, int tier, double effectSum)
+        [Test]
+        public void ReplacingLowerTierWithUpperRaisesUpperLevelWithShrinkingGainsTest()
         {
-            var weight = ChipYieldFormula.ApproachWeight(effectSum, classRow.qualityMultiplier, QualityApproachScale);
-            var rates = ChipYieldFormula.DicingRates(TierTables[0].levels, TierTables[0].failed, TierTables[tier].levels, TierTables[tier].failed, classRow.dieLossRate, MaxLossReduction, weight, out var dieLossRate, out _);
-            return rates.Select(rate => rate * (1d - dieLossRate)).ToArray();
+            // クラスCの9枠でLv1→2とLv2→3
+            // Class C, nine slots, with Lv1-to-Lv2 and Lv2-to-Lv3 swaps.
+            foreach (var (lowerTier, upperTier) in new[] { (1, 2), (2, 3) })
+            {
+                var previousShare = 0d;
+                var previousGain = double.MaxValue;
+                for (var upperCount = 0; upperCount <= 9; upperCount++)
+                {
+                    var share = GoodDieSharesForSlots(ClassRows[2], (lowerTier, 9 - upperCount), (upperTier, upperCount))[upperTier - 1];
+                    if (0 < upperCount)
+                    {
+                        var gain = share - previousShare;
+                        Assert.Greater(gain, 0d, $"Lv{upperTier} count {upperCount}");
+                        Assert.LessOrEqual(gain, previousGain + 1e-12, $"Lv{upperTier} count {upperCount}");
+                        previousGain = gain;
+                    }
+                    previousShare = share;
+                }
+            }
+
+            // Lv1×8+Lv2×1でLv2は約21.25%（表の切り替えで57%へ跳ねない）、Lv2×9は今と同じ約65.63%
+            // Eight Lv1 plus one Lv2 gives Lv2 about 21.25% instead of jumping to 57%; nine Lv2 stays at about 65.63%
+            Assert.AreEqual(0.2125, GoodDieSharesForSlots(ClassRows[2], (1, 8), (2, 1))[1], 5e-4);
+            Assert.AreEqual(0.6563, GoodDieSharesForSlots(ClassRows[2], (2, 9))[1], 5e-4);
+        }
+
+        // 1種類のTierだけを入れたときの良品割合
+        // Good-die share per level with modules of a single tier only
+        private static double[] GoodDieShares((float qualityMultiplier, float dieLossRate) classRow, int tier, int moduleCount)
+        {
+            return GoodDieSharesForSlots(classRow, (tier, moduleCount));
+        }
+
+        // 固定マスタ値と装着スロットを本番の歩留まり計算に通す
+        // Feed fixed master values and equipped slots through production yield
+        private static double[] GoodDieSharesForSlots((float qualityMultiplier, float dieLossRate) classRow, params (int tier, int count)[] slots)
+        {
+            var equipped = slots.Where(slot => 0 < slot.count).Select(slot =>
+            {
+                var module = new ModuleMasterElement(0, Guid.Empty, "Quality", Guid.Empty,
+                    ModuleMasterElement.EffectAxisConst.Quality, slot.tier, EffectValueByTier[slot.tier], 0f);
+                return new MachineModuleEffect.EquippedModule(module, slot.count);
+            }).ToArray();
+
+            var classYield = new CleanRoomClassYield(0, classRow.qualityMultiplier, 0f, classRow.dieLossRate);
+            var dicing = CleanRoomRoleRates.Dicing(DicingData, TierTables.Length - 1, classYield, MachineModuleEffect.Aggregate(equipped));
+            return dicing.LevelRates.Select(rate => rate * (1d - dicing.DieLossRate)).ToArray();
         }
     }
 }

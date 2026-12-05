@@ -26,6 +26,7 @@ namespace Client.Tests.Ui.Screens.Shell
             { UiScreen.PlayerInventory, true },
             { UiScreen.SubInventory, true },
             { UiScreen.ResearchTree, true },
+            { UiScreen.ProductionPlanner, true },
             { UiScreen.BuildMenu, true },
             { UiScreen.ChallengeList, true },
             { UiScreen.PauseMenu, true },
