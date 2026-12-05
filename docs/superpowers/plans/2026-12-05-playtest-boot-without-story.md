@@ -15,7 +15,7 @@
 3. シナリオファイルに行 `// playtest-boot: play-story`（行全体がこの文字列。末尾の空白・CR は許す）があるときだけ、ストーリーを流して起動する。受け入れ: `misc/skit-opening-world-hidden.cs` が宣言行付きで成功する。
 4. 固定world起動（`PLAYTEST_WORLD_DIRECTORY` 等の3変数）も同じ宣言で決まる（今までは常に止めていた）。受け入れ: `boot-code-test.sh` の world ケース。
 5. 開発者の通常の PlayMode（プレイテスト入口を通らない起動）と開発者自身の debug 設定は変わらない。受け入れ: 書き込みは `PlaytestPaths.DebugCacheDirectory`（セッション専用 cache）だけに入る（既存テスト `PrepareWorldBootSession_mapMode別の隔離環境を構成する` の override 検査＋新テスト）。
-6. シナリオに書かれた開幕スキップの呼び出し（`p.SkipOpeningSkit()`・`p.SkipOpeningSkitIfPlaying()`・`p.SkipOpeningSkitUntilLeftStory()`・`PlaytestSkitOps.SkipOpeningSkitIfPlaying(...)` の直接呼び出し）と、自動発火スキットの終わりを待つだけの待機は、宣言行付きのシナリオを除き全て消す。受け入れ: Task 3 の grep が 0 件。
+6. シナリオに書かれた開幕スキップの呼び出し（`p.SkipOpeningSkit()`・`p.SkipOpeningSkitIfPlaying()`・`p.SkipOpeningSkitUntilLeftStory()`・`PlaytestSkitOps.SkipOpeningSkitIfPlaying(...)` の直接呼び出し・`skitStore.TrySkip` の手書きループ）と、自動発火スキットの終わりを待つだけの待機は、宣言行付きのシナリオを除き全て消す。受け入れ: Task 3 の grep が 0 件。
 7. 使われなくなった DSL（`PlaytestDriver.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、`PlaytestSkitOps.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、対応する `PlaytestSkitDriver` のメソッドと定数）は削除する。`SkipOpeningSkitIfPlaying` は宣言行付きの `uitk/stage2/uitk-hud.cs` と EditModeInPlayingTest 5 本が使うので残す。
 8. スキルの文書（SKILL.md・references・`docs/playtest-dsl.md`）から「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」の定型を消し、宣言行の書き方を載せる。
 - やらないこと: EditModeInPlayingTest（`PlaytestBoot` を通らない）の開幕スキット扱いは変えない。過去の plan（`docs/superpowers/plans/` の既存ファイル）は書き換えない。ゲーム本体の `SkitFireManager` は変えない。
@@ -348,7 +348,7 @@ for f in $(grep -rlE 'SkitPresentationStateStore|BackgroundSkitManager|UIStateEn
 ```
 
 判定の規則:
-- `Until(... Mode != "none" ...)`・`Until(... == SkitPresentationData.BlockingMode ...)` のように、`StartSkit` を呼ばずにスキットが**始まる**のを待つ → 宣言行を足す（既知: 上の 4 本）
+- `Until(... Mode != "none" ...)`・`Until(... == SkitPresentationData.BlockingMode ...)` のように、`StartSkit` を呼ばずにスキットが**始まる**のを待つ → 宣言行を足す（既知: 上の 4 本）。`skitStore.TrySkip(...)` が受理されるまで回す手書きのスキップループは「始まり待ち」に数えない（飛ばす目的なので Step 3 で消す）
 - `SkitManager.StartSkit`・`StartBackgroundSkit` で自分で起動するもの → 宣言不要（抑止は `SkitFireManager.PlaySkit` だけに効く）
 - 自動発火スキットが**終わる**のを待つだけ（`Until(() => !backgroundSkit.IsPlayingSkit, ...)` 等）→ 宣言不要。待機は Step 3 で消す
 
@@ -371,6 +371,8 @@ for f in $(grep -rlE 'SkitPresentationStateStore|BackgroundSkitManager|UIStateEn
 宣言行の無い全シナリオで次を消す:
 - `await p.SkipOpeningSkit();`・`await p.SkipOpeningSkitIfPlaying();`・`await p.SkipOpeningSkitUntilLeftStory();`（`var rounds = await ...` の形も。`rounds` を後で使っていればその行も）
 - `await PlaytestSkitOps.SkipOpeningSkitIfPlaying(...)`・`await Client.Playtest.Operations.Ui.PlaytestSkitOps.SkipOpeningSkitIfPlaying(...)`
+- `skitStore.TrySkip(...)` で開幕スキットを飛ばす手書きループ（例: `await p.Until(() => { var s = skitStore.GetCurrent(); return s != null && skitStore.TrySkip(s.SessionId, s.SceneRevision).Ok; }, 30f, "開幕スキットのSkipインテントが受理される");` と直前の `p.Note("開幕スキットをSkipインテントで飛ばす")`、それだけに使う `var skitStore = ...`）。抑止後は `GetCurrent()` が Mode `none`（AllowedIntents 空）を返し `TrySkip` が通らないので、残すと 30 秒で必ず落ちる。既知の該当: `connect/electric-wire-normal-place-wire-shortage-via-ui.cs`・`connect/electric-wire-tool-isolated-place-via-ui.cs`・`connect/electric-wire-tool-pole-cycle-rotate-via-ui.cs`・`connect/electric-wire-tool-pole-ghost-hide-paths-check.cs`・`connect/electric-wire-tool-pole-ghost-visibility-check.cs`・`building/placement-guided-tutorials.cs`。ループ直後の `WaitUiState(GameScreen)` 等の到達待ちは残す
+- `SkipOpeningSkitUntilLeftStory` を消すシナリオのうち、自分で `PlaytestGameViewOps.BringToFront()` を呼ばずにスクショを撮るもの（例: `uitk/stage5/uitk-stage5-compare.cs`）は、消した位置に `PlaytestGameViewOps.BringToFront();` を 1 行残す（Game View が裏タブのままだと古い画を撮るため。スキップの副作用として前面化していた）
 - 条件付き（例: `else await p.SkipOpeningSkit();`）は、条件の意味を読んでスキップ側の分岐だけを消す
 - 消した呼び出しの直前にある、開幕スキットを飛ばす理由だけを書いた日英コメント（例:「開幕スキット(Story)を表示中はホットバー入力が効かないためSkipインテントで飛ばし…」「開幕スキット中は Esc でポーズが開かないので…」「Game View を表へ出し、Story のままなら飛ばし直して…」「開幕スキットはデバッグ設定 SkitPlaySettings…で流れないことがあるので…」）
 - 自動発火スキットが終わるのを待つだけの待機（`Until(() => !backgroundSkit.IsPlayingSkit, ...)` 等）と、それだけに使っていた変数・`using`
@@ -383,12 +385,13 @@ for f in $(grep -rlE 'SkitPresentationStateStore|BackgroundSkitManager|UIStateEn
 Run:
 ```bash
 S=.agents/skills/unity-playmode-recorded-playtest/scenarios
-grep -rlE 'SkipOpeningSkit' $S | sort
+grep -rlE 'SkipOpeningSkit|TrySkip' $S | sort
 grep -rlE '^// playtest-boot: play-story' $S | sort
+grep -rlE 'StartSkit|StartBackgroundSkit' $S | sort
 ```
-Expected: 1 つ目の結果は 2 つ目の結果の部分集合（宣言行の無いファイルにスキップ呼び出しが残っていない）。2 つ目は Step 1 で確定した本数。
+Expected: 1 つ目の結果は 2 つ目と 3 つ目の和の部分集合（宣言行も手動起動も無いファイルにスキップ呼び出し・TrySkip が残っていない）。2 つ目は Step 1 で確定した本数。
 
-代表 3 本（`uitk/stage2/uitk-hud.cs`・宣言なしで `SkipOpeningSkitUntilLeftStory` を消した 1 本・`PlaytestSkitOps` 直呼びを消した 1 本）を EDC のコンパイルだけで確かめる: シナリオをコピーした scratch で `PlaytestRunOptions.Record` を `false` にし、Task 5 の手順で実行する（Task 5 でまとめて行ってよい）。
+代表 4 本（`uitk/stage2/uitk-hud.cs`・`uitk/stage5/uitk-stage5-compare.cs`・`PlaytestSkitOps` 直呼びを消した 1 本・`connect/electric-wire-tool-isolated-place-via-ui.cs`）を EDC のコンパイルだけで確かめる: シナリオをコピーした scratch で `PlaytestRunOptions.Record` を `false` にし、Task 5 の手順で実行する（Task 5 でまとめて行ってよい）。
 
 - [ ] **Step 5: コミットする**
 
@@ -532,8 +535,8 @@ Expected: 出力に `== boot play mode (play-story: true) ==`、どちらも `Su
 
 - [ ] **Step 5: Task 3 で書き換えた代表シナリオを回す**
 
-Task 3 で `SkipOpeningSkitUntilLeftStory` を消した 1 本と、`PlaytestSkitOps.SkipOpeningSkitIfPlaying` の直呼びを消した 1 本を、`Record = false` のコピーで回す。
-Expected: どちらも `Success: true`（落ちたら Error の先頭行で、ストーリーが出ないことが原因かを確かめ、原因ならそのシナリオを Task 3 の規則で直してコミットする）。
+`uitk/stage5/uitk-stage5-compare.cs`・`PlaytestSkitOps.SkipOpeningSkitIfPlaying` の直呼びを消した 1 本・`connect/electric-wire-tool-isolated-place-via-ui.cs`（TrySkip ループを消した 1 本）を、`Record = false` のコピーで回す。`uitk-stage5-compare.cs` はスクショが今のゲーム画面を写していることも開いて確かめる。
+Expected: 全て `Success: true`（落ちたら Error の先頭行で、ストーリーが出ないことが原因かを確かめ、原因ならそのシナリオを Task 3 の規則で直してコミットする）。
 
 - [ ] **Step 6: 結果を記録する**
 
@@ -565,4 +568,5 @@ Step 1〜5 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 - 抑止の経路（`SkitFireManager.PlaySkit` の早期 return）にログは足さない。出所: agent前提（ゲーム本体を変えない範囲。気づく経路は run-scenario.sh の `== boot play mode (play-story: …) ==` の行と、宣言を忘れたシナリオのスキット開始待ちタイムアウトの Error。EDC 直叩きでは呼ぶ人が bool を明示する）
 - Phase 2.6 の弱（`scenario_play_story_literal` を出力用と組み立て用で 2 回呼ぶ・2 入口の `AlreadyPlayingReply` 判定の重複）は据え置く。出所: agent前提（見える差が無く、後者は既存の形）
 - Phase 2.6 の第3バケツ: `moorestech_client/Assets/Scripts/Client.Starter/StandaloneQa/StandaloneTerrainQaBootstrap.cs`（39〜45 行）も「隔離 cache へ切り替えてスキット抑止を書く」同役割の処理。本 PR では触らず、PR 本文の「本PR外のリファクタ提案」節に 1 行で書く
+- 反証検査（2026-12-05）: Critical 1 件（`TrySkip` の手書きスキップループを持つ connect 5 本が Task 3 から漏れ、抑止後 30 秒で落ちる）→ Task 3 の削除対象・分類規則・確認 grep に追加。Warning 2 件（`placement-guided-tutorials.cs` の同じループ→削除対象へ／`SkipOpeningSkitUntilLeftStory` が副作用で Game View を前面化していた→`BringToFront()` を残す規則と Task 5 の確認を追加）。設計判断 0 件。出所: agent前提（ADR 0112 の決定どおりに直すだけ）
 - unityプレイ録画テストを含める（Task 5）。ランタイム挙動（ゲーム初期化時のスキット発火・録画の冒頭）に触れるため。
