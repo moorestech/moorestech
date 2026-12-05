@@ -110,7 +110,9 @@ namespace Client.Game.InGame.Block
             _isShaderAnimating = true;
             IsPlayingPlaceAnimation = true;
             SetVfxActive(false);
-            await _rendererShaderAnimation.PlaceAnimation();
+            // VFX と完了通知は設置演出が完走した場合だけ戻す
+            // Restore VFX and notify listeners only after placement animation completes
+            if (await _rendererShaderAnimation.PlaceAnimation().SuppressCancellationThrow()) return;
             _isShaderAnimating = false;
             IsPlayingPlaceAnimation = false;
             SetVfxActive(true);
@@ -136,11 +138,18 @@ namespace Client.Game.InGame.Block
         {
             _previewOnlyObjectsView.SetWithinPlayerRadius(withinPlayerRadius);
         }
-        public async UniTask DestroyBlock()
+        internal async UniTask DestroyBlock(bool playRemoveAnimation)
         {
+            // 撤去・置換へ切り替えた瞬間から旧演出の書き込みを止める
+            // Stop placement from writing as soon as removal or replacement starts
             _isShaderAnimating = true;
-            SetVfxActive(false);
-            await _rendererShaderAnimation.RemoveAnimation();
+            IsPlayingPlaceAnimation = false;
+            _rendererShaderAnimation.CancelAnimation();
+            if (playRemoveAnimation)
+            {
+                SetVfxActive(false);
+                if (await _rendererShaderAnimation.RemoveAnimation().SuppressCancellationThrow()) return;
+            }
             Destroy(gameObject);
         }
         // 届いた項目を保持している状態へ項目単位で上書きし、上書き後の全体を全プロセッサへ渡す。例外は隔離しない（ADR 0091）
