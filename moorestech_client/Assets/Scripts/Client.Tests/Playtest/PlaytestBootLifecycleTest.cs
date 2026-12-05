@@ -39,7 +39,7 @@ namespace Client.Tests.Playtest
         [TestCase(WorldMapMode.Template, 2, 12345)]
         public void PrepareWorldBootSession_mapMode別の隔離環境を構成する(string mapMode, int expectedEnvironmentType, int seed)
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, seed);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, seed, false);
 
             var restored = PlaytestWorldBootSession.TryCreateInitializeProprieties(out var proprieties);
             var settings = CliConvert.Parse<StartServerSettings>(proprieties.CreateLocalServerArgs);
@@ -66,7 +66,7 @@ namespace Client.Tests.Playtest
             SessionState.SetBool("DebugObjectsBootstrap_Disabled", false);
 
             Assert.Throws<ArgumentException>(() =>
-                PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "unknown", 12345));
+                PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "unknown", 12345, false));
 
             // 不正入力は共通準備より前に拒否し、次の起動へ状態を残さない
             // Reject invalid input before common setup and leave no state for the next boot
@@ -80,7 +80,7 @@ namespace Client.Tests.Playtest
         [Test]
         public void RestoreAfterDomainReload_固定起動だけをStart前に注入する()
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 67890);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 67890, false);
 
             // domain reload後のhookと同じ入口でsceneLoaded購読を復元する
             // Restore the sceneLoaded subscription through the same entry used after domain reload
@@ -111,9 +111,9 @@ namespace Client.Tests.Playtest
         [TestCase(true)]
         public void PrepareLegacyBootSession_固定ワールド注入を購読しない(bool noSave)
         {
-            // 既存2引数入口の準備経路がNoSave値だけを維持することを固定する
-            // Pin that the legacy two-argument preparation preserves only its NoSave value
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", noSave);
+            // 従来入口がNoSave指定を固定ワールドの設定と独立して維持することを確かめる
+            // Verify that legacy preparation preserves the NoSave choice independently of fixed-world settings
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", noSave, false);
 
             var restoredBoot = PlaytestBootLifecycle.RestoreAfterDomainReload(true);
             var restoredWorld = PlaytestWorldBootSession.TryCreateInitializeProprieties(out _);
@@ -126,10 +126,24 @@ namespace Client.Tests.Playtest
             Assert.That(PlaytestBootLifecycle.IsEnvironmentSceneHookRegistered(), Is.False);
         }
 
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public void Prepare両入口_ストーリー可否を隔離cacheへ書く(bool playStory, bool expectedSuppressed)
+        {
+            // 開幕スキットの自動発火より前に、セッション専用cacheで可否を確定する
+            // Resolve the story choice in the session cache before the opening skit can fire
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, playStory);
+            Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
+            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(expectedSuppressed));
+            PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 0, playStory);
+            Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(expectedSuppressed));
+        }
+
         [Test]
         public void EnteredEditMode_起動状態と購読と隔離を完全に解除する()
         {
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 12345);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", "generated", 12345, false);
             PlaytestBootLifecycle.RestoreAfterDomainReload(true);
 
             PlaytestBootLifecycle.HandlePlayModeStateChanged(PlayModeStateChange.EnteredEditMode);

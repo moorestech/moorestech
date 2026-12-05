@@ -18,23 +18,23 @@ namespace Client.Playtest
         // Reply when asked to boot during PlayMode; shell drivers such as run-scenario.sh branch on this exact string
         public const string AlreadyPlayingReply = "ERROR: already playing";
 
-        public static string PrepareAndEnterPlayMode(string serverDirectory, bool noSave)
+        public static string PrepareAndEnterPlayMode(string serverDirectory, bool noSave, bool playStory)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return AlreadyPlayingReply;
 
-            PlaytestBootLifecycle.PrepareLegacyBootSession(serverDirectory, noSave);
+            PlaytestBootLifecycle.PrepareLegacyBootSession(serverDirectory, noSave, playStory);
             EnterPlayMode();
             return PlaytestPaths.SessionDirectory;
         }
 
-        public static string PrepareWorldAndEnterPlayMode(string serverDirectory, string worldDirectory, string mapMode, int seed)
+        public static string PrepareWorldAndEnterPlayMode(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return AlreadyPlayingReply;
             if (string.IsNullOrWhiteSpace(serverDirectory)) return "ERROR: server directory is required";
             if (string.IsNullOrWhiteSpace(worldDirectory)) return "ERROR: world directory is required";
             if (string.IsNullOrWhiteSpace(mapMode)) return "ERROR: map mode is required";
 
-            PlaytestBootLifecycle.PrepareWorldBootSession(serverDirectory, worldDirectory, mapMode, seed);
+            PlaytestBootLifecycle.PrepareWorldBootSession(serverDirectory, worldDirectory, mapMode, seed, playStory);
             EnterPlayMode();
             return PlaytestPaths.SessionDirectory;
         }

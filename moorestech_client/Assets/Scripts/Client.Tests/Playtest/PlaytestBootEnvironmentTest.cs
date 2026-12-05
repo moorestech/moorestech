@@ -27,7 +27,7 @@ namespace Client.Tests.Playtest
             CreateActiveRoot<PureNatureEnvironmentObjectRoot>();
             CreateActiveRoot<OtherEnvironmentObjectRoot>();
             PlaytestBootLifecycle.PrepareWorldBootSession(
-                "/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 12345);
+                "/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 12345, false);
 
             var applied = PlaytestBootLifecycle.ApplyFixedWorldEnvironment();
 

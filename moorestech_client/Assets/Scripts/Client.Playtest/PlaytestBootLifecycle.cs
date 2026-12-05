@@ -21,7 +21,7 @@ namespace Client.Playtest
         private static bool _worldBootSceneHookRegistered;
         private static bool _environmentSceneHookRegistered;
 
-        internal static void PrepareLegacyBootSession(string serverDirectory, bool noSave)
+        internal static void PrepareLegacyBootSession(string serverDirectory, bool noSave, bool playStory)
         {
             // 従来入口はNoSave指定を保ち、前回の固定world設定だけを破棄する
             // Preserve the legacy NoSave choice while discarding only stale fixed-world settings
@@ -31,10 +31,10 @@ namespace Client.Playtest
             // A leftover Generated Play flag hijacks worldDirectory and mapMode, so clear it explicitly
             SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
             PlaytestWorldBootSession.Clear();
-            PrepareCommonBootSession(serverDirectory);
+            PrepareCommonBootSession(serverDirectory, playStory);
         }
 
-        internal static void PrepareWorldBootSession(string serverDirectory, string worldDirectory, string mapMode, int seed)
+        internal static void PrepareWorldBootSession(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory)
         {
             // 不正modeは起動状態とcacheを変更する前に拒否する
             // Reject an invalid mode before changing boot state or cache
@@ -48,7 +48,7 @@ namespace Client.Playtest
             // A leftover Generated Play flag hijacks the requested worldDirectory and mapMode, so clear it explicitly
             SessionState.SetBool(GeneratedWorldPlayModeSettings.SessionStateKey, false);
             PlaytestWorldBootSession.Save(serverDirectory, worldDirectory, mapMode, seed);
-            PrepareCommonBootSession(serverDirectory);
+            PrepareCommonBootSession(serverDirectory, playStory);
 
             // 固定QAはデバッグ環境設定を適用するため、共通準備で止めたbootstrapを戻す
             // Fixed QA restores the bootstrap stopped by common setup so its debug environment is applied
@@ -68,7 +68,6 @@ namespace Client.Playtest
             };
 
             DebugParameters.SaveInt(DebugEnvironmentTypeKey, (int)environmentType);
-            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, true);
         }
 
         internal static bool RestoreAfterDomainReload(bool isPlayingOrWillChangePlaymode)
@@ -143,7 +142,7 @@ namespace Client.Playtest
                 DebugParametersCacheDirectory.SetOverride(null);
         }
 
-        private static void PrepareCommonBootSession(string serverDirectory)
+        private static void PrepareCommonBootSession(string serverDirectory, bool playStory)
         {
             SessionState.SetBool(PendingBootKey, true);
 
@@ -156,10 +155,11 @@ namespace Client.Playtest
             PlaytestStartGateBypass.Apply();
             PlaytestPaths.ResetSession();
 
-            // 開発者設定を複製したセッション専用cacheへ切り替えてからmasterパスを書く
-            // Switch to a session-local copy of developer settings before writing the master path
+            // セッション専用cacheへ切り替え、ストーリー抑止とmasterパスを書く
+            // Switch to the session-local cache before writing story suppression and the master path
             DebugParametersCacheDirectory.CopyDefaultTo(PlaytestPaths.DebugCacheDirectory);
             DebugParametersCacheDirectory.SetOverride(PlaytestPaths.DebugCacheDirectory);
+            DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, !playStory);
             if (!string.IsNullOrEmpty(serverDirectory))
                 DebugParameters.SaveString(ServerDirectory.DebugServerDirectorySettingKey, serverDirectory);
         }
