@@ -8,8 +8,8 @@ using Cysharp.Threading.Tasks;
 namespace Client.Playtest
 {
     /// <summary>
-    ///     開幕スキットを飛ばす部品。play-story 宣言で起動したシナリオだけが使う
-    ///     Component that skips the opening skit; only scenarios booted with the play-story declaration use it
+    ///     play-story宣言時のみ使用
+    ///     Used only by scenarios with the play-story declaration
     /// </summary>
     internal class PlaytestSkitDriver
     {

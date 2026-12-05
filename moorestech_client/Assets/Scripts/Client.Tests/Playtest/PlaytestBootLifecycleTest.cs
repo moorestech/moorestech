@@ -110,8 +110,8 @@ namespace Client.Tests.Playtest
         [TestCase(true)]
         public void PrepareLegacyBootSession_固定ワールド注入を購読しない(bool noSave)
         {
-            // 従来入口がNoSave指定を固定ワールドの設定と独立して維持することを確かめる
-            // Verify that legacy preparation preserves the NoSave choice independently of fixed-world settings
+            // NoSaveは固定ワールド設定と独立
+            // The NoSave choice is independent of fixed-world settings
             PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", noSave, false);
 
             var restoredBoot = PlaytestBootLifecycle.RestoreAfterDomainReload(true);

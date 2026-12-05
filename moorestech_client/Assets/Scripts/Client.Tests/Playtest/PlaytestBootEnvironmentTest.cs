@@ -79,8 +79,6 @@ namespace Client.Tests.Playtest
             var result = new PlaytestResult();
             var driver = new PlaytestDriver(result, PlaytestPaths.SessionDirectory, CancellationToken.None);
 
-            // 待機へ入る前に同期的に失敗し、スキップ操作を残さない
-            // Fail synchronously before waiting, without recording a skip action
             var skip = driver.SkipOpeningSkitIfPlaying();
             Assert.That(skip.Status, Is.EqualTo(UniTaskStatus.Faulted));
             var exception = Assert.Throws<InvalidOperationException>(() => skip.GetAwaiter().GetResult());
