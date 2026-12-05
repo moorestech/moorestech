@@ -21,12 +21,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
         {
             // 打ち上げ前は積荷と資材、上昇中は積荷だけを保存する
             // Save payload and materials before launch, and only the payload during ascent
-            var cargo = stage switch
-            {
-                LoadedRocketStage loaded => loaded.Cargo,
-                LaunchingStage launching => new RocketCargo(launching.Payload, new List<IItemStack>()),
-                _ => new RocketCargo(ServerContext.ItemStackFactory.CreatEmpty(), new List<IItemStack>()),
-            };
+            var cargo = stage.CargoOnBoard();
             var items = slots.InventoryItems;
             return new RocketLaunchPadSaveJsonObject
             {

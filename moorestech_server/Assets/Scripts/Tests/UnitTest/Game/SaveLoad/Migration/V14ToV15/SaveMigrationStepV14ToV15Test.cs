@@ -48,6 +48,19 @@ namespace Tests.UnitTest.Game.SaveLoad.Migration.V14ToV15
         }
 
         [Test]
+        public void intに収まらない段階値の発射台は例外にせず素通りするTest()
+        {
+            var save = new JObject { ["worldVersion"] = 14, ["world"] = new JArray(WorldBlock(new JObject { [LaunchPadSaveKey] = new JObject { ["phase"] = 2147483648L } })) };
+            var expected = save.DeepClone();
+            LogAssert.Expect(LogType.Log, new Regex("版14から版15へ変換しました"));
+
+            var result = new SaveMigrationStepV14ToV15().Migrate(save);
+
+            Assert.IsTrue(result.IsConverted, result.FailureReason);
+            Assert.IsTrue(JToken.DeepEquals(expected, result.Save));
+        }
+
+        [Test]
         public void 発射台のstateがオブジェクトでなければ変換を失敗で返すTest()
         {
             // 変換できない形は例外でなく失敗理由で返す

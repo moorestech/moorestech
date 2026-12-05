@@ -34,16 +34,7 @@ namespace Game.Block.Blocks.RocketLaunchPad
 
         public bool CanAcceptArrival(ItemId itemId, int count)
         {
-            return _cablePool.CanAcceptArrival(itemId, count) && TrySimulate(_arrivalService.PreviewArrivalOutputs(itemId, count), out _);
-        }
-
-        public bool TryConfirmArrivalFits(ItemId itemId, int count, out RocketLaunchPadWaitReason denyReason)
-        {
-            // 打ち上げ直前の確認。書き込まず、到着時と同じ規則で入りきるかだけを見る
-            // Pre-launch check: write nothing and test the fit with the same rules as arrival
-            var fits = CableFits(itemId, count) && TrySimulate(_arrivalService.PreviewArrivalOutputs(itemId, count), out _);
-            denyReason = fits ? RocketLaunchPadWaitReason.None : RocketLaunchPadWaitReason.OutputFull;
-            return fits;
+            return CableFits(itemId, count) && TrySimulate(_arrivalService.PreviewArrivalOutputs(itemId, count), out _);
         }
 
         public bool TryCompleteArrival(ItemId itemId, int count, out RocketLaunchPadWaitReason denyReason)

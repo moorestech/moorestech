@@ -33,7 +33,7 @@ namespace Game.SaveLoad.Migration.Steps.V14ToV15
 
                 // 版14の打ち上げ中は成果を出し終えているので全部待機へ直す。このステップは版14のセーブにだけ走る
                 // Version-14 launching pads already delivered outputs, so all become idle; this step runs only on version-14 saves
-                if (padState[PhaseKey]?.Type != JTokenType.Integer || padState[PhaseKey].Value<int>() != LaunchingPhase) continue; // silent-ok: 打ち上げ中以外は版15でも同じ意味 / 段階値の破損は復元側が警告して待機へ戻す
+                if (!JToken.DeepEquals(padState[PhaseKey], new JValue(LaunchingPhase))) continue; // silent-ok: 打ち上げ中以外は版15でも同じ意味 / 段階値の破損は復元側が警告して待機へ戻す
                 _targets.Add(padState);
             }
             return true;

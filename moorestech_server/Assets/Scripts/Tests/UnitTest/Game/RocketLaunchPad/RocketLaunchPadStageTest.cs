@@ -82,6 +82,22 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
         }
 
         [Test]
+        public void 各段階は持つ積荷を返す()
+        {
+            var cargo = CreateCargo();
+            var payload = ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1);
+
+            // 打ち上げ前は積荷と資材、打ち上げ中は積荷だけ、それ以外は空
+            // Payload and materials before launch, payload only during ascent, empty otherwise
+            CollectionAssert.AreEqual(cargo.AllItems(), new BuildingStage(cargo, 1).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(cargo.AllItems(), new AwaitingLaunchCommandStage(cargo).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(cargo.AllItems(), new ReadyToLaunchStage(cargo).CargoOnBoard().AllItems());
+            CollectionAssert.AreEqual(new[] { payload }, new LaunchingStage(payload, 1).CargoOnBoard().AllItems());
+            Assert.IsEmpty(IdleStage.Instance.CargoOnBoard().AllItems());
+            Assert.IsEmpty(AwaitingBuildCommandStage.Instance.CargoOnBoard().AllItems());
+        }
+
+        [Test]
         public void 各段階は固定した通信とセーブの段階値を返す()
         {
             var cargo = CreateCargo();
@@ -128,6 +144,16 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
                     Assert.IsFalse(method.IsAbstract);
                     Assert.AreEqual(type, method.DeclaringType);
                 }
+            }
+
+            // 積荷の所在は中間基底が継承してよいため、抽象契約と非抽象の実装だけを確かめる
+            // Cargo location may be inherited from an intermediate base, so check only abstract contract and concrete implementation
+            Assert.IsTrue(baseType.GetMethod("CargoOnBoard", BindingFlags.NonPublic | BindingFlags.Instance).IsAbstract);
+            foreach (var type in stageTypes)
+            {
+                var method = type.GetMethod("CargoOnBoard", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.IsFalse(method.IsAbstract);
+                Assert.AreNotEqual(baseType, method.DeclaringType);
             }
         }
 

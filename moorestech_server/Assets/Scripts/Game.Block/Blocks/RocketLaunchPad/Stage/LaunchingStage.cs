@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Core.Item.Interface;
 using Game.Block.Interface.Component;
 using Game.Block.Interface.State;
@@ -52,6 +53,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
         internal override RocketLaunchPadCommandResult RequestLaunch(RocketLaunchPadStageExecution execution) => RocketLaunchPadCommandResult.NotAwaitingLaunchCommand;
         internal override void OnFirstLaunch(RocketLaunchPadStageExecution execution) { } // silent-ok: この段階の初発射反応は不要 / UIは段階を維持し、建造待ちは次tickで再評価する
         internal override float GetRequestPower(RocketLaunchPadStageExecution execution) => 0f;
+        internal override RocketCargo CargoOnBoard() => new(Payload, new List<IItemStack>());
         internal override float CalculateProgress(RocketLaunchPadStageExecution execution) => Mathf.Clamp01(1f - RemainingTicks / (float)execution.LaunchTotalTicks);
     }
 }

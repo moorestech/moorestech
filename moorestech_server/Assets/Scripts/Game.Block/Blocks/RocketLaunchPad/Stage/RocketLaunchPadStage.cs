@@ -15,6 +15,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
         internal abstract void OnFirstLaunch(RocketLaunchPadStageExecution execution);
         internal abstract float GetRequestPower(RocketLaunchPadStageExecution execution);
         internal abstract float CalculateProgress(RocketLaunchPadStageExecution execution);
+        internal abstract RocketCargo CargoOnBoard();
     }
 
     // 積荷と資材は打ち上げ前の段階だけ、上昇中の積荷は `LaunchingStage` が持つ。残り時間は進行段階だけ
@@ -27,6 +28,8 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
             if (!cargo.IsLoaded) throw new ArgumentException("積荷の無いロケットで積載中の段階を作ろうとしました", nameof(cargo));
             Cargo = cargo;
         }
+
+        internal sealed override RocketCargo CargoOnBoard() => Cargo;
     }
 
     public interface IProgressingStage

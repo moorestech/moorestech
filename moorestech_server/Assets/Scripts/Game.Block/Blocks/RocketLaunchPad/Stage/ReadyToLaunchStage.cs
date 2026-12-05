@@ -16,9 +16,9 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
 
             // 打ち上げ直前に成果が入りきるかだけ確かめる。到着は上昇し終えたときに行う
             // Only confirm the outputs fit right before launch; arrival happens when the ascent ends
-            if (!execution.OutputSlots.TryConfirmArrivalFits(payload.Id, payload.Count, out var denyReason))
+            if (!execution.OutputSlots.CanAcceptArrival(payload.Id, payload.Count))
             {
-                execution.SetWaitReason(denyReason);
+                execution.SetWaitReason(RocketLaunchPadWaitReason.OutputFull);
                 return; // silent-ok: 出力口の空き待ちは通常の待機 / UIの待ち理由でプレイヤーに伝える
             }
             execution.SetWaitReason(RocketLaunchPadWaitReason.None);
