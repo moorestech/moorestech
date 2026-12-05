@@ -16,7 +16,7 @@
 4. 固定world起動（`PLAYTEST_WORLD_DIRECTORY` 等の3変数）も同じ宣言で決まる（今までは常に止めていた）。受け入れ: `boot-code-test.sh` の world ケース。
 5. 開発者の通常の PlayMode（プレイテスト入口を通らない起動）と開発者自身の debug 設定は変わらない。受け入れ: 書き込みは `PlaytestPaths.DebugCacheDirectory`（セッション専用 cache）だけに入る（既存テスト `PrepareWorldBootSession_mapMode別の隔離環境を構成する` の override 検査＋新テスト）。
 6. シナリオに書かれた開幕スキップの呼び出し（`p.SkipOpeningSkit()`・`p.SkipOpeningSkitIfPlaying()`・`p.SkipOpeningSkitUntilLeftStory()`・`PlaytestSkitOps.SkipOpeningSkitIfPlaying(...)` の直接呼び出し・`skitStore.TrySkip` の手書きループ）と、自動発火スキットの終わりを待つだけの待機は、宣言行付きのシナリオを除き全て消す。受け入れ: Task 3 の grep が 0 件。
-7. 使われなくなった DSL（`PlaytestDriver.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、`PlaytestSkitOps.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、対応する `PlaytestSkitDriver` のメソッドと定数）は削除する。`SkipOpeningSkitIfPlaying` は宣言行付きの `uitk/stage2/uitk-hud.cs`・`tutorial-opening-log-challenge.cs` と EditModeInPlayingTest 5 本が使うので残す。ただし DSL の `p.SkipOpeningSkitIfPlaying()` は、ストーリーなしで起動した実行（`SkitPlaySettingsKey` が true）で呼ばれたら待たずに理由つきの例外で落とす（他ブランチから入る古い書き方のシナリオが、ストーリーの代わりに 10 秒の静止を黙って録画するのを防ぐ）。受け入れ: Task 5 Step 6。`PlaytestSkitOps.SkipOpeningSkitIfPlaying` の直呼び（EditModeInPlayingTest）は変えない。
+7. 使われなくなった DSL（`PlaytestDriver.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、`PlaytestSkitOps.SkipOpeningSkit`・`SkipOpeningSkitUntilLeftStory`、対応する `PlaytestSkitDriver` のメソッドと定数）は削除する。`SkipOpeningSkitIfPlaying` は宣言行付きの `uitk/stage2/uitk-hud.cs`・`tutorial-opening-log-challenge.cs` と EditModeInPlayingTest 5 本が使うので残す。ただし DSL の `p.SkipOpeningSkitIfPlaying()` は、ストーリーなしで起動した実行（セッションに記録した起動時の選択で判定）で呼ばれたら待たずに理由つきの例外で落とす（他ブランチから入る古い書き方のシナリオが、ストーリーの代わりに 10 秒の静止を黙って録画するのを防ぐ）。受け入れ: Task 5 Step 6。`PlaytestSkitOps.SkipOpeningSkitIfPlaying` の直呼び（EditModeInPlayingTest）は変えない。
 8. スキルの文書（SKILL.md・references・`docs/playtest-dsl.md`）から「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」の定型を消し、宣言行の書き方を載せる。
 - やらないこと: EditModeInPlayingTest（`PlaytestBoot` を通らない）の開幕スキット扱いは変えない。過去の plan（`docs/superpowers/plans/` の既存ファイル）は書き換えない。ゲーム本体の `SkitFireManager` は変えない。
 
@@ -199,37 +199,45 @@ git commit -m "プレイテストの起動入口でストーリーの自動発�
 
 **Interfaces:**
 - Consumes: Task 1 の `PlaytestBoot.PrepareAndEnterPlayMode(string, bool, bool)`・`PrepareWorldAndEnterPlayMode(string, string, string, int, bool)`
-- Produces: `build_boot_code <master_dir> <scenario_file> <fixed_world_boot:true|false>`（標準出力に起動コード片）、`scenario_play_story_literal <scenario_file>`（`true` / `false` を出力）、定数 `PLAY_STORY_DECLARATION='// playtest-boot: play-story'`、`csharp_quote <s>`（run-scenario.sh から移す）
+- Produces: `build_boot_code <master_dir> <play_story:true|false> <fixed_world_boot:true|false>`（標準出力に起動コード片）、`scenario_play_story_literal <scenario_body>`（`true` / `false` を出力）、定数 `PLAY_STORY_DECLARATION='// playtest-boot: play-story'`、`csharp_quote <s>`（run-scenario.sh から移す）
 
 - [x] **Step 1: `boot-code.sh` を作る**
 
 ```bash
 #!/bin/bash
-# run-scenario.sh の起動コード片を組み立てる。シナリオが play-story を宣言したときだけストーリーを流して起動する
-# Builds run-scenario.sh's boot snippet; stories play only when the scenario declares play-story
-#
-# 開幕スキットはシナリオ投入より前のゲーム初期化で発火するため、宣言はシナリオファイルの行として PlayMode 起動前に読む
-# The opening skit fires during game init before the scenario is injected, so the declaration is read from the scenario file before boot
+# 開幕スキットはシナリオ投入前に発火するため、宣言は PlayMode 起動前に読む
+# Read the declaration before PlayMode starts, since the opening skit fires before scenario injection
 
 PLAY_STORY_DECLARATION='// playtest-boot: play-story'
 
 csharp_quote() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
 
-# 宣言行（行全体。末尾の空白・CR は許す）があれば true、無ければ false を出す
-# Print true when the declaration line exists (whole line; trailing spaces and CR allowed), false otherwise
+# 確定済みの本文を調べる。宣言行は末尾の空白と CR を許容する
+# Check the captured body, allowing trailing whitespace and CR on the declaration line
 scenario_play_story_literal() {
-    if grep -qE "^${PLAY_STORY_DECLARATION}[[:space:]]*$" "$1"; then echo true; else echo false; fi
+    local declaration_status
+    if grep -E "^${PLAY_STORY_DECLARATION}[[:space:]]*$" <<< "$1" >/dev/null; then
+        echo true
+    else
+        declaration_status=$?
+        if [[ "$declaration_status" -ne 1 ]]; then
+            return "$declaration_status"
+        fi
+        echo false
+    fi
 }
 
-# 起動コード片を出す。固定worldは呼び出し側が検証済みの PLAYTEST_* 環境変数を使う
-# Print the boot snippet; fixed world uses the PLAYTEST_* env vars the caller has already validated
+# 固定worldの環境変数は呼び出し側で検証済み
+# The caller has already validated the fixed-world environment variables
 build_boot_code() {
-    local master_dir="$1" scenario_file="$2" fixed_world_boot="$3"
-    local master_literal play_story
-    master_literal=$(csharp_quote "$master_dir")
-    play_story=$(scenario_play_story_literal "$scenario_file")
+    local master_dir="$1" play_story="$2" fixed_world_boot="$3"
+    local master_literal
+    master_literal=$(csharp_quote "$master_dir") || return
     if [[ "$fixed_world_boot" == true ]]; then
-        echo "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode($master_literal, $(csharp_quote "$PLAYTEST_WORLD_DIRECTORY"), $(csharp_quote "$PLAYTEST_MAP_MODE"), $PLAYTEST_SEED, $play_story);"
+        local world_literal map_mode_literal
+        world_literal=$(csharp_quote "$PLAYTEST_WORLD_DIRECTORY") || return
+        map_mode_literal=$(csharp_quote "$PLAYTEST_MAP_MODE") || return
+        echo "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode($master_literal, $world_literal, $map_mode_literal, $PLAYTEST_SEED, $play_story);"
     else
         echo "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode($master_literal, true, $play_story);"
     fi
@@ -246,62 +254,52 @@ source "$SCRIPT_DIR/boot-code.sh"
 
 64 行付近の `csharp_quote() { ... }` の定義行を消す（boot-code.sh へ移した）。
 
-`echo "== boot play mode =="` を次へ置き換える（どちらで起動したかを出力に残す）:
-
-```bash
-echo "== boot play mode (play-story: $(scenario_play_story_literal "$SCENARIO_FILE")) =="
-```
-
-87〜96 行付近の「検証済みの分類だけで固定worldと従来起動を切り替える」コメント 2 行と `if [[ "$FIXED_WORLD_BOOT" == true ]]; then ... fi` の 9 行を、次の 3 行に置き換える:
-
-```bash
-# 固定worldか従来起動かと、シナリオの play-story 宣言から起動コード片を組み立てる
-# Build the boot snippet from fixed-world vs legacy boot and the scenario's play-story declaration
-BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$SCENARIO_FILE" "$FIXED_WORLD_BOOT")
-```
+起動前にシナリオ本文を一度取得し、読めなければ理由とファイル名を出して終了する。本文から判定した値を起動コードとログで共有し、ready 後の EDC 投入にも確定済みの本文を渡す。
 
 - [x] **Step 3: `boot-code-test.sh` を書く**
 
 ```bash
 #!/bin/bash
-# boot-code.sh の自己テスト。play-story の宣言行の有無で起動コード片の最後の引数が true/false に分かれる
-# Self-test for boot-code.sh: the boot snippet's last argument is true/false depending on the play-story declaration line
-set -u
+# シナリオ宣言を従来起動と固定world起動の両方が反映することを確かめる
+# Check that both boot paths honor the scenario declaration
+set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/../boot-code.sh"
 WORK_DIR="$(mktemp -d)"
-FAILURES=0
+trap 'rm -rf "$WORK_DIR"' EXIT
 
-# 宣言あり・CRLF の宣言あり・宣言なし・文中で触れるだけ、の 4 種のシナリオを置く
-# Prepare four scenarios: declared, declared with CRLF, undeclared, and one that only mentions the phrase mid-line
-printf '// playtest-boot: play-story\nreturn PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/declared.cs"
-printf '// playtest-boot: play-story\r\nreturn PlaytestRunner.Run("t", options, async p => {});\r\n' > "$WORK_DIR/declared-crlf.cs"
-printf 'return PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/plain.cs"
-printf '    // ここでは // playtest-boot: play-story を宣言しない\nreturn PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/mention.cs"
+printf '// playtest-boot: play-story\nreturn null;\n' > "$WORK_DIR/declared.cs"
+printf '// playtest-boot: play-story \t\r\nreturn null;\r\n' > "$WORK_DIR/declared-crlf.cs"
+printf 'return null;\n' > "$WORK_DIR/plain.cs"
+printf '    // mentions // playtest-boot: play-story\n// playtest-boot: play-story continues\nreturn null;\n' > "$WORK_DIR/mention.cs"
+printf '    // playtest-boot: play-story\nreturn null;\n' > "$WORK_DIR/indented.cs"
+printf '// playtest-boot: PLAY-STORY\nreturn null;\n' > "$WORK_DIR/uppercase.cs"
 
 expect_equal() {
     if [[ "$2" != "$3" ]]; then
-        echo "FAIL: $1"; echo "  expected: $3"; echo "  actual:   $2"
-        FAILURES=$((FAILURES + 1))
+        printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$3" "$2" >&2
+        exit 1
     fi
 }
 
-# 従来起動: 宣言の有無で最後の引数が変わる
-# Legacy boot: the last argument follows the declaration
-expect_equal "legacy plain" "$(build_boot_code /m "$WORK_DIR/plain.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, false);'
-expect_equal "legacy declared" "$(build_boot_code /m "$WORK_DIR/declared.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
-expect_equal "legacy declared crlf" "$(build_boot_code /m "$WORK_DIR/declared-crlf.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
-expect_equal "legacy mention only" "$(build_boot_code /m "$WORK_DIR/mention.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, false);'
+boot_code_for_fixture() {
+    local play_story
+    play_story=$(scenario_play_story_literal "$(cat "$1")")
+    build_boot_code /m "$play_story" "$2"
+}
 
-# 固定world起動: 3 変数と宣言を引数へ渡す
-# Fixed-world boot: pass the three variables and the declaration
+expect_equal "legacy plain" "$(boot_code_for_fixture "$WORK_DIR/plain.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, false);'
+expect_equal "legacy declared" "$(boot_code_for_fixture "$WORK_DIR/declared.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
+expect_equal "legacy declared crlf" "$(boot_code_for_fixture "$WORK_DIR/declared-crlf.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, true);'
+expect_equal "legacy mention only" "$(boot_code_for_fixture "$WORK_DIR/mention.cs" false)" 'using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode("/m", true, false);'
+expect_equal "indented declaration ignored" "$(scenario_play_story_literal "$(cat "$WORK_DIR/indented.cs")")" false
+expect_equal "uppercase declaration ignored" "$(scenario_play_story_literal "$(cat "$WORK_DIR/uppercase.cs")")" false
+
 export PLAYTEST_WORLD_DIRECTORY=/w PLAYTEST_MAP_MODE=generated PLAYTEST_SEED=7
-expect_equal "world plain" "$(build_boot_code /m "$WORK_DIR/plain.cs" true)" 'using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode("/m", "/w", "generated", 7, false);'
-expect_equal "world declared" "$(build_boot_code /m "$WORK_DIR/declared.cs" true)" 'using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode("/m", "/w", "generated", 7, true);'
+expect_equal "world plain" "$(boot_code_for_fixture "$WORK_DIR/plain.cs" true)" 'using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode("/m", "/w", "generated", 7, false);'
+expect_equal "world declared" "$(boot_code_for_fixture "$WORK_DIR/declared.cs" true)" 'using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode("/m", "/w", "generated", 7, true);'
 
-rm -rf "$WORK_DIR"
-if [[ "$FAILURES" -gt 0 ]]; then echo "boot-code-test: $FAILURES failure(s)"; exit 1; fi
 echo "boot-code-test: OK"
 ```
 
@@ -441,17 +439,15 @@ Expected: `PlaytestDriver.cs`・`PlaytestSkitDriver.cs`・`PlaytestSkitOps.cs` �
 
 ```csharp
 using System;
-using Client.Game;
 using Client.Playtest.Core;
 using Client.Playtest.Operations.Ui;
-using Common.Debug;
 using Cysharp.Threading.Tasks;
 
 namespace Client.Playtest
 {
     /// <summary>
-    ///     開幕スキットを飛ばす部品。play-story 宣言で起動したシナリオだけが使う
-    ///     Component that skips the opening skit; only scenarios booted with the play-story declaration use it
+    ///     開幕スキットの任意スキップ
+    ///     Optional skip for the opening skit
     /// </summary>
     internal class PlaytestSkitDriver
     {
@@ -466,7 +462,7 @@ namespace Client.Playtest
         {
             // ストーリーなしの起動で呼ぶと出ないスキットを10秒待って静止画を録るので、待たずに理由を出して落とす
             // Under a story-suppressed boot this would wait 10s for a skit that never comes, so fail fast with the reason
-            if (DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey))
+            if (PlaytestBootLifecycle.WasBootedWithoutStory())
                 throw new InvalidOperationException("この実行はストーリーを流さずに起動している（ADR 0112）。開幕スキットを確かめるならシナリオの行頭に // playtest-boot: play-story を書き、そうでなければ SkipOpeningSkitIfPlaying の呼び出しを消す");
             await _reporter.Act("開幕スキットを再生中なら飛ばす", () => PlaytestSkitOps.SkipOpeningSkitIfPlaying(PlaytestSkitOps.OptionalSkipTimeoutSeconds));
         }
@@ -567,6 +563,8 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 
 ### Task 6: moores-code-review で全ブランチレビュー
 
+レビュー反映後はシェル自己テスト 5 本で、起動中の保存後にも起動引数、ログ、投入本文が起動前の版に揃い、本文を読めない場合は起動しないことを確かめる。Unity はコンパイル後、`--filter-type regex --filter-value '^Client\.Tests\.Playtest\.'` で実行する。起動後のデバッグ値変更、宣言付き起動、EditMode 復帰後の通常起動の拒否条件を `PlaytestBootEnvironmentTest` で検証する。
+
 - [ ] **Step 1:** 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）。Codex ホストでは同スキルの `references/codex-host.md` の runner で実行する。レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 5 の Step 1・Step 4 を反映後のバイナリで回し直してから完了とする。
 
 ### Task 7: PR を作り、セッションを閉じられる状態にする
@@ -589,7 +587,10 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 - 自動発火スキットの終わりを待つだけの待機も消す。出所: agent前提（抑止後は即座に通る死んだ待機で、読む人に「ストーリーが出る」と誤解させるため）
 - プレイテストではデバッグシートの SkitPlaySettings を引き継がず、宣言の有無で必ず上書きする。出所: agent前提（ADR 0112 は「宣言したシナリオだけ流す」を決めており、開発者ごとの設定で結果が変わると同じシナリオが環境で割れるため。過去の planner-view-recycle で出なかった件もこの引き継ぎが原因の候補〈推測〉）
 - 抑止の経路（`SkitFireManager.PlaySkit` の早期 return）にログは足さない。出所: agent前提（ゲーム本体を変えない範囲。気づく経路は run-scenario.sh の `== boot play mode (play-story: …) ==` の行と、宣言を忘れたシナリオのスキット開始待ちタイムアウトの Error。EDC 直叩きでは呼ぶ人が bool を明示する）
-- Phase 2.6 の弱（`scenario_play_story_literal` を出力用と組み立て用で 2 回呼ぶ・2 入口の `AlreadyPlayingReply` 判定の重複）は据え置く。出所: agent前提（見える差が無く、後者は既存の形）
+- 起動前に一度だけシナリオ本文を取得し、宣言判定・起動引数・ログ・EDC 投入で同じ版を使う。出所: レビュー D1 案A（起動中の保存で選択と本文がずれるため）
+- 抑止起動の履歴は `SessionState` に保持し、EditMode 復帰で消す。旧 DSL の即時拒否は起動時の選択を使う。出所: レビュー D2 案A（実行中のデバッグ設定変更や通常 PlayMode が拒否条件に影響しないため）
+- 起動入口 2 か所の `AlreadyPlayingReply` 判定は既存の形を保つ。出所: agent前提
+- 既定抑止とストーリー検証用の例外の採択文を、裁定台帳の同じ決定に対応づける。出所: レビュー D3 案A
 - Phase 2.6 の第3バケツ: `moorestech_client/Assets/Scripts/Client.Starter/StandaloneQa/StandaloneTerrainQaBootstrap.cs`（39〜45 行）も「隔離 cache へ切り替えてスキット抑止を書く」同役割の処理。本 PR では触らず、PR 本文の「本PR外のリファクタ提案」節に 1 行で書く
 - `p.SkipOpeningSkitIfPlaying()` をストーリーなし起動で呼んだら即座に例外で落とす。出所: agent前提（作業中の他ブランチのシナリオで最多の書き方。残すと「ストーリーの代わりに 10 秒の静止」を無言で録画し、ADR 0112 の「待ち時間も無くなる」に反する。消した 2 API はコンパイルエラーで気づけるが、これだけ気づけないため）
 - Task 3 は削除だけに絞り、不要になった `using`・変数は残してよい。出所: agent前提（約 160 ファイルを直すがシナリオは投入時にしかコンパイルされず、Task 5 で回すのは数本だけのため）
