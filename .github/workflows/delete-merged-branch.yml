@@ -1,28 +1,50 @@
 name: Delete merged branch
 
+# マージ済みPRのブランチを消す。消す前に、そのブランチをベースにする開いたPR（stacked PR）のベースをマージ先へ付け替える。
+# API でブランチを消すと GitHub は依存PRを付け替えず閉じてしまうため、付け替えに失敗したら消さずにジョブを失敗させる。
+# Deletes the merged PR's branch after retargeting open PRs based on it (stacked PRs) to the merged PR's base.
+# Deleting via API makes GitHub close dependent PRs instead of retargeting them, so a failed retarget keeps the branch and fails the job.
+
 on:
   pull_request:
     types: [closed]
 
+permissions:
+  contents: write
+  pull-requests: write
+
 jobs:
   delete-branch:
-    if: github.event.pull_request.merged == true
+    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
-      - name: Delete branch
+      - name: Retarget stacked PRs and delete branch
         uses: actions/github-script@v7
         with:
           script: |
             const branch = context.payload.pull_request.head.ref;
-            const owner = context.repo.owner;
-            const repo = context.repo.repo;
+            const newBase = context.payload.pull_request.base.ref;
+            const { owner, repo } = context.repo;
+
+            // このブランチをベースにする開いたPRをマージ先へ付け替える
+            // Retarget open PRs based on this branch to the merged PR's base
+            const dependents = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open', base: branch, per_page: 100,
+            });
+            for (const pr of dependents) {
+              await github.rest.pulls.update({ owner, repo, pull_number: pr.number, base: newBase });
+              core.info(`Retargeted #${pr.number}: ${branch} -> ${newBase}`);
+            }
+
+            // 付け替え後にブランチを消す。既に無い(422)ときだけ成功扱い
+            // Delete the branch after retargeting; only an already-missing ref (422) counts as success
             try {
-              await github.rest.git.deleteRef({
-                owner,
-                repo,
-                ref: `heads/${branch}`,
-              });
-              console.log(`Deleted branch: ${branch}`);
+              await github.rest.git.deleteRef({ owner, repo, ref: `heads/${branch}` });
+              core.info(`Deleted branch: ${branch}`);
             } catch (error) {
-              console.log(`Could not delete branch ${branch}: ${error.message}`);
+              if (error.status === 422) {
+                core.info(`Branch already deleted: ${branch}`);
+              } else {
+                core.setFailed(`Could not delete branch ${branch}: ${error.message}`);
+              }
             }
