@@ -38,8 +38,8 @@ namespace Client.Playtest
             CancellationToken = cancellationToken;
             _result = result;
             _runDirectory = runDirectory;
-            _reporter = new PlaytestReporter(result);
-            _skit = new PlaytestSkitDriver(_reporter);
+            _reporter = new PlaytestReporter(result, cancellationToken);
+            _skit = new PlaytestSkitDriver(_reporter, cancellationToken);
             Hotbar = new PlaytestHotbarDriver(_reporter, cancellationToken);
         }
         // AIナレーション用。今から何をするか・何が起きたかを動画とTimelineに残す
@@ -122,6 +122,7 @@ namespace Client.Playtest
         // ストーリー抑止時は即時失敗
         // Fails immediately when stories are suppressed
         public async UniTask SkipOpeningSkitIfPlaying() => await _skit.SkipOpeningSkitIfPlaying();
+        public async UniTask SkipOpeningSkit() => await _skit.SkipOpeningSkit();
         public async UniTask ExitToGameScreen() => await _reporter.Act("ゲーム画面へ戻る", PlaytestUiOps.ExitToGameScreen);
         public async UniTask AimAt(Vector3 worldPosition) => await _reporter.Act($"照準: {worldPosition}", () => PlaytestUiOps.AimAtWorldPosition(worldPosition));
         // 指定originに設置されるよう接地面上のフットプリント中心へ照準する（向きはNorth前提）

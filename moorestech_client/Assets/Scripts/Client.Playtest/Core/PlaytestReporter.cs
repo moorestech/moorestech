@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Client.Playtest.Overlay;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -16,10 +17,12 @@ namespace Client.Playtest.Core
         public const float ActionIntervalSeconds = 0.5f;
 
         private readonly PlaytestResult _result;
+        private readonly CancellationToken _cancellationToken;
 
-        public PlaytestReporter(PlaytestResult result)
+        public PlaytestReporter(PlaytestResult result, CancellationToken cancellationToken)
         {
             _result = result;
+            _cancellationToken = cancellationToken;
         }
 
         public void Step(string label)
@@ -39,9 +42,10 @@ namespace Client.Playtest.Core
         {
             // ステップ表示→実行→0.5秒の認知用インターバル
             // Show the step, run the action, then insert the 0.5s comprehension gap
+            _cancellationToken.ThrowIfCancellationRequested();
             Step(label);
             await action();
-            await UniTask.Delay(TimeSpan.FromSeconds(ActionIntervalSeconds), ignoreTimeScale: true);
+            await UniTask.Delay(TimeSpan.FromSeconds(ActionIntervalSeconds), ignoreTimeScale: true, cancellationToken: _cancellationToken);
         }
 
         public PlaytestOverlayLogEntry BeginWait(string label)

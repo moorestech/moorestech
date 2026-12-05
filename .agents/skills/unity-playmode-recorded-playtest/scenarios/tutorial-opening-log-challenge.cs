@@ -69,7 +69,7 @@ return PlaytestRunner.Run("tutorial-opening-log-challenge", options, async p =>
     // 2. The opening skit shows and the skip intent removes it
     await UntilUiPresence("blocking-skit", true, 60f, "開幕スキット（blocking-skit）が出た");
     await p.Screenshot("01-opening-skit");
-    await p.SkipOpeningSkitIfPlaying();
+    await p.SkipOpeningSkit();
     await UntilUiPresence("blocking-skit", false, 30f, "開幕スキットが消えた");
 
     // 3. 木ピンが先頭チャレンジの tutorialGuid で出る（ピン ID は共通なので tutorialGuid も照らす）

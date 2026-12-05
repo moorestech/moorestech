@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Threading;
 using ClassLibrary;
 using Client.Game.InGame.UI.UIState;
 using Client.Playtest.Input;
@@ -26,7 +27,10 @@ namespace Client.Playtest.Operations.Ui
             return Object.FindFirstObjectByType<UIStateControl>().CurrentState;
         }
 
-        public static async UniTask WaitUiState(UIStateEnum expected, float timeoutSeconds)
+        public static UniTask WaitUiState(UIStateEnum expected, float timeoutSeconds) =>
+            WaitUiState(expected, timeoutSeconds, CancellationToken.None);
+
+        internal static async UniTask WaitUiState(UIStateEnum expected, float timeoutSeconds, CancellationToken cancellationToken)
         {
             // UIStateControlのUpdateが遷移を消化するまでフレームポーリングで待つ
             // Poll per frame until UIStateControl's Update consumes the transition
@@ -34,7 +38,7 @@ namespace Client.Playtest.Operations.Ui
             while (CurrentUiState() != expected)
             {
                 if (timeoutSeconds < Time.realtimeSinceStartup - startTime) throw new TimeoutException($"UI state did not reach {expected} (current: {CurrentUiState()})");
-                await UniTask.Yield();
+                await UniTask.Yield(PlayerLoopTiming.Update, cancellationToken);
             }
         }
 

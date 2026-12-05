@@ -57,30 +57,39 @@ if [[ "$RUNNER_STATUS" -ne 2 || "$SCENARIO_CALLS" -ne 0 || "$BOOT_CALLS" -ne 1 |
     FAILURES=$((FAILURES + 1))
 fi
 
-# 回収分岐: boot の再送が already playing → 起動前と別の置き場なら WARN で続行、同じ・取得失敗なら NG で止める
-# Recovery branch: resend says already playing -> a different pre-boot dir continues with WARN; same or failed lookup stops with NG
-# PlaytestBoot.AlreadyPlayingReply と同じ文字列 / same string as PlaytestBoot.AlreadyPlayingReply
+# 応答喪失は同じ要求だけを回収し、別の起動にはシナリオを送らない
+# Recover the lost reply only for the matching request and never inject into a different boot
 echo '{"Success": true, "Result": "ERROR: already playing"}' > "$WORK_DIR/already-playing.json"
 echo '{"Success": true}' > "$WORK_DIR/run/result.json"
 printf '{"Success": true, "Result": "%s"}\n' "$WORK_DIR/run" > "$WORK_DIR/success.json"
-FAKE_ULOOP_BOOT_RESPONSE="$WORK_DIR/already-playing.json" FAKE_SESSION_DIR_BEFORE_BOOT="$WORK_DIR/old-session" run_runner "$WORK_DIR/success.json"
-if [[ "$RUNNER_STATUS" -ne 0 || "$SCENARIO_CALLS" -ne 1 || "$RUNNER_OUTPUT" != *"WARN: boot reply was lost"* || "$RUNNER_OUTPUT" == *"NG: boot failed"* ]]; then
-    echo "FAIL: recovery with a different pre-boot dir status=$RUNNER_STATUS calls=$SCENARIO_CALLS"
+FAKE_ULOOP_BOOT_RESPONSE="$WORK_DIR/already-playing.json" run_runner "$WORK_DIR/success.json"
+if [[ "$RUNNER_STATUS" -ne 0 || "$SCENARIO_CALLS" -ne 1 || "$RUNNER_OUTPUT" != *"WARN: boot reply was lost"* ]]; then
+    echo "FAIL: matching recovery status=$RUNNER_STATUS calls=$SCENARIO_CALLS"
     echo "$RUNNER_OUTPUT"
     FAILURES=$((FAILURES + 1))
 fi
-FAKE_ULOOP_BOOT_RESPONSE="$WORK_DIR/already-playing.json" FAKE_SESSION_DIR_BEFORE_BOOT="$FAKE_SESSION_DIR" run_runner "$WORK_DIR/success.json"
-if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: boot failed: ERROR: already playing"* || "$RUNNER_OUTPUT" != *"WARN: recovered session dir is empty or unchanged"* ]]; then
-    echo "FAIL: same pre-boot dir must stay NG status=$RUNNER_STATUS"
-    echo "$RUNNER_OUTPUT"
-    FAILURES=$((FAILURES + 1))
-fi
-EDC_RETRY_INTERVAL_SECONDS=0 FAKE_ULOOP_BOOT_RESPONSE="$WORK_DIR/already-playing.json" FAKE_SESSION_DIR_BEFORE_FAIL=1 run_runner "$WORK_DIR/success.json"
-if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: boot failed: ERROR: already playing"* || "$RUNNER_OUTPUT" == *"WARN: boot reply was lost"* || "$RUNNER_OUTPUT" != *"WARN: pre-boot session dir lookup failed"* ]]; then
-    echo "FAIL: failed pre-boot lookup must not recover status=$RUNNER_STATUS"
-    echo "$RUNNER_OUTPUT"
-    FAILURES=$((FAILURES + 1))
-fi
+
+for mismatch in 'FAKE_ACTIVE_BOOT_REQUEST=other-request' 'FAKE_ACTIVE_PLAY_STORY=true'; do
+    export "${mismatch?}"
+    FAKE_ULOOP_BOOT_RESPONSE="$WORK_DIR/already-playing.json" run_runner "$WORK_DIR/success.json"
+    unset "${mismatch%%=*}"
+    if [[ "$RUNNER_STATUS" -ne 1 || "$SCENARIO_CALLS" -ne 0 || "$RUNNER_OUTPUT" != *"WARN: no PlayMode session matches this boot request and story setting"* ]]; then
+        echo "FAIL: mismatching recovery ($mismatch) status=$RUNNER_STATUS calls=$SCENARIO_CALLS"
+        echo "$RUNNER_OUTPUT"
+        FAILURES=$((FAILURES + 1))
+    fi
+done
+
+# 回収の成功後や起動応答の直接受領後でも、投入時の起動が違えば停止せず失敗する
+# Reject a switched boot at injection after either recovery or a direct reply, without stopping it
+for boot_response in "$WORK_DIR/already-playing.json" ""; do
+    FAKE_ULOOP_BOOT_RESPONSE="$boot_response" FAKE_INJECTION_BOOT_REQUEST=other-request run_runner "$WORK_DIR/success.json"
+    if [[ "$RUNNER_STATUS" -ne 1 || "$SCENARIO_CALLS" -ne 1 || "$RUNNER_OUTPUT" != *"ERROR: scenario boot request or story setting no longer matches"* ]] ||
+        grep -q '^control-play-mode' "$FAKE_ULOOP_CALL_LOG"; then
+        echo "FAIL: switched boot at injection: $RUNNER_OUTPUT"
+        FAILURES=$((FAILURES + 1))
+    fi
+done
 
 # preflight のドライランがコンパイル失敗: run-scenario は 2 を通し、boot にもシナリオにも進まない
 # Preflight dry-run compile error: run-scenario passes 2 through and reaches neither boot nor the scenario
@@ -114,10 +123,11 @@ fi
 # 宣言の有無ごとに、実際に送信した起動入口と全引数を照合する
 # Compare the boot entrypoint and every argument actually sent, with and without the declaration
 expect_boot() {
-    local expected="$1" actual
+    local expected="$1" actual request_suffix
+    request_suffix=', "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"\);$'
     run_runner "$WORK_DIR/success.json"
     actual=$(grep -E '^execute-dynamic-code :: using Client.Playtest; return PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG")
-    if [[ "$RUNNER_STATUS" -ne 0 || "$actual" != "execute-dynamic-code :: $expected" || "$RUNNER_OUTPUT" != *"== boot play mode (play-story: $play_story) =="* ]]; then
+    if [[ "$RUNNER_STATUS" -ne 0 || "$actual" != "execute-dynamic-code :: $expected, "* || ! "$actual" =~ $request_suffix || "$RUNNER_OUTPUT" != *"== boot play mode (play-story: $play_story) =="* ]]; then
         printf 'FAIL: boot status=%s\n  expected: %s\n  actual:   %s\n%s\n' "$RUNNER_STATUS" "$expected" "$actual" "$RUNNER_OUTPUT"
         FAILURES=$((FAILURES + 1))
     fi
@@ -127,9 +137,22 @@ for play_story in false true; do
     if [[ "$play_story" == true ]]; then
         printf '// playtest-boot: play-story\nreturn PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/scenario.cs"
     fi
-    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, $play_story);"
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, $play_story"
     PLAYTEST_WORLD_DIRECTORY="$WORK_DIR/world" PLAYTEST_MAP_MODE=generated PLAYTEST_SEED=7 \
-        expect_boot "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode(\"$WORK_DIR/master\", \"$WORK_DIR/world\", \"generated\", 7, $play_story);"
+        expect_boot "using Client.Playtest; return PlaytestBoot.PrepareWorldAndEnterPlayMode(\"$WORK_DIR/master\", \"$WORK_DIR/world\", \"generated\", 7, $play_story"
+done
+
+# 保存形式を変えた本文も、宣言・using・実行文を同じ投入コードに保つ
+# Keep the declaration, using and executable statement in the injected snippet across file formats
+for newline in $'\r' $'\r\n'; do
+    bom=
+    [[ "$newline" != $'\r\n' ]] || bom=$'\357\273\277'
+    printf '%s// playtest-boot: play-story%susing Client.Playtest;%sreturn PlaytestRunner.Run("t", options, async p => {});%s' "$bom" "$newline" "$newline" "$newline" > "$WORK_DIR/scenario.cs"
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, true"
+    if ! grep -Fq '// playtest-boot: play-story using Client.Playtest; return PlaytestRunner.Run' "$FAKE_ULOOP_CALL_LOG"; then
+        echo "FAIL: scenario text was not normalized before injection"
+        FAILURES=$((FAILURES + 1))
+    fi
 done
 
 # 起動時の保存で宣言が変わっても、判定に使った本文を投入する
@@ -137,12 +160,22 @@ done
 play_story=false
 printf 'return PlaytestRunner.Run("original", options, async p => {});\n' > "$WORK_DIR/scenario.cs"
 FAKE_ULOOP_SCENARIO_FILE_TO_REWRITE="$WORK_DIR/scenario.cs" \
-    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, false);"
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, false"
 if ! grep -Fq 'PlaytestRunner.Run("rewritten"' "$WORK_DIR/scenario.cs" ||
-    ! grep -Fxq 'execute-dynamic-code :: return PlaytestRunner.Run("original", options, async p => {});' "$FAKE_ULOOP_CALL_LOG" ||
+    ! grep -Fq 'return PlaytestRunner.Run("original", options, async p => {});' "$FAKE_ULOOP_CALL_LOG" ||
     [[ "$SCENARIO_CALLS" -ne 1 ]]; then
     echo "FAIL: scenario body changed during boot or the rewrite was not exercised"
     cat "$FAKE_ULOOP_CALL_LOG"
+    FAILURES=$((FAILURES + 1))
+fi
+
+# 宣言の判定に失敗した場合も起動しない
+# A failed declaration check also blocks boot
+printf '\377' > "$WORK_DIR/scenario.cs"
+run_runner "$WORK_DIR/success.json"
+if [[ "$RUNNER_STATUS" -ne 1 || "$RUNNER_OUTPUT" != *"NG: scenario story declaration could not be read"* ]] ||
+    grep -q 'PlaytestBoot.Prepare' "$FAKE_ULOOP_CALL_LOG"; then
+    echo "FAIL: invalid declaration input did not stop before boot: $RUNNER_OUTPUT"
     FAILURES=$((FAILURES + 1))
 fi
 

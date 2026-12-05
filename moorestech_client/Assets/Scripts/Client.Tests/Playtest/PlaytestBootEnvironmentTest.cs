@@ -53,7 +53,7 @@ namespace Client.Tests.Playtest
             // 複製元に逆の値を保存し、既定値や複製だけでは通らないようにする
             // Seed the opposite value so neither the fallback nor the copy can satisfy the assertion
             DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, playStory);
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, playStory);
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, playStory, "test-request");
 
             Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
             Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(!playStory));
@@ -66,16 +66,48 @@ namespace Client.Tests.Playtest
         public void PrepareWorldBootSession_複製したストーリー設定を上書きする(string mapMode, bool playStory)
         {
             DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, playStory);
-            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, 0, playStory);
+            PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", mapMode, 0, playStory, "test-request");
 
             Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(PlaytestPaths.DebugCacheDirectory));
             Assert.That(DebugParameters.GetValueOrDefaultBool(DebugConst.SkitPlaySettingsKey, playStory), Is.EqualTo(!playStory));
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void BootPreparationFailure_RestoresCacheAndLeavesNoPendingBoot(bool fixedWorld)
+        {
+            var previousDirectory = PlaytestPaths.SessionDirectory;
+            var fixtureOverride = Path.Combine(_fixtureRoot, "override");
+            DebugParametersCacheDirectory.SetOverride(fixtureOverride);
+            var defaultCache = Directory.CreateDirectory(DebugParametersCacheDirectory.GetDefault()).FullName;
+            var boolParametersPath = Path.Combine(defaultCache, DebugParametersCacheDirectory.BoolFileName);
+            File.WriteAllText(boolParametersPath, "{ broken");
+
+            // 既定キャッシュの破損を複製し、隔離先へ切り替えた後の失敗を起こす
+            // Copy the malformed default cache so preparation fails after switching the override
+            Assert.Throws<ArgumentException>(() =>
+            {
+                if (fixedWorld)
+                    PlaytestBootLifecycle.PrepareWorldBootSession("/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 0, false, "failed");
+                else
+                    PlaytestBootLifecycle.PrepareLegacyBootSession(string.Empty, true, false, "failed");
+            });
+
+            Assert.That(DebugParametersCacheDirectory.GetOverride(), Is.EqualTo(fixtureOverride));
+            Assert.That(PlaytestPaths.SessionDirectory, Is.EqualTo(previousDirectory));
+            Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.False);
+            Assert.That(PlaytestBootLifecycle.RestoreAfterDomainReload(true), Is.False);
+            Assert.That(PlaytestWorldBootSession.IsPending(), Is.False);
+
+            File.Delete(boolParametersPath);
+            PlaytestBootLifecycle.PrepareLegacyBootSession(string.Empty, true, true, "retry");
+            Assert.That(PlaytestBootLifecycle.MatchesBootRequest("retry", true), Is.True);
+        }
+
         [Test]
         public void SkipOpeningSkitIfPlaying_抑止起動では操作を記録せず即時失敗する()
         {
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false);
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false, "test-request");
             // 起動後に抑止を解除しても、発火済みのはずだった開幕を待たない
             // Turning suppression off after boot must not wait for the missed opening skit
             DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, false);
@@ -92,7 +124,7 @@ namespace Client.Tests.Playtest
         [Test]
         public void WasBootedWithoutStory_宣言付き起動では後から抑止しても拒否しない()
         {
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, true);
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, true, "test-request");
             DebugParameters.SaveBool(DebugConst.SkitPlaySettingsKey, true);
 
             Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.False);
@@ -101,7 +133,7 @@ namespace Client.Tests.Playtest
         [Test]
         public void WasBootedWithoutStory_EditMode復帰後の通常起動へ抑止を持ち越さない()
         {
-            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false);
+            PlaytestBootLifecycle.PrepareLegacyBootSession("/master/server_v8", true, false, "test-request");
             Assert.That(PlaytestBootLifecycle.WasBootedWithoutStory(), Is.True);
 
             // EditMode 復帰後、開発者のデバッグ設定で抑止された通常 PlayMode を想定する
@@ -121,7 +153,7 @@ namespace Client.Tests.Playtest
             CreateActiveRoot<PureNatureEnvironmentObjectRoot>();
             CreateActiveRoot<OtherEnvironmentObjectRoot>();
             PlaytestBootLifecycle.PrepareWorldBootSession(
-                "/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 12345, false);
+                "/master/server_v8", "/tmp/fixed-world", WorldMapMode.Generated, 12345, false, "test-request");
 
             var applied = PlaytestBootLifecycle.ApplyFixedWorldEnvironment();
 

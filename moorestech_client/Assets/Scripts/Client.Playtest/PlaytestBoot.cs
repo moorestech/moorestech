@@ -18,25 +18,38 @@ namespace Client.Playtest
         // Reply when asked to boot during PlayMode; shell drivers such as run-scenario.sh branch on this exact string
         public const string AlreadyPlayingReply = "ERROR: already playing";
 
-        public static string PrepareAndEnterPlayMode(string serverDirectory, bool noSave, bool playStory)
+        public static string PrepareAndEnterPlayMode(string serverDirectory, bool noSave, bool playStory, string requestId)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return AlreadyPlayingReply;
+            if (string.IsNullOrWhiteSpace(requestId)) return "ERROR: boot request ID is required";
 
-            PlaytestBootLifecycle.PrepareLegacyBootSession(serverDirectory, noSave, playStory);
+            PlaytestBootLifecycle.PrepareLegacyBootSession(serverDirectory, noSave, playStory, requestId);
             EnterPlayMode();
             return PlaytestPaths.SessionDirectory;
         }
 
-        public static string PrepareWorldAndEnterPlayMode(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory)
+        public static string PrepareWorldAndEnterPlayMode(string serverDirectory, string worldDirectory, string mapMode, int seed, bool playStory, string requestId)
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return AlreadyPlayingReply;
+            if (string.IsNullOrWhiteSpace(requestId)) return "ERROR: boot request ID is required";
             if (string.IsNullOrWhiteSpace(serverDirectory)) return "ERROR: server directory is required";
             if (string.IsNullOrWhiteSpace(worldDirectory)) return "ERROR: world directory is required";
             if (string.IsNullOrWhiteSpace(mapMode)) return "ERROR: map mode is required";
 
-            PlaytestBootLifecycle.PrepareWorldBootSession(serverDirectory, worldDirectory, mapMode, seed, playStory);
+            PlaytestBootLifecycle.PrepareWorldBootSession(serverDirectory, worldDirectory, mapMode, seed, playStory, requestId);
             EnterPlayMode();
             return PlaytestPaths.SessionDirectory;
+        }
+
+        // 応答を失ったランナーには、自分が起動したセッションの置き場だけを返す
+        // A runner that lost its reply may recover only the directory of the session it started
+        public static string RecoverBootSession(string requestId, bool playStory)
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode && PlaytestBootLifecycle.MatchesBootRequest(requestId, playStory))
+                return PlaytestPaths.SessionDirectory;
+
+            // silent-ok: 一致なしは回収失敗を示す / ランナーが起動失敗を表示する
+            return string.Empty;
         }
 
         private static void EnterPlayMode()
