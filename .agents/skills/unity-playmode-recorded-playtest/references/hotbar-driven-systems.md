@@ -10,9 +10,6 @@
 ## 基本パターン（このまま使う）
 
 ```csharp
-// 0. フレッシュワールドの開幕スキットを飛ばしGameScreenへ（落とし穴8参照）
-await p.SkipOpeningSkit();
-
 // 1. アンロック（ブロックと接続ツールは別枠のアンロック状態を持つ）
 await p.UnlockBlock("歯車チェーンポール");
 await p.Hotbar.UnlockConnectTool("歯車チェーン");   // 接続ツール(電線/レール/歯車チェーン)を使うときだけ必要
@@ -112,10 +109,7 @@ p.Assert(networkIds[0].HasValue && !networkIds[0].Equals(networkIds[2]), "別セ
 7. **`GiveItem`は1回の呼び出しで1スタックを生成**するため、`count`がアイテムのmaxStack（多くは100）を
    超えると`ArgumentOutOfRangeException`がサーバー側で握りつぶされ`Until`が無言タイムアウトする。
    大量に必要なら100以下に収めるか複数回`GiveItem`を呼ぶ
-8. **フレッシュワールドの開幕スキット(Story)がホットバー入力より優先**される（`GameScreenState`の
-   スキット遷移チェックがホットバー遷移チェックより後にあり、スキット中は`GameScreen`にすら入れない）。
-   環境構築直後に`await p.SkipOpeningSkit()`で飛ばし`GameScreen`到達を待ってから
-   `Hotbar.AssignHotbar`/`Hotbar.SelectHotbar`する（前例: `electric-wire-mutual-range-via-ui.cs`）
+8. プレイテストはストーリーを流さずに起動するので、開幕スキットがホットバー入力を塞ぐことは無い（play-story 宣言のシナリオを除く）
 9. **`Hotbar.SelectHotbar`自体はUIState遷移完了を待たない**（キータップ+固定0.5秒インターバルのみ）。
    同キーで抜けてすぐ入り直す・別枠へ持ち替えてすぐ操作するなど連続呼び出しは、各タップの後に
    `p.WaitUiState(UIStateEnum.GameScreen/PlaceBlock, 10f)`を挟まないと、前の遷移未完了のまま次のタップが

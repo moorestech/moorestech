@@ -119,15 +119,9 @@ namespace Client.Playtest
         public async UniTask CloseBuildMenuPanel() => await ClickUi("build-menu-close");
         public async UniTask WaitUiState(UIStateEnum state, float timeoutSeconds) => await PlaytestRecordedWaits.WaitUiState(_reporter, state, timeoutSeconds);
         public async UniTask OpenBuildMenuAndSelectBlock(string blockName) => await _reporter.Act($"ビルドメニューで選択: {blockName}", () => PlaytestBuildMenuOps.OpenBuildMenuAndSelectBlock(blockName));
-        // 開幕スキットを飛ばしゲーム画面まで抜ける。ホットバー・ビルドメニュー操作すべての前提
-        // Skips the opening skit and lands on the game screen; the precondition for every hotbar and build-menu operation
-        public async UniTask SkipOpeningSkit() => await _skit.SkipOpeningSkit();
         // スキットが再生されないワールドでも落ちない版。再生されていれば飛ばし、されていなければそのまま進む
         // Variant that tolerates worlds without an opening skit: skips it when it plays, moves on when it does not
         public async UniTask SkipOpeningSkitIfPlaying() => await _skit.SkipOpeningSkitIfPlaying();
-        // Story を抜けるまで Skip し、回数を Note へ残す
-        // Skip until leaving Story; record the rounds in Note
-        public async UniTask<int> SkipOpeningSkitUntilLeftStory() => await _skit.SkipOpeningSkitUntilLeftStory();
         public async UniTask ExitToGameScreen() => await _reporter.Act("ゲーム画面へ戻る", PlaytestUiOps.ExitToGameScreen);
         public async UniTask AimAt(Vector3 worldPosition) => await _reporter.Act($"照準: {worldPosition}", () => PlaytestUiOps.AimAtWorldPosition(worldPosition));
         // 指定originに設置されるよう接地面上のフットプリント中心へ照準する（向きはNorth前提）

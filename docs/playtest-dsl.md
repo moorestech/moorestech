@@ -27,9 +27,10 @@ SKILL=.claude/skills/unity-playmode-recorded-playtest
     [master-server-dir]   # 省略時: ~/moorestech-worktrees/playtest-master/server_v8
 ```
 
-流れ: preflight → `PlaytestBoot.PrepareAndEnterPlayMode`（NoSave・masterパス設定・PlayMode起動）→
+流れ: preflight → `PlaytestBoot.PrepareAndEnterPlayMode(masterDir, noSave:true, playStory)`（固定worldは `PrepareWorldAndEnterPlayMode(masterDir, worldDir, mapMode, seed, playStory)`）→
 ready.marker出現待ち（初期化完了イベント駆動、実測~26秒）→ シナリオをEDC 1回で投入 →
 result.json出現待ち → 表示（Successでexit 0）。
+`playStory` はシナリオの宣言行 `// playtest-boot: play-story` の有無で決まる。
 
 ## シナリオの書き方 / Writing scenarios
 
@@ -101,8 +102,9 @@ await p.ExitToGameScreen();
 `UnlockConnectTool(toolName)`（接続ツールはブロックと別枠のアンロック）。
 入出場は遷移完了待ちまで内包するため、呼び出し側で`WaitUiState`を並べる必要はない。
 
-開幕スキットはホットバー入力・ビルドメニュー・ポーズメニューをすべて塞ぐため、`await p.SkipOpeningSkit()`を
-シナリオ冒頭に置いてGameScreenまで抜ける。
+プレイテストは開幕・途中・吹き出しのストーリーを流さずに起動する（ADR 0112）。
+開幕スキットの自動発火を確かめるシナリオは、`// playtest-boot: play-story` を行頭に書く。
+ランナーは PlayMode 起動前に宣言を読み取る。宣言したシナリオで開幕を飛ばすときは `SkipOpeningSkitIfPlaying()` を使う。
 
 - 設置原点の照準は`PlaytestUiOps.PlaceAimPoint`（`Client.Playtest.Operations.Ui`名前空間）がCalcPlacePointを逆算（接地面上のフットプリント中心）
 - 足場は上面がy=32ちょうど（`SetupFlatGround`が保証）。プレビューの`Floor(hit.y)`がブロックグリッドと一致する条件
