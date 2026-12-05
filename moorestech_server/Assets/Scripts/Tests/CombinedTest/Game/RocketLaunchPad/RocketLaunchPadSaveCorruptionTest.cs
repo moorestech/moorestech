@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Core.Item.Interface;
@@ -155,7 +156,12 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             state["remainingSeconds"] = remainingSeconds;
             state["cargoMaterials"] = new JArray();
             if (expectedWarning != null) LogAssert.Expect(LogType.Warning, new Regex(expectedWarning));
+            var padWarnings = new List<string>();
+            void Collect(string message, string stackTrace, LogType type) { if (type != LogType.Log && message.Contains("発射台")) padWarnings.Add(message); }
+            Application.logMessageReceived += Collect;
             var loaded = RocketLaunchPadSaveTestUtil.Load(save);
+            Application.logMessageReceived -= Collect;
+            if (expectedWarning == null) Assert.IsEmpty(padWarnings, string.Join("\n", padWarnings));
             Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
             return loaded;
         }

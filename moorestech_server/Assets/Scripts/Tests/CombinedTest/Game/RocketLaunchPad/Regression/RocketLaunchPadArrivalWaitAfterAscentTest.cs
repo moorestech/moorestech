@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Core.Update;
@@ -36,8 +37,10 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             using var sub = ServerContext.GetService<IOrbitalArrivalService>().OnOrbitalArrival.Subscribe(_ => arrivalCount++);
             Assert.IsTrue(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Launching, 5));
 
-            // 上昇中に容量を塞ぐと、上昇し終えた時点で到着せず待つ
-            // Filling the pool during ascent makes arrival wait once the ascent ends
+            // 上昇中に容量を塞ぐと、上昇し終えた時点で到着せず待つ。クライアントへ流れた最後の進捗も記録する
+            // Filling the pool during ascent makes arrival wait once the ascent ends; also record the last progress pushed to clients
+            var pushedProgress = new List<float>();
+            using var progressSub = processor.OnChangeBlockState.Subscribe(_ => pushedProgress.Add(RocketLaunchPadTestUtil.ReadState(processor).Progress));
             pool.Restore(new SpaceElevatorCablePoolSaveData { CableCount = int.MaxValue });
             LogAssert.Expect(LogType.Warning, new Regex("ケーブルプールの容量不足"));
             Assert.IsFalse(RocketLaunchPadTestUtil.RunUntilPhase(pad, RocketLaunchPadPhase.Idle, 2000));
@@ -49,6 +52,7 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad.Regression
             // 到着待ちは上昇し終えた扱いで進捗1・今の便の積荷を出し、進捗が動かないので毎tickの通知を止める
             // The arrival wait counts as ascent finished: progress 1 with the current flight's cargo, and no per-tick publish
             Assert.AreEqual(1f, state.Progress);
+            Assert.AreEqual(1f, pushedProgress.Last());
             Assert.AreEqual(ForUnitTestItemId.TestElevatorCable, state.LoadedCargoItemId);
             Assert.AreEqual(0, CountStatePublishes(processor, 10));
 

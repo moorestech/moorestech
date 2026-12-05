@@ -14,7 +14,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
         {
             // 残り0は完了後の別段階で表すため進行段階には置けない
             // Zero belongs to the next completed stage and cannot remain in a progressing stage
-            if (remainingTicks == 0) throw new ArgumentOutOfRangeException(nameof(remainingTicks), "進行段階は残りtickが1以上です");
+            if (remainingTicks == 0) throw new ArgumentOutOfRangeException(nameof(remainingTicks), "建造段階は残りtickが1以上です");
             RemainingTicks = remainingTicks;
         }
 
