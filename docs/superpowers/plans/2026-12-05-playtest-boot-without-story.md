@@ -565,7 +565,7 @@ Step 1〜6 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 
 レビュー反映後はシェル自己テスト 5 本で、起動中の保存後にも起動引数、ログ、投入本文が起動前の版に揃い、本文を読めない場合は起動しないことを確かめる。クラス形式が元の行番号で投入され、先頭 BOM と単独 CR のシナリオが通り、CRLF のクラス形式は複数行リテラルと末尾改行もバイト単位で保たれ、同じプロジェクトの競合が拒否されることも確認する。Unity はコンパイル後、`--filter-type regex --filter-value '^Client\.Tests\.Playtest\.'` で実行する。起動後のデバッグ値変更、宣言付き起動、EditMode 復帰後の通常起動の拒否条件を `PlaytestBootEnvironmentTest` で検証する。
 
-- [ ] **Step 1:** 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）。Codex ホストでは同スキルの `references/codex-host.md` の runner で実行する。レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 5 の Step 1・Step 4 を反映後のバイナリで回し直してから完了とする。
+- [x] **Step 1:** 必ずmoores-code-reviewスキルで全ブランチレビューを実行すること（自動実行・ゴール文言による省略不可）。Codex ホストでは同スキルの `references/codex-host.md` の runner で実行する。レビュー指摘の反映がソースの判定経路・条件式・その評価時点に触れたら、Task 5 の Step 1・Step 4 を反映後のバイナリで回し直してから完了とする。
 
 ### Task 7: PR を作り、セッションを閉じられる状態にする
 
