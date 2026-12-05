@@ -32,6 +32,8 @@ namespace Game.Block.Blocks.RocketLaunchPad.Stage
         internal sealed override RocketCargo CargoOnBoard() => Cargo;
     }
 
+    // 残り時間を持つ段階。打ち上げ中の残り0は上昇し終えた到着待ちを表す
+    // A stage holding remaining time; zero while launching means the ascent finished and arrival is waiting
     public interface IProgressingStage
     {
         uint RemainingTicks { get; }

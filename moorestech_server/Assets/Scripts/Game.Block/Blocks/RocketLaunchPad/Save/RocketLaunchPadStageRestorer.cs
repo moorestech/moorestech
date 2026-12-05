@@ -43,7 +43,7 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
             var payload = saveData.CargoPayload.ToItemStack();
             // 上昇中は積荷だけ、打ち上げ前は積荷と資材で段階を作る
             // Build ascent stages from payload only and pre-launch stages from payload and materials
-            if (shape == RocketLaunchPadCargoShape.PayloadOnly) return new LaunchingStage(payload, RestoreRemainingTicks());
+            if (shape == RocketLaunchPadCargoShape.PayloadOnly) return new LaunchingStage(payload, RestoreLaunchRemainingTicks());
             var cargo = new RocketCargo(payload, saveData.CargoMaterials.Select(item => item.ToItemStack()).ToList());
             return phase switch
             {
@@ -55,10 +55,18 @@ namespace Game.Block.Blocks.RocketLaunchPad.Save
 
             #region Internal
 
+            uint RestoreLaunchRemainingTicks()
+            {
+                // 打ち上げ中の残り0は上昇し終えた到着待ち。負・非数などの壊れた値は従来どおり警告して1tickにする
+                // Zero while launching is the post-ascent arrival wait; broken values such as negatives or NaN still warn and become one tick
+                if (saveData.RemainingSeconds == 0d) return 0;
+                return RestoreRemainingTicks();
+            }
+
             uint RestoreRemainingTicks()
             {
-                // 進行中の段階は残り1tick以上。壊れた0以下の値は警告して1tickにする
-                // Progressing stages need one tick; warn and repair non-positive remaining time
+                // 建造中と上昇中は残り1tick以上。壊れた0以下の値は警告して1tickにする
+                // Building and ascending need at least one tick; warn and repair non-positive remaining time
                 if (!saveData.RemainingSeconds.HasValue)
                 {
                     Debug.LogWarning($"発射台のセーブの残り時間が欠落しているため1tickにします 段階:{phase}");

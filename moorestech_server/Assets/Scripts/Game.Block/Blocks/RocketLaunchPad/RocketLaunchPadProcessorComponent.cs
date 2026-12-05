@@ -116,9 +116,9 @@ namespace Game.Block.Blocks.RocketLaunchPad
             _outputSlots.PushToConnected();
             _sequence.Advance(tickPower);
 
-            // 段階か待ち理由が変わったとき、進行中は毎tick状態を流す（機械の進捗と同じ）
-            // Publish on a phase or reason change, and every tick while progressing (as machine progress does)
-            var isProgressing = _sequence.Stage is IProgressingStage;
+            // 段階か待ち理由が変わったとき、残り時間が進む間は毎tick状態を流す。上昇後の到着待ち（残り0）は進捗が動かないので流さない（昇降機の IsAscending と同じ）
+            // Publish on a phase or reason change, and every tick while time remains; the post-ascent arrival wait (zero remaining) does not move, so skip it (as the climber's IsAscending)
+            var isProgressing = _sequence.Stage is IProgressingStage progressing && 0 < progressing.RemainingTicks;
             if (previousPhase != Phase || previousReason != WaitReason || isProgressing) _changeState.OnNext(Unit.Default);
         }
 
@@ -137,10 +137,11 @@ namespace Game.Block.Blocks.RocketLaunchPad
         public BlockStateDetail[] GetBlockStateDetails()
         {
             CheckDestroy(this);
-            // 選択は次の便から、積んだ積荷は今の便の値（ADR 0106 4）
-            // The selection applies from the next flight; the loaded payload is the current flight's (ADR 0106 4)
+            // 選択は次の便から、積んだ積荷は建造中〜軌道到着までの今の便の値（ADR 0106 4）
+            // The selection applies from the next flight; the loaded payload is the current flight's from building until orbital arrival (ADR 0106 4)
             var selected = _cargoSelection.Current.ToNullablePayloadItemId();
-            var loaded = _sequence.Stage is LoadedRocketStage loadedStage ? loadedStage.Cargo.Payload.Id : (ItemId?)null;
+            var cargoOnBoard = _sequence.Stage.CargoOnBoard();
+            var loaded = cargoOnBoard.IsLoaded ? cargoOnBoard.Payload.Id : (ItemId?)null;
             return new[] { RocketLaunchPadStateDetail.CreateState(Phase, WaitReason, _sequence.CalculateProgress(), selected, loaded) };
         }
 
