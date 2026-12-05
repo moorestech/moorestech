@@ -21,12 +21,11 @@ namespace Game.Block.Blocks.GearChainPole
 {
     public class GearChainPoleComponent : IGearEnergyTransformer, IBlockSaveState, IGearChainPole, IPostBlockLoad, IBlockStateObservable, IGetRefundItemsInfo
     {
-        // マスターデータパラメータを保持する
-        // Hold master data parameters
         private readonly GearChainPoleBlockParam _param;
 
         public float MaxConnectionDistance => _param.MaxConnectionDistance;
-        public bool IsConnectionFull => _param.MaxConnectionCount <= _chainLookup.Count;
+        public bool IsConnectionFull => MaxConnectionCount <= _chainLookup.Count;
+        internal int MaxConnectionCount => _param.MaxConnectionCount;
 
         // チェーン接続と、周辺ギア接続の列挙を担うserviceを保持する
         // Hold chain connections and the service that enumerates adjacent gear connections
@@ -83,7 +82,7 @@ namespace Game.Block.Blocks.GearChainPole
                 Debug.LogWarning($"[GearChain] Connection already exists or limit reached: {BlockInstanceId} -> {partnerId}");
                 return false;
             }
-            var transformer = GearChainConnectionRestorer.ResolveTarget(BlockInstanceId, partnerId);
+            var transformer = GearChainConnectionRestorer.ResolveTarget(BlockInstanceId, partnerId, true);
             if (transformer == null) return false;
             _chainMutation.Add(partnerId, transformer, connectionRecord);
             // 接続集合の変更点自身でdirty化し、呼び出し元の再構築漏れを構造的に防ぐ
@@ -118,13 +117,15 @@ namespace Game.Block.Blocks.GearChainPole
         }
 
         private readonly Dictionary<string, object> _componentStates;
+        internal bool TryReadSavedConnections(out GearChainPoleSaveDataJsonObject data) =>
+            BlockComponentStateReader.TryRead(_componentStates, SaveKey, out data);
+
         public void OnPostBlockLoad()
         {
             // 全ブロック生成後に保存台帳を復元
             // Restore the saved ledger after all blocks are created
-            if (_componentStates == null) return;
-            if (!BlockComponentStateReader.TryRead<GearChainPoleSaveDataJsonObject>(_componentStates, SaveKey, out var data)) return;
-            GearChainConnectionRestorer.Restore(data, BlockInstanceId, _param.MaxConnectionCount, _chainLookup, _chainMutation);
+            if (!TryReadSavedConnections(out var data)) return;
+            GearChainConnectionRestorer.Restore(this, data, _chainMutation);
 
             // 復元した接続をロード完了時の再構築で反映
             // Rebuild the network from restored connections when the load completes
@@ -183,6 +184,5 @@ namespace Game.Block.Blocks.GearChainPole
         {
             return _chainLookup.CreateSaveData();
         }
-
     }
 }
