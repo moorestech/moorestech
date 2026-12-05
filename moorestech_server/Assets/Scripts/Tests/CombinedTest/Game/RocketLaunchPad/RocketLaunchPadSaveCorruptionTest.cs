@@ -5,6 +5,7 @@ using Core.Item.Interface;
 using Core.Update;
 using Core.Master;
 using Game.Block.Blocks.RocketLaunchPad;
+using Game.Block.Interface;
 using Game.Block.Interface.Component;
 using Game.Block.Interface.Extension;
 using Game.Block.Interface.State;
@@ -123,23 +124,40 @@ namespace Tests.CombinedTest.Game.RocketLaunchPad
             Assert.AreEqual(RocketLaunchPadPhase.Idle, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
         }
 
-        [TestCase(0d)]
-        [TestCase(-1d)]
-        public void 打ち上げ中の残り時間が0以下なら警告して一tickへ直す(double seconds)
+        [Test]
+        public void 打ち上げ中の残り時間が負なら警告して一tickへ直す()
+        {
+            var loaded = LoadLaunchingSave(-1d, "残り時間が0以下のため1tick");
+            Assert.AreEqual(GameUpdater.SecondsPerTick, RocketLaunchPadSaveTestUtil.Capture(loaded).RemainingSeconds);
+            GameUpdater.RunFrames(1);
+            Assert.AreEqual(RocketLaunchPadPhase.Idle, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
+        }
+
+        [Test]
+        public void 打ち上げ中の残り0は警告せず到着待ちとして復元し次のtickで到着する()
+        {
+            // 残り0は上昇し終えた到着待ち。進捗は1で、出力口が空いているので次のtickで到着する
+            // Zero remaining is the post-ascent arrival wait; progress is 1 and the empty outputs let it arrive on the next tick
+            var loaded = LoadLaunchingSave(0d, null);
+            Assert.AreEqual(0d, RocketLaunchPadSaveTestUtil.Capture(loaded).RemainingSeconds);
+            Assert.AreEqual(1f, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Progress);
+            GameUpdater.RunFrames(1);
+            Assert.AreEqual(RocketLaunchPadPhase.Idle, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
+        }
+
+        // 建造中のセーブを、積荷表どおりの積荷だけを持つ打ち上げ中へ書き換えて読む
+        // Rewrite a building save into launching with only the table-valid payload, then load it
+        private static IBlock LoadLaunchingSave(double remainingSeconds, string expectedWarning)
         {
             var save = RocketLaunchPadSaveTestUtil.CreateSavedWorld(RocketLaunchPadPhase.Building);
             var state = RocketLaunchPadSaveTestUtil.State(save);
             state["phase"] = (int)RocketLaunchPadPhase.Launching;
-            state["remainingSeconds"] = seconds;
-            // 建造中の積荷表どおりの積荷を残し、上昇中なので資材だけ空にする
-            // Keep the table-valid payload from building and empty only the materials, as during ascent
+            state["remainingSeconds"] = remainingSeconds;
             state["cargoMaterials"] = new JArray();
-            LogAssert.Expect(LogType.Warning, new Regex("残り時間が0以下のため1tick"));
+            if (expectedWarning != null) LogAssert.Expect(LogType.Warning, new Regex(expectedWarning));
             var loaded = RocketLaunchPadSaveTestUtil.Load(save);
             Assert.AreEqual(RocketLaunchPadPhase.Launching, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
-            Assert.AreEqual(GameUpdater.SecondsPerTick, RocketLaunchPadSaveTestUtil.Capture(loaded).RemainingSeconds);
-            GameUpdater.RunFrames(1);
-            Assert.AreEqual(RocketLaunchPadPhase.Idle, RocketLaunchPadTestUtil.ReadState(loaded.GetComponent<RocketLaunchPadProcessorComponent>()).Phase);
+            return loaded;
         }
 
         [TestCase(true)]

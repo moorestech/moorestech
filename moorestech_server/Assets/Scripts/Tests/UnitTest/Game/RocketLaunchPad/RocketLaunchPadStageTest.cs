@@ -38,10 +38,12 @@ namespace Tests.UnitTest.Game.RocketLaunchPad
         }
 
         [Test]
-        public void 残りゼロの進行段階は作れない()
+        public void 残りゼロの建造段階は作れず打ち上げ中の残りゼロは到着待ちとして作れる()
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new BuildingStage(CreateCargo(), 0));
-            Assert.Throws<ArgumentOutOfRangeException>(() => new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 0));
+            // 打ち上げ中の残り0は上昇し終えた到着待ち（宇宙エレベーター昇降機の頂上待ちと同じ）
+            // Zero remaining while launching is the post-ascent arrival wait (as the climber waits at the top)
+            Assert.AreEqual(0u, new LaunchingStage(ServerContext.ItemStackFactory.Create(ForUnitTestItemId.SatellitePayloadId, 1), 0).RemainingTicks);
         }
 
         [Test]
