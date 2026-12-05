@@ -16,7 +16,7 @@ using MessagePack;
 using UniRx;
 namespace Game.Block.Blocks.TrainRail.ContainerComponents
 {
-    public class TrainPlatformFluidContainerComponent : IUpdatableBlockComponent, IFluidInventory, IBlockSaveState, IBlockStateObservable
+    public class TrainPlatformFluidContainerComponent : IUpdatableBlockComponent, IFluidInventory, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
         private readonly Subject<Unit> _onChangeBlockState = new();

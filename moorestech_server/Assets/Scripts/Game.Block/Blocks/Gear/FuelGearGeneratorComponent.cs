@@ -11,7 +11,7 @@ using Game.Context;
 
 namespace Game.Block.Blocks.Gear
 {
-    public class FuelGearGeneratorComponent : GearEnergyTransformer, IGearGenerator, IBlockSaveState, IBlockStateObservable
+    public class FuelGearGeneratorComponent : GearEnergyTransformer, IGearGenerator, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public string SaveKey => "fuelGearGenerator";
 

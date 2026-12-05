@@ -19,7 +19,7 @@ namespace Game.Block.Blocks.GearToElectric
     ///     Converter turning gear energy into electric power, holding a one-tick internal battery of maxGeneratedPower at the tick boundary.
     ///     It charges only the deficit on the gear tick, declares the remainder as available supply on the next electric tick, and discharges by utilization after the statistics settle.
     /// </summary>
-    public class GearToElectricGeneratorComponent : GearEnergyTransformer, IGear, IElectricGenerator, IElectricTickPostHandler, IUpdatableBlockComponent, IBlockStateDetail, IBlockSaveState, IBlockStateObservable
+    public class GearToElectricGeneratorComponent : GearEnergyTransformer, IGear, IElectricGenerator, IElectricTickPostHandler, IUpdatableBlockComponent, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public int TeethCount => _param.TeethCount;
         public string SaveKey => "gearToElectricGenerator";

@@ -5,14 +5,14 @@ using UnityEngine;
 
 namespace Server.Event.EventReceive
 {
-    // 画面を開いているプレイヤーにだけ送るブロック状態を、tick末尾まで溜める。宛先は送る時点の購読者で決める
-    // Holds, until the tick end, the block states that go only to players who have the block's screen open; recipients are the subscribers at send time
+    // 通知ごとの画面用全項目をtick末尾まで溜め、その時点の購読者へ送る
+    // Holds all screen items from each notice until tick end, then sends them to the current subscribers
     internal sealed class OpenScreenBlockStateQueue
     {
         private readonly IInventorySubscriptionStore _inventorySubscriptionStore;
 
-        // 開いている間の変化(発生順)と、開いた時点の現在値の要求
-        // Changes while open (in order of occurrence) and requests for the current value at open time
+        // 開いている間の通知（発生順）と、画面を開いたときの現在値の要求
+        // Notices while open (in order of occurrence) and requests for the current value on opening
         private readonly List<(Vector3Int pos, byte[] payload)> _pendingChanges = new();
         private readonly List<(int playerId, Vector3Int pos)> _pendingCurrentValueRequests = new();
         private readonly Dictionary<int, List<(Vector3Int pos, byte[] payload)>> _statesByPlayer = new();
@@ -41,14 +41,14 @@ namespace Server.Event.EventReceive
             _pendingCurrentValueRequests.RemoveAll(request => request.pos == pos);
         }
 
-        // tick末尾に、プレイヤーごとの束にして送る。変化を先に、開いた時点の現在値(tick末尾の最新)を後に並べる
-        // At the tick end, sends one bundle per player: changes first, then the open-time current values (the newest at the tick end)
+        // 通知時の状態を先に、画面を開いた際に要求された最新値を後に送る
+        // Send the states from notices first, then the latest values requested on opening
         public void Flush(EventProtocolProvider eventProtocolProvider, string eventTag)
         {
             if (_pendingChanges.Count == 0 && _pendingCurrentValueRequests.Count == 0) return;
 
-            // 変わった時点でなく、送る今の時点で購読している人へ送る(変わった後に閉じた人へは送らない)
-            // Recipients are those subscribed now at send time, not at change time (nothing goes to a player who closed after the change)
+            // 通知の後に閉じた人へは送らない
+            // Exclude anyone who closed after the notice but before delivery
             foreach (var (pos, payload) in _pendingChanges)
             {
                 foreach (var playerId in SubscribersOf(pos)) StatesOf(playerId).Add((pos, payload));
@@ -99,6 +99,7 @@ namespace Server.Event.EventReceive
                 BlockStateBundleWriter.CollectAll(state, _allItems);
                 BlockStateBundleWriter.SplitByDelivery(_allItems, state, _everyoneItems, _openScreenItems);
                 // silent-ok: 画面用の項目を持たないブロック(チェスト等)は開いても送るものが無い / OpenScreenBlockStateDeliveryTest
+                // Blocks without screen items (such as chests) have nothing to send on opening
                 if (_openScreenItems.Count == 0) return;
                 StatesOf(playerId).Add((pos, BlockStateBundleWriter.SerializeState(_openScreenItems, pos, BlockStateMessageKind.OpenScreen)));
             }

@@ -5,7 +5,6 @@ using Game.Block.Interface;
 using Game.Block.Interface.Extension;
 using Game.Block.Interface.Component;
 using Game.Block.Interface.Component.ConnectJudge;
-using Game.Block.Interface.State;
 using UnityEngine;
 
 namespace Game.World.Interface.DataStore
@@ -14,7 +13,7 @@ namespace Game.World.Interface.DataStore
     {
         public IReadOnlyDictionary<BlockInstanceId, WorldBlockData> BlockMasterDictionary { get; }
         
-        public IObservable<(BlockState state, WorldBlockData blockData)> OnBlockStateChange { get; }
+        public IObservable<(WorldBlockData blockData, IBlockStateObservable source)> OnBlockStateChange { get; }
         
         public bool TryAddBlock(BlockId blockId, Vector3Int position, BlockDirection direction, BlockCreateParam[] createParams, out IBlock block);
         public bool RemoveBlock(Vector3Int pos, BlockRemoveReason reason);

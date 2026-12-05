@@ -1,4 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using Game.Block.Blocks;
+using Game.Block.Interface;
+using Game.Block.Interface.Component;
 using Game.Context;
 using Game.World;
 using MessagePack;
@@ -54,6 +59,29 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
                 foreach (var detail in state.CurrentStateDetail) merged[detail.Key] = detail.Value;
             }
             return merged;
+        }
+
+        // 実ブロックの詳細生成に計器を差し込み、プロダクションの公開面は変えない
+        // Probe real block state builds without adding a production test hook
+        internal static StateBuildCounter InstallBuildCounter(IBlock block)
+        {
+            var counter = new StateBuildCounter();
+            var details = typeof(BlockSystem).GetField("_blockStateDetails", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((List<IBlockStateDetail>)details.GetValue(block)).Add(counter);
+            return counter;
+        }
+
+        internal sealed class StateBuildCounter : IBlockStateDetail
+        {
+            public int Count { get; private set; }
+            public bool IsDestroy { get; private set; }
+            public void Destroy() => IsDestroy = true;
+
+            public BlockStateDetail[] GetBlockStateDetails()
+            {
+                Count++;
+                return Array.Empty<BlockStateDetail>();
+            }
         }
     }
 

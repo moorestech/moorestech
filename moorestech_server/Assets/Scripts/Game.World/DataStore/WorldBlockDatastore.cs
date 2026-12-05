@@ -4,7 +4,6 @@ using Core.Master;
 using Game.Block.Interface;
 using Game.Block.Interface.Component;
 using Game.Block.Interface.Extension;
-using Game.Block.Interface.State;
 using Game.Context;
 using Game.World.Interface.DataStore;
 using UniRx;
@@ -16,8 +15,8 @@ namespace Game.World.DataStore
     {
         public IReadOnlyDictionary<BlockInstanceId, WorldBlockData> BlockMasterDictionary => _blockMasterDictionary;
         private readonly Dictionary<BlockInstanceId, WorldBlockData> _blockMasterDictionary = new(); //ブロックのEntityIdとブロックの紐づけ
-        public IObservable<(BlockState state, WorldBlockData blockData)> OnBlockStateChange => _onBlockStateChange;
-        private readonly Subject<(BlockState state, WorldBlockData blockData)> _onBlockStateChange = new();
+        public IObservable<(WorldBlockData blockData, IBlockStateObservable source)> OnBlockStateChange => _onBlockStateChange;
+        private readonly Subject<(WorldBlockData blockData, IBlockStateObservable source)> _onBlockStateChange = new();
         
         private readonly Dictionary<IBlockComponent, IBlock> _blockComponentDictionary = new(); //コンポーネントとブロックの紐づけ
         private readonly Dictionary<Vector3Int, BlockInstanceId> _coordinateDictionary = new();
@@ -117,7 +116,7 @@ namespace Game.World.DataStore
             _originCoordinateDictionary.Add(pos, block.BlockInstanceId);
             ((WorldBlockUpdateEvent)ServerContext.WorldBlockUpdateEvent).OnBlockPlaceEventInvoke(pos, data);
             
-            block.BlockStateChange.Subscribe(state => { _onBlockStateChange.OnNext((state, data)); });
+            block.BlockStateChange.Subscribe(source => _onBlockStateChange.OnNext((data, source)));
             foreach (var component in block.ComponentManager.GetComponents<IBlockComponent>())
                 _blockComponentDictionary.Add(component, block);
 

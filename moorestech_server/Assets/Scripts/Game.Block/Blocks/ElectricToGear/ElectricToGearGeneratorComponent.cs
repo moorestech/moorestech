@@ -19,7 +19,7 @@ namespace Game.Block.Blocks.ElectricToGear
     ///     Converter turning electric power into gear rotation, holding a one-tick battery of the selected mode's requiredPower.
     ///     It charges on the electric tick, outputs the rated RPM and torque only when fully charged, and empties the battery on the output tick (pulsing under power shortage).
     /// </summary>
-    public class ElectricToGearGeneratorComponent : GearEnergyTransformer, IGearGenerator, IElectricConsumer, IElectricTickPostHandler, IBlockStateDetail, IBlockSaveState, IBlockStateObservable
+    public class ElectricToGearGeneratorComponent : GearEnergyTransformer, IGearGenerator, IElectricConsumer, IElectricTickPostHandler, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         private const float FullChargeToleranceRate = 1e-4f;
 

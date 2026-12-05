@@ -5,7 +5,7 @@ using UniRx;
 
 namespace Game.Block.Blocks.TrainRail
 {
-    public class TrainPlatformTransferComponent : IBlockSaveState, IBlockStateObservable
+    public class TrainPlatformTransferComponent : IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public bool IsDestroy { get; private set; }
         public string SaveKey { get; } = typeof(TrainPlatformTransferComponent).FullName;

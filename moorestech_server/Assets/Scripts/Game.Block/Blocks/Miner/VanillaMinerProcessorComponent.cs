@@ -26,7 +26,7 @@ using Game.Block.Interface.Component.ConnectJudge;
 
 namespace Game.Block.Blocks.Miner
 {
-    public class VanillaMinerProcessorComponent : IOpenableBlockInventoryComponent, IBlockSaveState, IBlockStateObservable, IUpdatableBlockComponent
+    public class VanillaMinerProcessorComponent : IOpenableBlockInventoryComponent, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail, IUpdatableBlockComponent
     {
         public bool IsDestroy { get; private set; }
         public float RequestEnergy => _baseRequestEnergy * (_currentState == VanillaMinerState.Mining ? 1f : _idlePowerRate);

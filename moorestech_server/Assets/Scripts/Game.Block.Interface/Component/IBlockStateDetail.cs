@@ -1,5 +1,11 @@
 namespace Game.Block.Interface.Component
 {
+    // 返す項目は常に画面専用で、全員向け項目の変更は別途通知される
+    // Every reported item is open-screen-only, and changes to broadcast items are notified separately
+    public interface IOpenScreenOnlyBlockStateDetail : IBlockStateDetail
+    {
+    }
+
     public interface IBlockStateDetail : IBlockComponent 
     {
         /// <summary>

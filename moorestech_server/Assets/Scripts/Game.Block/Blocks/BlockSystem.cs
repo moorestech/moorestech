@@ -22,8 +22,8 @@ namespace Game.Block.Blocks
         public IBlockComponentManager ComponentManager => _blockComponentManager;
         private readonly BlockComponentManager _blockComponentManager = new();
         public BlockPositionInfo BlockPositionInfo { get; }
-        public IObservable<BlockState> BlockStateChange => _onBlockStateChange;
-        private readonly Subject<BlockState> _onBlockStateChange = new();
+        public IObservable<IBlockStateObservable> BlockStateChange => _onBlockStateChange;
+        private readonly Subject<IBlockStateObservable> _onBlockStateChange = new();
         private readonly List<IUpdatableBlockComponent> _updatableComponents;
         private readonly List<IBlockStateDetail> _blockStateDetails;
 
@@ -42,16 +42,16 @@ namespace Game.Block.Blocks
             _blockComponentManager = new BlockComponentManager();
             _blockComponentManager.AddComponents(blockComponents);
             
-            // 各コンポーネントのステートの変化を検知
-            foreach (var blockState in _blockComponentManager.GetComponents<IBlockStateObservable>())
-            {
-                blockState.OnChangeBlockState.Subscribe(_ => { _onBlockStateChange.OnNext(GetBlockState()); });
-            }
-            
-            // NOTE 他の場所からコンポーネントを追加するようになったら、このリストに追加するようにする
             _updatableComponents = _blockComponentManager.GetComponents<IUpdatableBlockComponent>();
             _blockStateDetails = _blockComponentManager.GetComponents<IBlockStateDetail>();
-            
+
+            // スナップショットを作らず、変化を通知した部品を渡す
+            // Relay the component that reported the change without taking a snapshot
+            foreach (var source in _blockComponentManager.GetComponents<IBlockStateObservable>())
+            {
+                source.OnChangeBlockState.Subscribe(_ => _onBlockStateChange.OnNext(source));
+            }
+
             OneBlockUpdateMarker = CreateUpdateMarker(BlockMasterElement);
         }
         

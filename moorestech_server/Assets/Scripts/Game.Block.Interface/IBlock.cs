@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Core.Master;
+using Game.Block.Interface.Component;
 using Game.Block.Interface.State;
 using Mooresmaster.Model.BlocksModule;
 
@@ -15,12 +16,9 @@ namespace Game.Block.Interface
         public IBlockComponentManager ComponentManager { get; }
         public BlockPositionInfo BlockPositionInfo { get; }
         
-        /// <summary>
-        ///     ブロックで何らかのステートが変化したときに呼び出されます
-        ///     例えば、動いている機械が止まったなど
-        ///     クライアント側で稼働アニメーションや稼働音を実行するときに使用します
-        /// </summary>
-        public IObservable<BlockState> BlockStateChange { get; }
+        // 発火元を同期通知し、必要な購読者だけがその場で状態を取得する
+        // Signals the source synchronously so interested subscribers can capture the state at that moment
+        public IObservable<IBlockStateObservable> BlockStateChange { get; }
         
         public BlockState GetBlockState();
 

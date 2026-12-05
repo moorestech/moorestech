@@ -38,7 +38,7 @@ namespace Tests.CombinedTest.Core.Miner
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var (miner, processor) = PlacePoweredMiner();
             var publishedDetails = new List<CommonMachineBlockStateDetail>();
-            using var subscription = miner.BlockStateChange.Subscribe(state => publishedDetails.Add(ReadCommonDetail(state)));
+            using var subscription = miner.BlockStateChange.Subscribe(_ => publishedDetails.Add(ReadCommonDetail(miner.GetBlockState())));
 
             // 採掘⇄待機の両遷移tickを踏む
             // Exercise both mining/idle transition ticks
@@ -64,7 +64,7 @@ namespace Tests.CombinedTest.Core.Miner
             new MoorestechServerDIContainerGenerator().Create(new MoorestechServerDIContainerOptions(TestModDirectory.ForUnitTestModDirectory));
             var (miner, processor) = PlacePoweredGearMiner();
             var publishedDetails = new List<CommonMachineBlockStateDetail>();
-            using var subscription = miner.BlockStateChange.Subscribe(state => publishedDetails.Add(ReadCommonDetail(state)));
+            using var subscription = miner.BlockStateChange.Subscribe(_ => publishedDetails.Add(ReadCommonDetail(miner.GetBlockState())));
 
             // 電気版と同じく両向きの遷移tickを踏ませる（登録順 gearMiner→processor の経路も対象に入れる）
             // Walk the same both-direction transitions as the electric version, exercising the gearMiner-then-processor registration order
@@ -107,7 +107,7 @@ namespace Tests.CombinedTest.Core.Miner
             GameUpdater.RunFrames(3);
 
             var published = new List<CommonMachineBlockStateDetail>();
-            using var subscription = miner.BlockStateChange.Subscribe(state => published.Add(ReadCommonDetail(state)));
+            using var subscription = miner.BlockStateChange.Subscribe(_ => published.Add(ReadCommonDetail(miner.GetBlockState())));
             FillOutputSlots(processor);
             GameUpdater.RunFrames(3);
 

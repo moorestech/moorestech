@@ -21,7 +21,7 @@ namespace Game.Block.Blocks.Machine
     /// 機械用の流体インベントリコンポーネント
     /// パイプとの接続をサポートし、流体の入出力を管理する
     /// </summary>
-    public class VanillaMachineFluidInventoryComponent : IFluidInventory, IUpdatableBlockComponent, IBlockStateObservable
+    public class VanillaMachineFluidInventoryComponent : IFluidInventory, IUpdatableBlockComponent, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         private readonly VanillaMachineInputInventory _inputInventory;
         private readonly VanillaMachineOutputInventory _outputInventory;

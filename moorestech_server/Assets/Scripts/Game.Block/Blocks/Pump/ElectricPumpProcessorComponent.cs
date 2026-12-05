@@ -17,7 +17,7 @@ namespace Game.Block.Blocks.Pump
     ///     供給電力で流体を生成し、その電力・要求電力・稼働ラベルを同一のラッチ値から配信する（ADR 0010/0051）
     ///     Generates fluid from the supplied power and publishes that power, the request and the state label from one latched value (ADR 0010/0051)
     /// </summary>
-    public class ElectricPumpProcessorComponent : IUpdatableBlockComponent, IBlockStateObservable, IBlockStateDetail
+    public class ElectricPumpProcessorComponent : IUpdatableBlockComponent, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
 
