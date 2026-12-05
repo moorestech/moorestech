@@ -8,7 +8,7 @@ namespace Game.Block.Blocks.CleanRoom.Machine
 {
     // 部屋から押し込まれた稼働可否を保持し、変化したときだけブロック状態として通知する
     // Holds the operability pushed by the room and notifies a block state change only when it changes
-    public class CleanRoomOperabilityStateComponent : IBlockStateObservable
+    public class CleanRoomOperabilityStateComponent : IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
         private readonly Subject<Unit> _onChangeBlockState = new();

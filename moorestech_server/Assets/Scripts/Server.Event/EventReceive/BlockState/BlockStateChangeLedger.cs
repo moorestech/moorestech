@@ -18,11 +18,7 @@ namespace Server.Event.EventReceive
         {
             changed.Clear();
             var current = state.CurrentStateDetails;
-            if (!_lastDetails.TryGetValue(pos, out var last))
-            {
-                last = new Dictionary<string, byte[]>(current.Count);
-                _lastDetails[pos] = last;
-            }
+            var last = GetOrCreate(pos, current.Count);
 
             foreach (var detail in current)
             {
@@ -34,16 +30,32 @@ namespace Server.Event.EventReceive
             ReportMissingKeys(pos, current, last);
         }
 
-        // 全項目を「送った」として覚える(初回取得への返答用)
-        // Remembers every item as sent (for the reply to the initial pull)
-        public void Remember(Vector3Int pos, BlockState state)
+        // 初期pullで実際に送る項目だけを覚える
+        // Remember only items sent in the initial pull
+        public void RememberSent(Vector3Int pos, List<KeyValuePair<string, byte[]>> items)
         {
-            _lastDetails[pos] = new Dictionary<string, byte[]>(state.CurrentStateDetails);
+            if (items.Count == 0) return;
+            var last = GetOrCreate(pos, items.Count);
+            foreach (var item in items) last[item.Key] = item.Value;
+        }
+
+        public void ForgetItems(Vector3Int pos, List<KeyValuePair<string, byte[]>> items)
+        {
+            if (!_lastDetails.TryGetValue(pos, out var last)) return;
+            foreach (var item in items) last.Remove(item.Key);
         }
 
         public void Forget(Vector3Int pos)
         {
             _lastDetails.Remove(pos);
+        }
+
+        private Dictionary<string, byte[]> GetOrCreate(Vector3Int pos, int capacity)
+        {
+            if (_lastDetails.TryGetValue(pos, out var last)) return last;
+            last = new Dictionary<string, byte[]>(capacity);
+            _lastDetails[pos] = last;
+            return last;
         }
 
         // 前回あった項目が今回無いのは、ブロックの項目の集合が寿命中に変わった印。通信では「消えた」を表せないので開発者へ知らせる

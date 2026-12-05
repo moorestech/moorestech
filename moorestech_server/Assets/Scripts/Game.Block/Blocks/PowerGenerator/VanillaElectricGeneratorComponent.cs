@@ -22,7 +22,7 @@ using UniRx;
 
 namespace Game.Block.Blocks.PowerGenerator
 {
-    public class VanillaElectricGeneratorComponent : IElectricGenerator, IOpenableBlockInventoryComponent, IBlockSaveState, IUpdatableBlockComponent, IFluidInventory, IBlockStateObservable
+    public class VanillaElectricGeneratorComponent : IElectricGenerator, IOpenableBlockInventoryComponent, IBlockSaveState, IUpdatableBlockComponent, IFluidInventory, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         private readonly ElectricPower _infinityPower;
         private readonly bool _isInfinityPower;

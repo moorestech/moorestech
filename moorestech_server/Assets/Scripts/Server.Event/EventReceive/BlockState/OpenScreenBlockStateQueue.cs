@@ -43,7 +43,7 @@ namespace Server.Event.EventReceive
 
         // tick末尾に、プレイヤーごとの束にして送る。変化を先に、開いた時点の現在値(tick末尾の最新)を後に並べる
         // At the tick end, sends one bundle per player: changes first, then the open-time current values (the newest at the tick end)
-        public void Flush(EventProtocolProvider eventProtocolProvider, string eventTag)
+        public void Flush(EventProtocolProvider eventProtocolProvider, string eventTag, BlockStateChangeLedger ledger)
         {
             if (_pendingChanges.Count == 0 && _pendingCurrentValueRequests.Count == 0) return;
 
@@ -101,6 +101,10 @@ namespace Server.Event.EventReceive
                 // silent-ok: 画面用の項目を持たないブロック(チェスト等)は開いても送るものが無い / OpenScreenBlockStateDeliveryTest
                 if (_openScreenItems.Count == 0) return;
                 StatesOf(playerId).Add((pos, BlockStateBundleWriter.SerializeState(_openScreenItems, pos, BlockStateMessageKind.OpenScreen)));
+
+                // 画面用だけ古い基準を捨て、元の値への遷移も次の通知で送る
+                // Drop only the screen baseline so a subsequent return to the old value is sent
+                ledger.ForgetItems(pos, _openScreenItems);
             }
 
             #endregion

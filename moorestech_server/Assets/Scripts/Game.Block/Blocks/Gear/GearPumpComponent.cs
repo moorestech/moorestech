@@ -13,7 +13,7 @@ namespace Game.Block.Blocks.Gear
     ///     供給トルクで流体を生成し、汲み上げ中流体を配信する。電力を持たないためCommonMachineのdetailは持たない
     ///     Generates fluid from the supplied gear power and publishes the pumping fluids; it has no power, hence no CommonMachine detail
     /// </summary>
-    public class GearPumpComponent : IUpdatableBlockComponent, IBlockStateObservable, IBlockStateDetail
+    public class GearPumpComponent : IUpdatableBlockComponent, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public IObservable<Unit> OnChangeBlockState => _onChangeBlockState;
 

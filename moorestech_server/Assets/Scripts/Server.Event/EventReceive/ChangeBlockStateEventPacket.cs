@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Game.Block.Interface.Component;
 using Game.Block.Interface.State;
 using Game.Context;
 using Game.PlayerInventory.Interface.Subscription;
@@ -39,15 +40,27 @@ namespace Server.Event.EventReceive
 
         public void Load()
         {
-            ServerContext.WorldBlockDatastore.OnBlockStateChange.Subscribe(QueueChangedState);
+            ServerContext.WorldBlockDatastore.OnBlockStateChange.Subscribe(OnBlockStateChange);
             ServerContext.WorldBlockUpdateEvent.OnBlockRemoveEvent.Subscribe(OnBlockRemove);
             ServerContext.WorldBlockUpdateEvent.OnBlockPlaceEvent.Subscribe(OnBlockPlace);
             ServerContext.WorldBlockUpdateEvent.OnTickEndStatesCommitted.Subscribe(_ => BroadcastPendingStates());
         }
 
+        private void OnBlockStateChange((WorldBlockData blockData, IBlockStateObservable source) change)
+        {
+            var pos = change.blockData.BlockPositionInfo.OriginalPos;
+            // silent-ok: 発火元が画面専用で購読者ゼロなら状態生成は不要 / OpenScreenBlockStateAllocationTest
+            // A screen-only source needs no snapshot when nobody is subscribed
+            if (change.source is IOpenScreenOnlyBlockStateDetail && !_inventorySubscriptionStore.HasBlockSubscribers(pos)) return;
+
+            // 通知時点で読み、tick途中の状態と遷移前の値を残す
+            // Capture at notification time to preserve mid-tick states and pre-transition values
+            QueueChangedState((change.blockData.Block.GetBlockState(), change.blockData));
+        }
+
         // 購読経路用。前回から変わった項目だけを、全員向けと画面を開いた人向けに分けて溜める
         // Subscription path: queues only the items changed since the last time, split into broadcast and open-screen deliveries
-        public void QueueChangedState((BlockState state, WorldBlockData blockData) state)
+        internal void QueueChangedState((BlockState state, WorldBlockData blockData) state)
         {
             var pos = state.blockData.BlockPositionInfo.OriginalPos;
             _ledger.TakeChanges(pos, state.state, _changedItems);
@@ -67,7 +80,9 @@ namespace Server.Event.EventReceive
             var pos = state.blockData.BlockPositionInfo.OriginalPos;
             BlockStateBundleWriter.CollectAll(state.state, _changedItems);
             BlockStateBundleWriter.SplitByDelivery(_changedItems, state.state, _everyoneItems, _openScreenItems);
-            _ledger.Remember(pos, state.state);
+            // 応答に含まれない画面用の項目は、差分基準を変えない
+            // Screen-only items absent from the reply do not change their diff baseline
+            _ledger.RememberSent(pos, _everyoneItems);
 
             // 全員向けの項目が1つも無いブロックでも、空の全項目を送る(受け手が「全項目を受け取った」と分かるように)
             // Even a block without any broadcast item sends an empty full state, so the receiver knows it has received one
@@ -91,7 +106,7 @@ namespace Server.Event.EventReceive
                 _pendingStates.Clear();
                 _eventProtocolProvider.AddBroadcastEvent(EventTag, payload);
             }
-            _openScreenQueue.Flush(_eventProtocolProvider, EventTag);
+            _openScreenQueue.Flush(_eventProtocolProvider, EventTag, _ledger);
         }
 
         // ブロック削除時に差分記録と溜めた状態を掃除する。放置すると同座標に再設置された別ブロックへ旧状態が届きうる

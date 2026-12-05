@@ -19,7 +19,7 @@ namespace Game.Block.Blocks.Pump
     /// Holds an inner fluid tank and pushes it to connected pipes each update.
     /// Output-only for external inventories; internal generators enqueue via AddLiquid.
     /// </summary>
-    public class PumpFluidOutputComponent : IFluidInventory, IUpdatableBlockComponent, IBlockSaveState, IBlockStateObservable
+    public class PumpFluidOutputComponent : IFluidInventory, IUpdatableBlockComponent, IBlockSaveState, IBlockStateObservable, IOpenScreenOnlyBlockStateDetail
     {
         public string SaveKey  { get; }  = typeof(PumpFluidOutputComponent).FullName;
 
