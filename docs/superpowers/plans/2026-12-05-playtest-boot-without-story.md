@@ -4,7 +4,7 @@
 
 **Goal:** プレイテストの起動入口でストーリー（スキット）の自動発火を止め、録画が操作できるゲーム画面から始まるようにする。ストーリー自体を確かめるシナリオだけが、ファイル内の宣言行でストーリーを流して起動する。
 
-**Architecture:** 既存のデバッグ設定 `DebugConst.SkitPlaySettingsKey`（true で `SkitFireManager.PlaySkit` が発火しない）を、プレイテスト共通の起動準備 `PlaytestBootLifecycle.PrepareCommonBootSession` で隔離 debug cache へ書く。書く値は起動入口 `PlaytestBoot.PrepareAndEnterPlayMode` / `PrepareWorldAndEnterPlayMode` の新しい引数 `playStory` で決まり、`run-scenario.sh` がシナリオファイルの宣言行 `// playtest-boot: play-story` を PlayMode 起動前に読んで渡す。開幕スキットはゲーム初期化（シナリオ投入より前）で発火するため、実行オプション（`PlaytestRunOptions`）では間に合わない。
+**Architecture:** 既存のデバッグ設定 `DebugConst.SkitPlaySettingsKey`（true で `SkitFireManager.PlaySkit` が発火しない）を、プレイテスト共通の起動準備 `PlaytestBootLifecycle.PrepareCommonBootSession` で隔離 debug cache へ書く。書く値は起動入口 `PlaytestBoot.PrepareAndEnterPlayMode` / `PrepareWorldAndEnterPlayMode` の新しい引数 `playStory` で決まり、`run-scenario.sh` がシナリオファイルの宣言行 `// playtest-boot: play-story` を PlayMode 起動前に読んで渡す。開幕スキットはゲーム初期化（シナリオ投入より前）で発火するため、実行オプション（`PlaytestRunOptions`）では間に合わない。発火には触らず Runner がスキット終了を待ってから録画を始める受け身の案は、途中のチャレンジ達成時・吹き出しのストーリーが残るため、ユーザー裁定「ストーリーを一切流さない」（ADR 0112 の却下案）で退けた。
 
 **Tech Stack:** Unity 6000.3.9f1 / C#（Client.Playtest asmdef, Editor 専用）/ bash（録画プレイテストスキルの scripts）/ NUnit（Client.Tests）
 
@@ -33,8 +33,21 @@
 
 ## 設計検査記録
 
-- 配置検査（spec-architecture-review Phase 1〜2.5）: 未実施
-- Phase 2.6（型閉包・重複・ADR矛盾）: 未実施
+- 配置検査（spec-architecture-review Phase 1〜2.5）: 実施済み / 違反0件・修正0件 / 前例（PlaytestBootLifecycle の隔離 cache 書き込み・fixed-world-environment.sh）どおり。死活表と受け身の案との比較を本文へ追記
+- Phase 2.6（型閉包・重複・ADR矛盾）: 実施済み / 強1・弱1・第3バケツ1 / 強=ADR の宣言対象列挙に uitk-hud.cs が抜け→ADR 側を修正。弱=見える差なし→据え置き（判断記録）。第3バケツ=StandaloneTerrainQaBootstrap の同役割処理を PR 本文の「本PR外のリファクタ提案」へ
+
+## 死活表（計画後にシナリオを書く人・開発者の操作が生きるか）
+
+| 操作 | 計画後 | 根拠 |
+|---|---|---|
+| シナリオの `p.SkipOpeningSkit()`・`p.SkipOpeningSkitUntilLeftStory()`・`PlaytestSkitOps.SkipOpeningSkit` | 消える（意図どおり） | ストーリーが出ないので不要。未マージの他ブランチのシナリオが使っていればコンパイルエラー（run-scenario.sh が exit 2 で理由を出す） |
+| `p.SkipOpeningSkitIfPlaying()`・EditModeInPlayingTest 5 本の `PlaytestSkitOps.SkipOpeningSkitIfPlaying` | 残る | 宣言付きシナリオと `PlaytestBoot` を通らないテストが使う |
+| 宣言なしのシナリオでチャレンジ達成時・吹き出しのストーリーを見る | 出なくなる（ユーザー裁定） | ADR 0112「ストーリーを一切流さない」。宣言行を書けば元どおり |
+| 固定world起動でストーリーを流す | 新たにできる | 常時 true の行を消し、宣言で決めるため |
+| EDC で直接 `PlaytestBoot.PrepareAndEnterPlayMode(dir, true)` を呼ぶ | 第 3 引数が必須になる | 呼ぶ人が bool を明示する。文書は Task 4 で直す |
+| `winunity play`・`exhibition-mode-run.sh` | 引き継ぐ | どちらも run-scenario.sh を通る（`~/bin/winunity` 8 行目） |
+| 開発者の通常の PlayMode・デバッグシートの値 | 変わらない | 書き込みはセッション専用 cache だけ |
+| デバッグシートの SkitPlaySettings の値をプレイテストへ引き継ぐ | 引き継がなくなる | 判断記録参照（宣言で必ず決める） |
 
 ---
 
@@ -455,7 +468,7 @@ Expected: ErrorCount 0 / 全 PASS
 
 各文書で次をする:
 - `references/write-scenario.md`: 雛形の `await p.SkipOpeningSkit();` と直前のコメント（31〜32 行付近）を消す。API 表の `SkipOpeningSkit()` 行（55 行付近）を次に置き換える:
-  `| （起動の宣言）`// playtest-boot: play-story` | プレイテストは開幕・途中・吹き出しのストーリーを流さずに起動する（ADR 0108）。開幕スキットの自動発火を確かめるシナリオだけ、この行を行頭に書く（run-scenario.sh が PlayMode 起動前に読む）。宣言したシナリオで開幕を飛ばすときは `SkipOpeningSkitIfPlaying()` を使う |`
+  `| （起動の宣言）`// playtest-boot: play-story` | プレイテストは開幕・途中・吹き出しのストーリーを流さずに起動する（ADR 0112）。開幕スキットの自動発火を確かめるシナリオだけ、この行を行頭に書く（run-scenario.sh が PlayMode 起動前に読む）。宣言したシナリオで開幕を飛ばすときは `SkipOpeningSkitIfPlaying()` を使う |`
 - `references/run-scenario.md`: 「ランナー内部の流れ」2. boot の記述を `PlaytestBoot.PrepareAndEnterPlayMode(masterDir, noSave:true, playStory)`・`PrepareWorldAndEnterPlayMode(masterDir, worldDir, mapMode, seed, playStory)` にし、`playStory` はシナリオの宣言行 `// playtest-boot: play-story` の有無で決まると 1 文足す。手動 EDC 投入の例に `PrepareAndEnterPlayMode` が出ていれば第 3 引数 `false` を足す
 - `references/place-blocks-via-ui.md` 10 行付近・`references/hotbar-driven-systems.md` 13〜14 行と 115〜117 行（落とし穴 8）: `SkipOpeningSkit()` の行と説明を消す。落とし穴 8 は「プレイテストはストーリーを流さずに起動するので、開幕スキットがホットバー入力を塞ぐことは無い（play-story 宣言のシナリオを除く）」の 1 文にする
 - `docs/playtest-dsl.md` 30 行付近の boot の記述と 104 行付近の「`await p.SkipOpeningSkit()`を…」の段落を、上と同じ内容に直す
@@ -533,19 +546,23 @@ Step 1〜5 の result.json のパス・`story-probe` 行・`frame-0.5s.png` の�
 ### Task 7: PR を作り、セッションを閉じられる状態にする
 
 - [ ] **Step 1:** セッション終了可能状態にすること: pr-createスキルでPRを作成し、masterとのコンフリクトがあればmasterをマージして解消・コンパイル確認のうえpushする（解消の実作業はpr-create経由でopus subagentに委譲される）。全作業がコミット・push済みで、このセッションをそのまま閉じてもPRがマージ可能な状態になっていることを確認して終える。PR の報告ページには Task 5 の `frame-0.5s.png` と宣言なしシナリオの recording.mp4 を載せる（載せ先と手順は `CLAUDE.local.macmini.md`「PR の成果物の載せ先」と `~/hermes-agent/data/services/pr-review/publish/README.md`）。
-- [ ] **Step 2:** PR 作成後、wiki の録画プレイテストの手順（「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」と答えている項目）を直す: `~/brain/bin/wiki-ask "moorestech の録画プレイテストは ADR 0108 でストーリーを流さずに起動するようになった。SetupDebugEnvironment 直後の SkipOpeningSkit() は不要になり API は削除。開幕スキットを確かめるシナリオは行頭に // playtest-boot: play-story を書く（run-scenario.sh が起動前に読む）。PR: <PR URL>。録画プレイテストの手順の答えをこれに合わせて直して"`
+- [ ] **Step 2:** PR 作成後、wiki の録画プレイテストの手順（「`SetupDebugEnvironment` 直後に `SkipOpeningSkit()`」と答えている項目）を直す: `~/brain/bin/wiki-ask "moorestech の録画プレイテストは ADR 0112 でストーリーを流さずに起動するようになった。SetupDebugEnvironment 直後の SkipOpeningSkit() は不要になり API は削除。開幕スキットを確かめるシナリオは行頭に // playtest-boot: play-story を書く（run-scenario.sh が起動前に読む）。PR: <PR URL>。録画プレイテストの手順の答えをこれに合わせて直して"`
 - [ ] **Step 3:** `bd close moorestech-iu70w --reason "<PR URL>"`。PR を出したら `moores-wt rm playtest-auto-skip-opening-skit` で worktree と Editor を畳む（未 push があれば拒否されるので、その場合は push してから）。
 
 ---
 
 ## 判断記録（ADR）
 
-- 設計 ADR: `docs/adr/0108-playtest-runs-boot-with-story-suppressed.md`（ユーザー裁定 2 件: ストーリーを一切流さない／録画なしにも当てる）。裁定台帳: `.decisions/2026-12-05-録画プレイテストはストーリーを一切流さずに起動する.md`
+- 設計 ADR: `docs/adr/0112-playtest-runs-boot-with-story-suppressed.md`（ユーザー裁定 2 件: ストーリーを一切流さない／録画なしにも当てる）。裁定台帳: `.decisions/2026-12-05-録画プレイテストはストーリーを一切流さずに起動する.md`
 - ストーリー可否の書き込みは `PrepareCommonBootSession` に置く。出所: agent前提（隔離 cache への切り替えの直後でないと開発者の debug 設定を書き換えるため。同じ関数が master パスを同じ理由で書いている）
-- 固定world起動の `SkitPlaySettingsKey = true` 固定を消し、共通準備の可否へ一本化する。出所: agent前提（ADR 0108 の決定「シナリオが宣言したときだけ流す」を起動経路によらず同じにするため。固定world起動でも宣言の無いシナリオは今までどおり止まる）
-- 宣言はシナリオファイルの行 `// playtest-boot: play-story` とし、`run-scenario.sh` の新ファイル `boot-code.sh` が読む。出所: agent前提（ADR 0108。run-scenario.sh は 197 行で増やせないため、起動コード片の組み立てを丸ごと移して行数を減らす。前例: 固定world の入力検査を `fixed-world-environment.sh` へ切り出している）
+- 固定world起動の `SkitPlaySettingsKey = true` 固定を消し、共通準備の可否へ一本化する。出所: agent前提（ADR 0112 の決定「シナリオが宣言したときだけ流す」を起動経路によらず同じにするため。固定world起動でも宣言の無いシナリオは今までどおり止まる）
+- 宣言はシナリオファイルの行 `// playtest-boot: play-story` とし、`run-scenario.sh` の新ファイル `boot-code.sh` が読む。出所: agent前提（ADR 0112。run-scenario.sh は 197 行で増やせないため、起動コード片の組み立てを丸ごと移して行数を減らす。前例: 固定world の入力検査を `fixed-world-environment.sh` へ切り出している）
 - `PlaytestRunOptions` には可否を持たせない。出所: agent前提（実測で開幕スキットは録画開始 0.4 秒前には既に Story。オプションはシナリオ投入時に届くので間に合わない）
 - テストは既存の `PlaytestBootLifecycleTest.cs` に足す。出所: agent前提（`Client.Tests/Playtest/` が既に 11 ファイルで、新ファイルを足すとディレクトリ上限をさらに超えるため）
 - `SkipOpeningSkitIfPlaying` は残す。出所: agent前提（宣言行付きの `uitk/stage2/uitk-hud.cs` と EditModeInPlayingTest 5 本〈`GameUiScreenMountTest`・`ProductionPlannerScreenOpenCloseTest`・`Stage2HudGameUiTest`・`Stage3BuildSetGameUiTest`・`Stage4ScreenSetGameUiTest`〉が使う。EditModeInPlayingTest は `PlaytestBoot` を通らないので抑止の対象外のまま）
 - 自動発火スキットの終わりを待つだけの待機も消す。出所: agent前提（抑止後は即座に通る死んだ待機で、読む人に「ストーリーが出る」と誤解させるため）
+- プレイテストではデバッグシートの SkitPlaySettings を引き継がず、宣言の有無で必ず上書きする。出所: agent前提（ADR 0112 は「宣言したシナリオだけ流す」を決めており、開発者ごとの設定で結果が変わると同じシナリオが環境で割れるため。過去の planner-view-recycle で出なかった件もこの引き継ぎが原因の候補〈推測〉）
+- 抑止の経路（`SkitFireManager.PlaySkit` の早期 return）にログは足さない。出所: agent前提（ゲーム本体を変えない範囲。気づく経路は run-scenario.sh の `== boot play mode (play-story: …) ==` の行と、宣言を忘れたシナリオのスキット開始待ちタイムアウトの Error。EDC 直叩きでは呼ぶ人が bool を明示する）
+- Phase 2.6 の弱（`scenario_play_story_literal` を出力用と組み立て用で 2 回呼ぶ・2 入口の `AlreadyPlayingReply` 判定の重複）は据え置く。出所: agent前提（見える差が無く、後者は既存の形）
+- Phase 2.6 の第3バケツ: `moorestech_client/Assets/Scripts/Client.Starter/StandaloneQa/StandaloneTerrainQaBootstrap.cs`（39〜45 行）も「隔離 cache へ切り替えてスキット抑止を書く」同役割の処理。本 PR では触らず、PR 本文の「本PR外のリファクタ提案」節に 1 行で書く
 - unityプレイ録画テストを含める（Task 5）。ランタイム挙動（ゲーム初期化時のスキット発火・録画の冒頭）に触れるため。
