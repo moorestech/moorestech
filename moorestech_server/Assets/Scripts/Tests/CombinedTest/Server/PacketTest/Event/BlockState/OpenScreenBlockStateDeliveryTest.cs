@@ -19,8 +19,8 @@ using UnityEngine;
 
 namespace Tests.CombinedTest.Server.PacketTest.Event
 {
-    // 機械の進捗などの画面用のブロック状態が、その画面を開いているプレイヤーにだけ届くことを確かめる(ADR 0109)
-    // Verifies open-screen block states such as machine progress reach only the players who have that screen open (ADR 0109)
+    // 通知ごとの画面用全項目が、画面を開いているプレイヤーにだけ届くことを確かめる（ADR 0109）
+    // Verifies every notice sends all screen items only to players with that screen open (ADR 0109)
     public class OpenScreenBlockStateDeliveryTest
     {
         private const int OpenPlayerId = 1;
@@ -61,11 +61,12 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             _packetResponse.GetPacketResponse(payload, Tests.Util.PlayerIdentity.BoundPacketContext.Bind(playerId));
         }
 
-        // 全員向けの項目1つ(Wire)と、出し手が画面用と宣言した項目1つ(MachineBlock)を持つ状態
-        // A state with one broadcast item (Wire) and one item its reporter declared open-screen-only (MachineBlock)
+        // 全員向けはWire、画面用はMachineと固定値のCommonを使う
+        // Use Wire for broadcast, and Machine and a fixed Common value for the screen
         private static BlockState State(byte wire, byte machine)
         {
-            return new BlockState(new Dictionary<string, byte[]> { ["Wire"] = new[] { wire }, [MachineKey] = new[] { machine } }, new HashSet<string> { MachineKey });
+            var items = new Dictionary<string, byte[]> { ["Wire"] = new[] { wire }, [MachineKey] = new[] { machine }, [CommonKey] = new byte[] { 9 } };
+            return new BlockState(items, new HashSet<string> { MachineKey, CommonKey });
         }
 
         private static List<BlockStateMessagePack> StatesOf(CapturedEventSink sink)
@@ -107,14 +108,14 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             Assert.IsTrue(states[0].CurrentStateDetail.Keys.All(openScreenOnlyKeys.Contains));
             Assert.AreEqual(0, StatesOf(_other).Count, "other players get nothing");
 
-            // 次のtickに変化が無ければ何も届かない
-            // Nothing arrives on the next tick without a change
+            // 次のtickに通知が無ければ、画面を開いたときの現在値は再送しない
+            // With no notice on the next tick, do not resend the opening snapshot
             EventTestUtil.CommitBlockStates();
             Assert.AreEqual(0, StatesOf(_open).Count);
         }
 
         [Test]
-        public void 開いている間は変わった画面用の項目がその人にだけ届き閉じると届かない()
+        public void 開いている間は同じ画面用の値も通知のたびに届き閉じると届かない()
         {
             // シャフトは画面用の項目を持たないので、開いた時点では何も届かない
             // A shaft has no open-screen item, so nothing arrives at open time
@@ -122,17 +123,52 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             EventTestUtil.CommitBlockStates();
             Assert.AreEqual(0, StatesOf(_open).Count);
 
-            _packet.QueueChangedState((State(1, 5), _blockData));
+            var sameState = State(1, 5);
+            _packet.QueueChangedState((sameState, _blockData));
             EventTestUtil.CommitBlockStates();
             var opened = StatesOf(_open);
             CollectionAssert.AreEqual(new byte[] { 5 }, EventTestUtil.MergeBlockStates(opened, Pos)[MachineKey]);
             Assert.IsTrue(opened.Any(state => state.Kind == BlockStateMessageKind.OpenScreen), "sent as an open-screen state");
             Assert.IsFalse(StatesOf(_other).Any(state => state.CurrentStateDetail.ContainsKey(MachineKey)), "the open-screen item never reaches other players");
 
+            // 同じ値の通知でも、購読者にだけ画面用の状態が届く
+            // An identical notice still sends screen state to the subscriber alone
+            _packet.QueueChangedState((sameState, _blockData));
+            EventTestUtil.CommitBlockStates();
+            var repeated = StatesOf(_open).Single();
+            Assert.AreEqual(BlockStateMessageKind.OpenScreen, repeated.Kind);
+            CollectionAssert.AreEqual(new byte[] { 5 }, repeated.CurrentStateDetail[MachineKey]);
+            Assert.IsEmpty(StatesOf(_other));
+
             SetScreenOpen(OpenPlayerId, Pos, false);
             _packet.QueueChangedState((State(1, 6), _blockData));
             EventTestUtil.CommitBlockStates();
             Assert.IsFalse(StatesOf(_open).Any(state => state.CurrentStateDetail.ContainsKey(MachineKey)), "nothing after the screen closed");
+        }
+
+        [Test]
+        public void 画面用の二項目のうち一項目だけが変わっても両方届く()
+        {
+            SetScreenOpen(OpenPlayerId, Pos, true);
+            EventTestUtil.CommitBlockStates();
+            _packet.QueueChangedState((State(1, 5), _blockData));
+            EventTestUtil.CommitBlockStates();
+            var first = StatesOf(_open).Single(state => state.Kind == BlockStateMessageKind.OpenScreen);
+            CollectionAssert.AreEquivalent(new[] { MachineKey, CommonKey }, first.CurrentStateDetail.Keys);
+            var broadcast = StatesOf(_other).Single();
+            Assert.AreEqual(BlockStateMessageKind.Changed, broadcast.Kind);
+            CollectionAssert.AreEquivalent(new[] { "Wire" }, broadcast.CurrentStateDetail.Keys);
+
+            // Machineだけ変えてもCommonを送り直し、変わらないWireは送らない
+            // Changing only Machine resends Common too, but not the unchanged Wire
+            _packet.QueueChangedState((State(1, 6), _blockData));
+            EventTestUtil.CommitBlockStates();
+            var next = StatesOf(_open).Single();
+            Assert.AreEqual(BlockStateMessageKind.OpenScreen, next.Kind);
+            CollectionAssert.AreEquivalent(new[] { MachineKey, CommonKey }, next.CurrentStateDetail.Keys);
+            CollectionAssert.AreEqual(new byte[] { 6 }, next.CurrentStateDetail[MachineKey]);
+            CollectionAssert.AreEqual(new byte[] { 9 }, next.CurrentStateDetail[CommonKey]);
+            Assert.IsEmpty(StatesOf(_other));
         }
 
         [Test]

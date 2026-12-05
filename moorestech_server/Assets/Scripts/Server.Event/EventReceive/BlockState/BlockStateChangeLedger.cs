@@ -1,48 +1,43 @@
 using System;
 using System.Collections.Generic;
-using Game.Block.Interface.State;
 using UnityEngine;
 
 namespace Server.Event.EventReceive
 {
-    // 座標ごと・項目ごとに、最後に送る対象として見た状態のバイト列を覚え、前回から変わった項目だけを取り出す
-    // Remembers, per position and per item, the bytes last seen for sending, and takes out only the items changed since
+    // 座標ごとに全員向けの前回値を覚え、変わった項目だけを取り出す
+    // Tracks previous broadcast values per position and returns only changed items
     internal sealed class BlockStateChangeLedger
     {
         private readonly Dictionary<Vector3Int, Dictionary<string, byte[]>> _lastDetails = new();
         private readonly List<string> _missingKeys = new();
 
-        // 前回から変わった項目を changed へ入れる(呼び手の使い回しのリスト。変化が無ければ空のまま)。台帳は今回の値で更新する
-        // Fills changed with the items changed since the last call (the caller's reused list; it stays empty when nothing changed) and updates the ledger to the current values
-        public void TakeChanges(Vector3Int pos, BlockState state, List<KeyValuePair<string, byte[]>> changed)
+        // 全員向けの差分を使い回しのリストに入れ、台帳を今回の値で更新する
+        // Put broadcast diffs in the reused list and update the ledger to the current values
+        public void TakeChanges(Vector3Int pos, List<KeyValuePair<string, byte[]>> everyoneItems, List<KeyValuePair<string, byte[]>> changed)
         {
             changed.Clear();
-            var current = state.CurrentStateDetails;
-            var last = GetOrCreate(pos, current.Count);
+            // silent-ok: 全員向けの項目も前回値もなければ、台帳に座標を作る必要がない
+            // A position with no current or previous broadcast items needs no ledger entry
+            if (everyoneItems.Count == 0 && !_lastDetails.ContainsKey(pos)) return;
+            var last = GetOrCreate(pos, everyoneItems.Count);
 
-            foreach (var detail in current)
+            foreach (var detail in everyoneItems)
             {
                 if (last.TryGetValue(detail.Key, out var lastBytes) && detail.Value.AsSpan().SequenceEqual(lastBytes)) continue;
                 last[detail.Key] = detail.Value;
                 changed.Add(detail);
             }
 
-            ReportMissingKeys(pos, current, last);
+            ReportMissingKeys(pos, everyoneItems, last);
         }
 
-        // 初期pullで実際に送る項目だけを覚える
-        // Remember only items sent in the initial pull
-        public void RememberSent(Vector3Int pos, List<KeyValuePair<string, byte[]>> items)
+        // 初期pullで送る全員向けの値を差分の基準にする
+        // Use the broadcast items sent by the initial pull as the diff baseline
+        public void RememberSent(Vector3Int pos, List<KeyValuePair<string, byte[]>> everyoneItems)
         {
-            if (items.Count == 0) return;
-            var last = GetOrCreate(pos, items.Count);
-            foreach (var item in items) last[item.Key] = item.Value;
-        }
-
-        public void ForgetItems(Vector3Int pos, List<KeyValuePair<string, byte[]>> items)
-        {
-            if (!_lastDetails.TryGetValue(pos, out var last)) return;
-            foreach (var item in items) last.Remove(item.Key);
+            if (everyoneItems.Count == 0) return;
+            var last = GetOrCreate(pos, everyoneItems.Count);
+            foreach (var item in everyoneItems) last[item.Key] = item.Value;
         }
 
         public void Forget(Vector3Int pos)
@@ -58,21 +53,34 @@ namespace Server.Event.EventReceive
             return last;
         }
 
-        // 前回あった項目が今回無いのは、ブロックの項目の集合が寿命中に変わった印。通信では「消えた」を表せないので開発者へ知らせる
-        // An item present last time but absent now means the block's item set changed during its life; the wire cannot express a removal, so report it to developers
-        private void ReportMissingKeys(Vector3Int pos, Dictionary<string, byte[]> current, Dictionary<string, byte[]> last)
+        // 全員向けの項目が消えても通信で削除を伝えられないので、開発者へ知らせる
+        // Report missing broadcast items to developers because the wire cannot express a removal
+        private void ReportMissingKeys(Vector3Int pos, List<KeyValuePair<string, byte[]>> everyoneItems, Dictionary<string, byte[]> last)
         {
-            if (last.Count == current.Count) return;
+            if (last.Count == everyoneItems.Count) return;
             _missingKeys.Clear();
             foreach (var key in last.Keys)
             {
-                if (!current.ContainsKey(key)) _missingKeys.Add(key);
+                if (!ContainsKey(everyoneItems, key)) _missingKeys.Add(key);
             }
             foreach (var key in _missingKeys)
             {
                 last.Remove(key);
                 Debug.LogError($"[BlockState] The block at {pos} stopped reporting state item '{key}'. Clients keep the last value because a removed item cannot be sent.");
             }
+
+            #region Internal
+
+            static bool ContainsKey(List<KeyValuePair<string, byte[]>> items, string key)
+            {
+                foreach (var item in items)
+                {
+                    if (item.Key == key) return true;
+                }
+                return false;
+            }
+
+            #endregion
         }
     }
 }

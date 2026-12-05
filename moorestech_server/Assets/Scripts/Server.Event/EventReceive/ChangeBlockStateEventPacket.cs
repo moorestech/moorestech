@@ -9,8 +9,8 @@ using UnityEngine;
 
 namespace Server.Event.EventReceive
 {
-    // tick内の状態変化を発生順に溜め、tick末尾に束ねて送信。束に載せるのは前回から変わった項目だけ
-    // Queues block state changes in the order they happen and broadcasts them as one bundled event at tick end (ADR 0091); only the items changed since the last send are carried (ADR 0109)
+    // tick内の状態通知を発生順に束ねる。全員向けは差分、画面用は通知ごとに全項目を載せる（ADR 0109）
+    // Bundles state notices in tick order. Broadcasts carry diffs, while screen updates carry all screen items per notice (ADR 0109)
     public class ChangeBlockStateEventPacket : IBootInitializable
     {
         public const string EventTag = "va:event:blockStatesTickBundle";
@@ -18,9 +18,10 @@ namespace Server.Event.EventReceive
         private readonly EventProtocolProvider _eventProtocolProvider;
         private readonly BlockStateChangeLedger _ledger = new();
 
-        // 変わった項目の受け皿。毎回の確保を避けるため使い回す
-        // Receives the changed items; reused so no call allocates it
+        // 全員向けの差分と、振り分け前の全項目の受け皿を使い回す
+        // Reuse the buffers for broadcast diffs and for all items before splitting
         private readonly List<KeyValuePair<string, byte[]>> _changedItems = new();
+        private readonly List<KeyValuePair<string, byte[]>> _allItems = new();
 
         // tick末尾の送信まで溜める状態変化。同じ座標の途中の状態も発生順に残す
         // State changes held until the tick-end broadcast; intermediate states of a position are kept in order
@@ -58,17 +59,18 @@ namespace Server.Event.EventReceive
             QueueChangedState((change.blockData.Block.GetBlockState(), change.blockData));
         }
 
-        // 購読経路用。前回から変わった項目だけを、全員向けと画面を開いた人向けに分けて溜める
-        // Subscription path: queues only the items changed since the last time, split into broadcast and open-screen deliveries
+        // 通知を受けたら、全員向けの差分と購読者向けの画面用全項目を溜める
+        // On each notice, queue the broadcast diff and all screen items for subscribers
         internal void QueueChangedState((BlockState state, WorldBlockData blockData) state)
         {
             var pos = state.blockData.BlockPositionInfo.OriginalPos;
-            _ledger.TakeChanges(pos, state.state, _changedItems);
-            if (_changedItems.Count == 0) return;
-            BlockStateBundleWriter.SplitByDelivery(_changedItems, state.state, _everyoneItems, _openScreenItems);
-            if (0 < _everyoneItems.Count) _pendingStates.Add((pos, BlockStateBundleWriter.SerializeState(_everyoneItems, pos, BlockStateMessageKind.Changed)));
+            BlockStateBundleWriter.CollectAll(state.state, _allItems);
+            BlockStateBundleWriter.SplitByDelivery(_allItems, state.state, _everyoneItems, _openScreenItems);
+            _ledger.TakeChanges(pos, _everyoneItems, _changedItems);
+            if (0 < _changedItems.Count) _pendingStates.Add((pos, BlockStateBundleWriter.SerializeState(_changedItems, pos, BlockStateMessageKind.Changed)));
 
-            // silent-ok: 誰も画面を開いていないブロックの画面用の項目は送らない(ADR 0109 の裁定そのもの)。直列化もしない / OpenScreenBlockStateDeliveryTest・OpenScreenBlockStateAllocationTest
+            // silent-ok: 画面用の項目か購読者がいなければ直列化しない / OpenScreenBlockStateDeliveryTest・OpenScreenBlockStateAllocationTest
+            // Skip serialization when there are no screen items or subscribers
             if (_openScreenItems.Count == 0 || !_inventorySubscriptionStore.HasBlockSubscribers(pos)) return;
             _openScreenQueue.QueueChanges(pos, BlockStateBundleWriter.SerializeState(_openScreenItems, pos, BlockStateMessageKind.OpenScreen));
         }
@@ -78,10 +80,10 @@ namespace Server.Event.EventReceive
         public void QueueStateForInitialPull((BlockState state, WorldBlockData blockData) state)
         {
             var pos = state.blockData.BlockPositionInfo.OriginalPos;
-            BlockStateBundleWriter.CollectAll(state.state, _changedItems);
-            BlockStateBundleWriter.SplitByDelivery(_changedItems, state.state, _everyoneItems, _openScreenItems);
-            // 応答に含まれない画面用の項目は、差分基準を変えない
-            // Screen-only items absent from the reply do not change their diff baseline
+            BlockStateBundleWriter.CollectAll(state.state, _allItems);
+            BlockStateBundleWriter.SplitByDelivery(_allItems, state.state, _everyoneItems, _openScreenItems);
+            // 初期pullで送った全員向けの値を次の差分の基準にする
+            // Use the broadcast values sent by the initial pull as the next diff baseline
             _ledger.RememberSent(pos, _everyoneItems);
 
             // 全員向けの項目が1つも無いブロックでも、空の全項目を送る(受け手が「全項目を受け取った」と分かるように)
@@ -106,7 +108,7 @@ namespace Server.Event.EventReceive
                 _pendingStates.Clear();
                 _eventProtocolProvider.AddBroadcastEvent(EventTag, payload);
             }
-            _openScreenQueue.Flush(_eventProtocolProvider, EventTag, _ledger);
+            _openScreenQueue.Flush(_eventProtocolProvider, EventTag);
         }
 
         // ブロック削除時に差分記録と溜めた状態を掃除する。放置すると同座標に再設置された別ブロックへ旧状態が届きうる

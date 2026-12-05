@@ -87,8 +87,9 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             foreach (var stateData in EventTestUtil.ExtractBlockStates(events))
             {
                 if ((Vector3Int)stateData.Position != machine.BlockPositionInfo.OriginalPos) continue;
-                // 束には変わった項目だけが載るので、機械共通の項目が変わった件だけを見る
-                // The bundle carries only changed items, so look only at entries where the common machine item changed
+                // 機械共通の状態は画面用の通知から読む
+                // Read the common machine state from the open-screen updates
+                if (stateData.Kind != BlockStateMessageKind.OpenScreen) continue;
                 var detail = stateData.GetStateDetail<CommonMachineBlockStateDetail>(CommonMachineBlockStateDetail.BlockStateDetailKey);
                 if (detail == null) continue;
                 latestStateData = stateData;

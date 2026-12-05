@@ -60,7 +60,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
 
         [TestCase(false)]
         [TestCase(true)]
-        public void 閉じている間の値を開き直しで受け取った後に元の値が差分で届く(bool mixed)
+        public void 閉じている間の値を開き直しで受け取った後に元の値が通知で届く(bool mixed)
         {
             var screen = Place(mixed).GetComponent<ScreenDetail>();
             SetScreen(true);
@@ -90,7 +90,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
 
         [TestCase(false)]
         [TestCase(true)]
-        public void 初期プルは画面用の項目を送らずその差分基準も更新しない(bool mixed)
+        public void 初期プルに画面用の項目は載らず後続の通知で購読者に届く(bool mixed)
         {
             var screen = Place(mixed).GetComponent<ScreenDetail>();
             SetScreen(true);
@@ -163,7 +163,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
         }
 
         [Test]
-        public void 撤去前の差分と開いた時の送信は同じ座標の新しいブロックに残らない()
+        public void 撤去前の通知と開いた時の送信は同じ座標の新しいブロックに残らない()
         {
             var old = Place(false).GetComponent<ScreenDetail>();
             SetScreen(true);

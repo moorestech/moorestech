@@ -113,6 +113,12 @@ namespace Tests.CombinedTest.Server.PacketTest.Event
             Assert.AreEqual(BlockStateMessageKind.Full, states[0].Kind);
             CollectionAssert.AreEquivalent(new[] { "Wire" }, states[0].CurrentStateDetail.Keys);
 
+            // 初期取得で送ったWireは同じ値のままなら差分に載らない
+            // Wire was sent in the initial pull, so its unchanged value must not be broadcast again
+            _packet.QueueChangedState((State(1, 2), _blockData));
+            EventTestUtil.CommitBlockStates();
+            Assert.IsEmpty(StatesOf(_other));
+
             // 全員向けの項目が無いブロックでも、空の全項目が届く
             // Even a block without broadcast items gets an empty full state
             _packet.QueueStateForInitialPull((new BlockState(new Dictionary<string, byte[]> { [MachineKey] = new byte[] { 1 } }, new HashSet<string> { MachineKey }), _blockData));
