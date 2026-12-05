@@ -5,6 +5,7 @@ using Client.Game.InGame.BeltTransport;
 using Client.Game.InGame.Block;
 using Client.Ui.State.BlockDetail;
 using Client.Ui.State.BlockInventory.Common;
+using Client.Ui.State.BlockInventory.Gear;
 using Client.Ui.State.BlockInventory.Logic.Detail;
 using Client.Ui.State.BlockInventory.Special.Cargo;
 using Client.Ui.State.BlockInventory.Special.Details;
@@ -33,21 +34,22 @@ namespace Client.Ui.State.BlockInventory.Special.Source
         // gearAnomaly is the gear master-mismatch text (null when none); the caller (Model) logs it once while it persists
         // unlockedPayloadItemIds は解放済みの積荷（発射台・拠点の一覧に出す種類を絞る）
         // unlockedPayloadItemIds are the unlocked cargo kinds, narrowing the pad and base lists
-        public static SpecialBlockDetailViewModel Read(BlockGameObject block, BlockNetworkInfoCache networkCache, BeltTransportClientCache beltCache, IReadOnlyCollection<ItemId> unlockedPayloadItemIds, out string gearAnomaly)
+        public static SpecialBlockDetailViewModel Read(BlockGameObject block, BlockNetworkInfoCache networkCache, BeltTransportClientCache beltCache, IReadOnlyCollection<ItemId> unlockedPayloadItemIds, IGearReplicaReader gearReplica, out string gearAnomaly)
         {
-            return Read(block, networkCache, beltCache, unlockedPayloadItemIds, BlockInventoryBodyKind.SectionStack, string.Empty, out gearAnomaly);
+            return Read(block, networkCache, beltCache, unlockedPayloadItemIds, gearReplica, BlockInventoryBodyKind.SectionStack, string.Empty, out gearAnomaly);
         }
 
-        public static SpecialBlockDetailViewModel Read(BlockGameObject block, BlockNetworkInfoCache networkCache, BeltTransportClientCache beltCache, IReadOnlyCollection<ItemId> unlockedPayloadItemIds, BlockInventoryBodyKind body, string screenId, out string gearAnomaly)
+        public static SpecialBlockDetailViewModel Read(BlockGameObject block, BlockNetworkInfoCache networkCache, BeltTransportClientCache beltCache, IReadOnlyCollection<ItemId> unlockedPayloadItemIds, IGearReplicaReader gearReplica, BlockInventoryBodyKind body, string screenId, out string gearAnomaly)
         {
             var param = block.BlockMasterElement.BlockParam;
             UiText unavailable = null;
             if (!BlockNetworkInfoCache.JoinsElectricNetwork(param))
                 MissingFeature(BlockInventoryBodyKind.ElectricPole, LocalizationKeys.Ui.BlockInventory.ScreenRequiresElectricNetwork);
             var gearDetail = ReadGear(out gearAnomaly);
+            var isGearNetworkMember = gearReplica.TryReadNetwork(block.BlockInstanceId, out var gearNetwork);
             return new SpecialBlockDetailViewModel(
                 ReadElectricToGear(), ReadGearToElectric(), gearDetail, BeltThroughputReader.Read(block, beltCache),
-                SpecialNetworkReader.Electric(networkCache.Electric), SpecialNetworkReader.Gear(networkCache.GearNetwork), ReadFilterSplitter(),
+                SpecialNetworkReader.Electric(networkCache.Electric), SpecialNetworkReader.Gear(isGearNetworkMember, gearNetwork), ReadFilterSplitter(),
                 ReadRocketLaunchPad(), ReadSpaceElevator(), unavailable, block.BlockInstanceId);
 
             #region Internal
@@ -91,11 +93,11 @@ namespace Client.Ui.State.BlockInventory.Special.Source
                 anomaly = null;
                 // 歯車駆動の種類は共通の 1 か所で読む
                 // Read gear-drive kind at the shared single place
-                var gear = block.GetStateDetail<GearStateDetail>(GearStateDetail.BlockStateDetailKey);
-                var drive = GearDriveConversion.Read(gear, param);
+                var isGear = gearReplica.TryReadGear(block.BlockInstanceId, out var gear);
+                var drive = GearDriveConversion.Read(isGear, gear, param);
                 switch (drive.Kind)
                 {
-                    // silent-ok: 歯車でないブロックは歯車の状態を持たない / 歯車ブロックで出ないなら録画（R-12）の歯車の段で気づく
+                    // silent-ok: 歯車でないブロックは歯車の複製に居ない / 歯車ブロックで出ないなら録画（R-12）の歯車の段で気づく
                     case GearDriveKind.Electric: return null;
                     case GearDriveKind.Generator: return SpecialStateDetailReader.Generator(gear);
                     case GearDriveKind.Consumer: return SpecialStateDetailReader.Consumer(gear, UiNumberFormat.FromServerFloat(ConsumptionOf(drive).GearConsumption.BaseRpm));

@@ -94,7 +94,7 @@ namespace Tests.CombinedTest.Server.PacketTest.Event.FluidNetworkSync
             var sink = new CapturedEventSink();
             serviceProvider.GetService<EventProtocolProvider>().RegisterPlayer(PlayerId, sink);
             var initial = sink.TakeAll();
-            Assert.AreEqual(4, initial.Count, "initial pushes");
+            Assert.AreEqual(5, initial.Count, "initial pushes");
             Assert.AreEqual(FluidNetworkFullSnapshotEventPacket.EventTag, initial[3].Tag);
             var snapshot = MessagePackSerializer.Deserialize<FluidNetworkFullStateMessagePack>(initial[3].Payload);
             var replica = FluidNetworkReplicaAssembler.Assemble(snapshot.ToFullState());

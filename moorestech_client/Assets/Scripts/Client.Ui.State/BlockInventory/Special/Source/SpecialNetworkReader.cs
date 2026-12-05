@@ -12,8 +12,8 @@ using ServerFilterSplitterOutputSide = Core.Master.Validator.Block.FilterSplitte
 namespace Client.Ui.State.BlockInventory.Special.Source
 {
     /// <summary>
-    /// 集約キャッシュ（電力網・歯車網・フィルタ分配器）を詳細へ写す。未取得（null）は不在のまま（Web ApplyNetworkCaches と同じ）
-    /// Maps the aggregate caches to details; unfetched (null) stays absent (same as Web ApplyNetworkCaches)
+    /// 集約キャッシュ（電力網・フィルタ分配器）と歯車の複製の網の集計を詳細へ写す。未取得（null）・網に属さないは不在のまま（Web ApplyNetworkCaches と同じ）
+    /// Maps the aggregate caches (electric, filter splitter) and the gear replica's network aggregate to details; unfetched (null) or non-member stays absent (same as Web ApplyNetworkCaches)
     /// </summary>
     public static class SpecialNetworkReader
     {
@@ -24,11 +24,11 @@ namespace Client.Ui.State.BlockInventory.Special.Source
             return new ElectricNetworkDetail(UiNumberFormat.FromServerFloat(snapshot.TotalGeneratePower), UiNumberFormat.FromServerFloat(snapshot.TotalRequiredPower), snapshot.ConsumerCount, UiNumberFormat.FromServerFloat(snapshot.PowerRate));
         }
 
-        public static GearNetworkDetail Gear(GetGearNetworkInfoProtocol.GearNetworkInfoSnapshot snapshot)
+        public static GearNetworkDetail Gear(bool isMember, GearNetworkInfo info)
         {
-            // silent-ok: 未取得はポーリングの到着待ち / 届かないままなら録画（R-12）の歯車の段で気づく
-            if (snapshot == null) return null;
-            return new GearNetworkDetail(UiNumberFormat.FromServerFloat(snapshot.TotalGenerateGearPower), UiNumberFormat.FromServerFloat(snapshot.TotalRequiredGearPower), ToStopReasonKind(snapshot.StopReason));
+            // silent-ok: 歯車の複製に居ないブロックは歯車網に属さず、区画を出さない / 歯車ブロックで出ないなら録画の歯車の段で気づく
+            if (!isMember) return null;
+            return new GearNetworkDetail(UiNumberFormat.FromServerFloat(info.TotalGenerateGearPower), UiNumberFormat.FromServerFloat(info.TotalRequiredGearPower), ToStopReasonKind(info.StopReason));
         }
 
         // 側は開いたブロックのマスタから呼び手が決める。方向の番号はサーバーも同じ outputConnects の並びで振る

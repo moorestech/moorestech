@@ -1,5 +1,4 @@
 using Client.Ui.State.BlockDetail.NetworkInfo;
-using Game.Gear.Common;
 using NUnit.Framework;
 using Server.Protocol.PacketResponse;
 
@@ -22,18 +21,6 @@ namespace Client.Tests.Ui.State.BlockDetail
             Assert.IsNull(none);
             var info = new GetElectricNetworkInfoProtocol.ElectricNetworkInfoSnapshot(10f, 5f, 1f, 2);
             Assert.AreEqual(BlockInfoReadResult.Success, source.TryRead(new GetElectricNetworkInfoProtocol.ResponseGetElectricNetworkInfoMessagePack(info), out var member));
-            Assert.AreSame(info, member);
-        }
-
-        [Test]
-        public void GearNonMemberIsFetchedValueTest()
-        {
-            var source = new GearNetworkInfoPollSource();
-
-            Assert.AreEqual(BlockInfoReadResult.Success, source.TryRead(new GetGearNetworkInfoProtocol.ResponseGetGearNetworkInfoMessagePack(null), out var none));
-            Assert.IsNull(none);
-            var info = new GetGearNetworkInfoProtocol.GearNetworkInfoSnapshot(4f, 8f, GearNetworkStopReason.None);
-            Assert.AreEqual(BlockInfoReadResult.Success, source.TryRead(new GetGearNetworkInfoProtocol.ResponseGetGearNetworkInfoMessagePack(info), out var member));
             Assert.AreSame(info, member);
         }
     }

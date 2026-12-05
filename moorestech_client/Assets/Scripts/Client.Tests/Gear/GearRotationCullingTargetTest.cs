@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using System.Reflection;
 using Client.Game.InGame.Block.GearRotation;
-using Game.Block.Interface.State;
 using Game.Gear.Common;
-using MessagePack;
-using Server.Event.EventReceive;
+using Game.Gear.Simulation;
 using Client.Game.InGame.BlockSystem.StateProcessor;
 using NUnit.Framework;
 using UnityEngine;
@@ -71,7 +69,7 @@ namespace Client.Tests.Gear
                     .SetValue(processor, new List<RotationInfo> { rotation });
                 var target = new GearRotationCullingTarget(new[] { processor });
                 Send(60);
-                processor.Rotate(new GearStateDetail(true, 60f, 0f, GearRole.Consumer), 0);
+                processor.Rotate(new GearRotationReading(true, 60f, 0f, GearRole.Consumer), 0);
                 Assert.AreEqual(1f, animator.speed);
 
                 // 停止中も受信し、復帰前に最新RPMを当てる
@@ -93,9 +91,7 @@ namespace Client.Tests.Gear
 
                 void Send(float rpm)
                 {
-                    var detail = new GearStateDetail(true, rpm, 0f, GearRole.Consumer);
-                    var state = new BlockState(new Dictionary<string, byte[]> { [GearStateDetail.BlockStateDetailKey] = MessagePackSerializer.Serialize(detail) });
-                    processor.OnChangeState(new BlockStateMessagePack(state, Vector3Int.zero));
+                    processor.SetGearRotation(new GearRotationReading(true, rpm, 0f, GearRole.Consumer));
                 }
 
                 #endregion

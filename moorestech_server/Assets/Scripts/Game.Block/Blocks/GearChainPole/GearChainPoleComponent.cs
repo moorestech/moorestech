@@ -54,8 +54,7 @@ namespace Game.Block.Blocks.GearChainPole
             SimConsumption = GearSimConsumption.FromMaster(param.GearConsumption);
             BlockInstanceId = blockInstanceId;
             _gearService = new SimpleGearService(this, connectorComponent);
-            _gearService.BlockStateChange.Subscribe(_ => _onChangeBlockState.OnNext(Unit.Default));
-            
+
             _componentStates = componentStates;
             ServerContext.GetService<IGearNetworkDatastore>().AddGear(this);
         }
@@ -152,7 +151,6 @@ namespace Game.Block.Blocks.GearChainPole
             // コネクタはBlockComponentManagerが別コンポーネントとして破棄するため、ここでは破棄しない
             // The connector is destroyed separately by BlockComponentManager, so it must not be destroyed here
             _chainMutation.Clear();
-            _gearService.Destroy();
             _onChangeBlockState.Dispose();
             IsDestroy = true;
         }
@@ -171,22 +169,13 @@ namespace Game.Block.Blocks.GearChainPole
         public Torque CurrentTorque => _gearService.CurrentTorque;
         public bool IsCurrentClockwise => _gearService.IsCurrentClockwise;
 
-        public void NotifyStateChanged()
-        {
-            _gearService.NotifyStateChanged();
-        }
-
         public BlockStateDetail[] GetBlockStateDetails()
         {
             // チェーン接続情報をシリアライズして返す
             // Serialize and return chain connection information
             var stateDetail = new GearChainPoleStateDetail(ConnectionLinePartnerMessagePack.CreateArray(_chainLookup.Targets));
             var bytes = MessagePackSerializer.Serialize(stateDetail);
-            return new[]
-            {
-                new(GearChainPoleStateDetail.BlockStateDetailKey, bytes),
-                _gearService.GetBlockStateDetail(),
-            };
+            return new[] { new BlockStateDetail(GearChainPoleStateDetail.BlockStateDetailKey, bytes) };
         }
 
         public string SaveKey => nameof(GearChainPoleComponent);

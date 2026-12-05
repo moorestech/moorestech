@@ -109,11 +109,12 @@ namespace Tests.CombinedTest.Core.Gear
             Assert.Greater(machineBlock.GetComponent<VanillaMachineProcessorComponent>().CurrentPower, 0f);
             Assert.AreEqual(GearToElectricGenerationState.Generating, ReadDetail().GenerationState);
             Assert.Greater(ReadDetail().GeneratedElectricPower, 0f);
-            var snapshots = new List<GearToElectricGeneratorBlockStateDetail>();
+            var snapshots = new List<(float CurrentRpm, GearToElectricGenerationState GenerationState, float GeneratedElectricPower)>();
             var stopAfterElectricMeasurement = true;
             using var subscription = generatorBlock.GetComponent<IBlockStateObservable>().OnChangeBlockState.Subscribe(_ =>
             {
-                snapshots.Add(ReadDetail());
+                var detail = ReadDetail();
+                snapshots.Add((generator.CurrentRpm.AsPrimitive(), detail.GenerationState, detail.GeneratedElectricPower));
                 if (!stopAfterElectricMeasurement) return;
                 stopAfterElectricMeasurement = false;
                 drive.SetGenerateRpm(0f);
@@ -132,10 +133,9 @@ namespace Tests.CombinedTest.Core.Gear
                 TestContext.WriteLine($"transition RPM={snapshot.CurrentRpm}, state={snapshot.GenerationState}, supply={snapshot.GeneratedElectricPower}");
             Assert.IsFalse(stopAfterElectricMeasurement);
             Assert.Greater(snapshots.First().CurrentRpm, 0f);
-            var stoppedRotation = snapshots.Last();
-            Assert.AreEqual(0f, stoppedRotation.CurrentRpm);
-            Assert.AreEqual(GearToElectricGenerationState.Generating, stoppedRotation.GenerationState);
-            Assert.Greater(stoppedRotation.GeneratedElectricPower, 0f);
+            Assert.AreEqual(0f, generator.CurrentRpm.AsPrimitive());
+            Assert.AreEqual(GearToElectricGenerationState.Generating, ReadDetail().GenerationState);
+            Assert.Greater(ReadDetail().GeneratedElectricPower, 0f);
             snapshots.Clear();
             GameUpdater.UpdateOneTick();
             Assert.IsNotEmpty(snapshots);

@@ -107,10 +107,6 @@ namespace Tests.UnitTest.Game.GearTopology
                 return new Torque(0);
             }
 
-            public void NotifyStateChanged()
-            {
-            }
-
             public List<GearConnect> GetGearConnects()
             {
                 AdjacencyEnumerationCount++;

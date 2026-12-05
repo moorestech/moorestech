@@ -56,7 +56,6 @@ namespace Server.Protocol
             _packetResponseDictionary.Add(BlockStateProtocol.ProtocolTag, new BlockStateProtocol(serviceProvider));
             _packetResponseDictionary.Add(RequestBlockStateProtocol.ProtocolTag, new RequestBlockStateProtocol(serviceProvider));
             _packetResponseDictionary.Add(DebugBlockInfoRequestProtocol.ProtocolTag, new DebugBlockInfoRequestProtocol(serviceProvider));
-            _packetResponseDictionary.Add(GetGearNetworkInfoProtocol.ProtocolTag, new GetGearNetworkInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetElectricNetworkInfoProtocol.ProtocolTag, new GetElectricNetworkInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetCleanRoomInfoProtocol.ProtocolTag, new GetCleanRoomInfoProtocol(serviceProvider));
             _packetResponseDictionary.Add(GetCleanRoomYieldInfoProtocol.ProtocolTag, new GetCleanRoomYieldInfoProtocol(serviceProvider));

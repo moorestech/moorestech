@@ -4,8 +4,8 @@ using UniRx;
 
 namespace Game.Gear.Common
 {
-    // 歯車tickの唯一の入口。溜まった外部入力を網へ書いて需給を計算し、過負荷判定・発電機の毎tick駆動・状態通知を順に行う
-    // Sole entry point of the gear tick: writes accumulated inputs into the graph and settles supply-demand, then overload checks, per-tick generator driving and state notification
+    // 溜まった外部入力を網へ書いて需給を計算し、過負荷判定・発電機の毎tick駆動を順に行う
+    // writes accumulated inputs into the graph and settles supply-demand, then overload checks and per-tick generator driving
     public class GearTickUpdater
     {
         private readonly GearNetworkDatastore _gearNetworkDatastore;
@@ -34,7 +34,6 @@ namespace Game.Gear.Common
             // Check overloads on settled values, then advance generator fuel and output (output changes here ride the next tick's diff)
             _gearNetworkDatastore.TickOverloadChecks();
             _gearNetworkDatastore.ConsumeContinuousGeneratorTicks();
-            _gearNetworkDatastore.NotifySteppedGearStates();
         }
 
         public void PublishTickDiff()

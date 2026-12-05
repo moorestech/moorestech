@@ -1,5 +1,6 @@
 using Client.Game.InGame.BlockSystem.StateProcessor;
 using Game.Gear.Common;
+using Game.Gear.Simulation;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -66,7 +67,7 @@ namespace Client.Tests.Gear
             var info = new TransformRotationInfo(RotationAxis.Z, child, 1f, false, mode);
 
             var before = child.rotation;
-            info.Rotate(new GearStateDetail(isClockwise, 60f, 0f, GearRole.Consumer), 1f / 60f);
+            info.Rotate(new GearRotationReading(isClockwise, 60f, 0f, GearRole.Consumer), 1f / 60f);
             var delta = child.rotation * Quaternion.Inverse(before);
 
             Object.DestroyImmediate(parent.gameObject);
@@ -79,7 +80,7 @@ namespace Client.Tests.Gear
             var info = new TransformRotationInfo(RotationAxis.Z, child, 1f, false, mode);
 
             var before = child.localRotation;
-            info.Rotate(new GearStateDetail(true, 60f, 0f, GearRole.Consumer), 1f / 60f);
+            info.Rotate(new GearRotationReading(true, 60f, 0f, GearRole.Consumer), 1f / 60f);
             var delta = child.localRotation * Quaternion.Inverse(before);
 
             Object.DestroyImmediate(parent.gameObject);

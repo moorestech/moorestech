@@ -20,10 +20,6 @@ namespace Game.Gear.Topology
         public readonly IGearGenerator[] ContinuousGenerators;
         public readonly int[] ContinuousGeneratorNetworkIndices;
 
-        // そのtickに計算し直した網の印。状態通知の対象を決めるのに使う
-        // Marks of the networks recomputed this tick, used to pick the gears to notify
-        public readonly bool[] SteppedNetworks;
-
         public GearServerNetworkBinding(GearSimGraph graph, IGearEnergyTransformer[] gears, GearNetwork[] networks, IGearGenerator[] continuousGenerators, int[] continuousGeneratorNetworkIndices)
         {
             Graph = graph;
@@ -31,7 +27,6 @@ namespace Game.Gear.Topology
             Networks = networks;
             ContinuousGenerators = continuousGenerators;
             ContinuousGeneratorNetworkIndices = continuousGeneratorNetworkIndices;
-            SteppedNetworks = new bool[graph.NetworkCount];
         }
 
         public static GearServerNetworkBinding CreateEmpty()

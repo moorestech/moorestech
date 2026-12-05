@@ -22,7 +22,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
         public void 未取得の集約は不在のまま()
         {
             Assert.IsNull(SpecialNetworkReader.Electric(null));
-            Assert.IsNull(SpecialNetworkReader.Gear(null));
+            Assert.IsNull(SpecialNetworkReader.Gear(false, GearNetworkInfo.CreateEmpty()));
             Assert.IsNull(SpecialNetworkReader.FilterSplitter(null, new[] { ServerFilterSplitterOutputSide.Left }));
         }
 
@@ -35,7 +35,7 @@ namespace Client.Tests.Ui.State.BlockInventory.Special
             Assert.AreEqual(3, electric.ConsumerCount);
             Assert.AreEqual(1d, electric.PowerRate);
 
-            var gear = SpecialNetworkReader.Gear(new GetGearNetworkInfoProtocol.GearNetworkInfoSnapshot(30f, 20f, GearNetworkStopReason.OverRequirePower));
+            var gear = SpecialNetworkReader.Gear(true, new GearNetworkInfo(30f, 20f, 0f, GearNetworkStopReason.OverRequirePower));
             Assert.AreEqual(20d, gear.TotalGenerateGearPower);
             Assert.AreEqual(30d, gear.TotalRequiredGearPower);
             Assert.AreEqual(GearNetworkStopReasonKind.OverRequirePower, gear.StopReason);

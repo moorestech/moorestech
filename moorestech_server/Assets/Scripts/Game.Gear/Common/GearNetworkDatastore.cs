@@ -8,7 +8,6 @@ using Game.Gear.Sync.State;
 using Game.Gear.Tick;
 using Game.Gear.Topology;
 using UniRx;
-using UnityEngine;
 
 namespace Game.Gear.Common
 {
@@ -109,8 +108,7 @@ namespace Game.Gear.Common
         {
             var graph = _binding.Graph;
             var diff = _diffRecorder.TakeTickDiff();
-            if (!GearTickDiffApplier.Apply(graph, diff)) Debug.LogError("[GearNetwork] the server recorded a gear input that its own graph cannot take; the gear diff of this tick is inconsistent.");
-            Array.Copy(graph.NetworkDirty, _binding.SteppedNetworks, graph.NetworkCount);
+            GearTickDiffApplier.Apply(graph, diff);
             GearSimStepper.Step(graph);
             return diff;
         }
@@ -130,18 +128,6 @@ namespace Game.Gear.Common
             var networkIndices = _binding.ContinuousGeneratorNetworkIndices;
             var states = _binding.Graph.NetworkStates;
             for (var i = 0; i < generators.Length; i++) generators[i].ConsumeGeneratorTick(states[networkIndices[i]].NetworkLoadRate);
-        }
-
-        // このtickに計算し直した網の歯車へ、状態変化の通知を促す
-        // Prompts state-change notification on the gears of networks recomputed this tick
-        internal void NotifySteppedGearStates()
-        {
-            var graph = _binding.Graph;
-            for (var n = 0; n < graph.NetworkCount; n++)
-            {
-                if (!_binding.SteppedNetworks[n]) continue;
-                for (var m = graph.NetworkGearStarts[n]; m < graph.NetworkGearStarts[n + 1]; m++) _binding.Gears[graph.NetworkGears[m]].NotifyStateChanged();
-            }
         }
     }
 }

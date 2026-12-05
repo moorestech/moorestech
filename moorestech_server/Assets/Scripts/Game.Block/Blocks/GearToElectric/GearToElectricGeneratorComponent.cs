@@ -23,7 +23,7 @@ namespace Game.Block.Blocks.GearToElectric
     {
         public int TeethCount => _param.TeethCount;
         public string SaveKey => "gearToElectricGenerator";
-        public new IObservable<Unit> OnChangeBlockState { get; }
+        public IObservable<Unit> OnChangeBlockState { get; }
 
         private readonly GearToElectricGeneratorBlockParam _param;
 
@@ -43,9 +43,9 @@ namespace Game.Block.Blocks.GearToElectric
             _batteryRemaining = 0f;
             SetTorqueRequestRate(BatteryCapacity <= 0f ? 0f : 1f);
             _generationTracker = new GearToElectricGenerationTracker((float)param.GearConsumption.MinimumRpm);
-            // 歯車と発電の可視値の変化を共に通知する
-            // Notify changes to both gear and generation values
-            OnChangeBlockState = base.OnChangeBlockState.Merge(_generationTracker.OnGenerationChanged);
+            // 発電の可視値の変化を通知する
+            // Notify changes to the generation values
+            OnChangeBlockState = _generationTracker.OnGenerationChanged;
         }
 
         // セーブ復元用コンストラクタ。残量を0から容量の範囲へクランプして復元する
@@ -141,31 +141,12 @@ namespace Game.Block.Blocks.GearToElectric
             #endregion
         }
 
-        public new BlockStateDetail[] GetBlockStateDetails()
+        public BlockStateDetail[] GetBlockStateDetails()
         {
             BlockException.CheckDestroy(this);
 
-            var baseDetails = base.GetBlockStateDetails();
-            var result = new BlockStateDetail[baseDetails.Length + 1];
-            result[0] = CreateDetail();
-            Array.Copy(baseDetails, 0, result, 1, baseDetails.Length);
-            return result;
-
-            #region Internal
-
-            BlockStateDetail CreateDetail()
-            {
-                var detail = new GearToElectricGeneratorBlockStateDetail(
-                    IsCurrentClockwise,
-                    CurrentRpm,
-                    CurrentTorque,
-                    new ElectricPower(_generationTracker.SuppliedPower),
-                    _generationTracker.State);
-                var serialized = MessagePackSerializer.Serialize(detail);
-                return new BlockStateDetail(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, serialized);
-            }
-
-            #endregion
+            var detail = new GearToElectricGeneratorBlockStateDetail(new ElectricPower(_generationTracker.SuppliedPower), _generationTracker.State);
+            return new[] { new BlockStateDetail(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey, MessagePackSerializer.Serialize(detail)) };
         }
 
         public object GetSaveState()

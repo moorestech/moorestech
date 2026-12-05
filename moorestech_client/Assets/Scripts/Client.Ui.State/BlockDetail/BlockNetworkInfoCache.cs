@@ -18,27 +18,24 @@ namespace Client.Ui.State.BlockDetail
 {
     /// <summary>
     /// 開いているブロックのネット集約情報をキャッシュ
-    /// - electric/gear/cleanRoom: 汎用ポーラー BlockInfoPoller の1秒ポーリング
+    /// - electric/cleanRoom: 汎用ポーラー BlockInfoPoller の1秒ポーリング
     /// - cleanRoomYield: 室内機械だけ、同じ汎用ポーラーの1秒ポーリング
     /// - machineInputStall: 機械だけ、同じ汎用ポーラーの1秒ポーリング
     /// - filter: 開時1回取得
+    /// 歯車網の集計は歯車の複製から読むのでここでは追わない
     /// Caches network aggregates for the open block
-    /// - electric/gear/cleanRoom: 1s polling through the generic BlockInfoPoller
+    /// - electric/cleanRoom: 1s polling through the generic BlockInfoPoller
     /// - cleanRoomYield: interior machines only, 1s polling through the same generic poller
     /// - machineInputStall: machines only, 1s polling through the same generic poller
     /// - filter: fetched once on open
+    /// The gear network aggregate is read from the gear replica and is not tracked here
     /// </summary>
     public class BlockNetworkInfoCache
     {
         // 網に属さない・未取得なら null。通信失敗の間はポーラーが最後に読めた値を保つ
         // Null when not a member or not fetched yet; during a transport failure the poller keeps the last value read
         public GetElectricNetworkInfoProtocol.ElectricNetworkInfoSnapshot Electric => _electricPoller.TryGetSnapshot(out var info) ? info : null;
-        public GetGearNetworkInfoProtocol.GearNetworkInfoSnapshot GearNetwork => _gearPoller.TryGetSnapshot(out var info) ? info : null;
         public FilterSplitterStateProtocol.FilterSplitterStateResponse FilterSplitter { get; private set; }
-
-        // 歯車網を追っているか。Topic の連続サンプリングはこれを読み、判定はここだけで行う
-        // Whether the gear network is tracked; the topic's continuous sampling reads this, so the check lives only here
-        public bool IsTrackingGear { get; private set; }
 
         // 止まった理由を追っているか（機械だけ）。欄を出すかの判定は組み立て側がこれを読む
         // Whether the stall is tracked (machines only); the builder reads this to decide on the section
@@ -54,7 +51,6 @@ namespace Client.Ui.State.BlockDetail
 
         private readonly Subject<Unit> _onUpdated = new();
         private readonly BlockInfoPoller<GetElectricNetworkInfoProtocol.ResponseGetElectricNetworkInfoMessagePack, GetElectricNetworkInfoProtocol.ElectricNetworkInfoSnapshot> _electricPoller = ElectricNetworkInfoPollSource.CreatePoller();
-        private readonly BlockInfoPoller<GetGearNetworkInfoProtocol.ResponseGetGearNetworkInfoMessagePack, GetGearNetworkInfoProtocol.GearNetworkInfoSnapshot> _gearPoller = GearNetworkInfoPollSource.CreatePoller();
         private readonly BlockInfoPoller<GetCleanRoomInfoProtocol.ResponseCleanRoomInfoMessagePack, CleanRoomInfoView> _cleanRoomPoller = CleanRoomInfoPollSource.CreatePoller();
         private readonly BlockInfoPoller<GetCleanRoomYieldInfoProtocol.ResponseCleanRoomYieldInfoMessagePack, CleanRoomYieldView> _cleanRoomYieldPoller = CleanRoomYieldInfoPollSource.CreatePoller();
         private readonly BlockInfoPoller<GetMachineInputStallProtocol.ResponseMachineInputStallMessagePack, MachineInputStallView> _machineInputStallPoller = MachineInputStallPollSource.CreatePoller();
@@ -65,7 +61,6 @@ namespace Client.Ui.State.BlockDetail
             // どのポーラーの取得状態が決まっても再配信する（通信失敗・読めない応答も画面へ届ける）
             // Republish whenever any poller's state settles, so transport failures and unreadable responses reach the screen too
             _electricPoller.OnBlockInfoSnapshotUpdated.Subscribe(_ => _onUpdated.OnNext(Unit.Default));
-            _gearPoller.OnBlockInfoSnapshotUpdated.Subscribe(_ => _onUpdated.OnNext(Unit.Default));
             _cleanRoomPoller.OnBlockInfoSnapshotUpdated.Subscribe(_ => _onUpdated.OnNext(Unit.Default));
             _cleanRoomYieldPoller.OnBlockInfoSnapshotUpdated.Subscribe(_ => _onUpdated.OnNext(Unit.Default));
             _machineInputStallPoller.OnBlockInfoSnapshotUpdated.Subscribe(_ => _onUpdated.OnNext(Unit.Default));
@@ -102,10 +97,8 @@ namespace Client.Ui.State.BlockDetail
             // ネットワーク所属はマスタの接続paramが答える。blockTypeの列挙は新種別を取りこぼす
             // The master's connection params answer which networks a block joins; enumerating blockTypes drops new kinds
             var param = block.BlockMasterElement.BlockParam;
-            IsTrackingGear = param is IGearConnectors;
             CleanRoomTarget = ToCleanRoomTarget(param);
             if (JoinsElectricNetwork(param)) _electricPoller.Start(block.BlockInstanceId);
-            if (IsTrackingGear) _gearPoller.Start(block.BlockInstanceId);
             if (block.BlockMasterElement.BlockType == "FilterSplitter") FetchFilterSplitter(block.BlockPosInfo.OriginalPos, _cts.Token).Forget();
 
             // 室内機械と清浄機は、開いている間ずっと部屋の状態を追う
@@ -166,12 +159,10 @@ namespace Client.Ui.State.BlockDetail
             _cts?.Dispose();
             _cts = null;
             _electricPoller.Stop();
-            _gearPoller.Stop();
             _cleanRoomPoller.Stop();
             _cleanRoomYieldPoller.Stop();
             _machineInputStallPoller.Stop();
             FilterSplitter = null;
-            IsTrackingGear = false;
             IsTrackingMachineInputStall = false;
             CleanRoomTarget = CleanRoomDetailTarget.None;
         }

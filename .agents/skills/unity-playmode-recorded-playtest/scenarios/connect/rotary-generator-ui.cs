@@ -3,7 +3,9 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Client.Game.InGame.Block;
+using Client.Game.InGame.Context;
 using Client.Game.InGame.Control;
+using Client.Game.InGame.GearNetwork;
 using Client.Game.InGame.Interact.Selection;
 using Client.Game.InGame.UI.UIState;
 using Client.Localization;
@@ -26,6 +28,7 @@ using MessagePack;
 using UniRx;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using VContainer;
 var options = new PlaytestRunOptions { Record = true };
 return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
 {
@@ -81,7 +84,7 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
     var steamSupplyActive = true;
     using var stopSteamSupply = Disposable.Create(() => steamSupplyActive = false);
     var steamSupply = RefillSteamEveryTick();
-    await p.Until(() => Detail().CurrentRpm >= 40f && Detail().GenerationState == GearToElectricGenerationState.Idle, 90f, "40 RPM以上で需要なし待機");
+    await p.Until(() => GeneratorRpm() >= 40f && Detail().GenerationState == GearToElectricGenerationState.Idle, 90f, "40 RPM以上で需要なし待機");
     p.Assert(!fluid.IsPipeDisconnected, "蒸気補給が継続している");
     // 実際のホットバーと電線ツールのクリック操作で需要を接続する
     // Connect demand with the real hotbar and wire-tool click path
@@ -145,6 +148,9 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
         }
     }
     GearToElectricGeneratorBlockStateDetail Detail() => generatorObject.GetStateDetail<GearToElectricGeneratorBlockStateDetail>(GearToElectricGeneratorBlockStateDetail.GearGeneratorBlockStateDetailKey);
+    // 回転数・トルクは状態詳細に載らないので、歯車の複製から読む
+    // Rpm and torque are not in the state detail, so read them from the gear replica
+    float GeneratorRpm() => ClientDIContext.DIContainer.DIContainerResolver.Resolve<GearNetworkClientCache>().TryReadGear(generatorObject.BlockInstanceId, out var reading) ? reading.CurrentRpm : 0f;
     async UniTask AimAtClickCollider(BlockGameObject blockObject)
     {
         var collider = blockObject.GetComponentsInChildren<Collider>(true).First(c => c.name == "ClickCollider");
@@ -185,7 +191,7 @@ return PlaytestRunner.Run("rotary-generator-ui", options, async p =>
         }
         var detail = Detail();
         var current = detail.GeneratedElectricPower.ToString("F0", CultureInfo.InvariantCulture);
-        p.Note($"server={detail.GenerationState}, RPM={detail.CurrentRpm:F1}, supplied={detail.GeneratedElectricPower:F1}; 要素={rows[0].Text} / {rows[1].Text}");
+        p.Note($"server={detail.GenerationState}, RPM={GeneratorRpm():F1}, supplied={detail.GeneratedElectricPower:F1}; 要素={rows[0].Text} / {rows[1].Text}");
         p.Assert(rows.All(row => row.IsFound), "状態・供給電力・歯車・両ネットワークの要素の行がある");
         p.Assert(rows[0].Text == expectedState, $"要素の状態文字列: {expectedState}");
         p.Assert(detail.GenerationState.ToString() == (expectedState == "発電中" ? "Generating" : expectedState == "待機中（需要なし）" ? "Idle" : "Stopped"), "要素の状態がサーバーenumと一致");
