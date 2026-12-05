@@ -77,17 +77,19 @@ if [[ "$PREFLIGHT_STATUS" -ne 0 ]]; then exit 1; fi
 
 # 起動前に本文を確定し、同じ版の宣言と本文で実行する
 # Capture the scenario before boot so the declaration and injected body use the same version
-SCENARIO_BODY=$(cat "$SCENARIO_FILE") || {
+# 末尾のピリオドでコマンド置換による改行の消失を防ぐ
+# Append a period to keep command substitution from stripping trailing newlines
+SCENARIO_BODY=$(cat "$SCENARIO_FILE" && printf .) || {
     echo "NG: scenario read failed: $SCENARIO_FILE" >&2
     exit 1
 }
-PLAY_STORY=$(scenario_play_story_literal "$SCENARIO_BODY") || {
+PLAY_STORY=$(scenario_play_story_literal "${SCENARIO_BODY%.}") || {
     echo "NG: scenario story declaration could not be read: $SCENARIO_FILE" >&2
     exit 1
 }
 BOOT_REQUEST_ID=$(python3 -c 'import uuid; print(uuid.uuid4())') || exit 1
 BOOT_CODE=$(build_boot_code "$MASTER_DIR" "$PLAY_STORY" "$FIXED_WORLD_BOOT" "$BOOT_REQUEST_ID") || exit 1
-SCENARIO_CODE=$(normalize_scenario_source "$SCENARIO_BODY") || exit 1
+SCENARIO_CODE=$(normalize_scenario_source "${SCENARIO_BODY%.}" && printf .) || exit 1
 RECOVERY_CODE=$(build_boot_recovery_code "$BOOT_REQUEST_ID" "$PLAY_STORY") || exit 1
 echo "== boot play mode (play-story: $PLAY_STORY) =="
 IS_PLAYING=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" 'return UnityEditor.EditorApplication.isPlaying;' | json_get Result)
@@ -152,7 +154,7 @@ if ! MATCHING_BOOT=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS
     exit 1
 fi
 echo "== inject scenario: $SCENARIO_FILE =="
-SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "$SCENARIO_CODE")
+SCENARIO_RESPONSE=$(edc_call "$EDC_LONG_CALL_ATTEMPTS" "$EDC_NO_TIMEOUT_SECONDS" "${SCENARIO_CODE%.}")
 SCENARIO_STATUS=$?
 # コンパイルできないシナリオは1行も実行されていない。検証0件を緑に見せないよう専用の終了コードで止める
 # A scenario that does not compile ran zero lines; stop with a dedicated exit code so zero checks never look green

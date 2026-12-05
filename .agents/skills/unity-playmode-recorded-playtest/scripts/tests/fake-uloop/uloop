@@ -42,6 +42,9 @@ case "$COMMAND" in
                 echo '{"Success": false, "ErrorMessage": "fake uloop: no accepted boot request"}'
             fi
         elif [[ "$CODE" == *"PlaytestRunner.Run"* ]]; then
+            if [[ -n "${FAKE_ULOOP_SCENARIO_CODE_OUTPUT:-}" ]]; then
+                printf '%s' "$CODE" > "$FAKE_ULOOP_SCENARIO_CODE_OUTPUT" || exit 1
+            fi
             # 外側の投入中に別名パスで同じプロジェクトへの起動を試す
             # Try to launch a second runner for the same project under an alias during injection
             if [[ -n "${FAKE_COMPETING_RUNNER:-}" ]]; then

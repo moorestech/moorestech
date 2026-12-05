@@ -42,12 +42,11 @@ build_boot_recovery_code() {
 }
 
 normalize_scenario_source() {
-    local body="$1"
-
-    # uloop の走査器が認識できる形に直し、元の行番号を保つ
-    # Normalize for uloop's source scanner while preserving original line numbers
-    body=${body#$'\357\273\277'}
-    body=${body//$'\r\n'/$'\n'}
-    body=${body//$'\r'/$'\n'}
-    printf '%s\n' "$body"
+    # uloop 用に先頭 BOM と単独 CR だけを処理し、複数行リテラル内の CRLF を保つ
+    # Handle only the leading BOM and lone CR for uloop, preserving CRLF in multiline literals
+    printf '%s' "$1" | python3 -c '
+import re, sys
+body = sys.stdin.buffer.read()
+sys.stdout.buffer.write(re.sub(br"\r(?!\n)", b"\n", re.sub(br"^\xef\xbb\xbf", b"", body)))
+'
 }

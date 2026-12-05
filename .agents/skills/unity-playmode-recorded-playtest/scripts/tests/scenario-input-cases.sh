@@ -15,7 +15,7 @@ EOF
 class_body=$(tr '\n' ' ' < "$WORK_DIR/scenario.cs")
 run_runner "$WORK_DIR/success.json"
 if [[ "$RUNNER_STATUS" -ne 0 || "$SCENARIO_CALLS" -ne 1 ]] ||
-    ! grep -Fxq "execute-dynamic-code :: ${class_body% }" "$FAKE_ULOOP_CALL_LOG"; then
+    ! grep -Fxq "execute-dynamic-code :: $class_body" "$FAKE_ULOOP_CALL_LOG"; then
     echo "FAIL: class scenario was not sent to EDC unchanged"
     FAILURES=$((FAILURES + 1))
 fi
@@ -37,18 +37,25 @@ if [[ "$RUNNER_STATUS" -ne 0 || -d "$WORK_DIR/project/.uloop/playtest-runner.loc
     FAILURES=$((FAILURES + 1))
 fi
 
-# 保存形式を変えた本文も、宣言・using・実行文を同じ投入コードに保つ
-# Keep the declaration, using and executable statement in the injected snippet across file formats
-for newline in $'\r' $'\r\n'; do
-    bom=
-    [[ "$newline" != $'\r\n' ]] || bom=$'\357\273\277'
-    printf '%s// playtest-boot: play-story%susing Client.Playtest;%sreturn PlaytestRunner.Run("t", options, async p => {});%s' "$bom" "$newline" "$newline" "$newline" > "$WORK_DIR/scenario.cs"
+# 単独 CR と先頭 BOM を処理し、CRLF の文字列リテラルと末尾改行を保持する
+# Process lone CR and the leading BOM, preserving CRLF string literals and final newlines
+printf '// playtest-boot: play-story\nusing Client.Playtest;\nreturn PlaytestRunner.Run("t", options, async p => {});\n' > "$WORK_DIR/expected.cs"
+tr '\n' '\r' < "$WORK_DIR/expected.cs" > "$WORK_DIR/scenario.cs"
+FAKE_ULOOP_SCENARIO_CODE_OUTPUT="$WORK_DIR/injected.cs" \
     expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, true"
-    if ! grep -Fq '// playtest-boot: play-story using Client.Playtest; return PlaytestRunner.Run' "$FAKE_ULOOP_CALL_LOG"; then
-        echo "FAIL: scenario text was not normalized before injection"
-        FAILURES=$((FAILURES + 1))
-    fi
-done
+if ! cmp -s "$WORK_DIR/expected.cs" "$WORK_DIR/injected.cs"; then
+    echo "FAIL: lone CR scenario was not normalized to LF"
+    FAILURES=$((FAILURES + 1))
+fi
+
+printf '// playtest-boot: play-story\r\nusing Client.Playtest;\r\npublic class Scenario\r\n{\r\n    public object Execute() => PlaytestRunner.Run(@"before\r\nafter", new PlaytestRunOptions { Record = false }, async p => {});\r\n}\r\n' > "$WORK_DIR/expected.cs"
+{ printf '\357\273\277'; cat "$WORK_DIR/expected.cs"; } > "$WORK_DIR/scenario.cs"
+FAKE_ULOOP_SCENARIO_CODE_OUTPUT="$WORK_DIR/injected.cs" \
+    expect_boot "using Client.Playtest; return PlaytestBoot.PrepareAndEnterPlayMode(\"$WORK_DIR/master\", true, true"
+if ! cmp -s "$WORK_DIR/expected.cs" "$WORK_DIR/injected.cs"; then
+    echo "FAIL: BOM and CRLF class scenario changed beyond removing its BOM"
+    FAILURES=$((FAILURES + 1))
+fi
 
 # 起動時の保存で宣言が変わっても、判定に使った本文を投入する
 # Inject the body used for the decision even if a save during boot changes the declaration
